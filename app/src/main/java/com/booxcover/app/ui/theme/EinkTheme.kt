@@ -198,3 +198,36 @@ fun EinkBadge(
         )
     }
 }
+
+/**
+ * High-contrast toggle button for E-Ink settings selectors.
+ * Selected: solid black background with white text.
+ * Unselected: pure white background with black border and black text.
+ */
+@Composable
+fun EinkToggleOptionButton(
+    text: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(2.dp),
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, EinkBlack),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (isSelected) EinkBlack else EinkWhite,
+            contentColor = if (isSelected) EinkWhite else EinkBlack
+        ),
+        elevation = null,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        modifier = modifier
+    ) {
+        Text(
+            text = text,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 13.sp
+        )
+    }
+}
+

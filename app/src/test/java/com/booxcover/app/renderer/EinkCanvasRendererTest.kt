@@ -1,0 +1,147 @@
+package com.booxcover.app.renderer
+
+import com.booxcover.app.preferences.ScaleMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EinkCanvasRendererTest {
+
+    private val hardwareMatrixResolutions = listOf(
+        824 to 1648,   // Palma / Palma 2 (1:2)
+        1072 to 1448,  // Go 6 / Poke 5 (3:4)
+        1264 to 1680,  // Go Color 7 / Page (3:4)
+        1404 to 1872,  // Tab Mini C / Nova Air2 (3:4)
+        1860 to 2480,  // Go 10.3 / Note Air 3C (3:4)
+        2400 to 3200   // Tab X / Max Lumi 2 (3:4)
+    )
+
+    @Test
+    fun testFitCenterPreservesCoverAspectRatio() {
+        val srcW = 1000
+        val srcH = 1500 // 1:1.5 aspect ratio
+
+        for ((panelW, panelH) in hardwareMatrixResolutions) {
+            val placement = EinkCanvasRenderer.computeDestinationRect(
+                srcWidth = srcW,
+                srcHeight = srcH,
+                dstWidth = panelW,
+                dstHeight = panelH,
+                scaleMode = ScaleMode.FIT_CENTER
+            )
+
+            // Placed rect must not exceed panel dimensions
+            assertTrue("Width ${placement.width} exceeds panelW $panelW", placement.width <= panelW + 0.01f)
+            assertTrue("Height ${placement.height} exceeds panelH $panelH", placement.height <= panelH + 0.01f)
+
+            // Must touch at least one border
+            val touchesWidth = Math.abs(placement.width - panelW) < 0.05f
+            val touchesHeight = Math.abs(placement.height - panelH) < 0.05f
+            assertTrue("Must touch at least one axis", touchesWidth || touchesHeight)
+
+            // Centering check
+            assertEquals(panelW.toFloat(), placement.left * 2f + placement.width, 0.05f)
+            assertEquals(panelH.toFloat(), placement.top * 2f + placement.height, 0.05f)
+
+            // Aspect ratio check
+            val srcAspect = srcH.toDouble() / srcW.toDouble()
+            val placementAspect = placement.height.toDouble() / placement.width.toDouble()
+            assertEquals(srcAspect, placementAspect, 0.001)
+        }
+    }
+
+    @Test
+    fun testCenterCropFillsEntirePanel() {
+        val srcW = 1000
+        val srcH = 1500
+
+        for ((panelW, panelH) in hardwareMatrixResolutions) {
+            val placement = EinkCanvasRenderer.computeDestinationRect(
+                srcWidth = srcW,
+                srcHeight = srcH,
+                dstWidth = panelW,
+                dstHeight = panelH,
+                scaleMode = ScaleMode.CENTER_CROP
+            )
+
+            // Must completely fill or exceed panel dimensions (no margins)
+            assertTrue("Width ${placement.width} < panelW $panelW", placement.width >= panelW - 0.01f)
+            assertTrue("Height ${placement.height} < panelH $panelH", placement.height >= panelH - 0.01f)
+
+            // Centering check
+            assertEquals(panelW.toFloat(), placement.left * 2f + placement.width, 0.05f)
+            assertEquals(panelH.toFloat(), placement.top * 2f + placement.height, 0.05f)
+
+            // Aspect ratio check
+            val srcAspect = srcH.toDouble() / srcW.toDouble()
+            val placementAspect = placement.height.toDouble() / placement.width.toDouble()
+            assertEquals(srcAspect, placementAspect, 0.001)
+        }
+    }
+
+    @Test
+    fun testSquareCoverOnPalma1to2Ratio() {
+        val placement = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = 1000,
+            srcHeight = 1000,
+            dstWidth = 824,
+            dstHeight = 1648,
+            scaleMode = ScaleMode.FIT_CENTER
+        )
+        // For square image on 824x1648, width is limiting factor (824)
+        assertEquals(824f, placement.width, 0.01f)
+        assertEquals(824f, placement.height, 0.01f)
+        assertEquals(0f, placement.left, 0.01f)
+        assertEquals((1648f - 824f) / 2f, placement.top, 0.01f)
+    }
+
+    @Test
+    fun testCropOffsetTopCenterBottomAlignment() {
+        val srcW = 1000
+        val srcH = 2000 // 1:2 aspect ratio (tall cover)
+        val dstW = 1264
+        val dstH = 1680 // 3:4 screen (Go Color 7)
+
+        // Under CENTER_CROP, scale = maxOf(1264/1000, 1680/2000) = 1.264
+        // renderW = 1264, renderH = 2528 -> Height overflows by 2528 - 1680 = 848 px
+
+        // Top align (cropOffsetY = 0.0f)
+        val topAlign = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.CENTER_CROP,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 0.0f
+        )
+        assertEquals(0f, topAlign.top, 0.01f)
+        assertEquals(2528f, topAlign.bottom, 0.01f)
+
+        // Center align (cropOffsetY = 0.5f)
+        val centerAlign = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.CENTER_CROP,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 0.5f
+        )
+        assertEquals(-424f, centerAlign.top, 0.01f)
+        assertEquals(1680f + 424f, centerAlign.bottom, 0.01f)
+
+        // Bottom align (cropOffsetY = 1.0f)
+        val bottomAlign = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.CENTER_CROP,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 1.0f
+        )
+        assertEquals(-848f, bottomAlign.top, 0.01f)
+        assertEquals(1680f, bottomAlign.bottom, 0.01f)
+    }
+}

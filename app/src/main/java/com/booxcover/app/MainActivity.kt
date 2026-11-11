@@ -10,12 +10,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.net.toUri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,18 +31,31 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.Bitmap
+import androidx.core.net.toUri
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.NeoReaderRepository
+import com.booxcover.app.extractor.BitmapDecodeUtils
 import com.booxcover.app.hardware.DeviceProfileResolver
+import com.booxcover.app.pipeline.RenderedScreensaverResult
+import com.booxcover.app.pipeline.ScreensaverPipeline
+import com.booxcover.app.preferences.FallbackMode
+import com.booxcover.app.preferences.MarginColor
+import com.booxcover.app.preferences.ScaleMode
+import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.storage.FileProbeResult
 import com.booxcover.app.storage.SafStorageAccessor
 import com.booxcover.app.storage.StorageAccessor
@@ -49,11 +66,17 @@ import com.booxcover.app.ui.theme.EinkButton
 import com.booxcover.app.ui.theme.EinkCard
 import com.booxcover.app.ui.theme.EinkMonospaceBox
 import com.booxcover.app.ui.theme.EinkTheme
+import com.booxcover.app.ui.theme.EinkToggleOptionButton
 import com.booxcover.app.ui.theme.EinkWhite
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.FileInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 class MainActivity : ComponentActivity() {
 
@@ -114,8 +137,10 @@ fun MainScreen(
     onRequestGithubPermissions: () -> Unit,
     onOpenPhase0: () -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val syncPrefs = remember { SyncPreferences(context) }
+    val screensaverPipeline = remember { ScreensaverPipeline(context, syncPreferences = syncPrefs) }
 
     var profile by remember { mutableStateOf(DeviceProfileResolver.resolve(context)) }
     var hasPermission by remember { mutableStateOf(storageAccessor.hasStoragePermission()) }
@@ -123,6 +148,58 @@ fun MainScreen(
     var bookResult by remember { mutableStateOf<BookQueryResult?>(null) }
     var fileProbe by remember { mutableStateOf<FileProbeResult?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
+
+    // Phase 2 Rendering & Preview State
+    var renderConfig by remember { mutableStateOf(syncPrefs.loadConfig()) }
+    var forceFallbackPreview by remember { mutableStateOf(false) }
+    var renderedResult by remember { mutableStateOf<RenderedScreensaverResult?>(null) }
+    var isRenderingPreview by remember { mutableStateOf(false) }
+
+    val currentUuid = (bookResult as? BookQueryResult.Success)?.book?.uuid
+    val isCustomWallpaperPreview = forceFallbackPreview && renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
+
+    var cropOffsetX by remember { mutableFloatStateOf(0.5f) }
+    var cropOffsetY by remember { mutableFloatStateOf(0.5f) }
+
+    LaunchedEffect(currentUuid, isCustomWallpaperPreview, renderConfig.scaleMode) {
+        val (initialX, initialY) = if (isCustomWallpaperPreview) {
+            syncPrefs.getWallpaperCropOffset()
+        } else if (currentUuid != null) {
+            syncPrefs.getCropOffset(currentUuid)
+        } else {
+            0.5f to 0.5f
+        }
+        cropOffsetX = initialX
+        cropOffsetY = initialY
+    }
+
+    var customWallpaperThumbnail by remember { mutableStateOf<Bitmap?>(null) }
+    var customWallpaperDimensions by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(renderConfig.hasCustomWallpaper) {
+        if (renderConfig.hasCustomWallpaper) {
+            withContext(Dispatchers.IO) {
+                val file = syncPrefs.getWallpaperFile()
+                if (file.exists() && file.length() > 0) {
+                    val decoded = BitmapDecodeUtils.decodeSampledBitmap(
+                        openStream = { FileInputStream(file) },
+                        reqWidth = 400,
+                        reqHeight = 400
+                    )
+                    customWallpaperThumbnail = decoded?.bitmap
+                    if (decoded != null) {
+                        customWallpaperDimensions = "${decoded.originalWidth} x ${decoded.originalHeight} px"
+                    }
+                } else {
+                    customWallpaperThumbnail = null
+                    customWallpaperDimensions = null
+                }
+            }
+        } else {
+            customWallpaperThumbnail = null
+            customWallpaperDimensions = null
+        }
+    }
 
     // Launcher for legacy permissions (Android 9-10 github flavor)
     val legacyPermissionLauncher = rememberLauncherForActivityResult(
@@ -154,11 +231,33 @@ fun MainScreen(
         }
     }
 
+    // Launcher for Custom Wallpaper image picker
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { imageUri ->
+        if (imageUri != null) {
+            try {
+                val saved = context.contentResolver.openInputStream(imageUri)?.use { stream ->
+                    syncPrefs.saveCustomWallpaper(stream)
+                } ?: false
+                if (saved) {
+                    renderConfig = syncPrefs.loadConfig()
+                    Toast.makeText(context, "Custom wallpaper saved", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Failed to save wallpaper image", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Error saving wallpaper: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     val refreshData: () -> Unit = {
         isRefreshing = true
         profile = DeviceProfileResolver.resolve(context)
         hasPermission = storageAccessor.hasStoragePermission()
         permissionSummary = storageAccessor.getPermissionSummary()
+        renderConfig = syncPrefs.loadConfig()
 
         coroutineScope.launch {
             val result = neoReaderRepository.queryActiveBook()
@@ -174,6 +273,33 @@ fun MainScreen(
 
     LaunchedEffect(refreshSignal) {
         refreshData()
+    }
+
+    // Debounced screensaver rendering on book or configuration changes
+    LaunchedEffect(bookResult, renderConfig, forceFallbackPreview, hasPermission, cropOffsetX, cropOffsetY) {
+        val book = (bookResult as? BookQueryResult.Success)?.book
+        if (book == null || !hasPermission) {
+            renderedResult = null
+            return@LaunchedEffect
+        }
+        isRenderingPreview = true
+        delay(250.milliseconds) // Debounce rapid settings toggling or drag gestures
+        try {
+            val result = screensaverPipeline.render(
+                storageAccessor = storageAccessor,
+                book = book,
+                config = renderConfig,
+                profile = profile,
+                forceFallback = forceFallbackPreview,
+                cropOffsetX = cropOffsetX,
+                cropOffsetY = cropOffsetY
+            )
+            renderedResult = result
+        } catch (_: Exception) {
+            renderedResult = null
+        } finally {
+            isRenderingPreview = false
+        }
     }
 
     val scrollState = rememberScrollState()
@@ -378,8 +504,387 @@ fun MainScreen(
             )
         }
 
-        // Card 4: Diagnostics & Hardware Testing
-        EinkCard(title = "4. Diagnostics Suite") {
+        // Card 4: Interactive Screensaver Canvas Preview
+        EinkCard(title = "4. Standby Screensaver Canvas Preview") {
+            if (isRenderingPreview) {
+                Text(
+                    text = "Rendering screensaver canvas...",
+                    color = EinkBlack,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            } else if (renderedResult != null) {
+                val result = renderedResult!!
+                val panelAspect = profile.panelWidth.toFloat() / profile.panelHeight.toFloat()
+                val srcAspect = result.originalHeight.toFloat() / result.originalWidth.toFloat().coerceAtLeast(1f)
+                val targetAspect = profile.panelHeight.toFloat() / profile.panelWidth.toFloat()
+                val isHeightOverflow = srcAspect >= targetAspect
+                val isCropAdjustable = renderConfig.scaleMode == ScaleMode.CENTER_CROP && (!result.isFallback || renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = if (isCropAdjustable) 4.dp else 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        bitmap = result.previewBitmap.asImageBitmap(),
+                        contentDescription = "Standby Screensaver Preview",
+                        modifier = Modifier
+                            .fillMaxWidth(0.72f)
+                            .aspectRatio(panelAspect)
+                            .border(1.dp, EinkBlack)
+                            .pointerInput(renderConfig.scaleMode, isCustomWallpaperPreview, currentUuid) {
+                                if (!isCropAdjustable) return@pointerInput
+                                detectDragGestures(
+                                    onDragEnd = {
+                                        if (isCustomWallpaperPreview) {
+                                            syncPrefs.setWallpaperCropOffset(cropOffsetX, cropOffsetY)
+                                        } else if (currentUuid != null) {
+                                            syncPrefs.setCropOffset(currentUuid, cropOffsetX, cropOffsetY)
+                                        }
+                                    }
+                                ) { change, dragAmount ->
+                                    change.consume()
+                                    val dragFactor = 0.0035f
+                                    if (isHeightOverflow) {
+                                        cropOffsetY = (cropOffsetY - dragAmount.y * dragFactor).coerceIn(0f, 1f)
+                                    } else {
+                                        cropOffsetX = (cropOffsetX - dragAmount.x * dragFactor).coerceIn(0f, 1f)
+                                    }
+                                }
+                            }
+                    )
+                }
+
+                if (isCropAdjustable) {
+                    val activeVal = if (isHeightOverflow) cropOffsetY else cropOffsetX
+                    val pct = (activeVal * 100).toInt()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isHeightOverflow) "Crop Alignment (Drag up/down)" else "Crop Alignment (Drag left/right)",
+                            color = EinkBlack,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        EinkBadge(text = "$pct%")
+                    }
+
+                    // 1-Tap Alignment Presets
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val firstLabel = if (isHeightOverflow) "Top Align" else "Left Align"
+                        val lastLabel = if (isHeightOverflow) "Bottom Align" else "Right Align"
+
+                        EinkToggleOptionButton(
+                            text = firstLabel,
+                            isSelected = activeVal <= 0.05f,
+                            onClick = {
+                                if (isHeightOverflow) cropOffsetY = 0f else cropOffsetX = 0f
+                                if (isCustomWallpaperPreview) {
+                                    syncPrefs.setWallpaperCropOffset(cropOffsetX, cropOffsetY)
+                                } else if (currentUuid != null) {
+                                    syncPrefs.setCropOffset(currentUuid, cropOffsetX, cropOffsetY)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        EinkToggleOptionButton(
+                            text = "Center",
+                            isSelected = activeVal in 0.45f..0.55f,
+                            onClick = {
+                                cropOffsetX = 0.5f
+                                cropOffsetY = 0.5f
+                                if (isCustomWallpaperPreview) {
+                                    syncPrefs.setWallpaperCropOffset(0.5f, 0.5f)
+                                } else if (currentUuid != null) {
+                                    syncPrefs.setCropOffset(currentUuid, 0.5f, 0.5f)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        EinkToggleOptionButton(
+                            text = lastLabel,
+                            isSelected = activeVal >= 0.95f,
+                            onClick = {
+                                if (isHeightOverflow) cropOffsetY = 1f else cropOffsetX = 1f
+                                if (isCustomWallpaperPreview) {
+                                    syncPrefs.setWallpaperCropOffset(cropOffsetX, cropOffsetY)
+                                } else if (currentUuid != null) {
+                                    syncPrefs.setCropOffset(currentUuid, cropOffsetX, cropOffsetY)
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                val telemetry = buildString {
+                    appendLine("Extraction  : ${result.sourceFormat} (${result.strategyDescription})")
+                    appendLine("Source Dims : ${result.originalWidth} x ${result.originalHeight} px (sampleSize=${result.sampleSize})")
+                    appendLine("Target Panel: ${profile.panelWidth} x ${profile.panelHeight} px (${profile.aspectRatio})")
+                    appendLine("Scale & Marg: ${renderConfig.scaleMode.name} / ${renderConfig.marginColor.name}")
+                    appendLine("Fallback    : ${if (result.isFallback) "ACTIVE (${renderConfig.fallbackMode.name})" else "No (Cover Extracted)"}")
+                    append("Render Time : ${result.elapsedMs} ms")
+                }
+                EinkMonospaceBox(text = telemetry, modifier = Modifier.padding(bottom = 10.dp))
+
+                EinkButton(
+                    text = if (forceFallbackPreview) {
+                        "Show Real Active Book Cover"
+                    } else {
+                        if (renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER) {
+                            "Preview Custom Wallpaper Screensaver"
+                        } else {
+                            "Preview Typographic Fallback"
+                        }
+                    },
+                    onClick = { forceFallbackPreview = !forceFallbackPreview }
+                )
+            } else {
+                Text(
+                    text = if (!hasPermission) "Grant storage access above to preview screensaver canvas." else "Open a document in NeoReader to generate screensaver preview.",
+                    color = EinkBlack,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+        }
+
+        // Card 5: E-Ink Rendering & Fallback Settings
+        EinkCard(title = "5. Rendering & Fallback Settings") {
+            Text(
+                text = "Cover Scaling Mode",
+                color = EinkBlack,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EinkToggleOptionButton(
+                    text = "Fit Center (Default)",
+                    isSelected = renderConfig.scaleMode == ScaleMode.FIT_CENTER,
+                    onClick = {
+                        syncPrefs.setScaleMode(ScaleMode.FIT_CENTER)
+                        renderConfig = syncPrefs.loadConfig()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                EinkToggleOptionButton(
+                    text = "Center Crop",
+                    isSelected = renderConfig.scaleMode == ScaleMode.CENTER_CROP,
+                    onClick = {
+                        syncPrefs.setScaleMode(ScaleMode.CENTER_CROP)
+                        renderConfig = syncPrefs.loadConfig()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Text(
+                text = "Margin Fill Color",
+                color = EinkBlack,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EinkToggleOptionButton(
+                    text = "White Margins (#FFF)",
+                    isSelected = renderConfig.marginColor == MarginColor.WHITE,
+                    onClick = {
+                        syncPrefs.setMarginColor(MarginColor.WHITE)
+                        renderConfig = syncPrefs.loadConfig()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                EinkToggleOptionButton(
+                    text = "Black Margins (#000)",
+                    isSelected = renderConfig.marginColor == MarginColor.BLACK,
+                    onClick = {
+                        syncPrefs.setMarginColor(MarginColor.BLACK)
+                        renderConfig = syncPrefs.loadConfig()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Text(
+                text = "Missing Cover Fallback Mode",
+                color = EinkBlack,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                EinkToggleOptionButton(
+                    text = "Typographic Cover",
+                    isSelected = renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER,
+                    onClick = {
+                        syncPrefs.setFallbackMode(FallbackMode.TYPOGRAPHIC_COVER)
+                        renderConfig = syncPrefs.loadConfig()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                EinkToggleOptionButton(
+                    text = "Custom Wallpaper",
+                    isSelected = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER,
+                    onClick = {
+                        syncPrefs.setFallbackMode(FallbackMode.CUSTOM_WALLPAPER)
+                        renderConfig = syncPrefs.loadConfig()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER) {
+                if (renderConfig.hasCustomWallpaper) {
+                    val file = syncPrefs.getWallpaperFile()
+                    val sizeKb = (file.length() + 1023) / 1024
+                    val info = "Selected Wallpaper: ${customWallpaperDimensions ?: "Loading..."} ($sizeKb KB)"
+                    Text(
+                        text = info,
+                        color = EinkBlack,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 4.dp)
+                    )
+
+                    customWallpaperThumbnail?.let { thumb ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = thumb.asImageBitmap(),
+                                contentDescription = "Custom Wallpaper Thumbnail Preview",
+                                modifier = Modifier
+                                    .fillMaxWidth(0.62f)
+                                    .aspectRatio(thumb.width.toFloat() / thumb.height.toFloat())
+                                    .border(1.dp, EinkBlack)
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "No custom wallpaper configured (falls back to Typographic Cover)",
+                        color = EinkBlack,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = if (renderConfig.hasCustomWallpaper) 8.dp else 0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    EinkButton(
+                        text = if (renderConfig.hasCustomWallpaper) "Replace Wallpaper" else "Pick Wallpaper Image",
+                        onClick = { wallpaperPickerLauncher.launch(arrayOf("image/*")) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (renderConfig.hasCustomWallpaper) {
+                        EinkButton(
+                            text = "Remove",
+                            onClick = {
+                                syncPrefs.removeCustomWallpaper()
+                                renderConfig = syncPrefs.loadConfig()
+                            },
+                            modifier = Modifier.weight(0.6f)
+                        )
+                    }
+                }
+
+                if (renderConfig.hasCustomWallpaper) {
+                    if (renderConfig.scaleMode == ScaleMode.CENTER_CROP) {
+                        val (wpX, wpY) = syncPrefs.getWallpaperCropOffset()
+                        Text(
+                            text = "Wallpaper Alignment Preset",
+                            color = EinkBlack,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            EinkToggleOptionButton(
+                                text = "Top Align",
+                                isSelected = wpY <= 0.05f,
+                                onClick = {
+                                    syncPrefs.setWallpaperCropOffset(wpX, 0f)
+                                    if (isCustomWallpaperPreview) cropOffsetY = 0f
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            EinkToggleOptionButton(
+                                text = "Center",
+                                isSelected = wpY in 0.45f..0.55f,
+                                onClick = {
+                                    syncPrefs.setWallpaperCropOffset(0.5f, 0.5f)
+                                    if (isCustomWallpaperPreview) {
+                                        cropOffsetX = 0.5f
+                                        cropOffsetY = 0.5f
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            EinkToggleOptionButton(
+                                text = "Bottom Align",
+                                isSelected = wpY >= 0.95f,
+                                onClick = {
+                                    syncPrefs.setWallpaperCropOffset(wpX, 1f)
+                                    if (isCustomWallpaperPreview) cropOffsetY = 1f
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    EinkButton(
+                        text = "Preview Formatted Standby Screensaver",
+                        onClick = {
+                            forceFallbackPreview = true
+                        }
+                    )
+                }
+            }
+        }
+
+        // Card 6: Diagnostics & Hardware Testing
+        EinkCard(title = "6. Diagnostics Suite") {
             Text(
                 text = "Run low-level ContentProvider, native screensaver sleep cache, and storage tests from Phase 0.",
                 color = EinkBlack,

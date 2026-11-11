@@ -1,0 +1,347 @@
+package com.booxcover.app.extractor
+
+import org.w3c.dom.Element
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.io.InputStream
+import javax.xml.parsers.DocumentBuilderFactory
+
+data class OpfManifestItem(
+    val id: String,
+    val href: String,
+    val mediaType: String,
+    val properties: String = ""
+)
+
+data class OpfMetaTag(
+    val name: String? = null,
+    val content: String? = null,
+    val property: String? = null,
+    val text: String? = null
+)
+
+data class OpfGuideReference(
+    val type: String,
+    val href: String,
+    val title: String? = null
+)
+
+data class OpfPackageData(
+    val manifestItems: List<OpfManifestItem> = emptyList(),
+    val metaTags: List<OpfMetaTag> = emptyList(),
+    val guideReferences: List<OpfGuideReference> = emptyList(),
+    val dcTitle: String? = null,
+    val dcCreator: String? = null,
+    val spineItemrefs: List<String> = emptyList()
+)
+
+interface OpfXmlParser {
+    fun parseContainerXml(inputStream: InputStream): String?
+    fun parseOpf(inputStream: InputStream): OpfPackageData
+}
+
+/**
+ * Standard Android streaming implementation using XmlPullParser.
+ */
+class AndroidXmlPullParser : OpfXmlParser {
+
+    override fun parseContainerXml(inputStream: InputStream): String? {
+        return try {
+            val factory = XmlPullParserFactory.newInstance().apply {
+                isNamespaceAware = true
+            }
+            val parser = factory.newPullParser()
+            parser.setInput(inputStream, "UTF-8")
+
+            var eventType = parser.eventType
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                if (eventType == XmlPullParser.START_TAG && parser.name.equals("rootfile", ignoreCase = true)) {
+                    val fullPath = parser.getAttributeValue(null, "full-path")
+                        ?: (0 until parser.attributeCount).firstNotNullOfOrNull { i ->
+                            if (parser.getAttributeName(i).equals("full-path", ignoreCase = true)) {
+                                parser.getAttributeValue(i)
+                            } else null
+                        }
+                    if (!fullPath.isNullOrBlank()) {
+                        return fullPath.trim()
+                    }
+                }
+                eventType = parser.next()
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override fun parseOpf(inputStream: InputStream): OpfPackageData {
+        val manifestItems = mutableListOf<OpfManifestItem>()
+        val metaTags = mutableListOf<OpfMetaTag>()
+        val guideReferences = mutableListOf<OpfGuideReference>()
+        val spineItemrefs = mutableListOf<String>()
+        var dcTitle: String? = null
+        var dcCreator: String? = null
+
+        try {
+            val factory = XmlPullParserFactory.newInstance().apply {
+                isNamespaceAware = true
+            }
+            val parser = factory.newPullParser()
+            parser.setInput(inputStream, "UTF-8")
+
+            var eventType = parser.eventType
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                if (eventType == XmlPullParser.START_TAG) {
+                    val tagName = parser.name.lowercase()
+                    when {
+                        tagName == "item" -> {
+                            var id: String? = null
+                            var href: String? = null
+                            var mediaType: String? = null
+                            var properties: String? = null
+
+                            for (i in 0 until parser.attributeCount) {
+                                when (parser.getAttributeName(i).lowercase()) {
+                                    "id" -> id = parser.getAttributeValue(i)
+                                    "href" -> href = parser.getAttributeValue(i)
+                                    "media-type" -> mediaType = parser.getAttributeValue(i)
+                                    "properties" -> properties = parser.getAttributeValue(i)
+                                }
+                            }
+                            if (!id.isNullOrBlank() && !href.isNullOrBlank()) {
+                                manifestItems.add(
+                                    OpfManifestItem(
+                                        id = id.trim(),
+                                        href = href.trim(),
+                                        mediaType = (mediaType ?: "").trim(),
+                                        properties = (properties ?: "").trim()
+                                    )
+                                )
+                            }
+                        }
+                        tagName == "meta" -> {
+                            var name: String? = null
+                            var content: String? = null
+                            var property: String? = null
+
+                            for (i in 0 until parser.attributeCount) {
+                                when (parser.getAttributeName(i).lowercase()) {
+                                    "name" -> name = parser.getAttributeValue(i)
+                                    "content" -> content = parser.getAttributeValue(i)
+                                    "property" -> property = parser.getAttributeValue(i)
+                                }
+                            }
+                            val text = parser.nextText()
+                            metaTags.add(
+                                OpfMetaTag(
+                                    name = name?.trim(),
+                                    content = content?.trim(),
+                                    property = property?.trim(),
+                                    text = text?.trim()
+                                )
+                            )
+                        }
+                        tagName == "reference" -> {
+                            var type: String? = null
+                            var href: String? = null
+                            var title: String? = null
+
+                            for (i in 0 until parser.attributeCount) {
+                                when (parser.getAttributeName(i).lowercase()) {
+                                    "type" -> type = parser.getAttributeValue(i)
+                                    "href" -> href = parser.getAttributeValue(i)
+                                    "title" -> title = parser.getAttributeValue(i)
+                                }
+                            }
+                            if (!type.isNullOrBlank() && !href.isNullOrBlank()) {
+                                guideReferences.add(
+                                    OpfGuideReference(
+                                        type = type.trim(),
+                                        href = href.trim(),
+                                        title = title?.trim()
+                                    )
+                                )
+                            }
+                        }
+                        tagName == "itemref" -> {
+                            val idref = parser.getAttributeValue(null, "idref")
+                                ?: (0 until parser.attributeCount).firstNotNullOfOrNull { i ->
+                                    if (parser.getAttributeName(i).equals("idref", ignoreCase = true)) {
+                                        parser.getAttributeValue(i)
+                                    } else null
+                                }
+                            if (!idref.isNullOrBlank()) {
+                                spineItemrefs.add(idref.trim())
+                            }
+                        }
+                        tagName.endsWith("title") -> {
+                            if (dcTitle == null) {
+                                val t = parser.nextText()
+                                if (!t.isNullOrBlank()) dcTitle = t.trim()
+                            }
+                        }
+                        tagName.endsWith("creator") -> {
+                            if (dcCreator == null) {
+                                val c = parser.nextText()
+                                if (!c.isNullOrBlank()) dcCreator = c.trim()
+                            }
+                        }
+                    }
+                }
+                eventType = parser.next()
+            }
+        } catch (_: Exception) {}
+
+        return OpfPackageData(
+            manifestItems = manifestItems,
+            metaTags = metaTags,
+            guideReferences = guideReferences,
+            dcTitle = dcTitle,
+            dcCreator = dcCreator,
+            spineItemrefs = spineItemrefs
+        )
+    }
+}
+
+/**
+ * Standard Java DOM parser that runs seamlessly in both Android and standard JVM unit tests
+ * without any Android framework dependencies.
+ */
+class DomOpfXmlParser : OpfXmlParser {
+
+    override fun parseContainerXml(inputStream: InputStream): String? {
+        return try {
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = true
+            }
+            val builder = factory.newDocumentBuilder()
+            val doc = builder.parse(inputStream)
+            val rootfiles = doc.getElementsByTagName("rootfile")
+            for (i in 0 until rootfiles.length) {
+                val node = rootfiles.item(i)
+                if (node is Element) {
+                    val fullPath = node.getAttribute("full-path")
+                    if (fullPath.isNotBlank()) {
+                        return fullPath.trim()
+                    }
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override fun parseOpf(inputStream: InputStream): OpfPackageData {
+        val manifestItems = mutableListOf<OpfManifestItem>()
+        val metaTags = mutableListOf<OpfMetaTag>()
+        val guideReferences = mutableListOf<OpfGuideReference>()
+        val spineItemrefs = mutableListOf<String>()
+        var dcTitle: String? = null
+        var dcCreator: String? = null
+
+        try {
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = true
+            }
+            val builder = factory.newDocumentBuilder()
+            val doc = builder.parse(inputStream)
+
+            // Manifest
+            val itemNodes = doc.getElementsByTagName("item")
+            for (i in 0 until itemNodes.length) {
+                val el = itemNodes.item(i) as? Element ?: continue
+                val id = el.getAttribute("id")
+                val href = el.getAttribute("href")
+                val mediaType = el.getAttribute("media-type")
+                val properties = el.getAttribute("properties")
+                if (id.isNotBlank() && href.isNotBlank()) {
+                    manifestItems.add(
+                        OpfManifestItem(
+                            id = id.trim(),
+                            href = href.trim(),
+                            mediaType = mediaType.trim(),
+                            properties = properties.trim()
+                        )
+                    )
+                }
+            }
+
+            // Meta tags
+            val metaNodes = doc.getElementsByTagName("meta")
+            for (i in 0 until metaNodes.length) {
+                val el = metaNodes.item(i) as? Element ?: continue
+                val name = el.getAttribute("name").ifBlank { null }
+                val content = el.getAttribute("content").ifBlank { null }
+                val property = el.getAttribute("property").ifBlank { null }
+                val text = el.textContent?.trim()?.ifBlank { null }
+                metaTags.add(
+                    OpfMetaTag(
+                        name = name,
+                        content = content,
+                        property = property,
+                        text = text
+                    )
+                )
+            }
+
+            // Guide
+            val refNodes = doc.getElementsByTagName("reference")
+            for (i in 0 until refNodes.length) {
+                val el = refNodes.item(i) as? Element ?: continue
+                val type = el.getAttribute("type")
+                val href = el.getAttribute("href")
+                val title = el.getAttribute("title").ifBlank { null }
+                if (type.isNotBlank() && href.isNotBlank()) {
+                    guideReferences.add(
+                        OpfGuideReference(
+                            type = type.trim(),
+                            href = href.trim(),
+                            title = title
+                        )
+                    )
+                }
+            }
+
+            // Spine
+            val itemrefNodes = doc.getElementsByTagName("itemref")
+            for (i in 0 until itemrefNodes.length) {
+                val el = itemrefNodes.item(i) as? Element ?: continue
+                val idref = el.getAttribute("idref")
+                if (idref.isNotBlank()) {
+                    spineItemrefs.add(idref.trim())
+                }
+            }
+
+            // Dublin core title and creator
+            val titleNodes = doc.getElementsByTagNameNS("*", "title")
+            if (titleNodes.length > 0) {
+                dcTitle = titleNodes.item(0).textContent?.trim()?.ifBlank { null }
+            }
+            val creatorNodes = doc.getElementsByTagNameNS("*", "creator")
+            if (creatorNodes.length > 0) {
+                dcCreator = creatorNodes.item(0).textContent?.trim()?.ifBlank { null }
+            }
+        } catch (_: Exception) {}
+
+        return OpfPackageData(
+            manifestItems = manifestItems,
+            metaTags = metaTags,
+            guideReferences = guideReferences,
+            dcTitle = dcTitle,
+            dcCreator = dcCreator,
+            spineItemrefs = spineItemrefs
+        )
+    }
+}
+
+object OpfXmlParserFactory {
+    fun create(): OpfXmlParser {
+        return try {
+            XmlPullParserFactory.newInstance()
+            AndroidXmlPullParser()
+        } catch (_: Throwable) {
+            DomOpfXmlParser()
+        }
+    }
+}
