@@ -52,6 +52,7 @@ import com.booxcover.app.extractor.BitmapDecodeUtils
 import com.booxcover.app.hardware.DeviceProfileResolver
 import com.booxcover.app.pipeline.RenderedScreensaverResult
 import com.booxcover.app.pipeline.ScreensaverPipeline
+import com.booxcover.app.pipeline.ScreensaverSyncOutcome
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ScaleMode
@@ -68,6 +69,8 @@ import com.booxcover.app.ui.theme.EinkMonospaceBox
 import com.booxcover.app.ui.theme.EinkTheme
 import com.booxcover.app.ui.theme.EinkToggleOptionButton
 import com.booxcover.app.ui.theme.EinkWhite
+import com.booxcover.app.writer.BooxScreensaverLauncher
+import com.booxcover.app.writer.ScreensaverWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -140,7 +143,14 @@ fun MainScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val syncPrefs = remember { SyncPreferences(context) }
-    val screensaverPipeline = remember { ScreensaverPipeline(context, syncPreferences = syncPrefs) }
+    val screensaverWriter = remember { ScreensaverWriter(context) }
+    val screensaverPipeline = remember {
+        ScreensaverPipeline(
+            context = context,
+            syncPreferences = syncPrefs,
+            screensaverWriter = screensaverWriter
+        )
+    }
 
     var profile by remember { mutableStateOf(DeviceProfileResolver.resolve(context)) }
     var hasPermission by remember { mutableStateOf(storageAccessor.hasStoragePermission()) }
@@ -160,6 +170,47 @@ fun MainScreen(
 
     var cropOffsetX by remember { mutableFloatStateOf(0.5f) }
     var cropOffsetY by remember { mutableFloatStateOf(0.5f) }
+
+    // Phase 3 Screensaver Output & Sync State
+    var syncHistory by remember { mutableStateOf(syncPrefs.loadSyncHistory()) }
+    var fileStatus by remember { mutableStateOf(screensaverWriter.inspectExistingScreensaverFile()) }
+    var isSyncing by remember { mutableStateOf(false) }
+    var lastSyncOutcome by remember { mutableStateOf<ScreensaverSyncOutcome?>(null) }
+
+    val onSyncNow: () -> Unit = {
+        val book = (bookResult as? BookQueryResult.Success)?.book
+        if (book != null && hasPermission && !isSyncing) {
+            isSyncing = true
+            coroutineScope.launch {
+                val outcome = screensaverPipeline.syncActiveBook(
+                    storageAccessor = storageAccessor,
+                    book = book,
+                    config = renderConfig,
+                    profile = profile,
+                    skipIfAlreadyInSync = false,
+                    cropOffsetX = cropOffsetX,
+                    cropOffsetY = cropOffsetY
+                )
+                lastSyncOutcome = outcome
+                syncHistory = syncPrefs.loadSyncHistory()
+                fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+                isSyncing = false
+                when (outcome) {
+                    is ScreensaverSyncOutcome.Success -> {
+                        val alignName = if (renderConfig.scaleMode == ScaleMode.CENTER_CROP) {
+                            if (cropOffsetY <= 0.05f) "Top Align" else if (cropOffsetY >= 0.95f) "Bottom Align" else "Center"
+                        } else {
+                            "Fit Center"
+                        }
+                        Toast.makeText(context, "Screensaver saved ($alignName)", Toast.LENGTH_SHORT).show()
+                    }
+                    is ScreensaverSyncOutcome.Error -> {
+                        Toast.makeText(context, "Save failed: ${outcome.reason}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
 
     LaunchedEffect(currentUuid, isCustomWallpaperPreview, renderConfig.scaleMode) {
         val (initialX, initialY) = if (isCustomWallpaperPreview) {
@@ -258,6 +309,8 @@ fun MainScreen(
         hasPermission = storageAccessor.hasStoragePermission()
         permissionSummary = storageAccessor.getPermissionSummary()
         renderConfig = syncPrefs.loadConfig()
+        syncHistory = syncPrefs.loadSyncHistory()
+        fileStatus = screensaverWriter.inspectExistingScreensaverFile()
 
         coroutineScope.launch {
             val result = neoReaderRepository.queryActiveBook()
@@ -505,7 +558,33 @@ fun MainScreen(
         }
 
         // Card 4: Interactive Screensaver Canvas Preview
-        EinkCard(title = "4. Standby Screensaver Canvas Preview") {
+        EinkCard {
+            val isInSync = renderedResult != null &&
+                renderedResult!!.cacheKey == syncHistory.lastSyncedCacheKey &&
+                fileStatus.exists
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "4. Standby Screensaver Canvas Preview",
+                    color = EinkBlack,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (renderedResult != null) {
+                    if (isInSync) {
+                        EinkBadge(text = "SAVED")
+                    } else {
+                        EinkBadge(text = "UNSAVED")
+                    }
+                }
+            }
             if (isRenderingPreview) {
                 Text(
                     text = "Rendering screensaver canvas...",
@@ -627,6 +706,14 @@ fun MainScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
+
+                    // Direct 1-tap Save & Apply button for the chosen crop
+                    EinkButton(
+                        text = if (isSyncing) "Saving Screensaver..." else "Save & Apply to Screensaver",
+                        onClick = onSyncNow,
+                        enabled = !isSyncing && bookResult is BookQueryResult.Success && hasPermission,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
                 }
 
                 val telemetry = buildString {
@@ -638,6 +725,13 @@ fun MainScreen(
                     append("Render Time : ${result.elapsedMs} ms")
                 }
                 EinkMonospaceBox(text = telemetry, modifier = Modifier.padding(bottom = 10.dp))
+
+                EinkButton(
+                    text = if (isSyncing) "Saving Screensaver..." else "Save & Apply to Screensaver",
+                    onClick = onSyncNow,
+                    enabled = !isSyncing && bookResult is BookQueryResult.Success && hasPermission,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
 
                 EinkButton(
                     text = if (forceFallbackPreview) {
@@ -883,8 +977,120 @@ fun MainScreen(
             }
         }
 
-        // Card 6: Diagnostics & Hardware Testing
-        EinkCard(title = "6. Diagnostics Suite") {
+        // Card 6: Standby Screensaver Output & Boox OS Setup
+        EinkCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "6. Standby Screensaver Output & Boox OS Setup",
+                    color = EinkBlack,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (fileStatus.exists) {
+                    EinkBadge(text = "FILE READY")
+                } else {
+                    EinkBadge(text = "NOT CREATED")
+                }
+            }
+
+            val formattedMtime = if (fileStatus.lastModifiedMillis > 0L) {
+                SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(fileStatus.lastModifiedMillis))
+            } else {
+                "None"
+            }
+            val formattedSyncTime = if (syncHistory.lastSyncedTimestampMillis > 0L) {
+                SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(syncHistory.lastSyncedTimestampMillis))
+            } else {
+                "Never"
+            }
+
+            val fileStatusText = buildString {
+                appendLine("Target Path : ${fileStatus.absolutePath}")
+                appendLine("On-Disk File: ${if (fileStatus.exists) "Present (${fileStatus.fileSizeBytes} bytes, modified $formattedMtime)" else "Not created yet (Tap 'Sync Now')"}")
+                appendLine("Last Synced : ${syncHistory.lastSyncedBookTitle ?: "None"}")
+                appendLine("Book UUID   : ${syncHistory.lastSyncedBookUuid ?: "None"}")
+                appendLine("Write Method: ${syncHistory.lastSyncedWriteMethod ?: "None"}")
+                appendLine("Media URI   : ${syncHistory.lastSyncedMediaUri ?: "None"}")
+                append("Last Sync At: $formattedSyncTime")
+            }
+            EinkMonospaceBox(text = fileStatusText, modifier = Modifier.padding(bottom = 10.dp))
+
+            // Action Required card for Play flavor NOT_OWNER error
+            val currentError = lastSyncOutcome as? ScreensaverSyncOutcome.Error
+            if (currentError != null && currentError.isNotOwnerError) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(2.dp, EinkBlack)
+                        .background(EinkWhite)
+                        .padding(10.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "Action Required: Overwrite Blocked",
+                            color = EinkBlack,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                        Text(
+                            text = "An existing 'cover.png' in Pictures/Screensaver was created by another application or previous install and cannot be overwritten by this build flavor.\n\nPlease open a file manager, delete '/sdcard/Pictures/Screensaver/cover.png', and tap 'Sync Now' again.",
+                            color = EinkBlack,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        EinkButton(
+                            text = "Retry Sync Now",
+                            onClick = onSyncNow,
+                            enabled = !isSyncing
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            // Save & Apply button
+            EinkButton(
+                text = if (isSyncing) "Saving Screensaver..." else "Save & Apply to Screensaver",
+                onClick = onSyncNow,
+                enabled = !isSyncing && bookResult is BookQueryResult.Success && hasPermission,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+
+            // Open Boox Screensaver App / Settings button
+            EinkButton(
+                text = "Open Boox Screensaver App / Settings",
+                onClick = { BooxScreensaverLauncher.openScreensaverSettings(context) },
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
+
+            // Boox Native Screensaver One-Time Setup Guide
+            Text(
+                text = "Boox Native Screensaver Setup Guide:",
+                color = EinkBlack,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            val setupGuide = buildString {
+                appendLine("1. Tap 'Save & Apply to Screensaver' above to generate /sdcard/Pictures/Screensaver/cover.png.")
+                appendLine("2. Open the native Boox 'Screensaver' app (via button above or Boox Apps).")
+                appendLine("3. Choose 'Image Screensaver' and select the 'Pictures/Screensaver/cover.png' image.")
+                append("4. Press the Boox physical Power button to lock and confirm your cover appears!")
+            }
+            EinkMonospaceBox(text = setupGuide)
+        }
+
+        // Card 7: Diagnostics & Hardware Testing
+        EinkCard(title = "7. Diagnostics Suite") {
             Text(
                 text = "Run low-level ContentProvider, native screensaver sleep cache, and storage tests from Phase 0.",
                 color = EinkBlack,

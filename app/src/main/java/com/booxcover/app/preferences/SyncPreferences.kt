@@ -28,6 +28,16 @@ data class RenderConfig(
     val hasCustomWallpaper: Boolean = false
 )
 
+data class SyncHistoryRecord(
+    val lastSyncedBookUuid: String? = null,
+    val lastSyncedBookTitle: String? = null,
+    val lastSyncedCacheKey: String? = null,
+    val lastSyncedTimestampMillis: Long = 0L,
+    val lastSyncedFileSizeBytes: Long = 0L,
+    val lastSyncedWriteMethod: String? = null,
+    val lastSyncedMediaUri: String? = null
+)
+
 class SyncPreferences(private val context: Context) {
 
     companion object {
@@ -37,6 +47,12 @@ class SyncPreferences(private val context: Context) {
         const val KEY_FALLBACK_MODE = "fallback_mode"
         const val KEY_HAS_CUSTOM_WALLPAPER = "has_custom_wallpaper"
         const val KEY_LAST_SYNCED_UUID = "last_synced_book_uuid"
+        const val KEY_LAST_SYNCED_TITLE = "last_synced_book_title"
+        const val KEY_LAST_SYNCED_CACHE_KEY = "last_synced_cache_key"
+        const val KEY_LAST_SYNCED_TIMESTAMP = "last_synced_timestamp"
+        const val KEY_LAST_SYNCED_SIZE_BYTES = "last_synced_size_bytes"
+        const val KEY_LAST_SYNCED_WRITE_METHOD = "last_synced_write_method"
+        const val KEY_LAST_SYNCED_MEDIA_URI = "last_synced_media_uri"
 
         const val WALLPAPER_FILENAME = "fallback_wallpaper.img"
     }
@@ -123,6 +139,38 @@ class SyncPreferences(private val context: Context) {
         set(value) {
             prefs.edit { putString(KEY_LAST_SYNCED_UUID, value) }
         }
+
+    fun recordSuccessfulSync(
+        uuid: String,
+        title: String,
+        cacheKey: String,
+        timestampMillis: Long,
+        fileSizeBytes: Long,
+        writeMethod: String,
+        mediaUri: String?
+    ) {
+        prefs.edit {
+            putString(KEY_LAST_SYNCED_UUID, uuid)
+            putString(KEY_LAST_SYNCED_TITLE, title)
+            putString(KEY_LAST_SYNCED_CACHE_KEY, cacheKey)
+            putLong(KEY_LAST_SYNCED_TIMESTAMP, timestampMillis)
+            putLong(KEY_LAST_SYNCED_SIZE_BYTES, fileSizeBytes)
+            putString(KEY_LAST_SYNCED_WRITE_METHOD, writeMethod)
+            putString(KEY_LAST_SYNCED_MEDIA_URI, mediaUri)
+        }
+    }
+
+    fun loadSyncHistory(): SyncHistoryRecord {
+        return SyncHistoryRecord(
+            lastSyncedBookUuid = prefs.getString(KEY_LAST_SYNCED_UUID, null),
+            lastSyncedBookTitle = prefs.getString(KEY_LAST_SYNCED_TITLE, null),
+            lastSyncedCacheKey = prefs.getString(KEY_LAST_SYNCED_CACHE_KEY, null),
+            lastSyncedTimestampMillis = prefs.getLong(KEY_LAST_SYNCED_TIMESTAMP, 0L),
+            lastSyncedFileSizeBytes = prefs.getLong(KEY_LAST_SYNCED_SIZE_BYTES, 0L),
+            lastSyncedWriteMethod = prefs.getString(KEY_LAST_SYNCED_WRITE_METHOD, null),
+            lastSyncedMediaUri = prefs.getString(KEY_LAST_SYNCED_MEDIA_URI, null)
+        )
+    }
 
     fun getWallpaperFile(): File {
         return File(context.filesDir, WALLPAPER_FILENAME)

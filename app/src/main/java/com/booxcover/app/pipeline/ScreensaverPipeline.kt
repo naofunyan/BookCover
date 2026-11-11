@@ -15,6 +15,8 @@ import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.renderer.EinkCanvasRenderer
 import com.booxcover.app.storage.StorageAccessor
+import com.booxcover.app.writer.ScreensaverWriteResult
+import com.booxcover.app.writer.ScreensaverWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
@@ -34,10 +36,26 @@ data class RenderedScreensaverResult(
     val elapsedMs: Long
 )
 
+sealed class ScreensaverSyncOutcome {
+    data class Success(
+        val book: ActiveBook,
+        val renderedResult: RenderedScreensaverResult,
+        val writeResult: ScreensaverWriteResult.Success,
+        val isSkipped: Boolean = false
+    ) : ScreensaverSyncOutcome()
+
+    data class Error(
+        val reason: String,
+        val exceptionType: String? = null,
+        val isNotOwnerError: Boolean = false
+    ) : ScreensaverSyncOutcome()
+}
+
 class ScreensaverPipeline(
     private val context: Context,
     private val coverExtractor: CoverExtractor = CoverExtractor(),
-    private val syncPreferences: SyncPreferences = SyncPreferences(context)
+    private val syncPreferences: SyncPreferences = SyncPreferences(context),
+    private val screensaverWriter: ScreensaverWriter = ScreensaverWriter(context)
 ) {
 
     companion object {
@@ -106,7 +124,7 @@ class ScreensaverPipeline(
     ): RenderedScreensaverResult = withContext(Dispatchers.IO) {
         val overallStartTime = System.currentTimeMillis()
 
-        val isCustomWallpaperFallback = (forceFallback || config.fallbackMode == FallbackMode.CUSTOM_WALLPAPER)
+        val isCustomWallpaperFallback = forceFallback && config.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
         val (savedX, savedY) = if (isCustomWallpaperFallback) {
             syncPreferences.getWallpaperCropOffset()
         } else {
@@ -261,6 +279,81 @@ class ScreensaverPipeline(
                     isFallback = true,
                     cacheKey = cacheKey,
                     elapsedMs = System.currentTimeMillis() - overallStartTime
+                )
+            }
+        }
+    }
+
+    /**
+     * Executes the complete end-to-end sync workflow:
+     * 1. Renders the real screensaver cover (forceFallback = false).
+     * 2. Checks if skip is requested and already in sync on disk.
+     * 3. Writes output to Pictures/Screensaver/cover.png via ScreensaverWriter.
+     * 4. Updates SyncPreferences with the new sync record.
+     */
+    suspend fun syncActiveBook(
+        storageAccessor: StorageAccessor,
+        book: ActiveBook,
+        config: RenderConfig,
+        profile: DeviceProfile,
+        skipIfAlreadyInSync: Boolean = false,
+        cropOffsetX: Float? = null,
+        cropOffsetY: Float? = null
+    ): ScreensaverSyncOutcome = withContext(Dispatchers.IO) {
+        // Always render real book result (ignoring preview forceFallback)
+        val rendered = render(
+            storageAccessor = storageAccessor,
+            book = book,
+            config = config,
+            profile = profile,
+            forceFallback = false,
+            cropOffsetX = cropOffsetX,
+            cropOffsetY = cropOffsetY
+        )
+
+        if (skipIfAlreadyInSync) {
+            val history = syncPreferences.loadSyncHistory()
+            val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+            if (history.lastSyncedCacheKey == rendered.cacheKey && fileStatus.exists) {
+                return@withContext ScreensaverSyncOutcome.Success(
+                    book = book,
+                    renderedResult = rendered,
+                    writeResult = ScreensaverWriteResult.Success(
+                        filePath = fileStatus.absolutePath,
+                        fileSizeBytes = fileStatus.fileSizeBytes,
+                        writeMethod = history.lastSyncedWriteMethod ?: "CacheMatch (Skipped)",
+                        mediaStoreUri = history.lastSyncedMediaUri,
+                        scannedUri = history.lastSyncedMediaUri,
+                        elapsedMs = 0L
+                    ),
+                    isSkipped = true
+                )
+            }
+        }
+
+        when (val writeRes = screensaverWriter.write(rendered.fullBitmap)) {
+            is ScreensaverWriteResult.Success -> {
+                syncPreferences.recordSuccessfulSync(
+                    uuid = book.uuid,
+                    title = book.title,
+                    cacheKey = rendered.cacheKey,
+                    timestampMillis = System.currentTimeMillis(),
+                    fileSizeBytes = writeRes.fileSizeBytes,
+                    writeMethod = writeRes.writeMethod,
+                    mediaUri = writeRes.mediaStoreUri ?: writeRes.scannedUri
+                )
+                ScreensaverSyncOutcome.Success(
+                    book = book,
+                    renderedResult = rendered,
+                    writeResult = writeRes,
+                    isSkipped = false
+                )
+            }
+            is ScreensaverWriteResult.Error -> {
+                ScreensaverSyncOutcome.Error(
+                    reason = writeRes.reason,
+                    exceptionType = writeRes.exceptionType,
+                    isNotOwnerError = writeRes.isNotOwnerError
                 )
             }
         }

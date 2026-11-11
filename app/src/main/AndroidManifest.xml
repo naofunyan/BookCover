@@ -9,6 +9,7 @@
         <package android:name="com.onyx.kreader" />
         <package android:name="com.onyx" />
         <package android:name="com.onyx.android.ksync" />
+        <package android:name="com.onyx.EasyLauncher" />
         <provider android:authorities="com.onyx.content.database.ContentProvider" />
     </queries>
 
