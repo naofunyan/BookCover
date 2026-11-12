@@ -91,10 +91,10 @@ jobs:
           fi
 
       - name: Run Android Lint
-        run: ./gradlew lintGithubRelease lintPlayRelease --continue
+        run: ./gradlew lint --continue
 
-      - name: Run Release Unit Tests
-        run: ./gradlew testGithubReleaseUnitTest testPlayReleaseUnitTest --continue
+      - name: Run Unit Tests
+        run: ./gradlew test --continue
 
       - name: Upload Quality Reports
         if: always()
