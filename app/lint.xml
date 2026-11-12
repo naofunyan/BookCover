@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <issue id="ScopedStorage" severity="ignore" />
+    <issue id="ForegroundServicePermission" severity="ignore" />
+    <issue id="MissingApplicationIcon" severity="ignore" />
+</lint>

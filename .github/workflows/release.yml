@@ -1,0 +1,187 @@
+name: Release & Publish
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag name (e.g. v0.5.0-alpha)'
+        required: false
+        default: ''
+      is_prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: false
+      draft:
+        description: 'Create draft release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Determine Release Tag
+        id: tag_step
+        run: |
+          TAG="${{ github.event.inputs.tag_name }}"
+          if [ -z "$TAG" ]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          # Fallback if triggered on non-tag without input
+          if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then
+            VERSION=$(grep 'versionName =' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+            TAG="v${VERSION}"
+          fi
+          echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
+          echo "Resolved release tag: $TAG"
+
+      - name: Configure Android Signing Keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Signing secrets detected. Decoding release keystore..."
+            KEYSTORE_DIR="${{ runner.temp }}/keystore"
+            mkdir -p "$KEYSTORE_DIR"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_DIR/release.jks"
+            echo "KEYSTORE_FILE=$KEYSTORE_DIR/release.jks" >> $GITHUB_ENV
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
+            echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
+            echo "KEY_PASSWORD=$KEY_PASSWORD" >> $GITHUB_ENV
+            echo "IS_SIGNED=true" >> $GITHUB_ENV
+            echo "Release binaries will be cryptographically signed."
+          else
+            echo "No signing secrets detected. Building unsigned release binaries."
+            echo "IS_SIGNED=false" >> $GITHUB_ENV
+          fi
+
+      - name: Run Release Unit Tests
+        run: ./gradlew testGithubReleaseUnitTest testPlayReleaseUnitTest --continue
+
+      - name: Build Release Binaries (APKs & Play AAB)
+        run: ./gradlew assembleGithubRelease assemblePlayRelease bundlePlayRelease
+
+      - name: Package & Stage Release Artifacts
+        id: stage
+        run: |
+          STAGE_DIR="release-artifacts"
+          mkdir -p "$STAGE_DIR"
+
+          SUFFIX=""
+          if [ "$IS_SIGNED" != "true" ]; then
+            SUFFIX="-unsigned"
+          fi
+
+          # GitHub Flavor (Direct storage / Sideload / F-Droid compatible)
+          GITHUB_SRC=$(ls app/build/outputs/apk/github/release/*.apk | head -n 1)
+          cp "$GITHUB_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-github${SUFFIX}.apk"
+
+          # Play Flavor (Storage Access Framework compliant)
+          PLAY_SRC=$(ls app/build/outputs/apk/play/release/*.apk | head -n 1)
+          cp "$PLAY_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-play${SUFFIX}.apk"
+
+          # Google Play App Bundle (AAB)
+          AAB_SRC=$(ls app/build/outputs/bundle/playRelease/*.aab | head -n 1)
+          cp "$AAB_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-play${SUFFIX}.aab"
+
+          cd "$STAGE_DIR"
+          sha256sum * > checksums-sha256.txt
+          echo "Staged files:"
+          ls -la
+
+      - name: Upload Release Artifacts to Workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: BooxCover-${{ env.RELEASE_TAG }}-release
+          path: release-artifacts/
+          retention-days: 30
+
+      - name: Determine Pre-release Status
+        id: prerelease_check
+        run: |
+          IS_PRE="false"
+          if [ "${{ github.event.inputs.is_prerelease }}" = "true" ]; then
+            IS_PRE="true"
+          elif [[ "${RELEASE_TAG}" == *"-alpha"* ]] || [[ "${RELEASE_TAG}" == *"-beta"* ]] || [[ "${RELEASE_TAG}" == *"-rc"* ]]; then
+            IS_PRE="true"
+          fi
+          echo "IS_PRERELEASE=$IS_PRE" >> $GITHUB_ENV
+          echo "Pre-release status: $IS_PRE"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: BooxCover ${{ env.RELEASE_TAG }}
+          files: release-artifacts/*
+          generate_release_notes: true
+          draft: ${{ github.event.inputs.draft == 'true' }}
+          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
+
+      - name: Report Release Summary
+        run: |
+          echo "### 🚀 Release Published: BooxCover \`${RELEASE_TAG}\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- **Signing Status:** ${{ env.IS_SIGNED == 'true' && '🔒 Cryptographically Signed' || '⚠️ Unsigned (Configure Secrets for automatic signing)' }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Pre-release:** ${{ env.IS_PRERELEASE == 'true' && 'Yes' || 'No' }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "#### Packaged Assets" >> $GITHUB_STEP_SUMMARY
+          echo "| File | Type | Target / Distribution | Size | SHA-256 |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|---|---|---|" >> $GITHUB_STEP_SUMMARY
+          for f in release-artifacts/*; do
+            filename=$(basename "$f")
+            if [ "$filename" != "checksums-sha256.txt" ]; then
+              filesize=$(ls -lh "$f" | awk '{print $5}')
+              hash=$(sha256sum "$f" | awk '{print $1}')
+              ftype="APK"
+              target="Sideload / Direct Path (\`MANAGE_EXTERNAL_STORAGE\`)"
+              if [[ "$filename" == *".aab"* ]]; then
+                ftype="App Bundle (AAB)"
+                target="Google Play Console"
+              elif [[ "$filename" == *"play"* ]]; then
+                ftype="APK"
+                target="Google Play / SAF compliant"
+              fi
+              echo "| \`$filename\` | $ftype | $target | $filesize | \`$hash\` |" >> $GITHUB_STEP_SUMMARY
+            fi
+          done
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "#### Checksums" >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          cat release-artifacts/checksums-sha256.txt >> $GITHUB_STEP_SUMMARY
+          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY

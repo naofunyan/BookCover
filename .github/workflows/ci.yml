@@ -1,0 +1,124 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-and-test:
+    name: Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Run Android Lint (all flavors)
+        run: ./gradlew lintGithubDebug lintPlayDebug --continue
+
+      - name: Run Unit Tests (all flavors)
+        run: ./gradlew test --continue
+
+      - name: Upload Lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          path: app/build/reports/lint-results*
+          retention-days: 7
+
+      - name: Upload Test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/
+          retention-days: 7
+
+      - name: Report CI Summary
+        if: always()
+        run: |
+          echo "### 🔍 CI Quality Gate Results" >> $GITHUB_STEP_SUMMARY
+          echo "| Check | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| Android Lint | ${{ job.status == 'success' && '✅ Passed' || '⚠️ Failed / Completed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Unit Tests | ${{ job.status == 'success' && '✅ Passed' || '⚠️ Failed / Completed' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Detailed HTML reports are archived in workflow artifacts." >> $GITHUB_STEP_SUMMARY
+
+  build-debug:
+    name: Build Debug APKs
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Build Debug APKs
+        run: ./gradlew assembleGithubDebug assemblePlayDebug
+
+      - name: Stage Debug APKs
+        run: |
+          mkdir -p artifacts/debug
+          cp app/build/outputs/apk/github/debug/*.apk artifacts/debug/BooxCover-github-debug.apk
+          cp app/build/outputs/apk/play/debug/*.apk artifacts/debug/BooxCover-play-debug.apk
+          cd artifacts/debug
+          sha256sum *.apk > checksums-sha256.txt
+
+      - name: Upload Debug APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: BooxCover-debug-apks
+          path: artifacts/debug/
+          retention-days: 14
+
+      - name: Report Build Summary
+        run: |
+          echo "### 📱 Debug Build Artifacts" >> $GITHUB_STEP_SUMMARY
+          echo "| Artifact | Flavor | Storage Model | Size | SHA-256 |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|---|---|---|" >> $GITHUB_STEP_SUMMARY
+          for f in artifacts/debug/*.apk; do
+            filename=$(basename "$f")
+            filesize=$(ls -lh "$f" | awk '{print $5}')
+            hash=$(sha256sum "$f" | awk '{print $1}')
+            flavor="GitHub"
+            storage="Direct / MANAGE_EXTERNAL_STORAGE"
+            if [[ "$filename" == *"play"* ]]; then
+              flavor="Play"
+              storage="Storage Access Framework (SAF)"
+            fi
+            echo "| \`$filename\` | $flavor | $storage | $filesize | \`$hash\` |" >> $GITHUB_STEP_SUMMARY
+          done
