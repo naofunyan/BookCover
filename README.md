@@ -17,36 +17,26 @@ BooxCover uses a dual-flavor architecture:
 
 ---
 
-## CI/CD Workflows
+## CI/CD Workflow
 
-The repository includes automated GitHub Actions pipelines located in [`.github/workflows`](.github/workflows):
+The repository includes an automated GitHub Actions release pipeline located in [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-### 1. Continuous Integration (`ci.yml`)
-Triggers automatically on every `push` or `pull_request` to `main`, and can also be triggered manually via `workflow_dispatch`.
-
-* **Quality Gate (`lint-and-test`)**:
-  * Gradle Wrapper verification (`wrapper-validation`).
-  * JDK 17 (Temurin) setup with automated Gradle dependency caching.
-  * Android Lint across all flavors (`lintGithubDebug`, `lintPlayDebug`).
-  * Unit test suite execution (`test`).
-  * Uploads HTML test reports and lint reports as workflow artifacts (retained 7 days).
-* **Build Artifacts (`build-debug`)**:
-  * Compiles debug APKs for both `github` and `play` flavors.
-  * Computes SHA-256 checksums.
-  * Publishes debug APKs (`BooxCover-github-debug.apk`, `BooxCover-play-debug.apk`) for testing.
-
-### 2. Release & Publish (`release.yml`)
-Triggers automatically on git tag pushes matching `v*` (e.g. `v0.5.0-alpha`, `v1.0.0`), or manually via `workflow_dispatch`.
-
-* Runs release unit tests across both flavors.
-* Builds production release binaries:
-  * `BooxCover-<tag>-github.apk` (Direct storage access)
-  * `BooxCover-<tag>-play.apk` (SAF compliant)
-  * `BooxCover-<tag>-play.aab` (Google Play App Bundle)
-* Signs binaries cryptographically if keystore secrets are configured (or outputs clearly labeled unsigned binaries if not configured).
-* Generates `checksums-sha256.txt`.
-* Automatically creates a GitHub Release with generated release notes, packaged APKs/AAB, and checksums.
-* Automatically detects and marks pre-releases (`-alpha`, `-beta`, `-rc`).
+* **Trigger**: Only triggers when you push a new version tag matching `v*` (e.g. `v0.5.0-alpha`, `v1.0.0`), or manually via the GitHub Actions **Run workflow** button (`workflow_dispatch`). **Everyday git pushes to branches do NOT trigger any workflows.**
+* **Quality Gate**:
+  * Gradle Wrapper checksum verification (`wrapper-validation`).
+  * JDK 17 (Temurin) setup with official Gradle caching.
+  * Android Lint analysis across release variants (`lintGithubRelease`, `lintPlayRelease`).
+  * Release unit test suite execution (`testGithubReleaseUnitTest`, `testPlayReleaseUnitTest`).
+  * Archives quality reports (Lint HTML and unit tests) as workflow artifacts.
+* **Release Binaries**:
+  * `BooxCover-<tag>-github.apk` (Direct storage access via `MANAGE_EXTERNAL_STORAGE` for sideloading / F-Droid).
+  * `BooxCover-<tag>-play.apk` (SAF compliant).
+  * `BooxCover-<tag>-play.aab` (Google Play App Bundle).
+* **Signing & Publishing**:
+  * Signs binaries cryptographically if keystore secrets are configured (or outputs clearly labeled unsigned binaries if not configured).
+  * Computes SHA-256 checksums (`checksums-sha256.txt`).
+  * Automatically creates a GitHub Release with generated release notes, attached APKs/AAB, and checksums.
+  * Automatically detects and marks pre-releases (`-alpha`, `-beta`, `-rc`).
 
 ---
 

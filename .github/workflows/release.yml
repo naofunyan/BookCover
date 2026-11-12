@@ -90,8 +90,21 @@ jobs:
             echo "IS_SIGNED=false" >> $GITHUB_ENV
           fi
 
+      - name: Run Android Lint
+        run: ./gradlew lintGithubRelease lintPlayRelease --continue
+
       - name: Run Release Unit Tests
         run: ./gradlew testGithubReleaseUnitTest testPlayReleaseUnitTest --continue
+
+      - name: Upload Quality Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-reports-${{ env.RELEASE_TAG }}
+          path: |
+            app/build/reports/lint-results*
+            app/build/reports/tests/
+          retention-days: 7
 
       - name: Build Release Binaries (APKs & Play AAB)
         run: ./gradlew assembleGithubRelease assemblePlayRelease bundlePlayRelease
