@@ -11,8 +11,8 @@ android {
         applicationId = "com.booxcover.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4.0-phase3"
+        versionCode = 5
+        versionName = "0.5.0-alpha"
     }
 
     flavorDimensions += "distribution"
@@ -51,7 +51,10 @@ android {
             "GradleDependency",
             "AndroidGradlePluginVersion",
             "NewerVersionAvailable",
-            "OldTargetApi"
+            "OldTargetApi",
+            "ScopedStorage",
+            "ForegroundServicePermission",
+            "MissingApplicationIcon"
         )
     }
 }

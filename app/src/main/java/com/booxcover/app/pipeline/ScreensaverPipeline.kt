@@ -4,10 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.core.graphics.scale
 import com.booxcover.app.data.ActiveBook
+import com.booxcover.app.data.BookQueryResult
+import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.extractor.BitmapDecodeUtils
 import com.booxcover.app.extractor.CoverExtractionResult
 import com.booxcover.app.extractor.CoverExtractor
 import com.booxcover.app.hardware.DeviceProfile
+import com.booxcover.app.hardware.DeviceProfileResolver
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.RenderConfig
@@ -15,6 +18,8 @@ import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.renderer.EinkCanvasRenderer
 import com.booxcover.app.storage.StorageAccessor
+import com.booxcover.app.storage.StorageAccessorFactory
+import com.booxcover.app.writer.OnyxScreensaverNotifier
 import com.booxcover.app.writer.ScreensaverWriteResult
 import com.booxcover.app.writer.ScreensaverWriter
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +54,24 @@ sealed class ScreensaverSyncOutcome {
         val exceptionType: String? = null,
         val isNotOwnerError: Boolean = false
     ) : ScreensaverSyncOutcome()
+}
+
+sealed class HeadlessSyncResult {
+    data class Synced(
+        val book: ActiveBook,
+        val elapsedMs: Long,
+        val isSkipped: Boolean,
+        val filePath: String
+    ) : HeadlessSyncResult()
+
+    data class UnchangedUuid(val book: ActiveBook) : HeadlessSyncResult()
+    data class NoActiveBook(val note: String) : HeadlessSyncResult()
+    data class PermissionMissing(val summary: String) : HeadlessSyncResult()
+    data class Failure(
+        val reason: String,
+        val isNotOwnerError: Boolean = false,
+        val book: ActiveBook? = null
+    ) : HeadlessSyncResult()
 }
 
 class ScreensaverPipeline(
@@ -298,7 +321,8 @@ class ScreensaverPipeline(
         profile: DeviceProfile,
         skipIfAlreadyInSync: Boolean = false,
         cropOffsetX: Float? = null,
-        cropOffsetY: Float? = null
+        cropOffsetY: Float? = null,
+        triggerSource: String = "Manual In-App"
     ): ScreensaverSyncOutcome = withContext(Dispatchers.IO) {
         // Always render real book result (ignoring preview forceFallback)
         val rendered = render(
@@ -331,8 +355,12 @@ class ScreensaverPipeline(
             }
         }
 
-        when (val writeRes = screensaverWriter.write(rendered.fullBitmap)) {
+        val writeResForLog = screensaverWriter.write(rendered.fullBitmap)
+        when (val writeRes = writeResForLog) {
             is ScreensaverWriteResult.Success -> {
+                // Explicitly notify Onyx Boox OS and Daydream that the screensaver has been updated
+                OnyxScreensaverNotifier.notifyScreensaverUpdated(context, writeRes.filePath, register = triggerSource.startsWith("Manual") || !(context.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true))
+
                 syncPreferences.recordSuccessfulSync(
                     uuid = book.uuid,
                     title = book.title,
@@ -340,7 +368,8 @@ class ScreensaverPipeline(
                     timestampMillis = System.currentTimeMillis(),
                     fileSizeBytes = writeRes.fileSizeBytes,
                     writeMethod = writeRes.writeMethod,
-                    mediaUri = writeRes.mediaStoreUri ?: writeRes.scannedUri
+                    mediaUri = writeRes.mediaStoreUri ?: writeRes.scannedUri,
+                    triggerSource = triggerSource
                 )
                 ScreensaverSyncOutcome.Success(
                     book = book,
@@ -354,6 +383,84 @@ class ScreensaverPipeline(
                     reason = writeRes.reason,
                     exceptionType = writeRes.exceptionType,
                     isNotOwnerError = writeRes.isNotOwnerError
+                )
+            }
+        }
+    }
+
+    /**
+     * Headless sync workflow designed for Quick Settings Tile, ContentObserver, and Screen-Off triggers.
+     * Evaluates permissions, active book, deduplication, rendering, and screensaver writing.
+     * Automatically recycles temporary bitmaps to minimize memory footprint.
+     */
+    suspend fun executeHeadlessSync(
+        storageAccessor: StorageAccessor = StorageAccessorFactory.create(context),
+        neoReaderRepository: NeoReaderRepository = NeoReaderRepository(context),
+        triggerSource: String = "Quick Settings Tile",
+        skipIfAlreadyInSync: Boolean = false,
+        lastProcessedUuid: String? = null,
+        targetBook: ActiveBook? = null
+    ): HeadlessSyncResult = withContext(Dispatchers.IO) {
+        val overallStartTime = System.currentTimeMillis()
+
+        if (!storageAccessor.hasStoragePermission()) {
+            return@withContext HeadlessSyncResult.PermissionMissing(storageAccessor.getPermissionSummary())
+        }
+
+        val book = if (targetBook != null) {
+            targetBook
+        } else {
+            val bookResult = neoReaderRepository.queryActiveBook()
+            when (bookResult) {
+                is BookQueryResult.Success -> bookResult.book
+                is BookQueryResult.EmptyLibrary -> return@withContext HeadlessSyncResult.NoActiveBook(bookResult.diagnosticNote)
+                is BookQueryResult.Error -> return@withContext HeadlessSyncResult.Failure(bookResult.reason)
+            }
+        }
+
+        val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+        if (!lastProcessedUuid.isNullOrBlank() && lastProcessedUuid == book.uuid && fileStatus.exists) {
+            return@withContext HeadlessSyncResult.UnchangedUuid(book)
+        }
+
+        val profile = DeviceProfileResolver.resolve(context)
+        val config = syncPreferences.loadConfig()
+        val (cropX, cropY) = syncPreferences.getCropOffset(book.uuid)
+
+        val outcome = syncActiveBook(
+            storageAccessor = storageAccessor,
+            book = book,
+            config = config,
+            profile = profile,
+            skipIfAlreadyInSync = skipIfAlreadyInSync,
+            cropOffsetX = cropX,
+            cropOffsetY = cropY,
+            triggerSource = triggerSource
+        )
+
+        when (outcome) {
+            is ScreensaverSyncOutcome.Success -> {
+                try {
+                    if (!outcome.renderedResult.fullBitmap.isRecycled) {
+                        outcome.renderedResult.fullBitmap.recycle()
+                    }
+                    if (!outcome.renderedResult.previewBitmap.isRecycled) {
+                        outcome.renderedResult.previewBitmap.recycle()
+                    }
+                } catch (_: Exception) {}
+
+                HeadlessSyncResult.Synced(
+                    book = outcome.book,
+                    elapsedMs = System.currentTimeMillis() - overallStartTime,
+                    isSkipped = outcome.isSkipped,
+                    filePath = outcome.writeResult.filePath
+                )
+            }
+            is ScreensaverSyncOutcome.Error -> {
+                HeadlessSyncResult.Failure(
+                    reason = outcome.reason,
+                    isNotOwnerError = outcome.isNotOwnerError,
+                    book = book
                 )
             }
         }

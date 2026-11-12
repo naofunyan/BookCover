@@ -1,9 +1,12 @@
 package com.booxcover.app.hardware
 
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.util.DisplayMetrics
+import android.view.Display
 import android.view.WindowManager
+import com.booxcover.app.preferences.SyncPreferences
 import kotlin.math.max
 import kotlin.math.min
 
@@ -40,9 +43,13 @@ object DeviceProfileResolver {
      * Resolves the hardware profile for the current running device.
      */
     fun resolve(context: Context): DeviceProfile {
-        val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val (rawWidth, rawHeight) = extractRawDimensions(windowManager)
+        val (rawWidth, rawHeight) = extractRawDimensions(context)
         val normalized = normalizeDimensions(rawWidth, rawHeight)
+
+        // Cache the valid panel dimensions for background service fallback
+        try {
+            SyncPreferences(context).setCachedPanelDimensions(normalized.panelWidth, normalized.panelHeight)
+        } catch (_: Exception) {}
 
         return DeviceProfile(
             manufacturer = Build.MANUFACTURER,
@@ -62,16 +69,73 @@ object DeviceProfileResolver {
     }
 
     @Suppress("DEPRECATION")
-    internal fun extractRawDimensions(windowManager: WindowManager): Pair<Int, Int> {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = windowManager.currentWindowMetrics.bounds
-            bounds.width() to bounds.height()
-        } else {
-            val metrics = DisplayMetrics()
-            windowManager.defaultDisplay.getRealMetrics(metrics)
-            metrics.widthPixels to metrics.heightPixels
+    internal fun extractRawDimensions(context: Context): Pair<Int, Int> {
+        val windowManager = try {
+            context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        } catch (_: Exception) {
+            null
         }
+
+        if (windowManager != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    val bounds = windowManager.maximumWindowMetrics.bounds
+                    if (bounds.width() > 0 && bounds.height() > 0) {
+                        return bounds.width() to bounds.height()
+                    }
+                } catch (_: Exception) {}
+
+                try {
+                    val bounds = windowManager.currentWindowMetrics.bounds
+                    if (bounds.width() > 0 && bounds.height() > 0) {
+                        return bounds.width() to bounds.height()
+                    }
+                } catch (_: Exception) {}
+            } else {
+                try {
+                    val metrics = DisplayMetrics()
+                    windowManager.defaultDisplay.getRealMetrics(metrics)
+                    if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
+                        return metrics.widthPixels to metrics.heightPixels
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+
+        // Fallback for Service contexts: DisplayManager
+        try {
+            val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            val defaultDisplay = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+            if (defaultDisplay != null) {
+                val metrics = DisplayMetrics()
+                @Suppress("DEPRECATION")
+                defaultDisplay.getRealMetrics(metrics)
+                if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
+                    return metrics.widthPixels to metrics.heightPixels
+                }
+            }
+        } catch (_: Exception) {}
+
+        // Fallback: Resources DisplayMetrics
+        try {
+            val resMetrics = context.resources.displayMetrics
+            if (resMetrics.widthPixels > 0 && resMetrics.heightPixels > 0) {
+                return resMetrics.widthPixels to resMetrics.heightPixels
+            }
+        } catch (_: Exception) {}
+
+        // Fallback: Cached dimensions in SyncPreferences
+        try {
+            val cached = SyncPreferences(context).getCachedPanelDimensions()
+            if (cached != null) {
+                return cached
+            }
+        } catch (_: Exception) {}
+
+        // Ultimate safe fallback: Standard Carta 3:4 default (1264 x 1680)
+        return 1264 to 1680
     }
+
 
     /**
      * Pure function to normalize dimensions to portrait orientation and classify the form factor.

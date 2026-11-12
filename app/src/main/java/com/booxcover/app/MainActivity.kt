@@ -2,6 +2,7 @@ package com.booxcover.app
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -10,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,6 +59,8 @@ import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.preferences.SyncPreferences
+import com.booxcover.app.service.AutoSyncControllerFactory
+import com.booxcover.app.service.BooxOptimizationLauncher
 import com.booxcover.app.storage.FileProbeResult
 import com.booxcover.app.storage.SafStorageAccessor
 import com.booxcover.app.storage.StorageAccessor
@@ -177,6 +181,14 @@ fun MainScreen(
     var isSyncing by remember { mutableStateOf(false) }
     var lastSyncOutcome by remember { mutableStateOf<ScreensaverSyncOutcome?>(null) }
 
+    // Phase 4 Sync Triggers & Auto-Sync State
+    val autoSyncController = remember { AutoSyncControllerFactory.create(context) }
+    var isAutoSyncEnabled by remember { mutableStateOf(syncPrefs.isAutoSyncEnabled) }
+    var isAutoSyncRunning by remember { mutableStateOf(autoSyncController.isRunning) }
+    var isBatteryOptimizedWhitelisted by remember {
+        mutableStateOf(BooxOptimizationLauncher.isIgnoringBatteryOptimizations(context))
+    }
+
     val onSyncNow: () -> Unit = {
         val book = (bookResult as? BookQueryResult.Success)?.book
         if (book != null && hasPermission && !isSyncing) {
@@ -189,11 +201,13 @@ fun MainScreen(
                     profile = profile,
                     skipIfAlreadyInSync = false,
                     cropOffsetX = cropOffsetX,
-                    cropOffsetY = cropOffsetY
+                    cropOffsetY = cropOffsetY,
+                    triggerSource = "Manual In-App"
                 )
                 lastSyncOutcome = outcome
                 syncHistory = syncPrefs.loadSyncHistory()
                 fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+                autoSyncController.updateLastProcessedUuid(book.uuid)
                 isSyncing = false
                 when (outcome) {
                     is ScreensaverSyncOutcome.Success -> {
@@ -303,6 +317,40 @@ fun MainScreen(
         }
     }
 
+    // Launcher for Notification Permission (Android 13+ FGS requirement)
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            autoSyncController.start()
+            isAutoSyncEnabled = true
+            isAutoSyncRunning = autoSyncController.isRunning
+            Toast.makeText(context, "Background auto-sync enabled", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, "Notification permission is required for background auto-sync", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val onToggleAutoSync: (Boolean) -> Unit = { enable ->
+        if (enable) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                autoSyncController.start()
+                isAutoSyncEnabled = true
+                isAutoSyncRunning = autoSyncController.isRunning
+                Toast.makeText(context, "Background auto-sync enabled", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            autoSyncController.stop()
+            isAutoSyncEnabled = false
+            isAutoSyncRunning = autoSyncController.isRunning
+            Toast.makeText(context, "Background auto-sync disabled", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val refreshData: () -> Unit = {
         isRefreshing = true
         profile = DeviceProfileResolver.resolve(context)
@@ -311,6 +359,12 @@ fun MainScreen(
         renderConfig = syncPrefs.loadConfig()
         syncHistory = syncPrefs.loadSyncHistory()
         fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+        isAutoSyncEnabled = syncPrefs.isAutoSyncEnabled
+        if (isAutoSyncEnabled && !autoSyncController.isRunning) {
+            autoSyncController.start()
+        }
+        isAutoSyncRunning = autoSyncController.isRunning
+        isBatteryOptimizedWhitelisted = BooxOptimizationLauncher.isIgnoringBatteryOptimizations(context)
 
         coroutineScope.launch {
             val result = neoReaderRepository.queryActiveBook()
@@ -1081,16 +1135,139 @@ fun MainScreen(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
             val setupGuide = buildString {
-                appendLine("1. Tap 'Save & Apply to Screensaver' above to generate /sdcard/Pictures/Screensaver/cover.png.")
+                appendLine("1. Tap 'Save & Apply to Screensaver' above to generate cover.png.")
                 appendLine("2. Open the native Boox 'Screensaver' app (via button above or Boox Apps).")
-                appendLine("3. Choose 'Image Screensaver' and select the 'Pictures/Screensaver/cover.png' image.")
+                appendLine("3. Choose 'Image Screensaver' and select 'cover.png' (located in Screensaver/).")
                 append("4. Press the Boox physical Power button to lock and confirm your cover appears!")
             }
             EinkMonospaceBox(text = setupGuide)
         }
 
-        // Card 7: Diagnostics & Hardware Testing
-        EinkCard(title = "7. Diagnostics Suite") {
+        // Card 7: Sync Triggers, Quick Tile & Auto-Sync
+        EinkCard(title = "7. Sync Triggers, Quick Tile & Auto-Sync") {
+            Text(
+                text = "Choose how BooxCover updates the standby screensaver when reading in NeoReader.",
+                color = EinkBlack,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
+
+            // Sub-Section A: Quick Settings Tile (Recommended Default)
+            Text(
+                text = "Primary Trigger: Quick Settings Tile (Recommended)",
+                color = EinkBlack,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            Text(
+                text = "Swipe down the Boox Control Center and tap 'Sync Cover' for instantaneous 1-tap updates. Zero background battery consumption, completely immune to Boox App Freeze.",
+                color = EinkBlack,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+
+            EinkButton(
+                text = "Add 'Sync Cover' Tile to Control Center",
+                onClick = {
+                    BooxOptimizationLauncher.requestAddQuickSettingsTile(context) { _, msg ->
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
+                },
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+
+            val tileGuide = buildString {
+                appendLine("Manual Tile Setup:")
+                appendLine("1. Swipe down the Boox Control Center from top-right.")
+                appendLine("2. Tap the Pencil / Edit icon to customize quick tiles.")
+                append("3. Drag 'Sync Cover' into your active tiles.")
+            }
+            EinkMonospaceBox(text = tileGuide, modifier = Modifier.padding(bottom = 14.dp))
+
+            // Sub-Section B: Background Auto-Sync
+            Text(
+                text = "Secondary Trigger: Background Auto-Sync",
+                color = EinkBlack,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+
+            if (autoSyncController.isSupported) {
+                Text(
+                    text = "Monitors the Onyx database via ContentObserver with a 500ms debounce filter, updating the screensaver automatically whenever you switch books.",
+                    color = EinkBlack,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    EinkToggleOptionButton(
+                        text = "Tile Only (Default)",
+                        isSelected = !isAutoSyncEnabled,
+                        onClick = { onToggleAutoSync(false) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    EinkToggleOptionButton(
+                        text = "Auto-Sync (Background)",
+                        isSelected = isAutoSyncEnabled,
+                        onClick = { onToggleAutoSync(true) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                val telemetry = buildString {
+                    appendLine("Auto-Sync Setting : ${if (isAutoSyncEnabled) "ENABLED (Reboot Persistent)" else "DISABLED (Manual Tile Only)"}")
+                    appendLine("Foreground Service: ${if (isAutoSyncRunning) "RUNNING (Active)" else "STOPPED"}")
+                    appendLine("Battery Whitelist : ${if (isBatteryOptimizedWhitelisted) "UNRESTRICTED (Exempt from sleep kills)" else "OPTIMIZED (May be frozen by Boox)"}")
+                    appendLine("Last Sync Source  : ${syncHistory.lastSyncedTriggerSource ?: "None"}")
+                    append("Last Observer UUID: ${autoSyncController.lastProcessedUuid ?: "None"}")
+                }
+                EinkMonospaceBox(text = telemetry, modifier = Modifier.padding(bottom = 10.dp))
+
+                Text(
+                    text = "Boox App Freeze & Battery Optimization Guide:",
+                    color = EinkBlack,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+                val freezeGuide = buildString {
+                    appendLine("To prevent Boox OS from terminating BooxCover during sleep:")
+                    appendLine("1. Tap 'Battery Whitelist' below and verify BooxCover is exempt.")
+                    appendLine("2. To verify App Freeze: Go to Boox Home -> 'Apps' tab.")
+                    appendLine("3. Tap the Snowflake icon at top-right (or long-press BooxCover -> Manage).")
+                    append("4. Verify that Auto Freeze is turned OFF (default is OFF).")
+                }
+                EinkMonospaceBox(text = freezeGuide, modifier = Modifier.padding(bottom = 8.dp))
+
+                EinkButton(
+                    text = "Battery Whitelist",
+                    onClick = { BooxOptimizationLauncher.openBatteryOptimizationSettings(context) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
+                )
+            } else {
+                val playNote = buildString {
+                    appendLine("Google Play Compliance Note:")
+                    appendLine("Persistent background foreground services and all-files boot receivers are excluded from the Google Play build flavor.")
+                    append("Use the zero-battery Quick Settings Tile above for fast 1-tap screensaver updates.")
+                }
+                EinkMonospaceBox(text = playNote)
+            }
+        }
+
+        // Card 8: Diagnostics & Hardware Testing
+        EinkCard(title = "8. Diagnostics Suite") {
             Text(
                 text = "Run low-level ContentProvider, native screensaver sleep cache, and storage tests from Phase 0.",
                 color = EinkBlack,

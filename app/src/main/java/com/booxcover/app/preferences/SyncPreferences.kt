@@ -35,7 +35,8 @@ data class SyncHistoryRecord(
     val lastSyncedTimestampMillis: Long = 0L,
     val lastSyncedFileSizeBytes: Long = 0L,
     val lastSyncedWriteMethod: String? = null,
-    val lastSyncedMediaUri: String? = null
+    val lastSyncedMediaUri: String? = null,
+    val lastSyncedTriggerSource: String? = null
 )
 
 class SyncPreferences(private val context: Context) {
@@ -53,12 +54,17 @@ class SyncPreferences(private val context: Context) {
         const val KEY_LAST_SYNCED_SIZE_BYTES = "last_synced_size_bytes"
         const val KEY_LAST_SYNCED_WRITE_METHOD = "last_synced_write_method"
         const val KEY_LAST_SYNCED_MEDIA_URI = "last_synced_media_uri"
+        const val KEY_LAST_SYNCED_TRIGGER_SOURCE = "last_synced_trigger_source"
+        const val KEY_AUTO_SYNC_ENABLED = "auto_sync_enabled"
+        const val KEY_CACHED_PANEL_WIDTH = "cached_panel_width"
+        const val KEY_CACHED_PANEL_HEIGHT = "cached_panel_height"
 
         const val WALLPAPER_FILENAME = "fallback_wallpaper.img"
     }
 
     private val prefs by lazy {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        @Suppress("DEPRECATION")
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE or Context.MODE_MULTI_PROCESS)
     }
 
     fun loadConfig(): RenderConfig {
@@ -133,6 +139,27 @@ class SyncPreferences(private val context: Context) {
         }
     }
 
+    var isAutoSyncEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SYNC_ENABLED, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_AUTO_SYNC_ENABLED, value) }
+        }
+
+    fun setCachedPanelDimensions(width: Int, height: Int) {
+        if (width > 0 && height > 0) {
+            prefs.edit {
+                putInt(KEY_CACHED_PANEL_WIDTH, width)
+                putInt(KEY_CACHED_PANEL_HEIGHT, height)
+            }
+        }
+    }
+
+    fun getCachedPanelDimensions(): Pair<Int, Int>? {
+        val w = prefs.getInt(KEY_CACHED_PANEL_WIDTH, 0)
+        val h = prefs.getInt(KEY_CACHED_PANEL_HEIGHT, 0)
+        return if (w > 0 && h > 0) w to h else null
+    }
+
     @Suppress("unused")
     var lastSyncedBookUuid: String?
         get() = prefs.getString(KEY_LAST_SYNCED_UUID, null)
@@ -147,7 +174,8 @@ class SyncPreferences(private val context: Context) {
         timestampMillis: Long,
         fileSizeBytes: Long,
         writeMethod: String,
-        mediaUri: String?
+        mediaUri: String?,
+        triggerSource: String = "Manual In-App"
     ) {
         prefs.edit {
             putString(KEY_LAST_SYNCED_UUID, uuid)
@@ -157,6 +185,7 @@ class SyncPreferences(private val context: Context) {
             putLong(KEY_LAST_SYNCED_SIZE_BYTES, fileSizeBytes)
             putString(KEY_LAST_SYNCED_WRITE_METHOD, writeMethod)
             putString(KEY_LAST_SYNCED_MEDIA_URI, mediaUri)
+            putString(KEY_LAST_SYNCED_TRIGGER_SOURCE, triggerSource)
         }
     }
 
@@ -168,7 +197,8 @@ class SyncPreferences(private val context: Context) {
             lastSyncedTimestampMillis = prefs.getLong(KEY_LAST_SYNCED_TIMESTAMP, 0L),
             lastSyncedFileSizeBytes = prefs.getLong(KEY_LAST_SYNCED_SIZE_BYTES, 0L),
             lastSyncedWriteMethod = prefs.getString(KEY_LAST_SYNCED_WRITE_METHOD, null),
-            lastSyncedMediaUri = prefs.getString(KEY_LAST_SYNCED_MEDIA_URI, null)
+            lastSyncedMediaUri = prefs.getString(KEY_LAST_SYNCED_MEDIA_URI, null),
+            lastSyncedTriggerSource = prefs.getString(KEY_LAST_SYNCED_TRIGGER_SOURCE, null)
         )
     }
 

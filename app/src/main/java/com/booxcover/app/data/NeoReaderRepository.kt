@@ -2,6 +2,7 @@ package com.booxcover.app.data
 
 import android.content.Context
 import android.database.Cursor
+import android.util.Log
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -40,9 +41,11 @@ sealed interface BookQueryResult {
 class NeoReaderRepository(private val context: Context) {
 
     companion object {
+        private const val TAG = "NeoReaderRepository"
         const val ONYX_AUTHORITY = "com.onyx.content.database.ContentProvider"
         const val METADATA_URI_STRING = "content://$ONYX_AUTHORITY/Metadata"
-        const val STATS_URI_STRING = "content://$ONYX_AUTHORITY/OnyxStatisticsModel"
+        const val STATS_AUTHORITY = "com.onyx.kreader.statistics.provider"
+        const val STATS_URI_STRING = "content://$STATS_AUTHORITY/OnyxStatisticsModel"
         const val NEO_READER_PACKAGE = "com.onyx.kreader"
 
         /**
@@ -96,12 +99,48 @@ class NeoReaderRepository(private val context: Context) {
             null
         }
         val isProviderResolved = providerInfo != null
-
         val contentResolver = context.contentResolver
+
+        // Strategy 1: Instant detection via OnyxStatisticsModel (recorded right when NeoReader opens any book)
+        try {
+            val statsUri = STATS_URI_STRING.toUri()
+            val statsProjection = arrayOf("id", "type", "docId", "path", "title", "name", "author", "eventTime")
+            val statsSelection = "type = 0 AND (path IS NOT NULL OR docId IS NOT NULL)"
+            contentResolver.query(
+                statsUri,
+                statsProjection,
+                statsSelection,
+                null,
+                "id DESC LIMIT 1"
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val docIdCol = cursor.getColumnIndex("docId")
+                    val docId = if (docIdCol >= 0 && !cursor.isNull(docIdCol)) cursor.getString(docIdCol) else null
+                    val pathCol = cursor.getColumnIndex("path")
+                    val path = if (pathCol >= 0 && !cursor.isNull(pathCol)) cursor.getString(pathCol) else null
+
+                    // Query Metadata table to retrieve full book details (e.g. authors, cover extraction path)
+                    val fullMatch = queryBookByPathOrUuidInternal(path, docId)
+                    if (fullMatch != null) {
+                        return@withContext BookQueryResult.Success(fullMatch, cursor.count)
+                    }
+
+                    val fallbackBook = parseActiveBook(cursor, "OnyxStatisticsModel (Instant Open Event)")
+                    if (fallbackBook != null) {
+                        return@withContext BookQueryResult.Success(fallbackBook, cursor.count)
+                    }
+                }
+            }
+        } catch (se: SecurityException) {
+            Log.w(TAG, "SecurityException querying OnyxStatisticsModel: ${se.message}")
+        } catch (e: Exception) {
+            Log.d(TAG, "OnyxStatisticsModel strategy failed: ${e.message}")
+        }
+
         val metadataUri = METADATA_URI_STRING.toUri()
         val selection = "lastAccess IS NOT NULL AND nativeAbsolutePath IS NOT NULL"
 
-        // Strategy 1: Phase 0 verified optimal syntax ("lastAccess DESC LIMIT 1")
+        // Strategy 2: Primary query sorted by lastAccess DESC with LIMIT 1
         try {
             contentResolver.query(
                 metadataUri,
@@ -123,10 +162,10 @@ class NeoReaderRepository(private val context: Context) {
                 exceptionType = se.javaClass.simpleName
             )
         } catch (_: Exception) {
-            // Proceed to Strategy 2
+            // Proceed to Strategy 3
         }
 
-        // Strategy 2: Standard sort order without inline LIMIT ("lastAccess DESC")
+        // Strategy 3: Standard sort order without inline LIMIT ("lastAccess DESC")
         try {
             contentResolver.query(
                 metadataUri,
@@ -154,25 +193,11 @@ class NeoReaderRepository(private val context: Context) {
             )
         }
 
-        // Strategy 3: Unfiltered probe (in case lastAccess is null in test environments)
+        // Strategy 4: Unfiltered probe (in case lastAccess is null in test environments)
         try {
-            contentResolver.query(metadataUri, null, null, null, "lastAccess DESC")?.use { cursor ->
+            contentResolver.query(metadataUri, null, "nativeAbsolutePath IS NOT NULL", null, "lastAccess DESC")?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     val book = parseActiveBook(cursor, "Metadata (unfiltered fallback)")
-                    if (book != null) {
-                        return@withContext BookQueryResult.Success(book, cursor.count)
-                    }
-                }
-            }
-        } catch (_: Exception) {
-        }
-
-        // Strategy 4: Fallback to OnyxStatisticsModel
-        try {
-            val statsUri = STATS_URI_STRING.toUri()
-            contentResolver.query(statsUri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val book = parseActiveBook(cursor, "OnyxStatisticsModel (fallback)")
                     if (book != null) {
                         return@withContext BookQueryResult.Success(book, cursor.count)
                     }
@@ -188,6 +213,59 @@ class NeoReaderRepository(private val context: Context) {
         )
     }
 
+    /**
+     * Resolves an ActiveBook record by explicit file path or document UUID.
+     * Used when NeoReader broadcasts an event or when resolving an entry from OnyxStatisticsModel.
+     */
+    @Suppress("unused")
+    suspend fun queryBookByPathOrUuid(path: String? = null, uuid: String? = null): BookQueryResult = withContext(Dispatchers.IO) {
+        if (path.isNullOrBlank() && uuid.isNullOrBlank()) {
+            return@withContext queryActiveBook()
+        }
+
+        val directMatch = queryBookByPathOrUuidInternal(path, uuid)
+        if (directMatch != null) {
+            return@withContext BookQueryResult.Success(directMatch, 1)
+        }
+
+        // Fallback to queryActiveBook() if direct lookup fails
+        queryActiveBook()
+    }
+
+    fun queryBookByPathOrUuidInternal(path: String?, uuid: String?): ActiveBook? {
+        if (path.isNullOrBlank() && uuid.isNullOrBlank()) return null
+        val metadataUri = METADATA_URI_STRING.toUri()
+        val selection: String
+        val selectionArgs: Array<String>
+        if (!path.isNullOrBlank() && !uuid.isNullOrBlank()) {
+            selection = "nativeAbsolutePath = ? OR location = ? OR nocasePath = ? OR uuid = ?"
+            selectionArgs = arrayOf(path, path, path, uuid)
+        } else if (!path.isNullOrBlank()) {
+            selection = "nativeAbsolutePath = ? OR location = ? OR nocasePath = ?"
+            selectionArgs = arrayOf(path, path, path)
+        } else {
+            selection = "uuid = ?"
+            selectionArgs = arrayOf(uuid!!)
+        }
+
+        return try {
+            context.contentResolver.query(
+                metadataUri,
+                null,
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    parseActiveBook(cursor, "Metadata (Direct Match: path=$path, uuid=$uuid)")
+                } else null
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "queryBookByPathOrUuidInternal failed: ${e.message}")
+            null
+        }
+    }
+
     private fun parseActiveBook(cursor: Cursor, syntaxUsed: String): ActiveBook? {
         fun getStringSafe(colName: String): String? {
             val idx = cursor.getColumnIndex(colName)
@@ -199,7 +277,7 @@ class NeoReaderRepository(private val context: Context) {
             return if (idx >= 0 && !cursor.isNull(idx)) cursor.getLong(idx) else null
         }
 
-        val uuid = getStringSafe("uuid") ?: getStringSafe("guid") ?: getStringSafe("id") ?: ""
+        val uuid = getStringSafe("uuid") ?: getStringSafe("docId") ?: getStringSafe("guid") ?: getStringSafe("id") ?: ""
         val path = getStringSafe("nativeAbsolutePath") ?: getStringSafe("path") ?: getStringSafe("location")
 
         // If path is missing or blank, we cannot process this document
@@ -209,7 +287,11 @@ class NeoReaderRepository(private val context: Context) {
         val rawName = getStringSafe("name")
         val rawAuthors = getStringSafe("authors")
         val rawAuthor = getStringSafe("author")
-        val lastAccess = getLongSafe("lastAccess") ?: getLongSafe("lastModified") ?: getLongSafe("updatedAt") ?: 0L
+        val rawLastAccess = getLongSafe("lastAccess") ?: 0L
+        val rawUpdatedAt = getLongSafe("updatedAt") ?: 0L
+        val rawLastModified = getLongSafe("lastModified") ?: 0L
+        val rawEventTime = getLongSafe("eventTime") ?: 0L
+        val lastAccess = maxOf(rawLastAccess, rawUpdatedAt, rawEventTime).let { if (it > 0L) it else rawLastModified }
 
         val resolvedTitle = extractTitle(rawTitle, rawName, path)
         val resolvedAuthors = extractAuthors(rawAuthors, rawAuthor)

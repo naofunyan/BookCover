@@ -14,6 +14,8 @@ object BooxScreensaverLauncher {
     fun openScreensaverSettings(context: Context): Boolean {
         val pm = context.packageManager
         val candidateIntents = listOf(
+            Intent(Intent.ACTION_SET_WALLPAPER).setClassName("com.onyx", "com.onyx.common.screen.ui.WallpaperActivity"),
+            Intent().setClassName("com.onyx", "com.onyx.common.screen.ui.WallpaperActivity"),
             Intent().setClassName("com.onyx", "com.onyx.android.sdk.ui.activity.ScreensaverActivity"),
             Intent().setClassName("com.onyx.EasyLauncher", "com.onyx.EasyLauncher.activity.ScreensaverActivity"),
             Intent("android.settings.DREAM_SETTINGS"),
@@ -31,7 +33,7 @@ object BooxScreensaverLauncher {
         }
         Toast.makeText(
             context,
-            "Open the 'Screensaver' app from the Boox Apps screen and select Pictures/Screensaver/cover.png",
+            "Open the 'Screensaver' app from the Boox Apps screen and select Screensaver/cover.png",
             Toast.LENGTH_LONG
         ).show()
         return false
