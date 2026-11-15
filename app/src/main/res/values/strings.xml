@@ -7,4 +7,6 @@
     <string name="notification_channel_desc">Monitors NeoReader reading activity to update your standby screensaver automatically.</string>
     <string name="notification_title">BooxCover Standby Sync</string>
     <string name="notification_active_text">Monitoring NeoReader for active book changes</string>
+    <string name="shortcut_open_settings_short">Settings</string>
+    <string name="shortcut_open_settings_long">BooxCover Settings</string>
 </resources>

@@ -66,7 +66,7 @@ object StorageAccessorFactory {
         return if (flavor.equals("play", ignoreCase = true)) {
             SafStorageAccessor(appContext)
         } else {
-            DirectFileStorageAccessor(appContext)
+            DirectFileStorageAccessor(appContext, flavor.lowercase())
         }
     }
 }

@@ -1,0 +1,76 @@
+package com.booxcover.app.ui.screens
+
+import android.graphics.Bitmap
+import android.net.Uri
+import com.booxcover.app.data.BookQueryResult
+import com.booxcover.app.hardware.DeviceProfile
+import com.booxcover.app.pipeline.RenderedScreensaverResult
+import com.booxcover.app.preferences.FallbackMode
+import com.booxcover.app.preferences.MarginColor
+import com.booxcover.app.preferences.ProgressFormat
+import com.booxcover.app.preferences.ProgressOverlayStyle
+import com.booxcover.app.preferences.RenderConfig
+import com.booxcover.app.preferences.ScaleMode
+import com.booxcover.app.preferences.SyncHistoryRecord
+import com.booxcover.app.storage.SafGrantedFolder
+
+data class BooxCoverUiState(
+    val isAppEnabled: Boolean,
+    val profile: DeviceProfile,
+    val hasPermission: Boolean,
+    val permissionSummary: String,
+    val storageFlavor: String,
+    val bookResult: BookQueryResult?,
+    val isRefreshing: Boolean,
+    val renderConfig: RenderConfig,
+    val forceFallbackPreview: Boolean,
+    val renderedResult: RenderedScreensaverResult?,
+    val isRenderingPreview: Boolean,
+    val cropOffsetX: Float,
+    val cropOffsetY: Float,
+    val customWallpaperThumbnail: Bitmap?,
+    val customWallpaperDimensions: String?,
+    val customWallpaperSizeKb: Long,
+    val syncHistory: SyncHistoryRecord,
+    val fileExists: Boolean,
+    val fileSizeBytes: Long = 0L,
+    val isInSync: Boolean = false,
+    val isSyncing: Boolean,
+    val isNotOwnerConflict: Boolean,
+    val isAutoSyncSupported: Boolean,
+    val isAutoSyncEnabled: Boolean,
+    val isBatteryOptimizedWhitelisted: Boolean,
+    val isNaviBallSyncEnabled: Boolean = false,
+    val isQuickTileAdded: Boolean = false,
+    val grantedBookFolders: List<SafGrantedFolder> = emptyList(),
+    val selectedLanguageCode: String = "EN"
+)
+
+data class BooxCoverCallbacks(
+    val onToggleAppEnabled: (Boolean) -> Unit,
+    val onRefresh: () -> Unit,
+    val onRequestStoragePermission: () -> Unit,
+    val onToggleFallbackPreview: (Boolean) -> Unit,
+    val onCropOffsetChange: (Float, Float) -> Unit,
+    val onCropOffsetCommit: (Float, Float) -> Unit,
+    val onScaleModeChange: (ScaleMode, Boolean) -> Unit,
+    val onMarginColorChange: (MarginColor, Boolean) -> Unit,
+    val onFallbackModeChange: (FallbackMode) -> Unit,
+    val onToggleProgressOverlay: (Boolean) -> Unit,
+    val onProgressStyleChange: (ProgressOverlayStyle) -> Unit,
+    val onProgressFormatChange: (ProgressFormat) -> Unit,
+    val onPickWallpaper: () -> Unit,
+    val onRemoveWallpaper: () -> Unit,
+    val onSyncNow: () -> Unit,
+    val onToggleAutoSync: (Boolean) -> Unit,
+    val onAddQuickTile: () -> Unit,
+    val onOpenBooxScreensaverSettings: () -> Unit,
+    val onOpenBatteryWhitelist: () -> Unit,
+    val onOpenBooxAppManagement: () -> Unit = {},
+    val onToggleNaviBallSync: (Boolean) -> Unit = {},
+    val onOpenNaviBallSettings: () -> Unit = {},
+    val onOpenOnboarding: () -> Unit = {},
+    val onRemoveSafFolder: (Uri) -> Unit = {},
+    val onSelectLanguage: (String) -> Unit = {},
+    val onVersionBadgeTap: () -> Unit
+)

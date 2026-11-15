@@ -3,7 +3,6 @@ package com.booxcover.app.writer
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import java.io.File
 
 /**
  * Handles explicit system broadcasts to the Onyx Boox OS to notify screensaver and daydream changes.
@@ -43,14 +42,9 @@ object OnyxScreensaverNotifier {
                 return
             }
 
-            // Onyx copies the given file into Pictures/cover.png itself. Hand it a private staging
-            // copy so it never copies the live file onto itself.
-            val staged = try {
-                val dst = File(context.getExternalFilesDir(null), "cover.png")
-                File(filePath).copyTo(dst, overwrite = true)
-                dst.absolutePath
-            } catch (_: Exception) { filePath }
-            @Suppress("NAME_SHADOWING") val filePath = staged
+            // Pass the public Pictures/cover.png path directly. Onyx SetAsFixedImageScreensaverAction
+            // checks FileUtils.fileExist(Pictures/cover.png) and skips FileCopyRequest when it already
+            // exists, whereas staging into Android/data/<pkg>/files/ fails with EACCES under Scoped Storage.
 
             // 1. Tell Onyx system to register the fixed image screensaver in key_carousel_images
             val screensaverIntent = Intent("onyx.action.SCREENSAVER").apply {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Translucent launcher host prevents Android 12+ WindowManager from drawing a cold-start
+      icon Splash Screen when NaviBall triggers a silent 1-tap sync through MainActivity.
+    -->
+    <style name="Theme.BooxCover.TranslucentHost" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

@@ -2,6 +2,7 @@ package com.booxcover.app.storage
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.UriPermission
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -9,14 +10,42 @@ import android.provider.DocumentsContract
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
+import org.json.JSONArray
 import java.io.File
 import java.io.InputStream
+
+data class SafGrantedFolder(
+    val uri: Uri,
+    val treeDocId: String,
+    val displayLabel: String
+)
 
 class SafStorageAccessor(private val context: Context) : StorageAccessor {
 
     companion object {
         const val PREFS_NAME = "booxcover_storage_prefs"
         const val KEY_SAF_TREE_URI = "saf_tree_uri"
+        const val KEY_SAF_TREE_URIS = "saf_tree_uris"
+
+        /**
+         * Formats a SAF tree document ID (e.g. "primary:Books" or "4A21-0000:Manga")
+         * into a clean user-facing path label.
+         */
+        fun formatTreeDocIdLabel(treeDocId: String): String {
+            val colonIdx = treeDocId.indexOf(':')
+            val volume = if (colonIdx >= 0) treeDocId.substring(0, colonIdx) else treeDocId
+            val subPath = if (colonIdx >= 0) treeDocId.substring(colonIdx + 1).trim('/') else ""
+            val volumeLabel = if (volume.equals("primary", ignoreCase = true)) {
+                if (subPath.isNotEmpty()) "Internal" else "Internal Storage"
+            } else {
+                "SD ($volume)"
+            }
+            return if (subPath.isNotEmpty()) {
+                "$volumeLabel / $subPath"
+            } else {
+                volumeLabel
+            }
+        }
 
         /**
          * Pure function to resolve relative path segments between a nativeAbsolutePath
@@ -69,54 +98,128 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
 
     override val flavorName: String = "play"
 
-    fun getSavedTreeUri(): Uri? {
+    fun getSavedTreeUris(): List<Uri> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val uriStr = prefs.getString(KEY_SAF_TREE_URI, null) ?: return null
-        return try {
-            uriStr.toUri()
-        } catch (_: Exception) {
-            null
+        val result = mutableListOf<Uri>()
+        val seen = mutableSetOf<String>()
+
+        val jsonStr = prefs.getString(KEY_SAF_TREE_URIS, null)
+        if (!jsonStr.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(jsonStr)
+                for (i in 0 until arr.length()) {
+                    val raw = arr.optString(i, "")
+                    if (raw.isNotBlank() && seen.add(raw)) {
+                        runCatching { raw.toUri() }.getOrNull()?.let { result.add(it) }
+                    }
+                }
+            } catch (_: Exception) {
+            }
         }
+
+        // Backward compatibility migration for single KEY_SAF_TREE_URI
+        val legacyRaw = prefs.getString(KEY_SAF_TREE_URI, null)
+        if (!legacyRaw.isNullOrBlank() && seen.add(legacyRaw)) {
+            runCatching { legacyRaw.toUri() }.getOrNull()?.let { result.add(it) }
+        }
+
+        return result
     }
 
     fun saveTreeUri(uri: Uri) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit { putString(KEY_SAF_TREE_URI, uri.toString()) }
+        addTreeUri(uri)
     }
 
-    override fun hasStoragePermission(): Boolean {
-        val saved = getSavedTreeUri() ?: return false
-        val persistedList: List<UriPermission> = context.contentResolver.persistedUriPermissions
-        return persistedList.any { it.uri == saved && it.isReadPermission }
+    fun addTreeUri(uri: Uri) {
+        val existing = getSavedTreeUris().map { it.toString() }.toMutableList()
+        val uriStr = uri.toString()
+        if (!existing.contains(uriStr)) {
+            existing.add(uriStr)
+        }
+        persistTreeUriStrings(existing)
     }
+
+    fun removeTreeUri(uri: Uri) {
+        val uriStr = uri.toString()
+        val remaining = getSavedTreeUris().map { it.toString() }.filter { it != uriStr }
+        persistTreeUriStrings(remaining)
+        try {
+            context.contentResolver.releasePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun persistTreeUriStrings(uriStrings: List<String>) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val arr = JSONArray()
+        uriStrings.forEach { arr.put(it) }
+        prefs.edit {
+            putString(KEY_SAF_TREE_URIS, arr.toString())
+            if (uriStrings.isNotEmpty()) {
+                putString(KEY_SAF_TREE_URI, uriStrings.first())
+            } else {
+                remove(KEY_SAF_TREE_URI)
+            }
+        }
+    }
+
+    fun getGrantedFolders(): List<SafGrantedFolder> {
+        val saved = getSavedTreeUris()
+        if (saved.isEmpty()) return emptyList()
+
+        val persistedList: List<UriPermission> = context.contentResolver.persistedUriPermissions
+        val activeUris = persistedList.filter { it.isReadPermission }.map { it.uri }.toSet()
+
+        return saved.mapNotNull { uri ->
+            if (uri !in activeUris) return@mapNotNull null
+            val treeDocId = try {
+                DocumentsContract.getTreeDocumentId(uri)
+            } catch (_: Exception) {
+                null
+            } ?: return@mapNotNull null
+            SafGrantedFolder(
+                uri = uri,
+                treeDocId = treeDocId,
+                displayLabel = formatTreeDocIdLabel(treeDocId)
+            )
+        }
+    }
+
+    override fun hasStoragePermission(): Boolean = getGrantedFolders().isNotEmpty()
 
     override fun getPermissionSummary(): String {
-        val saved = getSavedTreeUri()
-        return if (saved != null && hasStoragePermission()) {
-            "SAF Tree Granted: ${saved.lastPathSegment ?: saved.toString()}"
+        val folders = getGrantedFolders()
+        return if (folders.isNotEmpty()) {
+            "SAF Folders (${folders.size}): ${folders.joinToString(", ") { it.displayLabel }}"
         } else {
-            "SAF Tree Picker: NOT CONFIGURED"
+            "SAF Folder Picker: NOT CONFIGURED"
         }
     }
 
     /**
-     * Resolves a native path to a DocumentFile content Uri by traversing the granted tree.
+     * Resolves a native path to a DocumentFile content Uri by checking all granted SAF folders.
      */
     private fun resolveDocumentFile(path: String): DocumentFile? {
-        val treeUri = getSavedTreeUri() ?: return null
-        val treeDocId = try {
-            DocumentsContract.getTreeDocumentId(treeUri)
-        } catch (_: Exception) {
-            return null
-        } ?: return null
-
-        val segments = resolveRelativeSegments(path, treeDocId) ?: return null
-        var current: DocumentFile = DocumentFile.fromTreeUri(context, treeUri) ?: return null
-
-        for (segment in segments) {
-            current = current.findFile(segment) ?: return null
+        for (folder in getGrantedFolders()) {
+            val segments = resolveRelativeSegments(path, folder.treeDocId) ?: continue
+            var current: DocumentFile = DocumentFile.fromTreeUri(context, folder.uri) ?: continue
+            var matched = true
+            for (segment in segments) {
+                val child = current.findFile(segment)
+                if (child == null) {
+                    matched = false
+                    break
+                }
+                current = child
+            }
+            if (matched) {
+                return current
+            }
         }
-        return current
+        return null
     }
 
     override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? {
@@ -143,44 +246,36 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
     }
 
     override fun probeFileAccess(path: String): FileProbeResult {
-        val savedUri = getSavedTreeUri()
-        if (savedUri == null || !hasStoragePermission()) {
+        val folders = getGrantedFolders()
+        if (folders.isEmpty()) {
             return FileProbeResult(
                 isReadable = false,
                 fileSizeBytes = -1L,
                 canOpenDescriptor = false,
-                statusMessage = "SAF tree root has not been selected or persistable permission was lost"
+                statusMessage = "No book folder selected or persistable SAF permission was lost"
             )
         }
 
-        val treeDocId = try {
-            DocumentsContract.getTreeDocumentId(savedUri)
-        } catch (e: Exception) {
-            return FileProbeResult(
-                isReadable = false,
-                fileSizeBytes = -1L,
-                canOpenDescriptor = false,
-                statusMessage = "Failed to parse tree document ID: ${e.message}"
-            )
+        val matchingFolders = folders.mapNotNull { folder ->
+            resolveRelativeSegments(path, folder.treeDocId)?.let { segments -> folder to segments }
         }
-
-        val segments = resolveRelativeSegments(path, treeDocId)
-        if (segments == null) {
+        if (matchingFolders.isEmpty()) {
             return FileProbeResult(
                 isReadable = false,
                 fileSizeBytes = -1L,
                 canOpenDescriptor = false,
-                statusMessage = "Book path ($path) is outside granted tree volume ($treeDocId)"
+                statusMessage = "Book path ($path) is outside granted folders (${folders.joinToString { it.displayLabel }})"
             )
         }
 
         val docFile = resolveDocumentFile(path)
         if (docFile == null || !docFile.exists()) {
+            val expectedSegs = matchingFolders.first().second.joinToString("/")
             return FileProbeResult(
                 isReadable = false,
                 fileSizeBytes = -1L,
                 canOpenDescriptor = false,
-                statusMessage = "DocumentFile could not be found along path: ${segments.joinToString("/")}"
+                statusMessage = "DocumentFile could not be found along path: $expectedSegs"
             )
         }
 

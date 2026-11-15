@@ -1,9 +1,13 @@
 package com.booxcover.app.service
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
@@ -61,9 +65,35 @@ object BooxOptimizationLauncher {
     }
 
     /**
-     * Opens the system Battery Optimization whitelist screen.
+     * Prompts directly to exempt BooxCover from battery optimization when the direct
+     * permission is declared (GitHub / F-Droid builds), or opens BooxCover's App Info
+     * (App battery usage -> Unrestricted) on Android 12+ where the global Battery
+     * optimization list hides third-party apps.
      */
+    @SuppressLint("BatteryLife")
     fun openBatteryOptimizationSettings(context: Context): Boolean {
+        val hasDirectPermission = context.packageManager.checkPermission(
+            Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            context.packageName
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasDirectPermission && !isIgnoringBatteryOptimizations(context)) {
+            val directIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(directIntent)
+                return true
+            } catch (_: Exception) {
+                // Fall through to App Info / legacy list below
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return openAppDetails(context)
+        }
+
         return try {
             val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -71,7 +101,6 @@ object BooxOptimizationLauncher {
             context.startActivity(intent)
             true
         } catch (_: Exception) {
-            // Fall back to opening app info
             openAppDetails(context)
         }
     }
@@ -126,6 +155,67 @@ object BooxOptimizationLauncher {
                 false,
                 "On Android 12 and below, swipe down the Boox Control Center, tap the Edit/Pencil icon, and drag 'Sync Cover' into your active tiles."
             )
+        }
+    }
+
+    /**
+     * Opens Boox App Management (containing App Freeze) hosted inside Onyx's standalone
+     * SettingContainerActivity so pressing Back returns cleanly to BooxCover instead of the
+     * Boox Home Launcher. Falls back to the generic action, legacy AppManagementActivity,
+     * or standard Android App Info.
+     */
+    fun openBooxAppManagement(context: Context): Boolean {
+        val candidates = listOf(
+            Intent("com.onyx.app.freeze.page").setClassName(
+                "com.onyx",
+                "com.onyx.common.setting.ui.SettingContainerActivity"
+            ),
+            Intent("com.onyx.app.freeze.page"),
+            Intent("onyx.settings.action.application"),
+            Intent("onyx.settings.action.app.management")
+        )
+        for (candidate in candidates) {
+            if (tryStartActivity(context, candidate)) {
+                return true
+            }
+        }
+        return openAppDetails(context)
+    }
+
+    /**
+     * Opens Boox NaviBall Settings directly (verified exported on Onyx firmware).
+     */
+    fun openNaviBallSettings(context: Context): Boolean {
+        val candidates = listOf(
+            Intent().setClassName(
+                "com.onyx.floatingbutton",
+                "com.onyx.floatingbutton.FloatButtonSettingActivity"
+            ),
+            Intent("android.service.quicksettings.action.QS_TILE_PREFERENCES").apply {
+                setPackage("com.onyx.floatingbutton")
+            }
+        )
+        for (candidate in candidates) {
+            if (tryStartActivity(context, candidate)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun tryStartActivity(context: Context, intent: Intent): Boolean {
+        return try {
+            if (context !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (intent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(intent)
+                true
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 }

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      Android 11+ (API 30+) Package Visibility declarations required to query
+      Onyx NeoReader and the Onyx database ContentProvider from a non-system app.
+    -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <queries>
+        <package android:name="com.onyx.kreader" />
+        <package android:name="com.onyx" />
+        <package android:name="com.onyx.android.ksync" />
+        <package android:name="com.onyx.EasyLauncher" />
+        <provider android:authorities="com.onyx.content.database.ContentProvider" />
+        <provider android:authorities="com.onyx.kreader.statistics.provider" />
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".Phase0DiagnosticActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+
+        <!--
+          Invisible transient trampoline activity invoked by QuickSyncTileService.
+          Collapses notification shade and guarantees NeoReader Activity pauses,
+          flushing its active book metadata to SQLite before sync execution.
+        -->
+        <activity
+            android:name=".service.SyncTrampolineActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:launchMode="singleTask" />
+
+        <!-- Quick Settings Tile for Boox Control Center (Ships in both flavors) -->
+        <service
+            android:name=".service.QuickSyncTileService"
+            android:icon="@drawable/ic_qs_sync_cover"
+            android:label="@string/qs_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+    </application>
+
+</manifest>

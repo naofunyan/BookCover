@@ -58,7 +58,7 @@ class QuickSyncTileService : TileService() {
         try {
             val syncPrefs = SyncPreferences(applicationContext)
             val controller = AutoSyncControllerFactory.create(applicationContext)
-            if (syncPrefs.isAutoSyncEnabled && !controller.isRunning) {
+            if (syncPrefs.isAppEnabled && syncPrefs.isAutoSyncEnabled && !controller.isRunning) {
                 Log.i(TAG, "Quick Settings Watchdog: Auto-Sync is enabled but service is stopped. Reviving...")
                 controller.start()
             }
@@ -72,9 +72,20 @@ class QuickSyncTileService : TileService() {
         super.onClick()
         Log.i(TAG, "Quick Settings Tile clicked. isSyncing=$isSyncing")
 
+        val syncPrefs = SyncPreferences(applicationContext)
+        if (!syncPrefs.isAppEnabled) {
+            applyTileState(
+                state = Tile.STATE_INACTIVE,
+                label = "BooxCover Off",
+                subtitle = "App is turned off"
+            )
+            showToast("BooxCover is OFF — turn it ON in the app", Toast.LENGTH_LONG)
+            openAppAndCollapse(CARD_OUTPUT)
+            return
+        }
+
         // Ensure background service is running if auto-sync is enabled
         try {
-            val syncPrefs = SyncPreferences(applicationContext)
             val controller = AutoSyncControllerFactory.create(applicationContext)
             if (syncPrefs.isAutoSyncEnabled && !controller.isRunning) {
                 controller.start()
@@ -163,6 +174,14 @@ class QuickSyncTileService : TileService() {
                             showToast("Open a book in NeoReader first", Toast.LENGTH_LONG)
                             openAppAndCollapse(CARD_ACTIVE_BOOK)
                         }
+                        is HeadlessSyncResult.AppDisabled -> {
+                            applyTileState(
+                                state = Tile.STATE_INACTIVE,
+                                label = "BooxCover Off",
+                                subtitle = "App is turned off"
+                            )
+                            showToast("BooxCover is OFF — turn it ON in the app", Toast.LENGTH_LONG)
+                        }
                         is HeadlessSyncResult.Failure -> {
                             applyTileState(
                                 state = Tile.STATE_INACTIVE,
@@ -220,14 +239,22 @@ class QuickSyncTileService : TileService() {
             }
         } else {
             val syncPrefs = SyncPreferences(this)
-            val history = syncPrefs.loadSyncHistory()
-            val writer = ScreensaverWriter(this)
-            val fileStatus = writer.inspectExistingScreensaverFile()
+            if (!syncPrefs.isAppEnabled) {
+                tile.state = Tile.STATE_INACTIVE
+                tile.label = "BooxCover Off"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    tile.subtitle = "App is turned off"
+                }
+            } else {
+                val history = syncPrefs.loadSyncHistory()
+                val writer = ScreensaverWriter(this)
+                val fileStatus = writer.inspectExistingScreensaverFile()
 
-            tile.state = if (fileStatus.exists) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            tile.label = getString(R.string.qs_tile_label)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = history.lastSyncedBookTitle ?: "Tap to update"
+                tile.state = if (fileStatus.exists) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+                tile.label = getString(R.string.qs_tile_label)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    tile.subtitle = history.lastSyncedBookTitle ?: "Tap to update"
+                }
             }
         }
 

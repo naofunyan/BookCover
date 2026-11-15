@@ -31,9 +31,10 @@ object BooxScreensaverLauncher {
                 }
             } catch (_: Exception) {}
         }
+        val targetPath = "Pictures/cover.png"
         Toast.makeText(
             context,
-            "Open the 'Screensaver' app from the Boox Apps screen and select Screensaver/cover.png",
+            "Open the 'Screensaver' app from the Boox Apps screen and select $targetPath",
             Toast.LENGTH_LONG
         ).show()
         return false

@@ -1,5 +1,6 @@
 package com.booxcover.app.renderer
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,9 +11,14 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withTranslation
+import com.booxcover.app.R
+import com.booxcover.app.data.ReadingProgress
 import com.booxcover.app.preferences.MarginColor
+import com.booxcover.app.preferences.ProgressFormat
+import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.ScaleMode
 
 data class PlacementRect(
@@ -116,6 +122,21 @@ object EinkCanvasRenderer {
     }
 
     /**
+     * Loads the bundled Atkinson Hyperlegible font family for typographic cover rendering.
+     * Returns (regular, bold, italic) and gracefully falls back to nulls in headless JVM tests.
+     */
+    fun loadTypographicTypefaces(context: Context): Triple<Typeface?, Typeface?, Typeface?> {
+        return try {
+            val regular = ResourcesCompat.getFont(context, R.font.atkinson_hyperlegible_regular)
+            val bold = ResourcesCompat.getFont(context, R.font.atkinson_hyperlegible_bold)
+            val italic = ResourcesCompat.getFont(context, R.font.atkinson_hyperlegible_italic)
+            Triple(regular, bold, italic)
+        } catch (_: Exception) {
+            Triple(null, null, null)
+        }
+    }
+
+    /**
      * Procedurally synthesizes a high-contrast minimalist typographic book cover
      * for documents without embedded cover artwork.
      */
@@ -125,7 +146,10 @@ object EinkCanvasRenderer {
         formatBadge: String,
         panelWidth: Int,
         panelHeight: Int,
-        marginColor: MarginColor
+        marginColor: MarginColor,
+        regularTypeface: Typeface? = null,
+        boldTypeface: Typeface? = null,
+        italicTypeface: Typeface? = null
     ): Bitmap {
         val targetBitmap = createBitmap(panelWidth, panelHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(targetBitmap)
@@ -177,7 +201,7 @@ object EinkCanvasRenderer {
         val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = grayColor
             textSize = panelWidth * 0.024f
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            typeface = boldTypeface ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val badgeText = "BOOXCOVER • ${formatBadge.uppercase().trim().ifEmpty { "STANDBY" }}"
@@ -206,7 +230,7 @@ object EinkCanvasRenderer {
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = fgColor
             textSize = titleTextSize
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            typeface = boldTypeface ?: Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
 
         val titleLayout = createStaticLayout(cleanTitle, titlePaint, contentWidth)
@@ -236,7 +260,7 @@ object EinkCanvasRenderer {
             val authorPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = fgColor
                 textSize = panelWidth * 0.034f
-                typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+                typeface = italicTypeface ?: Typeface.create(Typeface.SERIF, Typeface.ITALIC)
             }
             val authorLayout = createStaticLayout(cleanAuthor, authorPaint, contentWidth)
             val authorTop = dividerY + panelHeight * 0.04f
@@ -249,11 +273,220 @@ object EinkCanvasRenderer {
         val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = grayColor
             textSize = panelWidth * 0.020f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            typeface = regularTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
         val footerY = panelHeight - innerMargin - panelHeight * 0.04f
         canvas.drawText("NEOREADER ACTIVE DOCUMENT", panelWidth / 2f, footerY, footerPaint)
+
+        return targetBitmap
+    }
+
+    /**
+     * Renders a simple, light paper-style starter cover.png so users can easily spot it
+     * in Boox Wallpaper Settings while keeping the standby screen calm and editorial
+     * until their first NeoReader book cover syncs.
+     */
+    fun renderStarterOnboardingCover(
+        panelWidth: Int,
+        panelHeight: Int,
+        boldTypeface: Typeface? = null,
+        regularTypeface: Typeface? = null
+    ): Bitmap {
+        val targetBitmap = createBitmap(panelWidth, panelHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(targetBitmap)
+
+        val unit = minOf(panelWidth, panelHeight).toFloat()
+        val inkBlack = Color.rgb(17, 17, 17)
+        val inkCharcoal = Color.rgb(68, 68, 68)
+        val inkMuted = Color.rgb(122, 118, 110)
+        val ruleWarmGray = Color.rgb(194, 190, 182)
+        val paperBg = Color.rgb(248, 246, 241)
+
+        // Warm E-Ink paper background
+        canvas.drawColor(paperBg)
+
+        // Clean editorial flyleaf margins & subtle left spine crease
+        val outerMargin = unit * 0.060f
+        val innerMargin = unit * 0.082f
+        val outerStroke = (unit * 0.0038f).coerceAtLeast(3f)
+        val hairlineStroke = (unit * 0.0018f).coerceAtLeast(1.5f)
+
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.SQUARE
+            strokeJoin = Paint.Join.MITER
+        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
+        // Outer charcoal paper border
+        strokePaint.color = inkBlack
+        strokePaint.strokeWidth = outerStroke
+        canvas.drawRect(
+            outerMargin,
+            outerMargin,
+            panelWidth - outerMargin,
+            panelHeight - outerMargin,
+            strokePaint
+        )
+
+        // Inner quiet hairline frame
+        strokePaint.color = ruleWarmGray
+        strokePaint.strokeWidth = hairlineStroke
+        canvas.drawRect(
+            innerMargin,
+            innerMargin,
+            panelWidth - innerMargin,
+            panelHeight - innerMargin,
+            strokePaint
+        )
+
+        val centerX = panelWidth / 2f
+
+        // 1. Quiet editorial header badge + short rule
+        val headerY = innerMargin + panelHeight * 0.085f
+        val headerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkCharcoal
+            textSize = unit * 0.025f
+            typeface = boldTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.20f
+        }
+        canvas.drawText("BOOXCOVER", centerX, headerY, headerPaint)
+
+        strokePaint.color = ruleWarmGray
+        strokePaint.strokeWidth = hairlineStroke
+        val ruleHalf = unit * 0.075f
+        val ruleY = headerY + panelHeight * 0.022f
+        canvas.drawLine(centerX - ruleHalf, ruleY, centerX + ruleHalf, ruleY, strokePaint)
+
+        // 2. Minimalist line-art open book emblem (centered)
+        val emblemW = unit * 0.24f
+        val emblemH = emblemW * 0.72f
+        val emblemTop = panelHeight * 0.28f
+        val emblemLeft = centerX - emblemW / 2f
+        val emblemRight = centerX + emblemW / 2f
+        val emblemBottom = emblemTop + emblemH
+        val iconStroke = (unit * 0.0055f).coerceAtLeast(3.5f)
+
+        // Crisp white pages fill behind line-art book
+        fillPaint.color = Color.WHITE
+        canvas.drawRect(emblemLeft, emblemTop, emblemRight, emblemBottom, fillPaint)
+
+        // Outer open-book frame & center spine
+        strokePaint.color = inkBlack
+        strokePaint.strokeWidth = iconStroke
+        canvas.drawRect(emblemLeft, emblemTop, emblemRight, emblemBottom, strokePaint)
+        canvas.drawLine(centerX, emblemTop, centerX, emblemBottom, strokePaint)
+
+        // Subtle left-page text rules
+        strokePaint.color = inkMuted
+        strokePaint.strokeWidth = hairlineStroke * 1.4f
+        val leftPad = emblemW * 0.11f
+        val leftEnd = centerX - emblemW * 0.10f
+        for (i in 0..2) {
+            val lineY = emblemTop + emblemH * (0.30f + i * 0.19f)
+            val endX = if (i == 2) leftEnd - emblemW * 0.10f else leftEnd
+            canvas.drawLine(emblemLeft + leftPad, lineY, endX, lineY, strokePaint)
+        }
+
+        // Right-page minimalist cover placeholder & bookmark ribbon
+        val rightBoxLeft = centerX + emblemW * 0.11f
+        val rightBoxRight = emblemRight - emblemW * 0.11f
+        val rightBoxTop = emblemTop + emblemH * 0.24f
+        val rightBoxBottom = emblemBottom - emblemH * 0.24f
+        strokePaint.color = inkBlack
+        strokePaint.strokeWidth = (iconStroke * 0.65f).coerceAtLeast(2f)
+        canvas.drawRect(rightBoxLeft, rightBoxTop, rightBoxRight, rightBoxBottom, strokePaint)
+
+        // Solid ink bookmark tab on top-right spine
+        fillPaint.color = inkBlack
+        val tabLeft = centerX + emblemW * 0.06f
+        val tabRight = tabLeft + emblemW * 0.09f
+        canvas.drawRect(tabLeft, emblemTop, tabRight, emblemTop + emblemH * 0.18f, fillPaint)
+
+        // 3. Calm editorial title & subtitle
+        val contentWidth = (panelWidth - innerMargin * 2f - unit * 0.12f).toInt().coerceAtLeast(160)
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkBlack
+            textSize = unit * 0.060f
+            typeface = boldTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val titleLayout = createStaticLayout("Ready to Sync", titlePaint, contentWidth)
+        val titleTop = panelHeight * 0.47f
+        canvas.withTranslation(centerX - contentWidth / 2f, titleTop) {
+            titleLayout.draw(canvas)
+        }
+
+        val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkCharcoal
+            textSize = unit * 0.030f
+            typeface = regularTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val subtitleLayout = StaticLayout.Builder
+            .obtain(
+                "Open any book in NeoReader\nto display its cover here.",
+                0,
+                "Open any book in NeoReader\nto display its cover here.".length,
+                subtitlePaint,
+                contentWidth
+            )
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setLineSpacing(0f, 1.30f)
+            .setIncludePad(false)
+            .build()
+        val subtitleTop = titleTop + titleLayout.height + panelHeight * 0.028f
+        canvas.withTranslation(centerX - contentWidth / 2f, subtitleTop) {
+            subtitleLayout.draw(canvas)
+        }
+
+        // 4. Clean tactile outlined filename tag: cover.png
+        val pillWidth = unit * 0.36f
+        val pillHeight = unit * 0.072f
+        val pillLeft = centerX - pillWidth / 2f
+        val pillTop = panelHeight * 0.72f
+        val pillShadow = (unit * 0.0055f).coerceAtLeast(4f)
+
+        fillPaint.color = inkBlack
+        canvas.drawRect(
+            pillLeft + pillShadow,
+            pillTop + pillShadow,
+            pillLeft + pillWidth + pillShadow,
+            pillTop + pillHeight + pillShadow,
+            fillPaint
+        )
+        fillPaint.color = Color.WHITE
+        canvas.drawRect(pillLeft, pillTop, pillLeft + pillWidth, pillTop + pillHeight, fillPaint)
+        strokePaint.color = inkBlack
+        strokePaint.strokeWidth = (unit * 0.0032f).coerceAtLeast(2.5f)
+        canvas.drawRect(pillLeft, pillTop, pillLeft + pillWidth, pillTop + pillHeight, strokePaint)
+
+        val pillPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkBlack
+            textSize = unit * 0.031f
+            typeface = boldTypeface ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val fontMetrics = pillPaint.fontMetrics
+        val textCenterY = pillTop + pillHeight / 2f - (fontMetrics.ascent + fontMetrics.descent) / 2f
+        canvas.drawText("cover.png", centerX, textCenterY, pillPaint)
+
+        // 5. Quiet footer mark
+        val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = inkMuted
+            textSize = unit * 0.019f
+            typeface = regularTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.14f
+        }
+        canvas.drawText(
+            "INITIAL SCREENSAVER",
+            centerX,
+            panelHeight - innerMargin - panelHeight * 0.045f,
+            footerPaint
+        )
 
         return targetBitmap
     }
@@ -264,5 +497,181 @@ object EinkCanvasRenderer {
             .setLineSpacing(0f, 1.15f)
             .setIncludePad(false)
             .build()
+    }
+
+    /**
+     * Draws a crisp 1-bit E-Ink reading progress overlay onto the screensaver bitmap.
+     */
+    fun renderProgressOverlay(
+        bitmap: Bitmap,
+        progress: ReadingProgress,
+        style: ProgressOverlayStyle,
+        format: ProgressFormat,
+        boldTypeface: Typeface? = null
+    ) {
+        val w = bitmap.width.toFloat()
+        val h = bitmap.height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val canvas = Canvas(bitmap)
+        val unit = minOf(w, h)
+        val stroke = (unit * 0.003f).coerceAtLeast(2f)
+        val shadowOffset = (unit * 0.0045f).coerceAtLeast(3f)
+        val label = progress.formatted(format)
+        val fraction = progress.fraction
+
+        val fillWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            this.style = Paint.Style.FILL
+        }
+        val fillBlack = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            this.style = Paint.Style.FILL
+        }
+        val borderBlack = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            this.style = Paint.Style.STROKE
+            strokeWidth = stroke
+        }
+        val typefaceMonoBold = boldTypeface ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+
+        when (style) {
+            ProgressOverlayStyle.EDGE_BAR -> {
+                val barH = (h * 0.012f).coerceAtLeast(10f)
+                val top = h - barH
+                canvas.drawRect(0f, top, w, h, fillWhite)
+                canvas.drawRect(0f, top, w * fraction, h, fillBlack)
+                canvas.drawLine(0f, top + stroke / 2f, w, top + stroke / 2f, borderBlack)
+            }
+            ProgressOverlayStyle.CORNER_PILL -> {
+                val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    textSize = unit * 0.032f
+                    typeface = typefaceMonoBold
+                }
+                val padX = unit * 0.022f
+                val padY = unit * 0.012f
+                val margin = unit * 0.035f
+                val textBounds = Rect()
+                textPaint.getTextBounds(label, 0, label.length, textBounds)
+                val boxW = textBounds.width() + padX * 2f
+                val boxH = textBounds.height() + padY * 2f
+                val right = w - margin
+                val bottom = h - margin
+                val left = right - boxW
+                val top = bottom - boxH
+
+                canvas.drawRect(
+                    left + shadowOffset,
+                    top + shadowOffset,
+                    right + shadowOffset,
+                    bottom + shadowOffset,
+                    fillBlack
+                )
+                canvas.drawRect(left, top, right, bottom, fillWhite)
+                drawInsetBorder(canvas, left, top, right, bottom, borderBlack)
+                val textX = left + (boxW - textPaint.measureText(label)) / 2f
+                val textY = top + boxH / 2f - (textBounds.top + textBounds.bottom) / 2f
+                canvas.drawText(label, textX, textY, textPaint)
+            }
+            ProgressOverlayStyle.FOOTER -> {
+                val footerH = (h * 0.038f).coerceAtLeast(36f)
+                val top = h - footerH
+                canvas.drawRect(0f, top, w, h, fillWhite)
+                canvas.drawLine(0f, top + stroke / 2f, w, top + stroke / 2f, borderBlack)
+
+                val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    textSize = unit * 0.028f
+                    typeface = typefaceMonoBold
+                }
+                val padX = unit * 0.035f
+                val gap = unit * 0.025f
+                val textBounds = Rect()
+                textPaint.getTextBounds(label, 0, label.length, textBounds)
+                val textWidth = textPaint.measureText(label)
+                val textX = w - padX - textWidth
+                val textY = top + footerH / 2f - (textBounds.top + textBounds.bottom) / 2f
+                canvas.drawText(label, textX, textY, textPaint)
+
+                val trackRight = textX - gap
+                val trackLeft = padX
+                if (trackRight > trackLeft + unit * 0.05f) {
+                    val trackH = (unit * 0.011f).coerceAtLeast(8f)
+                    val trackTop = top + (footerH - trackH) / 2f
+                    val trackBottom = trackTop + trackH
+                    canvas.drawRect(trackLeft, trackTop, trackRight, trackBottom, fillWhite)
+                    canvas.drawRect(
+                        trackLeft,
+                        trackTop,
+                        trackLeft + (trackRight - trackLeft) * fraction,
+                        trackBottom,
+                        fillBlack
+                    )
+                    drawInsetBorder(canvas, trackLeft, trackTop, trackRight, trackBottom, borderBlack)
+                }
+            }
+            ProgressOverlayStyle.BOOKMARK -> {
+                val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    textSize = unit * 0.027f
+                    typeface = typefaceMonoBold
+                }
+                val textBounds = Rect()
+                textPaint.getTextBounds(label, 0, label.length, textBounds)
+                val padX = unit * 0.020f
+                val padTop = unit * 0.024f
+                val padBottom = unit * 0.018f
+                val gap = unit * 0.012f
+                val miniBarH = (unit * 0.006f).coerceAtLeast(5f)
+                val textWidth = textPaint.measureText(label)
+                val ribbonW = maxOf(unit * 0.088f, textWidth + padX * 2f)
+                val ribbonH = padTop + textBounds.height() + gap + miniBarH + padBottom
+                val right = w - unit * 0.055f
+                val left = right - ribbonW
+                val top = 0f
+                val bottom = ribbonH
+
+                canvas.drawRect(
+                    left + shadowOffset,
+                    top,
+                    right + shadowOffset,
+                    bottom + shadowOffset,
+                    fillBlack
+                )
+                canvas.drawRect(left, top, right, bottom, fillWhite)
+                // Left, bottom, right borders (flush at top edge)
+                val half = stroke / 2f
+                canvas.drawLine(left + half, top, left + half, bottom, borderBlack)
+                canvas.drawLine(right - half, top, right - half, bottom, borderBlack)
+                canvas.drawLine(left, bottom - half, right, bottom - half, borderBlack)
+
+                val textX = left + (ribbonW - textWidth) / 2f
+                val textY = top + padTop + textBounds.height() - textBounds.bottom.coerceAtLeast(0)
+                canvas.drawText(label, textX, textY, textPaint)
+
+                val barLeft = left + padX * 0.8f
+                val barRight = right - padX * 0.8f
+                val barTop = textY + textBounds.bottom.coerceAtLeast(0) + gap
+                val barBottom = barTop + miniBarH
+                val thinStroke = (stroke * 0.7f).coerceAtLeast(1.5f)
+                val miniBorder = Paint(borderBlack).apply { strokeWidth = thinStroke }
+                canvas.drawRect(barLeft, barTop, barRight, barBottom, fillWhite)
+                canvas.drawRect(barLeft, barTop, barLeft + (barRight - barLeft) * fraction, barBottom, fillBlack)
+                drawInsetBorder(canvas, barLeft, barTop, barRight, barBottom, miniBorder)
+            }
+        }
+    }
+
+    private fun drawInsetBorder(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        paint: Paint
+    ) {
+        val half = paint.strokeWidth / 2f
+        canvas.drawRect(left + half, top + half, right - half, bottom - half, paint)
     }
 }

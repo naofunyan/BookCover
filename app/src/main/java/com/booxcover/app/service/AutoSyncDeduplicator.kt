@@ -13,22 +13,27 @@ object AutoSyncDeduplicator {
      * Returns false when:
      * - uuid is blank
      * - currentUuid == lastProcessedUuid AND target screensaver file already exists on disk
-     *   (suppressing page-turn ContentProvider writes in < 1 ms without disk I/O).
+     *   AND progress signature is either null (progress overlay disabled) or unchanged.
      *
      * Returns true when:
      * - currentUuid != lastProcessedUuid (user switched books)
      * - lastProcessedUuid is null (initial sync)
      * - target screensaver file does not exist (re-generation required)
+     * - currentProgressSignature != null && currentProgressSignature != lastProcessedProgressSignature
      */
     fun shouldProcessBook(
         currentUuid: String,
         lastProcessedUuid: String?,
-        targetFileExists: Boolean
+        targetFileExists: Boolean,
+        currentProgressSignature: String? = null,
+        lastProcessedProgressSignature: String? = null
     ): Boolean {
         if (currentUuid.isBlank()) return false
         if (lastProcessedUuid == null) return true
         if (!targetFileExists) return true
-        return currentUuid != lastProcessedUuid
+        if (currentUuid != lastProcessedUuid) return true
+        return currentProgressSignature != null &&
+            currentProgressSignature != lastProcessedProgressSignature
     }
 }
 

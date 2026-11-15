@@ -11,9 +11,10 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
 
-class DirectFileStorageAccessor(private val context: Context) : StorageAccessor {
-
+class DirectFileStorageAccessor(
+    private val context: Context,
     override val flavorName: String = "github"
+) : StorageAccessor {
 
     override fun hasStoragePermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

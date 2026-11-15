@@ -8,10 +8,17 @@ package com.booxcover.app.service
 interface AutoSyncController {
 
     /**
-     * Whether background auto-sync via Foreground Service is supported in this build flavor.
-     * True for 'github' / 'fdroid' flavor, false for 'play' flavor.
+     * Whether background auto-sync is supported in this build flavor
+     * (Foreground Service on 'github'/'fdroid', JobScheduler TriggerContentUri on 'play').
      */
     val isSupported: Boolean
+
+    /**
+     * Whether starting background auto-sync displays an ongoing notification and therefore
+     * requires POST_NOTIFICATIONS on Android 13+.
+     */
+    val requiresNotificationPermission: Boolean
+        get() = false
 
     /**
      * Whether the background sync service is currently active and running.
@@ -29,14 +36,19 @@ interface AutoSyncController {
     fun start()
 
     /**
-     * Stops the auto-sync background foreground service (if supported).
+     * Stops the auto-sync background foreground service (if supported) and clears auto-sync preference.
      */
     fun stop()
 
     /**
-     * Updates the in-memory last processed book UUID to suppress redundant triggers.
+     * Temporarily pauses the running foreground service without clearing the auto-sync preference.
      */
-    fun updateLastProcessedUuid(uuid: String)
+    fun pause()
+
+    /**
+     * Updates the in-memory last processed book UUID and optional progress signature to suppress redundant triggers.
+     */
+    fun updateLastProcessedUuid(uuid: String, progressSignature: String? = null)
 
     /**
      * Returns a human-readable telemetry status string for UI display.

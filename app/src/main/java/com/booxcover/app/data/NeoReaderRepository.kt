@@ -4,11 +4,27 @@ import android.content.Context
 import android.database.Cursor
 import android.util.Log
 import androidx.core.net.toUri
+import com.booxcover.app.preferences.ProgressFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URLDecoder
 import java.util.Locale
+import kotlin.math.roundToInt
+
+data class ReadingProgress(
+    val currentPage: Int,
+    val totalPages: Int,
+    val percentage: Int
+) {
+    val fraction: Float
+        get() = (currentPage.toFloat() / totalPages.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+
+    fun formatted(format: ProgressFormat): String = when (format) {
+        ProgressFormat.PERCENT -> "$percentage%"
+        ProgressFormat.PAGE -> "$currentPage/$totalPages"
+    }
+}
 
 data class ActiveBook(
     val uuid: String,
@@ -17,7 +33,8 @@ data class ActiveBook(
     val nativeAbsolutePath: String,
     val lastAccessMillis: Long,
     val extension: String,
-    val querySyntaxUsed: String
+    val querySyntaxUsed: String,
+    val readingProgress: ReadingProgress? = null
 )
 
 sealed interface BookQueryResult {
@@ -81,6 +98,64 @@ class NeoReaderRepository(private val context: Context) {
         fun extractExtension(path: String?): String {
             if (path.isNullOrBlank()) return ""
             return File(path).extension.lowercase(Locale.US)
+        }
+
+        private val TOTAL_PAGE_JSON_REGEX = Regex(""""total_page"\s*:\s*(\d+)""")
+
+        /**
+         * Parses NeoReader reading progress cleanly from `Metadata.progress` (e.g. "93/539")
+         * with optional fallback from `extraAttributes` (`total_page`) + `OnyxStatisticsModel`
+         * (`currPage` 0-indexed / `readingProgress` percentage).
+         */
+        fun parseProgress(
+            rawProgress: String?,
+            extraAttributesJson: String? = null,
+            statsCurrPageZeroBased: Int? = null,
+            statsReadingProgress: Double? = null
+        ): ReadingProgress? {
+            if (!rawProgress.isNullOrBlank()) {
+                val parts = rawProgress.trim().split('/')
+                if (parts.size == 2) {
+                    val cur = parts[0].trim().toIntOrNull()
+                    val total = parts[1].trim().toIntOrNull()
+                    if (cur != null && total != null && total > 0 && cur >= 0) {
+                        val clampedCurrent = cur.coerceIn(0, total)
+                        val pct = ((clampedCurrent.toFloat() / total.toFloat()) * 100f)
+                            .roundToInt()
+                            .coerceIn(0, 100)
+                        return ReadingProgress(
+                            currentPage = clampedCurrent,
+                            totalPages = total,
+                            percentage = pct
+                        )
+                    }
+                }
+            }
+
+            val totalFromExtra = extraAttributesJson?.let { json ->
+                TOTAL_PAGE_JSON_REGEX.find(json)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            }?.takeIf { it > 0 }
+
+            if (totalFromExtra != null) {
+                val pageFromStats = when {
+                    statsCurrPageZeroBased != null && statsCurrPageZeroBased >= 0 ->
+                        (statsCurrPageZeroBased + 1).coerceIn(1, totalFromExtra)
+                    statsReadingProgress != null && statsReadingProgress > 0.0 ->
+                        ((statsReadingProgress / 100.0) * totalFromExtra).roundToInt().coerceIn(1, totalFromExtra)
+                    else -> null
+                }
+                if (pageFromStats != null) {
+                    val pct = statsReadingProgress?.takeIf { it > 0.0 }?.roundToInt()?.coerceIn(0, 100)
+                        ?: ((pageFromStats.toFloat() / totalFromExtra.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
+                    return ReadingProgress(
+                        currentPage = pageFromStats,
+                        totalPages = totalFromExtra,
+                        percentage = pct
+                    )
+                }
+            }
+
+            return null
         }
     }
 
@@ -272,6 +347,16 @@ class NeoReaderRepository(private val context: Context) {
             return if (idx >= 0 && !cursor.isNull(idx)) cursor.getString(idx) else null
         }
 
+        fun getIntSafe(colName: String): Int? {
+            val idx = cursor.getColumnIndex(colName)
+            return if (idx >= 0 && !cursor.isNull(idx)) cursor.getInt(idx) else null
+        }
+
+        fun getDoubleSafe(colName: String): Double? {
+            val idx = cursor.getColumnIndex(colName)
+            return if (idx >= 0 && !cursor.isNull(idx)) cursor.getDouble(idx) else null
+        }
+
         fun getLongSafe(colName: String): Long? {
             val idx = cursor.getColumnIndex(colName)
             return if (idx >= 0 && !cursor.isNull(idx)) cursor.getLong(idx) else null
@@ -287,6 +372,10 @@ class NeoReaderRepository(private val context: Context) {
         val rawName = getStringSafe("name")
         val rawAuthors = getStringSafe("authors")
         val rawAuthor = getStringSafe("author")
+        val rawProgress = getStringSafe("progress")
+        val rawExtraAttributes = getStringSafe("extraAttributes")
+        val statsCurrPage = getIntSafe("currPage")
+        val statsReadingProgress = getDoubleSafe("readingProgress")
         val rawLastAccess = getLongSafe("lastAccess") ?: 0L
         val rawUpdatedAt = getLongSafe("updatedAt") ?: 0L
         val rawLastModified = getLongSafe("lastModified") ?: 0L
@@ -296,6 +385,16 @@ class NeoReaderRepository(private val context: Context) {
         val resolvedTitle = extractTitle(rawTitle, rawName, path)
         val resolvedAuthors = extractAuthors(rawAuthors, rawAuthor)
         val ext = extractExtension(path)
+        var resolvedProgress = parseProgress(
+            rawProgress = rawProgress,
+            extraAttributesJson = rawExtraAttributes,
+            statsCurrPageZeroBased = statsCurrPage,
+            statsReadingProgress = statsReadingProgress
+        )
+
+        if (resolvedProgress == null && !rawExtraAttributes.isNullOrBlank() && uuid.isNotBlank()) {
+            resolvedProgress = queryStatsFallbackProgress(uuid, rawExtraAttributes)
+        }
 
         return ActiveBook(
             uuid = uuid.ifBlank { path.hashCode().toString() },
@@ -304,7 +403,36 @@ class NeoReaderRepository(private val context: Context) {
             nativeAbsolutePath = path,
             lastAccessMillis = lastAccess,
             extension = ext,
-            querySyntaxUsed = syntaxUsed
+            querySyntaxUsed = syntaxUsed,
+            readingProgress = resolvedProgress
         )
+    }
+
+    private fun queryStatsFallbackProgress(docUuid: String, extraAttributesJson: String): ReadingProgress? {
+        return try {
+            val statsUri = STATS_URI_STRING.toUri()
+            context.contentResolver.query(
+                statsUri,
+                arrayOf("currPage", "readingProgress"),
+                "docId = ? AND currPage >= 0",
+                arrayOf(docUuid),
+                "id DESC LIMIT 1"
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val currPageIdx = cursor.getColumnIndex("currPage")
+                    val currPage = if (currPageIdx >= 0 && !cursor.isNull(currPageIdx)) cursor.getInt(currPageIdx) else null
+                    val pctIdx = cursor.getColumnIndex("readingProgress")
+                    val pct = if (pctIdx >= 0 && !cursor.isNull(pctIdx)) cursor.getDouble(pctIdx) else null
+                    parseProgress(
+                        rawProgress = null,
+                        extraAttributesJson = extraAttributesJson,
+                        statsCurrPageZeroBased = currPage,
+                        statsReadingProgress = pct
+                    )
+                } else null
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 }

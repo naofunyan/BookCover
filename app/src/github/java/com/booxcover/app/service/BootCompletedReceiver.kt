@@ -29,7 +29,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
             val syncPrefs = SyncPreferences(context)
             val storageAccessor = DirectFileStorageAccessor(context)
 
-            if (syncPrefs.isAutoSyncEnabled && storageAccessor.hasStoragePermission()) {
+            if (syncPrefs.isAppEnabled && syncPrefs.isAutoSyncEnabled && storageAccessor.hasStoragePermission()) {
                 Log.i("BootCompletedReceiver", "Boot action $action received; starting CoverSyncService in :sync process")
                 val pendingResult = goAsync()
                 try {

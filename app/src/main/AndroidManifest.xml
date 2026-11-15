@@ -11,6 +11,7 @@
     <queries>
         <package android:name="com.onyx.kreader" />
         <package android:name="com.onyx" />
+        <package android:name="com.onyx.floatingbutton" />
         <package android:name="com.onyx.android.ksync" />
         <package android:name="com.onyx.EasyLauncher" />
         <provider android:authorities="com.onyx.content.database.ContentProvider" />
@@ -28,12 +29,28 @@
             android:name=".MainActivity"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.BooxCover.TranslucentHost"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <action android:name="com.booxcover.app.action.OPEN_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <activity
+            android:name=".LegacyUiActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
 
         <activity
             android:name=".Phase0DiagnosticActivity"

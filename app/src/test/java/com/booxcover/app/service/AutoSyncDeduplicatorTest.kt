@@ -57,6 +57,31 @@ class AutoSyncDeduplicatorTest {
     }
 
     @Test
+    fun testSameUuidWithProgressChangeOrUnchanged() {
+        val uuid = "92ff6f6da4744c49b73cbba9913fb78c"
+        assertFalse(
+            "Same UUID with unchanged progress signature must be suppressed",
+            AutoSyncDeduplicator.shouldProcessBook(
+                currentUuid = uuid,
+                lastProcessedUuid = uuid,
+                targetFileExists = true,
+                currentProgressSignature = "CORNER_PILL:PERCENT:17%:17",
+                lastProcessedProgressSignature = "CORNER_PILL:PERCENT:17%:17"
+            )
+        )
+        assertTrue(
+            "Same UUID with updated progress signature must trigger processing",
+            AutoSyncDeduplicator.shouldProcessBook(
+                currentUuid = uuid,
+                lastProcessedUuid = uuid,
+                targetFileExists = true,
+                currentProgressSignature = "CORNER_PILL:PERCENT:18%:18",
+                lastProcessedProgressSignature = "CORNER_PILL:PERCENT:17%:17"
+            )
+        )
+    }
+
+    @Test
     fun testBlankUuidIsSuppressed() {
         assertFalse(
             "Empty UUID must be suppressed",

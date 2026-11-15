@@ -1,6 +1,8 @@
 package com.booxcover.app.data
 
+import com.booxcover.app.preferences.ProgressFormat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NeoReaderRepositoryTest {
@@ -68,5 +70,34 @@ class NeoReaderRepositoryTest {
         assertEquals("cbz", NeoReaderRepository.extractExtension("/path/comic.Cbz"))
         assertEquals("", NeoReaderRepository.extractExtension("/path/filewithoutdot"))
         assertEquals("", NeoReaderRepository.extractExtension(null))
+    }
+
+    @Test
+    fun testParseProgressFractionFormatAndFallback() {
+        val midBook = NeoReaderRepository.parseProgress("93/539")!!
+        assertEquals(93, midBook.currentPage)
+        assertEquals(539, midBook.totalPages)
+        assertEquals(17, midBook.percentage)
+        assertEquals("17%", midBook.formatted(ProgressFormat.PERCENT))
+        assertEquals("93/539", midBook.formatted(ProgressFormat.PAGE))
+
+        val finishedBook = NeoReaderRepository.parseProgress("534/534")!!
+        assertEquals(100, finishedBook.percentage)
+        assertEquals("100%", finishedBook.formatted(ProgressFormat.PERCENT))
+        assertEquals("534/534", finishedBook.formatted(ProgressFormat.PAGE))
+
+        assertNull(NeoReaderRepository.parseProgress(null))
+        assertNull(NeoReaderRepository.parseProgress(""))
+        assertNull(NeoReaderRepository.parseProgress("10/0"))
+
+        val recovered = NeoReaderRepository.parseProgress(
+            rawProgress = null,
+            extraAttributesJson = """{"backend":{"total_page":539}}""",
+            statsCurrPageZeroBased = 92,
+            statsReadingProgress = 17.25
+        )!!
+        assertEquals(93, recovered.currentPage)
+        assertEquals(539, recovered.totalPages)
+        assertEquals(17, recovered.percentage)
     }
 }

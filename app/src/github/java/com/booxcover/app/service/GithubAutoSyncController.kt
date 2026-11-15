@@ -12,6 +12,8 @@ class GithubAutoSyncController(private val context: Context) : AutoSyncControlle
 
     override val isSupported: Boolean = true
 
+    override val requiresNotificationPermission: Boolean = true
+
     override val isRunning: Boolean
         get() {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -26,8 +28,11 @@ class GithubAutoSyncController(private val context: Context) : AutoSyncControlle
         get() = CoverSyncService.lastProcessedUuid ?: SyncPreferences(context).loadSyncHistory().lastSyncedBookUuid
 
     override fun start() {
-        SyncPreferences(context).isAutoSyncEnabled = true
-        CoverSyncService.start(context)
+        val syncPrefs = SyncPreferences(context)
+        syncPrefs.isAutoSyncEnabled = true
+        if (syncPrefs.isAppEnabled) {
+            CoverSyncService.start(context)
+        }
     }
 
     override fun stop() {
@@ -35,8 +40,13 @@ class GithubAutoSyncController(private val context: Context) : AutoSyncControlle
         CoverSyncService.stop(context)
     }
 
-    override fun updateLastProcessedUuid(uuid: String) {
+    override fun pause() {
+        CoverSyncService.stop(context)
+    }
+
+    override fun updateLastProcessedUuid(uuid: String, progressSignature: String?) {
         CoverSyncService.lastProcessedUuid = uuid
+        CoverSyncService.lastProcessedProgressSignature = progressSignature
     }
 
     override fun getStatusSummary(): String {

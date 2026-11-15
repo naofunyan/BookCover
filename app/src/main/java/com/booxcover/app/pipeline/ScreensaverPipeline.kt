@@ -6,6 +6,7 @@ import androidx.core.graphics.scale
 import com.booxcover.app.data.ActiveBook
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.NeoReaderRepository
+import com.booxcover.app.data.ReadingProgress
 import com.booxcover.app.extractor.BitmapDecodeUtils
 import com.booxcover.app.extractor.CoverExtractionResult
 import com.booxcover.app.extractor.CoverExtractor
@@ -13,6 +14,7 @@ import com.booxcover.app.hardware.DeviceProfile
 import com.booxcover.app.hardware.DeviceProfileResolver
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
+import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
 import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.preferences.SyncPreferences
@@ -38,7 +40,11 @@ data class RenderedScreensaverResult(
     val extractedAuthor: String?,
     val isFallback: Boolean,
     val cacheKey: String,
-    val elapsedMs: Long
+    val elapsedMs: Long,
+    val sourcePreviewBitmap: Bitmap? = null,
+    val sourceFileLastModified: Long = 0L,
+    val sourceFileSize: Long = 0L,
+    val sourceWallpaperModified: Long = 0L
 )
 
 sealed class ScreensaverSyncOutcome {
@@ -67,11 +73,35 @@ sealed class HeadlessSyncResult {
     data class UnchangedUuid(val book: ActiveBook) : HeadlessSyncResult()
     data class NoActiveBook(val note: String) : HeadlessSyncResult()
     data class PermissionMissing(val summary: String) : HeadlessSyncResult()
+    data object AppDisabled : HeadlessSyncResult()
     data class Failure(
         val reason: String,
         val isNotOwnerError: Boolean = false,
         val book: ActiveBook? = null
     ) : HeadlessSyncResult()
+}
+
+sealed class InitialCoverResult {
+    data class AlreadyExists(
+        val filePath: String,
+        val fileSizeBytes: Long
+    ) : InitialCoverResult()
+
+    data class GeneratedFromBook(
+        val bookTitle: String,
+        val filePath: String,
+        val fileSizeBytes: Long
+    ) : InitialCoverResult()
+
+    data class GeneratedStarter(
+        val filePath: String,
+        val fileSizeBytes: Long
+    ) : InitialCoverResult()
+
+    data class Error(
+        val reason: String,
+        val isNotOwnerError: Boolean = false
+    ) : InitialCoverResult()
 }
 
 class ScreensaverPipeline(
@@ -83,6 +113,22 @@ class ScreensaverPipeline(
 
     companion object {
         const val PREVIEW_LONG_EDGE_PX = 700
+
+        /**
+         * Pure signature string capturing the active progress overlay configuration and value.
+         * Returns empty string when the overlay is disabled or the book has no saved progress.
+         */
+        fun computeProgressSignature(
+            progress: ReadingProgress?,
+            config: RenderConfig
+        ): String {
+            if (!config.showProgressOverlay || progress == null) return ""
+            return if (config.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR) {
+                "${config.progressOverlayStyle.name}:${progress.percentage}"
+            } else {
+                "${config.progressOverlayStyle.name}:${config.progressFormat.name}:${progress.formatted(config.progressFormat)}:${progress.percentage}"
+            }
+        }
 
         /**
          * Pure function to compute a stable SHA-256 cache key.
@@ -100,7 +146,10 @@ class ScreensaverPipeline(
             panelHeight: Int,
             forceFallback: Boolean,
             cropOffsetX: Float = 0.5f,
-            cropOffsetY: Float = 0.5f
+            cropOffsetY: Float = 0.5f,
+            fallbackScaleMode: ScaleMode = scaleMode,
+            fallbackMarginColor: MarginColor = marginColor,
+            progressSignature: String = ""
         ): String {
             val raw = buildString {
                 append(uuid).append('|')
@@ -113,7 +162,12 @@ class ScreensaverPipeline(
                 append(customWallpaperModified).append('|')
                 append(panelWidth).append('x').append(panelHeight).append('|')
                 append(forceFallback).append('|')
-                append(cropOffsetX).append(',').append(cropOffsetY)
+                append(cropOffsetX).append(',').append(cropOffsetY).append('|')
+                append(fallbackScaleMode.name).append('|')
+                append(fallbackMarginColor.name)
+                if (progressSignature.isNotEmpty()) {
+                    append('|').append(progressSignature)
+                }
             }
             val md = MessageDigest.getInstance("SHA-256")
             val bytes = md.digest(raw.toByteArray(Charsets.UTF_8))
@@ -143,7 +197,8 @@ class ScreensaverPipeline(
         profile: DeviceProfile,
         forceFallback: Boolean = false,
         cropOffsetX: Float? = null,
-        cropOffsetY: Float? = null
+        cropOffsetY: Float? = null,
+        includeOverlay: Boolean = true
     ): RenderedScreensaverResult = withContext(Dispatchers.IO) {
         val overallStartTime = System.currentTimeMillis()
 
@@ -161,6 +216,7 @@ class ScreensaverPipeline(
         val fileMtime = bookFile?.lastModified() ?: book.lastAccessMillis
         val fileLength = bookFile?.length() ?: 0L
         val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
+        val progressSignature = computeProgressSignature(book.readingProgress, config)
 
         val cacheKey = computeCacheKey(
             uuid = book.uuid,
@@ -175,7 +231,10 @@ class ScreensaverPipeline(
             panelHeight = profile.panelHeight,
             forceFallback = forceFallback,
             cropOffsetX = effectiveCropX,
-            cropOffsetY = effectiveCropY
+            cropOffsetY = effectiveCropY,
+            fallbackScaleMode = config.fallbackScaleMode,
+            fallbackMarginColor = config.fallbackMarginColor,
+            progressSignature = progressSignature
         )
 
         // If not forcing fallback, attempt cover extraction
@@ -195,6 +254,7 @@ class ScreensaverPipeline(
 
         when (extractionResult) {
             is CoverExtractionResult.Extracted -> {
+                val sourcePreview = createPreviewBitmap(extractionResult.bitmap)
                 val fullBitmap = EinkCanvasRenderer.renderCover(
                     sourceBitmap = extractionResult.bitmap,
                     panelWidth = profile.panelWidth,
@@ -205,13 +265,14 @@ class ScreensaverPipeline(
                     cropOffsetY = effectiveCropY
                 )
 
-                // The extracted bitmap can be recycled after rendering canvas
-                if (fullBitmap !== extractionResult.bitmap) {
+                // Only recycle the decoded bitmap if neither fullBitmap nor sourcePreview aliases it.
+                if (fullBitmap !== extractionResult.bitmap && sourcePreview !== extractionResult.bitmap) {
                     try {
                         extractionResult.bitmap.recycle()
                     } catch (_: Exception) {}
                 }
 
+                maybeApplyProgressOverlay(fullBitmap, book, config, includeOverlay)
                 val preview = createPreviewBitmap(fullBitmap)
 
                 RenderedScreensaverResult(
@@ -225,7 +286,11 @@ class ScreensaverPipeline(
                     extractedAuthor = extractionResult.extractedAuthor ?: book.authors,
                     isFallback = false,
                     cacheKey = cacheKey,
-                    elapsedMs = System.currentTimeMillis() - overallStartTime
+                    elapsedMs = System.currentTimeMillis() - overallStartTime,
+                    sourcePreviewBitmap = sourcePreview,
+                    sourceFileLastModified = fileMtime,
+                    sourceFileSize = fileLength,
+                    sourceWallpaperModified = wallpaperMtime
                 )
             }
             is CoverExtractionResult.NoCoverFound -> {
@@ -246,20 +311,22 @@ class ScreensaverPipeline(
                             val wallpaperCropX = cropOffsetX ?: wpCropX
                             val wallpaperCropY = cropOffsetY ?: wpCropY
 
+                            val sourcePreview = createPreviewBitmap(decodedWallpaper.bitmap)
                             val fullBitmap = EinkCanvasRenderer.renderCover(
                                 sourceBitmap = decodedWallpaper.bitmap,
                                 panelWidth = profile.panelWidth,
                                 panelHeight = profile.panelHeight,
-                                scaleMode = config.scaleMode,
-                                marginColor = config.marginColor,
+                                scaleMode = config.fallbackScaleMode,
+                                marginColor = config.fallbackMarginColor,
                                 cropOffsetX = wallpaperCropX,
                                 cropOffsetY = wallpaperCropY
                             )
-                            if (fullBitmap !== decodedWallpaper.bitmap) {
+                            if (fullBitmap !== decodedWallpaper.bitmap && sourcePreview !== decodedWallpaper.bitmap) {
                                 try {
                                     decodedWallpaper.bitmap.recycle()
                                 } catch (_: Exception) {}
                             }
+                            maybeApplyProgressOverlay(fullBitmap, book, config, includeOverlay)
                             val preview = createPreviewBitmap(fullBitmap)
 
                             return@withContext RenderedScreensaverResult(
@@ -273,21 +340,30 @@ class ScreensaverPipeline(
                                 extractedAuthor = resolvedAuthor,
                                 isFallback = true,
                                 cacheKey = cacheKey,
-                                elapsedMs = System.currentTimeMillis() - overallStartTime
+                                elapsedMs = System.currentTimeMillis() - overallStartTime,
+                                sourcePreviewBitmap = sourcePreview,
+                                sourceFileLastModified = fileMtime,
+                                sourceFileSize = fileLength,
+                                sourceWallpaperModified = wallpaperMtime
                             )
                         }
                     }
                 }
 
                 // Default Fallback: Procedurally rendered Typographic Cover
+                val (regularTf, boldTf, italicTf) = EinkCanvasRenderer.loadTypographicTypefaces(context)
                 val fullBitmap = EinkCanvasRenderer.renderTypographicCover(
                     title = book.title,
                     author = resolvedAuthor,
                     formatBadge = book.extension.ifEmpty { "STANDBY" },
                     panelWidth = profile.panelWidth,
                     panelHeight = profile.panelHeight,
-                    marginColor = config.marginColor
+                    marginColor = config.fallbackMarginColor,
+                    regularTypeface = regularTf,
+                    boldTypeface = boldTf,
+                    italicTypeface = italicTf
                 )
+                maybeApplyProgressOverlay(fullBitmap, book, config, includeOverlay, boldTf)
                 val preview = createPreviewBitmap(fullBitmap)
 
                 RenderedScreensaverResult(
@@ -305,6 +381,25 @@ class ScreensaverPipeline(
                 )
             }
         }
+    }
+
+    private fun maybeApplyProgressOverlay(
+        bitmap: Bitmap,
+        book: ActiveBook,
+        config: RenderConfig,
+        includeOverlay: Boolean,
+        boldTypeface: android.graphics.Typeface? = null
+    ) {
+        if (!includeOverlay || !config.showProgressOverlay) return
+        val progress = book.readingProgress ?: return
+        val resolvedBold = boldTypeface ?: EinkCanvasRenderer.loadTypographicTypefaces(context).second
+        EinkCanvasRenderer.renderProgressOverlay(
+            bitmap = bitmap,
+            progress = progress,
+            style = config.progressOverlayStyle,
+            format = config.progressFormat,
+            boldTypeface = resolvedBold
+        )
     }
 
     /**
@@ -389,6 +484,80 @@ class ScreensaverPipeline(
     }
 
     /**
+     * Ensures an initial cover.png exists on disk during first-time setup.
+     * If an active book is available, syncs it directly; otherwise renders a crisp
+     * Typographic starter cover so the user can immediately pick cover.png in Boox settings.
+     */
+    suspend fun ensureInitialScreensaverFile(
+        storageAccessor: StorageAccessor,
+        book: ActiveBook?,
+        config: RenderConfig,
+        profile: DeviceProfile
+    ): InitialCoverResult = withContext(Dispatchers.IO) {
+        val existing = screensaverWriter.inspectExistingScreensaverFile()
+        if (existing.exists && existing.fileSizeBytes > 0L) {
+            return@withContext InitialCoverResult.AlreadyExists(
+                filePath = existing.absolutePath,
+                fileSizeBytes = existing.fileSizeBytes
+            )
+        }
+
+        val effectiveBook = if (storageAccessor.hasStoragePermission()) book else null
+        if (effectiveBook != null) {
+            return@withContext when (
+                val outcome = syncActiveBook(
+                    storageAccessor = storageAccessor,
+                    book = effectiveBook,
+                    config = config,
+                    profile = profile,
+                    skipIfAlreadyInSync = false,
+                    triggerSource = "Onboarding Initial"
+                )
+            ) {
+                is ScreensaverSyncOutcome.Success -> InitialCoverResult.GeneratedFromBook(
+                    bookTitle = effectiveBook.title,
+                    filePath = outcome.writeResult.filePath,
+                    fileSizeBytes = outcome.writeResult.fileSizeBytes
+                )
+                is ScreensaverSyncOutcome.Error -> InitialCoverResult.Error(
+                    reason = outcome.reason,
+                    isNotOwnerError = outcome.isNotOwnerError
+                )
+            }
+        }
+
+        val (regularTf, boldTf, _) = EinkCanvasRenderer.loadTypographicTypefaces(context)
+        val starterBitmap = EinkCanvasRenderer.renderStarterOnboardingCover(
+            panelWidth = profile.panelWidth,
+            panelHeight = profile.panelHeight,
+            boldTypeface = boldTf,
+            regularTypeface = regularTf
+        )
+
+        val writeRes = try {
+            screensaverWriter.write(starterBitmap)
+        } finally {
+            if (!starterBitmap.isRecycled) {
+                starterBitmap.recycle()
+            }
+        }
+
+        when (writeRes) {
+            is ScreensaverWriteResult.Success -> {
+                OnyxScreensaverNotifier.notifyScreensaverUpdated(context, writeRes.filePath, register = true)
+                InitialCoverResult.GeneratedStarter(
+                    filePath = writeRes.filePath,
+                    fileSizeBytes = writeRes.fileSizeBytes
+                )
+            }
+            is ScreensaverWriteResult.Error -> InitialCoverResult.Error(
+                reason = writeRes.reason,
+                isNotOwnerError = writeRes.isNotOwnerError
+            )
+        }
+    }
+
+    /**
      * Headless sync workflow designed for Quick Settings Tile, ContentObserver, and Screen-Off triggers.
      * Evaluates permissions, active book, deduplication, rendering, and screensaver writing.
      * Automatically recycles temporary bitmaps to minimize memory footprint.
@@ -402,6 +571,10 @@ class ScreensaverPipeline(
         targetBook: ActiveBook? = null
     ): HeadlessSyncResult = withContext(Dispatchers.IO) {
         val overallStartTime = System.currentTimeMillis()
+
+        if (!syncPreferences.isAppEnabled) {
+            return@withContext HeadlessSyncResult.AppDisabled
+        }
 
         if (!storageAccessor.hasStoragePermission()) {
             return@withContext HeadlessSyncResult.PermissionMissing(storageAccessor.getPermissionSummary())
@@ -418,13 +591,17 @@ class ScreensaverPipeline(
             }
         }
 
+        val config = syncPreferences.loadConfig()
         val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
-        if (!lastProcessedUuid.isNullOrBlank() && lastProcessedUuid == book.uuid && fileStatus.exists) {
+        if (!config.showProgressOverlay &&
+            !lastProcessedUuid.isNullOrBlank() &&
+            lastProcessedUuid == book.uuid &&
+            fileStatus.exists
+        ) {
             return@withContext HeadlessSyncResult.UnchangedUuid(book)
         }
 
         val profile = DeviceProfileResolver.resolve(context)
-        val config = syncPreferences.loadConfig()
         val (cropX, cropY) = syncPreferences.getCropOffset(book.uuid)
 
         val outcome = syncActiveBook(

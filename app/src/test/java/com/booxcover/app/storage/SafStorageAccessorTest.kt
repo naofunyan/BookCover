@@ -56,4 +56,12 @@ class SafStorageAccessorTest {
         val segments = SafStorageAccessor.resolveRelativeSegments(path, "primary:Books")
         assertNull(segments)
     }
+
+    @Test
+    fun testFormatTreeDocIdLabel() {
+        assertEquals("Internal / Books", SafStorageAccessor.formatTreeDocIdLabel("primary:Books"))
+        assertEquals("Internal Storage", SafStorageAccessor.formatTreeDocIdLabel("primary:"))
+        assertEquals("SD (4A21-0000) / Manga", SafStorageAccessor.formatTreeDocIdLabel("4A21-0000:Manga"))
+        assertEquals("SD (4A21-0000)", SafStorageAccessor.formatTreeDocIdLabel("4A21-0000:"))
+    }
 }

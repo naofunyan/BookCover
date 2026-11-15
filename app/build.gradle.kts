@@ -11,8 +11,8 @@ android {
         applicationId = "com.booxcover.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.5.0-alpha"
+        versionCode = 6
+        versionName = "0.6.0-alpha"
     }
 
     flavorDimensions += "distribution"
@@ -22,9 +22,21 @@ android {
             isDefault = true
             buildConfigField("String", "FLAVOR_DISTRIBUTION", "\"github\"")
         }
+        create("fdroid") {
+            dimension = "distribution"
+            buildConfigField("String", "FLAVOR_DISTRIBUTION", "\"fdroid\"")
+        }
         create("play") {
             dimension = "distribution"
             buildConfigField("String", "FLAVOR_DISTRIBUTION", "\"play\"")
+        }
+    }
+
+    sourceSets {
+        named("fdroid") {
+            manifest.srcFile("src/github/AndroidManifest.xml")
+            java.directories.add("src/github/java")
+            kotlin.directories.add("src/github/java")
         }
     }
 

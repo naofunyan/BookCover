@@ -1,6 +1,7 @@
 package com.booxcover.app.service
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -40,7 +41,9 @@ class SyncTrampolineActivity : Activity() {
 
         val isFlushOnly = intent.getBooleanExtra(EXTRA_FLUSH_ONLY, false)
         val showToast = intent.getBooleanExtra(EXTRA_SHOW_TOAST, true)
-        val triggerSource = intent.getStringExtra(EXTRA_TRIGGER_SOURCE) ?: "Quick Settings Tile"
+        val isNaviBallLaunch = intent.action == Intent.ACTION_MAIN && intent.getStringExtra(EXTRA_TRIGGER_SOURCE) == null
+        val triggerSource = intent.getStringExtra(EXTRA_TRIGGER_SOURCE)
+            ?: if (isNaviBallLaunch) "NaviBall" else "Quick Settings Tile"
 
         if (isFlushOnly) {
             Log.d(TAG, "SyncTrampolineActivity launched for FLUSH_ONLY (pausing NeoReader)")
@@ -99,6 +102,13 @@ class SyncTrampolineActivity : Activity() {
                                 Toast.LENGTH_LONG
                             ).show()
                         }
+                        is HeadlessSyncResult.AppDisabled -> {
+                            Toast.makeText(
+                                applicationContext,
+                                "BooxCover is OFF — turn it ON in the app",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                         is HeadlessSyncResult.Failure -> {
                             if (result.isNotOwnerError) {
                                 Toast.makeText(
@@ -123,6 +133,8 @@ class SyncTrampolineActivity : Activity() {
                 Log.e(TAG, "Error in trampoline sync: ${e.message}", e)
             } finally {
                 finish()
+                @Suppress("DEPRECATION")
+                overridePendingTransition(0, 0)
             }
         }
     }

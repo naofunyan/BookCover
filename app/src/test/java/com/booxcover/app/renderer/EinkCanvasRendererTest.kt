@@ -144,4 +144,83 @@ class EinkCanvasRendererTest {
         assertEquals(-848f, bottomAlign.top, 0.01f)
         assertEquals(1680f, bottomAlign.bottom, 0.01f)
     }
+
+    @Test
+    fun testFitCenterHorizontalSingleSideMarginAlignment() {
+        val srcW = 1000
+        val srcH = 2000 // narrower than 3:4 screen -> horizontal slack in FIT_CENTER
+        val dstW = 1264
+        val dstH = 1680
+
+        // Under FIT_CENTER, scale = 1680 / 2000 = 0.84 -> renderW = 840, slack = 424 px
+        val leftAlign = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.FIT_CENTER,
+            cropOffsetX = 0.0f,
+            cropOffsetY = 0.5f
+        )
+        assertEquals(0f, leftAlign.left, 0.01f)
+        assertEquals(840f, leftAlign.right, 0.01f)
+        assertEquals(0f, leftAlign.top, 0.01f)
+
+        val centerAlign = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.FIT_CENTER,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 0.5f
+        )
+        assertEquals(212f, centerAlign.left, 0.01f)
+        assertEquals(1052f, centerAlign.right, 0.01f)
+
+        val rightAlign = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.FIT_CENTER,
+            cropOffsetX = 1.0f,
+            cropOffsetY = 0.5f
+        )
+        assertEquals(424f, rightAlign.left, 0.01f)
+        assertEquals(1264f, rightAlign.right, 0.01f)
+    }
+
+    @Test
+    fun testFitCenterVerticalSingleSideMarginAlignment() {
+        val srcW = 1000
+        val srcH = 1000 // square cover on 3:4 screen -> vertical slack in FIT_CENTER
+        val dstW = 1264
+        val dstH = 1680
+
+        // Under FIT_CENTER, scale = 1.264 -> renderH = 1264, vertical slack = 416 px
+        val topAlign = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.FIT_CENTER,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 0.0f
+        )
+        assertEquals(0f, topAlign.top, 0.01f)
+        assertEquals(1264f, topAlign.bottom, 0.01f)
+
+        val bottomAlign = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.FIT_CENTER,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 1.0f
+        )
+        assertEquals(416f, bottomAlign.top, 0.01f)
+        assertEquals(1680f, bottomAlign.bottom, 0.01f)
+    }
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="open_settings"
+        android:enabled="true"
+        android:icon="@drawable/ic_tune"
+        android:shortcutShortLabel="@string/shortcut_open_settings_short"
+        android:shortcutLongLabel="@string/shortcut_open_settings_long">
+        <intent
+            android:action="com.booxcover.app.action.OPEN_SETTINGS"
+            android:targetPackage="com.booxcover.app"
+            android:targetClass="com.booxcover.app.MainActivity" />
+    </shortcut>
+</shortcuts>

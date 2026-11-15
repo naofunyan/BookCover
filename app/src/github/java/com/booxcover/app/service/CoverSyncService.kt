@@ -63,6 +63,9 @@ class CoverSyncService : Service() {
         @Volatile
         var lastProcessedUuid: String? = null
 
+        @Volatile
+        var lastProcessedProgressSignature: String? = null
+
         fun start(context: Context) {
             val intent = Intent(context, CoverSyncService::class.java)
             ContextCompat.startForegroundService(context, intent)
@@ -125,8 +128,15 @@ class CoverSyncService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val prefs = SyncPreferences(this)
+        if (!prefs.isAppEnabled) {
+            Log.i(TAG, "BooxCover is turned OFF; stopping CoverSyncService.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         // Refresh notification from latest sync history
-        val history = SyncPreferences(this).loadSyncHistory()
+        val history = prefs.loadSyncHistory()
         if (!history.lastSyncedBookTitle.isNullOrBlank()) {
             updateNotificationContent(history.lastSyncedBookTitle)
         }
@@ -146,7 +156,11 @@ class CoverSyncService : Service() {
                 }
                 // Force a fresh render & write of the active book (or custom wallpaper / typographic fallback)
                 lastProcessedUuid = null
-                evaluateAndSync(triggerSource = "Auto-Sync (Boot)")
+                lastProcessedProgressSignature = null
+                evaluateAndSync(
+                    triggerSource = "Auto-Sync (Boot)",
+                    allowProgressRefreshOnSameBook = true
+                )
                 // Re-broadcast after 5s once com.onyx finishes post-boot initialization
                 delay(5000.milliseconds)
                 val updated = screensaverWriter.inspectExistingScreensaverFile()
@@ -192,14 +206,15 @@ class CoverSyncService : Service() {
         debouncedTrigger.cancel()
         serviceScope.cancel()
 
-        val isAutoSyncEnabled = SyncPreferences(this).isAutoSyncEnabled
-        if (isAutoSyncEnabled) {
+        val prefs = SyncPreferences(this)
+        val shouldStayRunning = prefs.isAppEnabled && prefs.isAutoSyncEnabled
+        if (shouldStayRunning) {
             // Service was destroyed unexpectedly (e.g. killed by system or RAM manager)
-            // while Auto-Sync is still enabled. Immediately schedule revival!
+            // while App & Auto-Sync are still enabled. Immediately schedule revival!
             Log.w(TAG, "CoverSyncService destroyed while Auto-Sync is enabled! Scheduling immediate revival...")
             scheduleRevivalIfNeeded("ServiceDestroyed")
         } else {
-            // User intentionally disabled Auto-Sync, cleanly remove the notification
+            // User turned off the app or intentionally disabled Auto-Sync, cleanly remove the notification
             try {
                 val manager = getSystemService(NotificationManager::class.java)
                 manager?.cancel(NOTIFICATION_ID)
@@ -208,7 +223,8 @@ class CoverSyncService : Service() {
     }
 
     private fun scheduleRevivalIfNeeded(reason: String) {
-        if (!SyncPreferences(this).isAutoSyncEnabled) return
+        val prefs = SyncPreferences(this)
+        if (!prefs.isAppEnabled || !prefs.isAutoSyncEnabled) return
         try {
             val restartIntent = Intent(applicationContext, CoverSyncService::class.java).apply {
                 setPackage(packageName)
@@ -322,7 +338,10 @@ class CoverSyncService : Service() {
 
                         serviceScope.launch {
                             try {
-                                evaluateAndSync(triggerSource = "Auto-Sync (Screen Off)")
+                                evaluateAndSync(
+                                    triggerSource = "Auto-Sync (Screen Off)",
+                                    allowProgressRefreshOnSameBook = true
+                                )
 
                                 // If OnyxDaydreamService launched concurrently, give it 150ms to register
                                 // its dynamic receiver and re-pulse onyx_dream_refresh so the E-ink buffer redraws
@@ -372,7 +391,10 @@ class CoverSyncService : Service() {
         screenEventReceiver = receiver
     }
 
-    private suspend fun evaluateAndSync(triggerSource: String) {
+    private suspend fun evaluateAndSync(
+        triggerSource: String,
+        allowProgressRefreshOnSameBook: Boolean = false
+    ) {
         syncMutex.withLock {
             // Always resolve from the latest NeoReader "open document" event. Broadcast-supplied
             // path/uuid are NOT used: close/save events carry the previous book (caused 1-behind).
@@ -382,14 +404,27 @@ class CoverSyncService : Service() {
             // Immediately reflect active book in notification so it never lags behind
             updateNotificationContent(book.title)
 
+            val config = SyncPreferences(this@CoverSyncService).loadConfig()
+            val progressSigForBook = if (config.showProgressOverlay) {
+                ScreensaverPipeline.computeProgressSignature(book.readingProgress, config)
+            } else {
+                null
+            }
+            val effectiveCurrentSig = if (allowProgressRefreshOnSameBook) progressSigForBook else null
+
             val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
             val shouldProcess = AutoSyncDeduplicator.shouldProcessBook(
                 currentUuid = book.uuid,
                 lastProcessedUuid = lastProcessedUuid,
-                targetFileExists = fileStatus.exists
+                targetFileExists = fileStatus.exists,
+                currentProgressSignature = effectiveCurrentSig,
+                lastProcessedProgressSignature = lastProcessedProgressSignature
             )
 
-            Log.d(TAG, "evaluateAndSync: triggerSource=$triggerSource, book='${book.title}', uuid=${book.uuid}, lastProcessedUuid=$lastProcessedUuid, shouldProcess=$shouldProcess")
+            Log.d(
+                TAG,
+                "evaluateAndSync: triggerSource=$triggerSource, book='${book.title}', uuid=${book.uuid}, lastProcessedUuid=$lastProcessedUuid, progressSig=$effectiveCurrentSig, shouldProcess=$shouldProcess"
+            )
 
             if (!shouldProcess) {
                 return
@@ -407,12 +442,14 @@ class CoverSyncService : Service() {
                 is HeadlessSyncResult.Synced -> {
                     Log.i(TAG, "Auto-sync successfully updated screensaver: ${result.book.title}")
                     lastProcessedUuid = result.book.uuid
+                    lastProcessedProgressSignature = progressSigForBook
                     updateNotificationContent(result.book.title)
                     OnyxScreensaverNotifier.notifyScreensaverUpdated(applicationContext, result.filePath, register = !(getSystemService(PowerManager::class.java)?.isInteractive ?: true))
                 }
                 is HeadlessSyncResult.UnchangedUuid -> {
                     Log.d(TAG, "Auto-sync detected unchanged UUID: ${result.book.title}")
                     lastProcessedUuid = result.book.uuid
+                    lastProcessedProgressSignature = progressSigForBook
                     updateNotificationContent(result.book.title)
                 }
                 is HeadlessSyncResult.Failure -> {
@@ -423,6 +460,9 @@ class CoverSyncService : Service() {
                 }
                 is HeadlessSyncResult.NoActiveBook -> {
                     Log.d(TAG, "Auto-sync no active book: ${result.note}")
+                }
+                is HeadlessSyncResult.AppDisabled -> {
+                    Log.i(TAG, "BooxCover is turned OFF; ignoring auto-sync trigger.")
                 }
             }
         }
