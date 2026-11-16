@@ -8,6 +8,7 @@ import com.booxcover.app.pipeline.RenderedScreensaverResult
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressFormat
+import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
 import com.booxcover.app.preferences.ScaleMode
@@ -59,6 +60,7 @@ data class BooxCoverCallbacks(
     val onToggleProgressOverlay: (Boolean) -> Unit,
     val onProgressStyleChange: (ProgressOverlayStyle) -> Unit,
     val onProgressFormatChange: (ProgressFormat) -> Unit,
+    val onProgressPositionChange: (ProgressOverlayStyle, ProgressOverlayPosition) -> Unit = { _, _ -> },
     val onPickWallpaper: () -> Unit,
     val onRemoveWallpaper: () -> Unit,
     val onSyncNow: () -> Unit,

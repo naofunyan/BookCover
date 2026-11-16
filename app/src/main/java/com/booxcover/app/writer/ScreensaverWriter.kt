@@ -13,16 +13,12 @@ import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import com.booxcover.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
-import kotlin.coroutines.resume
-import kotlin.time.Duration.Companion.milliseconds
 
 data class ScreensaverFileStatus(
     val exists: Boolean,
@@ -57,7 +53,6 @@ class ScreensaverWriter(
         const val SUBDIR_NAME = "Screensaver"
         const val FILE_NAME = "cover.png"
         const val MIME_TYPE_PNG = "image/png"
-        const val SCAN_TIMEOUT_MS = 1500L
 
         /**
          * Resolves the primary Onyx system screensaver directory:
@@ -275,31 +270,6 @@ class ScreensaverWriter(
                 }
             }
         }
-
-        /**
-         * Asynchronously notifies the system MediaScannerConnection of a newly written file
-         * with a safety timeout to prevent hanging if the media scanner service is busy.
-         */
-        suspend fun scanFileAsync(
-            context: Context,
-            filePath: String,
-            mimeType: String = MIME_TYPE_PNG,
-            timeoutMs: Long = SCAN_TIMEOUT_MS
-        ): String? {
-            return withTimeoutOrNull(timeoutMs.milliseconds) {
-                suspendCancellableCoroutine { cont ->
-                    MediaScannerConnection.scanFile(
-                        context,
-                        arrayOf(filePath),
-                        arrayOf(mimeType)
-                    ) { _, uri ->
-                        if (cont.isActive) {
-                            cont.resume(uri?.toString())
-                        }
-                    }
-                }
-            }
-        }
     }
 
     /**
@@ -419,7 +389,7 @@ class ScreensaverWriter(
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private suspend fun writePlayMediaStore(bitmap: Bitmap, startTime: Long): ScreensaverWriteResult {
+    private fun writePlayMediaStore(bitmap: Bitmap, startTime: Long): ScreensaverWriteResult {
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val relativePath = "${Environment.DIRECTORY_PICTURES}/"
 
@@ -491,11 +461,13 @@ class ScreensaverWriter(
 
         // Overwrite target URI in-place using "wt"
         try {
-            context.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
-                val compressed = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                out.flush()
-                if (!compressed) {
-                    return ScreensaverWriteResult.Error("Bitmap compression failed")
+            context.contentResolver.openOutputStream(targetUri, "wt")?.use { rawOut ->
+                BufferedOutputStream(rawOut, 65536).use { out ->
+                    val encoded = writeFastPng(bitmap, out)
+                    out.flush()
+                    if (!encoded) {
+                        return ScreensaverWriteResult.Error("Bitmap compression failed")
+                    }
                 }
             } ?: return ScreensaverWriteResult.Error("Failed to open output stream for $targetUri")
         } catch (rse: RecoverableSecurityException) {
@@ -518,7 +490,14 @@ class ScreensaverWriter(
         }
 
         val targetFile = getPrimaryOnyxScreensaverFile()
-        val scannedUri = scanFileAsync(context, targetFile.absolutePath)
+        try {
+            MediaScannerConnection.scanFile(
+                context,
+                arrayOf(targetFile.absolutePath),
+                arrayOf(MIME_TYPE_PNG),
+                null
+            )
+        } catch (_: Exception) {}
         val fileLength = if (targetFile.exists()) targetFile.length() else 0L
 
         return ScreensaverWriteResult.Success(
@@ -526,7 +505,7 @@ class ScreensaverWriter(
             fileSizeBytes = fileLength,
             writeMethod = if (isNewInsert) "MediaStore.insert + openOutputStream(\"wt\")" else "MediaStore in-place openOutputStream(\"wt\")",
             mediaStoreUri = targetUri.toString(),
-            scannedUri = scannedUri ?: targetUri.toString(),
+            scannedUri = targetUri.toString(),
             elapsedMs = System.currentTimeMillis() - startTime
         )
     }

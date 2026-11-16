@@ -50,6 +50,40 @@ enum class ProgressFormat {
     PAGE
 }
 
+enum class ProgressOverlayPosition(val displayName: String) {
+    TOP("TOP"),
+    BOTTOM("BOTTOM"),
+    TOP_LEFT("TOP LEFT"),
+    TOP_RIGHT("TOP RIGHT"),
+    MID_LEFT("MID LEFT"),
+    MID_RIGHT("MID RIGHT"),
+    BOTTOM_LEFT("BOTTOM LEFT"),
+    BOTTOM_RIGHT("BOTTOM RIGHT");
+
+    companion object {
+        fun optionsFor(style: ProgressOverlayStyle): List<ProgressOverlayPosition> = when (style) {
+            ProgressOverlayStyle.EDGE_BAR,
+            ProgressOverlayStyle.FOOTER -> listOf(TOP, BOTTOM)
+            ProgressOverlayStyle.BOOKMARK -> listOf(TOP_LEFT, TOP_RIGHT)
+            ProgressOverlayStyle.CORNER_PILL -> listOf(
+                TOP_LEFT,
+                TOP_RIGHT,
+                MID_LEFT,
+                MID_RIGHT,
+                BOTTOM_LEFT,
+                BOTTOM_RIGHT
+            )
+        }
+
+        fun defaultFor(style: ProgressOverlayStyle): ProgressOverlayPosition = when (style) {
+            ProgressOverlayStyle.EDGE_BAR,
+            ProgressOverlayStyle.FOOTER -> BOTTOM
+            ProgressOverlayStyle.BOOKMARK -> TOP_RIGHT
+            ProgressOverlayStyle.CORNER_PILL -> BOTTOM_RIGHT
+        }
+    }
+}
+
 data class RenderConfig(
     val scaleMode: ScaleMode = ScaleMode.FIT_CENTER,
     val marginColor: MarginColor = MarginColor.WHITE,
@@ -60,13 +94,20 @@ data class RenderConfig(
     val customWallpaperRevision: Long = 0L,
     val showProgressOverlay: Boolean = false,
     val progressOverlayStyle: ProgressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
-    val progressFormat: ProgressFormat = ProgressFormat.PERCENT
+    val progressFormat: ProgressFormat = ProgressFormat.PERCENT,
+    val progressPositions: Map<ProgressOverlayStyle, ProgressOverlayPosition> = emptyMap()
 ) {
     fun effectiveScaleMode(isFallback: Boolean): ScaleMode =
         if (isFallback) fallbackScaleMode else scaleMode
 
     fun effectiveMarginColor(isFallback: Boolean): MarginColor =
         if (isFallback) fallbackMarginColor else marginColor
+
+    fun effectiveProgressPosition(style: ProgressOverlayStyle = progressOverlayStyle): ProgressOverlayPosition {
+        val allowed = ProgressOverlayPosition.optionsFor(style)
+        val saved = progressPositions[style]
+        return if (saved != null && saved in allowed) saved else ProgressOverlayPosition.defaultFor(style)
+    }
 }
 
 data class SyncHistoryRecord(
@@ -94,6 +135,7 @@ class SyncPreferences(private val context: Context) {
         const val KEY_SHOW_PROGRESS_OVERLAY = "show_progress_overlay"
         const val KEY_PROGRESS_OVERLAY_STYLE = "progress_overlay_style"
         const val KEY_PROGRESS_FORMAT = "progress_format"
+        const val KEY_PROGRESS_POS_PREFIX = "progress_pos_"
         const val KEY_LAST_SYNCED_UUID = "last_synced_book_uuid"
         const val KEY_LAST_SYNCED_TITLE = "last_synced_book_title"
         const val KEY_LAST_SYNCED_CACHE_KEY = "last_synced_cache_key"
@@ -111,6 +153,8 @@ class SyncPreferences(private val context: Context) {
         const val KEY_SELECTED_LANGUAGE = "selected_language"
         const val KEY_CACHED_PANEL_WIDTH = "cached_panel_width"
         const val KEY_CACHED_PANEL_HEIGHT = "cached_panel_height"
+        const val KEY_DEFAULT_CROP_X = "default_crop_x"
+        const val KEY_DEFAULT_CROP_Y = "default_crop_y"
 
         const val WALLPAPER_FILENAME = "fallback_wallpaper.img"
     }
@@ -175,6 +219,17 @@ class SyncPreferences(private val context: Context) {
             ProgressFormat.PERCENT
         }
 
+        val progressPositions = ProgressOverlayStyle.entries.associateWith { style ->
+            val defaultPos = ProgressOverlayPosition.defaultFor(style)
+            val raw = prefs.getString("$KEY_PROGRESS_POS_PREFIX${style.name}", defaultPos.name)
+            val parsed = try {
+                ProgressOverlayPosition.valueOf(raw ?: defaultPos.name)
+            } catch (_: IllegalArgumentException) {
+                defaultPos
+            }
+            if (parsed in ProgressOverlayPosition.optionsFor(style)) parsed else defaultPos
+        }
+
         return RenderConfig(
             scaleMode = scaleMode,
             marginColor = marginColor,
@@ -185,7 +240,8 @@ class SyncPreferences(private val context: Context) {
             customWallpaperRevision = wallpaperRevision,
             showProgressOverlay = showProgressOverlay,
             progressOverlayStyle = progressOverlayStyle,
-            progressFormat = progressFormat
+            progressFormat = progressFormat,
+            progressPositions = progressPositions
         )
     }
 
@@ -233,27 +289,68 @@ class SyncPreferences(private val context: Context) {
         prefs.edit { putString(KEY_PROGRESS_FORMAT, format.name) }
     }
 
-    fun getCropOffset(uuid: String): Pair<Float, Float> {
-        val x = prefs.getFloat("crop_x_$uuid", 0.5f)
-        val y = prefs.getFloat("crop_y_$uuid", 0.5f)
+    fun setProgressOverlayPosition(style: ProgressOverlayStyle, position: ProgressOverlayPosition) {
+        val allowed = ProgressOverlayPosition.optionsFor(style)
+        val sanitized = if (position in allowed) position else ProgressOverlayPosition.defaultFor(style)
+        prefs.edit(commit = true) {
+            putString("$KEY_PROGRESS_POS_PREFIX${style.name}", sanitized.name)
+        }
+    }
+
+    fun getDefaultCropOffset(): Pair<Float, Float> {
+        val x = prefs.getFloat(KEY_DEFAULT_CROP_X, 0.5f).coerceIn(0f, 1f)
+        val y = prefs.getFloat(KEY_DEFAULT_CROP_Y, 0.5f).coerceIn(0f, 1f)
         return x to y
     }
 
-    fun setCropOffset(uuid: String, offsetX: Float, offsetY: Float) {
-        prefs.edit {
-            putFloat("crop_x_$uuid", offsetX.coerceIn(0f, 1f))
-            putFloat("crop_y_$uuid", offsetY.coerceIn(0f, 1f))
+    fun setDefaultCropOffset(offsetX: Float, offsetY: Float) {
+        prefs.edit(commit = true) {
+            putFloat(KEY_DEFAULT_CROP_X, offsetX.coerceIn(0f, 1f))
+            putFloat(KEY_DEFAULT_CROP_Y, offsetY.coerceIn(0f, 1f))
+        }
+    }
+
+    fun getCropOffset(uuid: String): Pair<Float, Float> {
+        val (defaultX, defaultY) = getDefaultCropOffset()
+        val x = if (prefs.contains("crop_x_$uuid")) {
+            prefs.getFloat("crop_x_$uuid", defaultX)
+        } else {
+            defaultX
+        }
+        val y = if (prefs.contains("crop_y_$uuid")) {
+            prefs.getFloat("crop_y_$uuid", defaultY)
+        } else {
+            defaultY
+        }
+        return x.coerceIn(0f, 1f) to y.coerceIn(0f, 1f)
+    }
+
+    fun setCropOffset(
+        uuid: String,
+        offsetX: Float,
+        offsetY: Float,
+        updateDefault: Boolean = true
+    ) {
+        val clampedX = offsetX.coerceIn(0f, 1f)
+        val clampedY = offsetY.coerceIn(0f, 1f)
+        prefs.edit(commit = true) {
+            putFloat("crop_x_$uuid", clampedX)
+            putFloat("crop_y_$uuid", clampedY)
+            if (updateDefault) {
+                putFloat(KEY_DEFAULT_CROP_X, clampedX)
+                putFloat(KEY_DEFAULT_CROP_Y, clampedY)
+            }
         }
     }
 
     fun getWallpaperCropOffset(): Pair<Float, Float> {
-        val x = prefs.getFloat("crop_x_wallpaper", 0.5f)
-        val y = prefs.getFloat("crop_y_wallpaper", 0.5f)
+        val x = prefs.getFloat("crop_x_wallpaper", 0.5f).coerceIn(0f, 1f)
+        val y = prefs.getFloat("crop_y_wallpaper", 0.5f).coerceIn(0f, 1f)
         return x to y
     }
 
     fun setWallpaperCropOffset(offsetX: Float, offsetY: Float) {
-        prefs.edit {
+        prefs.edit(commit = true) {
             putFloat("crop_x_wallpaper", offsetX.coerceIn(0f, 1f))
             putFloat("crop_y_wallpaper", offsetY.coerceIn(0f, 1f))
         }
@@ -262,7 +359,7 @@ class SyncPreferences(private val context: Context) {
     var isAppEnabled: Boolean
         get() = prefs.getBoolean(KEY_APP_ENABLED, true)
         set(value) {
-            prefs.edit { putBoolean(KEY_APP_ENABLED, value) }
+            prefs.edit(commit = true) { putBoolean(KEY_APP_ENABLED, value) }
         }
 
     var isAutoSyncEnabled: Boolean

@@ -3,7 +3,6 @@ package com.booxcover.app.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -123,39 +122,6 @@ internal fun FramingPositionContent(
         )
     }
 
-    if (!isFallbackFraming) {
-        Spacer(modifier = Modifier.height(10.dp))
-        val helperLabel = when {
-            state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
-                    state.renderConfig.hasCustomWallpaper ->
-                "CUSTOM IMAGE ACTIVE · PREVIEW & EDIT →"
-            state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER ->
-                "PICK & PREVIEW CUSTOM FALLBACK →"
-            else ->
-                "PREVIEW & FRAME FALLBACK COVER →"
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.5.dp, EinkBlack, RectangleShape)
-                .background(EinkWhite)
-                .clickable { callbacks.onToggleFallbackPreview(true) }
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = helperLabel,
-                color = EinkBlack,
-                fontFamily = AtkinsonHyperlegible,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 0.4.sp,
-                maxLines = 1
-            )
-        }
-    }
-
     if (isFallbackFraming && state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER) {
         Spacer(modifier = Modifier.height(12.dp))
         CustomWallpaperInlinePanel(
@@ -166,30 +132,6 @@ internal fun FramingPositionContent(
             onPickImage = callbacks.onPickWallpaper,
             onRemoveImage = callbacks.onRemoveWallpaper
         )
-    }
-
-    if (isFallbackFraming && state.forceFallbackPreview) {
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.5.dp, EinkBlack, RectangleShape)
-                .background(EinkWhite)
-                .clickable { callbacks.onToggleFallbackPreview(false) }
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "← RETURN TO BOOK COVER ART",
-                color = EinkBlack,
-                fontFamily = AtkinsonHyperlegible,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                letterSpacing = 0.4.sp,
-                maxLines = 1
-            )
-        }
     }
 }
 

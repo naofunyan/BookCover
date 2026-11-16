@@ -24,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,13 +38,23 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.booxcover.app.data.ReadingProgress
 import com.booxcover.app.preferences.ProgressFormat
+import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
@@ -58,7 +69,8 @@ internal fun ReadingProgressControlsCard(
     hasActiveBook: Boolean,
     onToggleOverlay: (Boolean) -> Unit,
     onStyleChange: (ProgressOverlayStyle) -> Unit,
-    onFormatChange: (ProgressFormat) -> Unit
+    onFormatChange: (ProgressFormat) -> Unit,
+    onPositionChange: (ProgressOverlayStyle, ProgressOverlayPosition) -> Unit
 ) {
     var showStyleModal by remember { mutableStateOf(false) }
     val styles = ProgressOverlayStyle.entries
@@ -256,6 +268,12 @@ internal fun ReadingProgressControlsCard(
                     )
                 }
             }
+
+            ProgressPositionDropdownSection(
+                activeStyle = activeStyle,
+                activePosition = renderConfig.effectiveProgressPosition(activeStyle),
+                onSelectPosition = { pos -> onPositionChange(activeStyle, pos) }
+            )
         }
     }
 
@@ -564,6 +582,282 @@ private fun ChevronStepIcon(
                 moveTo(size.width * 0.32f, size.height * 0.18f)
                 lineTo(size.width * 0.68f, size.height * 0.50f)
                 lineTo(size.width * 0.32f, size.height * 0.82f)
+            }
+        }
+        drawPath(
+            path = p,
+            color = tint,
+            style = Stroke(
+                width = (size.width * 0.16f).coerceAtLeast(2f),
+                cap = StrokeCap.Square,
+                join = StrokeJoin.Miter
+            )
+        )
+    }
+}
+
+@Composable
+private fun ProgressPositionDropdownSection(
+    activeStyle: ProgressOverlayStyle,
+    activePosition: ProgressOverlayPosition,
+    onSelectPosition: (ProgressOverlayPosition) -> Unit
+) {
+    val options = remember(activeStyle) { ProgressOverlayPosition.optionsFor(activeStyle) }
+    val activeIdx = options.indexOf(activePosition).coerceAtLeast(0)
+    var showMenu by remember(activeStyle) { mutableStateOf(false) }
+    var triggerWidthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val gapPx = with(density) { 4.dp.roundToPx() }
+    val upwardProvider = remember(gapPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                val x = anchorBounds.left
+                val aboveY = anchorBounds.top - popupContentSize.height - gapPx
+                val y = aboveY.coerceAtLeast(gapPx)
+                return IntOffset(x, y)
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "OVERLAY POSITION",
+                color = EinkBlack,
+                fontFamily = AtkinsonHyperlegible,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                letterSpacing = 0.5.sp
+            )
+            Text(
+                text = "${activeIdx + 1} / ${options.size}",
+                color = EinkBlack,
+                fontFamily = AtkinsonHyperlegible,
+                fontSize = 11.sp
+            )
+        }
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        triggerWidthPx = coords.size.width
+                    }
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .background(EinkWhite)
+                    .clickable { showMenu = !showMenu }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ProgressPositionWireframeIcon(
+                        style = activeStyle,
+                        position = activePosition,
+                        tint = EinkBlack,
+                        modifier = Modifier.size(width = 16.dp, height = 20.dp)
+                    )
+                    Text(
+                        text = activePosition.displayName,
+                        color = EinkBlack,
+                        fontFamily = AtkinsonHyperlegible,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                ChevronUpDownIcon(pointingDown = showMenu, tint = EinkBlack)
+            }
+
+            if (showMenu) {
+                val menuWidthDp = with(density) { triggerWidthPx.toDp() }
+                Popup(
+                    popupPositionProvider = upwardProvider,
+                    onDismissRequest = { showMenu = false },
+                    properties = PopupProperties(focusable = true)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .then(
+                                if (triggerWidthPx > 0) Modifier.width(menuWidthDp + 3.dp)
+                                else Modifier.fillMaxWidth()
+                            )
+                            .padding(end = 3.dp, bottom = 3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .offset(x = 3.dp, y = 3.dp)
+                                .background(EinkBlack)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
+                                .border(2.dp, EinkBlack, RectangleShape)
+                                .background(EinkWhite)
+                        ) {
+                            options.forEachIndexed { idx, opt ->
+                                if (idx > 0) {
+                                    HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                                }
+                                val isSelected = opt == activePosition
+                                val rowBg = if (isSelected) EinkBlack else EinkWhite
+                                val rowFg = if (isSelected) EinkWhite else EinkBlack
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(rowBg)
+                                        .clickable {
+                                            onSelectPosition(opt)
+                                            showMenu = false
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        ProgressPositionWireframeIcon(
+                                            style = activeStyle,
+                                            position = opt,
+                                            tint = rowFg,
+                                            modifier = Modifier.size(width = 16.dp, height = 20.dp)
+                                        )
+                                        Text(
+                                            text = opt.displayName,
+                                            color = rowFg,
+                                            fontFamily = AtkinsonHyperlegible,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            letterSpacing = 0.4.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "✓",
+                                            color = rowFg,
+                                            fontFamily = AtkinsonHyperlegible,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressPositionWireframeIcon(
+    style: ProgressOverlayStyle,
+    position: ProgressOverlayPosition,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val stroke = (size.width * 0.11f).coerceAtLeast(1.5f)
+        val half = stroke / 2f
+        drawRect(
+            color = tint,
+            topLeft = Offset(half, half),
+            size = Size(size.width - stroke, size.height - stroke),
+            style = Stroke(width = stroke)
+        )
+        when (style) {
+            ProgressOverlayStyle.EDGE_BAR -> {
+                val y = if (position == ProgressOverlayPosition.TOP) size.height * 0.12f else size.height * 0.77f
+                drawRect(
+                    color = tint,
+                    topLeft = Offset(size.width * 0.15f, y),
+                    size = Size(size.width * 0.70f, size.height * 0.11f)
+                )
+            }
+            ProgressOverlayStyle.FOOTER -> {
+                val y = if (position == ProgressOverlayPosition.TOP) half else size.height * 0.72f
+                drawRect(
+                    color = tint,
+                    topLeft = Offset(half, y),
+                    size = Size(size.width - stroke, size.height * 0.26f)
+                )
+            }
+            ProgressOverlayStyle.BOOKMARK -> {
+                val x = if (position == ProgressOverlayPosition.TOP_LEFT) size.width * 0.18f else size.width * 0.56f
+                drawRect(
+                    color = tint,
+                    topLeft = Offset(x, half),
+                    size = Size(size.width * 0.25f, size.height * 0.36f)
+                )
+            }
+            ProgressOverlayStyle.CORNER_PILL -> {
+                val isLeft = position == ProgressOverlayPosition.TOP_LEFT ||
+                    position == ProgressOverlayPosition.MID_LEFT ||
+                    position == ProgressOverlayPosition.BOTTOM_LEFT
+                val x = if (isLeft) size.width * 0.16f else size.width * 0.46f
+                val y = when (position) {
+                    ProgressOverlayPosition.TOP_LEFT,
+                    ProgressOverlayPosition.TOP_RIGHT -> size.height * 0.14f
+                    ProgressOverlayPosition.MID_LEFT,
+                    ProgressOverlayPosition.MID_RIGHT -> size.height * 0.41f
+                    else -> size.height * 0.67f
+                }
+                drawRect(
+                    color = tint,
+                    topLeft = Offset(x, y),
+                    size = Size(size.width * 0.38f, size.height * 0.19f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChevronUpDownIcon(
+    pointingDown: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(14.dp)) {
+        val p = Path().apply {
+            if (pointingDown) {
+                moveTo(size.width * 0.18f, size.height * 0.34f)
+                lineTo(size.width * 0.50f, size.height * 0.66f)
+                lineTo(size.width * 0.82f, size.height * 0.34f)
+            } else {
+                moveTo(size.width * 0.18f, size.height * 0.66f)
+                lineTo(size.width * 0.50f, size.height * 0.34f)
+                lineTo(size.width * 0.82f, size.height * 0.66f)
             }
         }
         drawPath(

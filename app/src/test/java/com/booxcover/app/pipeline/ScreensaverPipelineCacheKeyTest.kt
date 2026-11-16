@@ -4,6 +4,7 @@ import com.booxcover.app.data.ReadingProgress
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressFormat
+import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
 import com.booxcover.app.preferences.ScaleMode
@@ -225,5 +226,55 @@ class ScreensaverPipelineCacheKeyTest {
         )
         assertNotEquals(key1, keyOverlayPercent)
         assertNotEquals(keyOverlayPercent, keyOverlayPage)
+    }
+
+    @Test
+    fun testProgressPositionOptionsAndSignatureSensitivity() {
+        val progress = ReadingProgress(currentPage = 93, totalPages = 539, percentage = 17)
+
+        val sigBarBottom = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
+                progressPositions = mapOf(ProgressOverlayStyle.EDGE_BAR to ProgressOverlayPosition.BOTTOM)
+            )
+        )
+        val sigBarTop = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
+                progressPositions = mapOf(ProgressOverlayStyle.EDGE_BAR to ProgressOverlayPosition.TOP)
+            )
+        )
+        assertNotEquals(sigBarBottom, sigBarTop)
+
+        val sigPillBotRight = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                progressPositions = mapOf(ProgressOverlayStyle.CORNER_PILL to ProgressOverlayPosition.BOTTOM_RIGHT)
+            )
+        )
+        val sigPillMidLeft = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                progressPositions = mapOf(ProgressOverlayStyle.CORNER_PILL to ProgressOverlayPosition.MID_LEFT)
+            )
+        )
+        assertNotEquals(sigPillBotRight, sigPillMidLeft)
+
+        // Invalid position for style falls back cleanly to that style's default
+        val invalidConfig = RenderConfig(
+            showProgressOverlay = true,
+            progressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
+            progressPositions = mapOf(ProgressOverlayStyle.EDGE_BAR to ProgressOverlayPosition.BOTTOM_LEFT)
+        )
+        assertEquals(ProgressOverlayPosition.BOTTOM, invalidConfig.effectiveProgressPosition())
+        assertEquals(6, ProgressOverlayPosition.optionsFor(ProgressOverlayStyle.CORNER_PILL).size)
     }
 }

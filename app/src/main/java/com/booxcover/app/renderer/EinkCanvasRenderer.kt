@@ -18,6 +18,7 @@ import com.booxcover.app.R
 import com.booxcover.app.data.ReadingProgress
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressFormat
+import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.ScaleMode
 
@@ -507,6 +508,7 @@ object EinkCanvasRenderer {
         progress: ReadingProgress,
         style: ProgressOverlayStyle,
         format: ProgressFormat,
+        position: ProgressOverlayPosition = ProgressOverlayPosition.defaultFor(style),
         boldTypeface: Typeface? = null
     ) {
         val w = bitmap.width.toFloat()
@@ -538,10 +540,13 @@ object EinkCanvasRenderer {
         when (style) {
             ProgressOverlayStyle.EDGE_BAR -> {
                 val barH = (h * 0.012f).coerceAtLeast(10f)
-                val top = h - barH
-                canvas.drawRect(0f, top, w, h, fillWhite)
-                canvas.drawRect(0f, top, w * fraction, h, fillBlack)
-                canvas.drawLine(0f, top + stroke / 2f, w, top + stroke / 2f, borderBlack)
+                val isTop = position == ProgressOverlayPosition.TOP
+                val top = if (isTop) 0f else h - barH
+                val bottom = if (isTop) barH else h
+                canvas.drawRect(0f, top, w, bottom, fillWhite)
+                canvas.drawRect(0f, top, w * fraction, bottom, fillBlack)
+                val borderY = if (isTop) bottom - stroke / 2f else top + stroke / 2f
+                canvas.drawLine(0f, borderY, w, borderY, borderBlack)
             }
             ProgressOverlayStyle.CORNER_PILL -> {
                 val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -556,10 +561,21 @@ object EinkCanvasRenderer {
                 textPaint.getTextBounds(label, 0, label.length, textBounds)
                 val boxW = textBounds.width() + padX * 2f
                 val boxH = textBounds.height() + padY * 2f
-                val right = w - margin
-                val bottom = h - margin
-                val left = right - boxW
-                val top = bottom - boxH
+
+                val isLeft = position == ProgressOverlayPosition.TOP_LEFT ||
+                    position == ProgressOverlayPosition.MID_LEFT ||
+                    position == ProgressOverlayPosition.BOTTOM_LEFT
+                val left = if (isLeft) margin else w - margin - boxW
+                val right = left + boxW
+
+                val top = when (position) {
+                    ProgressOverlayPosition.TOP_LEFT,
+                    ProgressOverlayPosition.TOP_RIGHT -> margin
+                    ProgressOverlayPosition.MID_LEFT,
+                    ProgressOverlayPosition.MID_RIGHT -> (h - boxH) / 2f
+                    else -> h - margin - boxH
+                }
+                val bottom = top + boxH
 
                 canvas.drawRect(
                     left + shadowOffset,
@@ -576,9 +592,12 @@ object EinkCanvasRenderer {
             }
             ProgressOverlayStyle.FOOTER -> {
                 val footerH = (h * 0.038f).coerceAtLeast(36f)
-                val top = h - footerH
-                canvas.drawRect(0f, top, w, h, fillWhite)
-                canvas.drawLine(0f, top + stroke / 2f, w, top + stroke / 2f, borderBlack)
+                val isTop = position == ProgressOverlayPosition.TOP
+                val top = if (isTop) 0f else h - footerH
+                val bottom = if (isTop) footerH else h
+                canvas.drawRect(0f, top, w, bottom, fillWhite)
+                val borderY = if (isTop) bottom - stroke / 2f else top + stroke / 2f
+                canvas.drawLine(0f, borderY, w, borderY, borderBlack)
 
                 val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.BLACK
@@ -627,8 +646,9 @@ object EinkCanvasRenderer {
                 val textWidth = textPaint.measureText(label)
                 val ribbonW = maxOf(unit * 0.088f, textWidth + padX * 2f)
                 val ribbonH = padTop + textBounds.height() + gap + miniBarH + padBottom
-                val right = w - unit * 0.055f
-                val left = right - ribbonW
+                val isLeft = position == ProgressOverlayPosition.TOP_LEFT
+                val left = if (isLeft) unit * 0.055f else w - unit * 0.055f - ribbonW
+                val right = left + ribbonW
                 val top = 0f
                 val bottom = ribbonH
 

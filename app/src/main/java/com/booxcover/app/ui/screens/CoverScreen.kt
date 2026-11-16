@@ -27,8 +27,6 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
-import com.booxcover.app.preferences.FallbackMode
-import com.booxcover.app.renderer.EinkCanvasRenderer
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.BrutalistPrimaryButton
 import com.booxcover.app.ui.theme.EinkBlack
@@ -36,40 +34,26 @@ import com.booxcover.app.ui.theme.EinkWhite
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
 @Suppress("UnusedBoxWithConstraintsScope")
 @Composable
 fun CoverScreen(
     state: BooxCoverUiState,
     callbacks: BooxCoverCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenFullscreen: () -> Unit = {}
 ) {
     val portraitScrollState = rememberScrollState()
     val rightPaneScrollState = rememberScrollState()
     val activeBook = (state.bookResult as? BookQueryResult.Success)?.book
     val isInSync = state.isInSync
 
-    val rendered = state.renderedResult
-    val isFallbackFraming = state.forceFallbackPreview || (rendered?.isFallback == true)
-    val activeScaleMode = state.renderConfig.effectiveScaleMode(isFallbackFraming)
-    val activeMarginColor = state.renderConfig.effectiveMarginColor(isFallbackFraming)
-    val alignmentPlacement = rendered?.let {
-        EinkCanvasRenderer.computeDestinationRect(
-            srcWidth = it.originalWidth,
-            srcHeight = it.originalHeight,
-            dstWidth = state.profile.panelWidth,
-            dstHeight = state.profile.panelHeight,
-            scaleMode = activeScaleMode
-        )
-    }
-    val slackX = alignmentPlacement?.let { abs(state.profile.panelWidth - it.width) } ?: 0f
-    val slackY = alignmentPlacement?.let { abs(state.profile.panelHeight - it.height) } ?: 0f
-    val isVerticalAxis = slackY >= slackX
-    val hasAlignmentSlack = slackX >= 2f || slackY >= 2f
-    val isAlignAdjustable = rendered != null &&
-            hasAlignmentSlack &&
-            (!rendered.isFallback || state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER)
+    val alignment = computePreviewAlignmentState(state)
+    val isFallbackFraming = alignment.isFallbackFraming
+    val activeScaleMode = alignment.activeScaleMode
+    val activeMarginColor = alignment.activeMarginColor
+    val isVerticalAxis = alignment.isVerticalAxis
+    val isAlignAdjustable = alignment.isAlignAdjustable
 
     Column(
         modifier = modifier
@@ -131,7 +115,8 @@ fun CoverScreen(
                                     isAlignAdjustable = isAlignAdjustable,
                                     isVerticalAxis = isVerticalAxis,
                                     maxPreviewHeight = adaptiveMaxPreviewHeight,
-                                    maxPreviewWidthFraction = 1.0f
+                                    maxPreviewWidthFraction = 1.0f,
+                                    onOpenFullscreen = onOpenFullscreen
                                 )
                             }
                         }
@@ -167,7 +152,8 @@ fun CoverScreen(
                                 hasActiveBook = activeBook != null,
                                 onToggleOverlay = callbacks.onToggleProgressOverlay,
                                 onStyleChange = callbacks.onProgressStyleChange,
-                                onFormatChange = callbacks.onProgressFormatChange
+                                onFormatChange = callbacks.onProgressFormatChange,
+                                onPositionChange = callbacks.onProgressPositionChange
                             )
 
                             PrimarySyncCtaBlock(
@@ -213,7 +199,8 @@ fun CoverScreen(
                                 isAlignAdjustable = isAlignAdjustable,
                                 isVerticalAxis = isVerticalAxis,
                                 maxPreviewHeight = 420.dp,
-                                maxPreviewWidthFraction = 0.92f
+                                maxPreviewWidthFraction = 0.92f,
+                                onOpenFullscreen = onOpenFullscreen
                             )
 
                             HorizontalDivider(
@@ -237,7 +224,8 @@ fun CoverScreen(
                             hasActiveBook = activeBook != null,
                             onToggleOverlay = callbacks.onToggleProgressOverlay,
                             onStyleChange = callbacks.onProgressStyleChange,
-                            onFormatChange = callbacks.onProgressFormatChange
+                            onFormatChange = callbacks.onProgressFormatChange,
+                            onPositionChange = callbacks.onProgressPositionChange
                         )
 
                         PrimarySyncCtaBlock(

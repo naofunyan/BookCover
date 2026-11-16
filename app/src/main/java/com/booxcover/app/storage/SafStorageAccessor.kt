@@ -13,6 +13,7 @@ import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 
 data class SafGrantedFolder(
     val uri: Uri,
@@ -98,6 +99,8 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
 
     override val flavorName: String = "play"
 
+    private val resolvedUriCache = ConcurrentHashMap<String, Uri>()
+
     fun getSavedTreeUris(): List<Uri> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val result = mutableListOf<Uri>()
@@ -137,12 +140,14 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             existing.add(uriStr)
         }
         persistTreeUriStrings(existing)
+        resolvedUriCache.clear()
     }
 
     fun removeTreeUri(uri: Uri) {
         val uriStr = uri.toString()
         val remaining = getSavedTreeUris().map { it.toString() }.filter { it != uriStr }
         persistTreeUriStrings(remaining)
+        resolvedUriCache.clear()
         try {
             context.contentResolver.releasePersistableUriPermission(
                 uri,
@@ -222,23 +227,27 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
         return null
     }
 
-    override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? {
+    private inline fun <T> openWithCachedUri(path: String, crossinline opener: (Uri) -> T?): T? {
+        resolvedUriCache[path]?.let { cachedUri ->
+            try {
+                opener(cachedUri)?.let { return it }
+            } catch (_: Exception) {}
+            resolvedUriCache.remove(path, cachedUri)
+        }
         val docFile = resolveDocumentFile(path) ?: return null
+        val uri = docFile.uri
         return try {
-            context.contentResolver.openFileDescriptor(docFile.uri, "r")
+            opener(uri)?.also { resolvedUriCache[path] = uri }
         } catch (_: Exception) {
             null
         }
     }
 
-    override fun openInputStream(path: String): InputStream? {
-        val docFile = resolveDocumentFile(path) ?: return null
-        return try {
-            context.contentResolver.openInputStream(docFile.uri)
-        } catch (_: Exception) {
-            null
-        }
-    }
+    override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? =
+        openWithCachedUri(path) { uri -> context.contentResolver.openFileDescriptor(uri, "r") }
+
+    override fun openInputStream(path: String): InputStream? =
+        openWithCachedUri(path) { uri -> context.contentResolver.openInputStream(uri) }
 
     override fun resolveDirectFile(path: String): File? {
         // Scoped storage under Play flavor operates via DocumentFile content URIs

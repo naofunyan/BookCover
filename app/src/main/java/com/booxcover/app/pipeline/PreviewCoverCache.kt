@@ -1,0 +1,169 @@
+package com.booxcover.app.pipeline
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.Properties
+
+internal data class CachedPreviewMetadata(
+    val uuid: String,
+    val filePath: String,
+    val sourceFormat: String,
+    val strategyDescription: String,
+    val originalWidth: Int,
+    val originalHeight: Int,
+    val sampleSize: Int,
+    val extractedAuthor: String?,
+    val fileLastModified: Long,
+    val fileSize: Long
+)
+
+internal data class LoadedPreviewCache(
+    val metadata: CachedPreviewMetadata,
+    val sourcePreviewBitmap: Bitmap
+)
+
+/**
+ * Single-entry internal disk cache for the active book's extracted preview artwork.
+ * Keyed by book UUID and path (plus direct file mtime/size when available), so
+ * continuing to read pages in NeoReader or reopening the app avoids slow SAF
+ * EPUB re-extraction while switching to a different book refreshes cleanly.
+ */
+internal class PreviewCoverCache(cacheRootDir: File) {
+
+    private val dir = File(cacheRootDir, "preview_cover_cache")
+    private val metaFile = File(dir, "meta.properties")
+    private val imageFile = File(dir, "source_preview.png")
+
+    companion object {
+        internal fun isMetadataMatch(
+            metadata: CachedPreviewMetadata,
+            uuid: String,
+            filePath: String,
+            directFileMtime: Long?,
+            directFileSize: Long?
+        ): Boolean {
+            if (metadata.uuid != uuid || metadata.filePath != filePath) return false
+            if (metadata.originalWidth <= 0 || metadata.originalHeight <= 0) return false
+            if (directFileMtime != null && directFileSize != null) {
+                if (metadata.fileLastModified != directFileMtime || metadata.fileSize != directFileSize) {
+                    return false
+                }
+            }
+            return true
+        }
+
+        internal fun writeMetadata(targetFile: File, metadata: CachedPreviewMetadata) {
+            val props = Properties().apply {
+                setProperty("uuid", metadata.uuid)
+                setProperty("filePath", metadata.filePath)
+                setProperty("sourceFormat", metadata.sourceFormat)
+                setProperty("strategyDescription", metadata.strategyDescription)
+                setProperty("originalWidth", metadata.originalWidth.toString())
+                setProperty("originalHeight", metadata.originalHeight.toString())
+                setProperty("sampleSize", metadata.sampleSize.toString())
+                setProperty("extractedAuthor", metadata.extractedAuthor.orEmpty())
+                setProperty("hasExtractedAuthor", (metadata.extractedAuthor != null).toString())
+                setProperty("fileLastModified", metadata.fileLastModified.toString())
+                setProperty("fileSize", metadata.fileSize.toString())
+            }
+            val tmp = File(targetFile.parentFile, "${targetFile.name}.tmp")
+            FileOutputStream(tmp).use { out ->
+                props.store(out, null)
+                out.flush()
+            }
+            if (targetFile.exists()) targetFile.delete()
+            if (!tmp.renameTo(targetFile)) {
+                tmp.copyTo(targetFile, overwrite = true)
+                tmp.delete()
+            }
+        }
+
+        internal fun readMetadata(file: File): CachedPreviewMetadata? {
+            if (!file.exists() || !file.isFile) return null
+            return try {
+                val props = Properties()
+                FileInputStream(file).use { props.load(it) }
+                val uuid = props.getProperty("uuid") ?: return null
+                val filePath = props.getProperty("filePath") ?: return null
+                val hasAuthor = props.getProperty("hasExtractedAuthor")?.toBooleanStrictOrNull() ?: false
+                val rawAuthor = props.getProperty("extractedAuthor")
+                CachedPreviewMetadata(
+                    uuid = uuid,
+                    filePath = filePath,
+                    sourceFormat = props.getProperty("sourceFormat") ?: "EPUB",
+                    strategyDescription = props.getProperty("strategyDescription") ?: "Cached preview",
+                    originalWidth = props.getProperty("originalWidth")?.toIntOrNull() ?: return null,
+                    originalHeight = props.getProperty("originalHeight")?.toIntOrNull() ?: return null,
+                    sampleSize = props.getProperty("sampleSize")?.toIntOrNull() ?: 1,
+                    extractedAuthor = if (hasAuthor) rawAuthor else null,
+                    fileLastModified = props.getProperty("fileLastModified")?.toLongOrNull() ?: 0L,
+                    fileSize = props.getProperty("fileSize")?.toLongOrNull() ?: 0L
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    @Synchronized
+    fun loadIfValid(
+        uuid: String,
+        filePath: String,
+        directFileMtime: Long?,
+        directFileSize: Long?
+    ): LoadedPreviewCache? {
+        if (!imageFile.exists() || imageFile.length() <= 0L) return null
+        val metadata = readMetadata(metaFile) ?: return null
+        if (!isMetadataMatch(metadata, uuid, filePath, directFileMtime, directFileSize)) {
+            return null
+        }
+        val bitmap = try {
+            BitmapFactory.decodeFile(imageFile.absolutePath)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+
+        return LoadedPreviewCache(
+            metadata = metadata,
+            sourcePreviewBitmap = bitmap
+        )
+    }
+
+    @Synchronized
+    fun save(metadata: CachedPreviewMetadata, sourcePreviewBitmap: Bitmap) {
+        if (sourcePreviewBitmap.isRecycled) return
+        try {
+            if (!dir.exists() && !dir.mkdirs()) return
+            val tmpImage = File(dir, "${imageFile.name}.tmp")
+            FileOutputStream(tmpImage).use { out ->
+                val ok = sourcePreviewBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.flush()
+                if (!ok) {
+                    tmpImage.delete()
+                    return
+                }
+            }
+            if (imageFile.exists()) imageFile.delete()
+            if (!tmpImage.renameTo(imageFile)) {
+                tmpImage.copyTo(imageFile, overwrite = true)
+                tmpImage.delete()
+            }
+            writeMetadata(metaFile, metadata)
+        } catch (_: Exception) {
+            // Best-effort cache; failure must never block rendering
+        }
+    }
+
+    @Synchronized
+    fun clear() {
+        try {
+            if (metaFile.exists()) metaFile.delete()
+        } catch (_: Exception) {}
+        try {
+            if (imageFile.exists()) imageFile.delete()
+        } catch (_: Exception) {}
+    }
+}

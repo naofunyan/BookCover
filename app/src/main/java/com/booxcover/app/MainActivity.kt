@@ -1,6 +1,7 @@
 package com.booxcover.app
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -64,6 +65,7 @@ import com.booxcover.app.ui.components.BooxCoverTopBar
 import com.booxcover.app.ui.screens.BooxCoverCallbacks
 import com.booxcover.app.ui.screens.BooxCoverUiState
 import com.booxcover.app.ui.screens.CoverScreen
+import com.booxcover.app.ui.screens.FullscreenPreviewOverlay
 import com.booxcover.app.ui.screens.OnboardingScreen
 import com.booxcover.app.ui.screens.SettingsScreen
 import com.booxcover.app.ui.screens.WallpaperSignalState
@@ -81,6 +83,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_UI = "extra_open_ui"
         const val ACTION_OPEN_SETTINGS = "com.booxcover.app.action.OPEN_SETTINGS"
+        private const val KEY_EXPOSED_TO_RECENTS = "exposed_to_recents"
     }
 
     private enum class LaunchRoute { QUICK_SYNC, SETTINGS, NORMAL }
@@ -90,6 +93,7 @@ class MainActivity : ComponentActivity() {
 
     private val refreshTrigger = mutableIntStateOf(0)
     private val openSettingsDirectly = mutableStateOf(false)
+    private var hasBeenExposedToRecents: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +111,10 @@ class MainActivity : ComponentActivity() {
         storageAccessor = StorageAccessorFactory.create(this)
         neoReaderRepository = NeoReaderRepository(this)
         enableOpaqueUiWindow()
+        val initialAppEnabled = SyncPreferences(this).isAppEnabled
+        hasBeenExposedToRecents =
+            savedInstanceState?.getBoolean(KEY_EXPOSED_TO_RECENTS) == true || !initialAppEnabled
+        updateRecentsExclusion(initialAppEnabled)
 
         setContent {
             EinkTheme {
@@ -116,6 +124,13 @@ class MainActivity : ComponentActivity() {
                     refreshSignal = refreshTrigger.intValue,
                     openSettingsDirectly = openSettingsDirectly.value,
                     onSettingsRouteConsumed = { openSettingsDirectly.value = false },
+                    onAppEnabledChanged = { enabled, isSettingsTab ->
+                        updateRecentsExclusion(
+                            excludeFromRecents = enabled,
+                            recreateIfExposed = enabled,
+                            openSettings = isSettingsTab
+                        )
+                    },
                     onRequestGithubPermissions = { requestGithubStoragePermission() },
                     onOpenLegacyUi = {
                         startActivity(Intent(this, LegacyUiActivity::class.java))
@@ -164,7 +179,55 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun updateRecentsExclusion(
+        excludeFromRecents: Boolean,
+        recreateIfExposed: Boolean = false,
+        openSettings: Boolean = false
+    ) {
+        val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return
+        if (!excludeFromRecents) {
+            hasBeenExposedToRecents = true
+            am.appTasks.forEach { task ->
+                task.setExcludeFromRecents(false)
+            }
+            return
+        }
+        am.appTasks.forEach { task ->
+            task.setExcludeFromRecents(true)
+        }
+        // Once a task has been exposed to Recents (isExcluded = false), Android 13's
+        // RecentTasks and OnyxRecentsActivity keep that taskId in the visible Recents list
+        // even after setExcludeFromRecents(true). Synchronously removing the exposed task
+        // and launching a fresh excluded task evicts it immediately upon toggling ON.
+        if (recreateIfExposed && hasBeenExposedToRecents) {
+            hasBeenExposedToRecents = false
+            val restartIntent = Intent(this, MainActivity::class.java).apply {
+                if (openSettings) {
+                    action = ACTION_OPEN_SETTINGS
+                } else {
+                    action = Intent.ACTION_MAIN
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                }
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
+            }
+            am.appTasks.forEach { task ->
+                try {
+                    task.finishAndRemoveTask()
+                } catch (_: Exception) {}
+            }
+            startActivity(restartIntent)
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
     private fun launchHeadlessNaviBallSyncAndFinish() {
+        updateRecentsExclusion(true)
         val syncIntent = Intent(this, SyncTrampolineActivity::class.java).apply {
             putExtra(SyncTrampolineActivity.EXTRA_TRIGGER_SOURCE, "NaviBall")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -175,8 +238,14 @@ class MainActivity : ComponentActivity() {
         finish()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_EXPOSED_TO_RECENTS, hasBeenExposedToRecents)
+    }
+
     override fun onResume() {
         super.onResume()
+        updateRecentsExclusion(SyncPreferences(this).isAppEnabled)
         refreshTrigger.intValue++
     }
 
@@ -206,6 +275,7 @@ fun BooxCoverApp(
     refreshSignal: Int,
     openSettingsDirectly: Boolean,
     onSettingsRouteConsumed: () -> Unit,
+    onAppEnabledChanged: (Boolean, Boolean) -> Unit,
     onRequestGithubPermissions: () -> Unit,
     onOpenLegacyUi: () -> Unit
 ) {
@@ -257,12 +327,22 @@ fun BooxCoverApp(
     var forceFallbackPreview by remember { mutableStateOf(false) }
     var renderedResult by remember { mutableStateOf<RenderedScreensaverResult?>(null) }
     var isRenderingPreview by remember { mutableStateOf(false) }
+    var cachedIllustrationKey by remember { mutableStateOf<String?>(null) }
+    var cachedIllustrationResult by remember { mutableStateOf<RenderedScreensaverResult?>(null) }
+    var cachedFallbackKey by remember { mutableStateOf<String?>(null) }
+    var cachedFallbackResult by remember { mutableStateOf<RenderedScreensaverResult?>(null) }
+    val currentWallpaperModified = remember(renderConfig.hasCustomWallpaper, renderConfig.customWallpaperRevision) {
+        syncPrefs.getCustomWallpaperLastModified()
+    }
 
     val currentUuid = (bookResult as? BookQueryResult.Success)?.book?.uuid
     val isCustomWallpaperPreview = forceFallbackPreview && renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
+    val isCustomWallpaperActive = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+        (forceFallbackPreview || renderedResult?.isFallback == true)
 
-    var cropOffsetX by remember { mutableFloatStateOf(0.5f) }
-    var cropOffsetY by remember { mutableFloatStateOf(0.5f) }
+    val initialDefaultCrop = remember { syncPrefs.getDefaultCropOffset() }
+    var cropOffsetX by remember { mutableFloatStateOf(initialDefaultCrop.first) }
+    var cropOffsetY by remember { mutableFloatStateOf(initialDefaultCrop.second) }
     var lastRenderedSourceKey by remember { mutableStateOf<Triple<String, Boolean, Long>?>(null) }
 
     var syncHistory by remember { mutableStateOf(syncPrefs.loadSyncHistory()) }
@@ -425,6 +505,7 @@ fun BooxCoverApp(
             autoSyncController.pause()
             Toast.makeText(context, "BooxCover turned off", Toast.LENGTH_SHORT).show()
         }
+        onAppEnabledChanged(enable, selectedTab == BooxCoverTab.SETTINGS)
     }
 
     val onToggleAutoSync: (Boolean) -> Unit = { enable ->
@@ -460,6 +541,15 @@ fun BooxCoverApp(
                     syncPrefs.getCropOffset(book.uuid)
                 } else {
                     cropOffsetX to cropOffsetY
+                }
+                if (!isCustomWallpaperPreview) {
+                    if (renderedResult?.isFallback == true &&
+                        renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
+                    ) {
+                        syncPrefs.setWallpaperCropOffset(syncCropX, syncCropY)
+                    } else {
+                        syncPrefs.setCropOffset(book.uuid, syncCropX, syncCropY, updateDefault = true)
+                    }
                 }
                 val outcome = screensaverPipeline.syncActiveBook(
                     storageAccessor = storageAccessor,
@@ -711,39 +801,73 @@ fun BooxCoverApp(
         if (book == null || !hasPermission) {
             lastRenderedSourceKey = null
             renderedResult = null
+            cachedIllustrationKey = null
+            cachedIllustrationResult = null
+            cachedFallbackKey = null
+            cachedFallbackResult = null
             isRenderingPreview = false
             return@LaunchedEffect
         }
-        if (renderedResult == null) {
-            isRenderingPreview = true
-        }
+
         val sourceKey = Triple(book.uuid, isCustomWallpaperPreview, renderConfig.customWallpaperRevision)
-        val (nextCropX, nextCropY) = if (sourceKey != lastRenderedSourceKey) {
-            if (isCustomWallpaperPreview) {
-                syncPrefs.getWallpaperCropOffset()
-            } else {
-                syncPrefs.getCropOffset(book.uuid)
+        val isNewSource = sourceKey != lastRenderedSourceKey
+
+        val illustrationKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.lastAccessMillis}|${renderConfig.scaleMode}|${renderConfig.marginColor}|${profile.panelWidth}x${profile.panelHeight}"
+        val fallbackKey = "${book.uuid}|${book.title}|${book.lastAccessMillis}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|${profile.panelWidth}x${profile.panelHeight}"
+
+        if (!forceFallbackPreview && cachedIllustrationKey == illustrationKey && cachedIllustrationResult != null) {
+            if (isNewSource) {
+                val (savedX, savedY) = syncPrefs.getCropOffset(book.uuid)
+                cropOffsetX = savedX
+                cropOffsetY = savedY
             }
-        } else {
-            cropOffsetX to cropOffsetY
+            lastRenderedSourceKey = sourceKey
+            renderedResult = cachedIllustrationResult
+            isRenderingPreview = false
+            return@LaunchedEffect
         }
+        if (forceFallbackPreview && cachedFallbackKey == fallbackKey && cachedFallbackResult != null) {
+            if (isNewSource) {
+                val (savedX, savedY) = if (isCustomWallpaperPreview) {
+                    syncPrefs.getWallpaperCropOffset()
+                } else {
+                    syncPrefs.getCropOffset(book.uuid)
+                }
+                cropOffsetX = savedX
+                cropOffsetY = savedY
+            }
+            lastRenderedSourceKey = sourceKey
+            renderedResult = cachedFallbackResult
+            isRenderingPreview = false
+            return@LaunchedEffect
+        }
+
+        isRenderingPreview = true
         try {
-            val result = screensaverPipeline.render(
+            val result = screensaverPipeline.renderForPreview(
                 storageAccessor = storageAccessor,
                 book = book,
                 config = renderConfig,
                 profile = profile,
                 forceFallback = forceFallbackPreview,
-                cropOffsetX = nextCropX,
-                cropOffsetY = nextCropY,
-                includeOverlay = false
+                cropOffsetX = if (isNewSource) null else cropOffsetX,
+                cropOffsetY = if (isNewSource) null else cropOffsetY
             )
             // Update crop offset and rendered image together in the same frame so the
             // old image never visibly shifts before the new image appears.
-            cropOffsetX = nextCropX
-            cropOffsetY = nextCropY
+            if (isNewSource) {
+                cropOffsetX = result.cropOffsetX
+                cropOffsetY = result.cropOffsetY
+            }
             lastRenderedSourceKey = sourceKey
             renderedResult = result
+            if (forceFallbackPreview) {
+                cachedFallbackKey = fallbackKey
+                cachedFallbackResult = result
+            } else {
+                cachedIllustrationKey = illustrationKey
+                cachedIllustrationResult = result
+            }
         } catch (_: Exception) {
             lastRenderedSourceKey = null
             renderedResult = null
@@ -770,7 +894,7 @@ fun BooxCoverApp(
             scaleMode = renderConfig.scaleMode,
             marginColor = renderConfig.marginColor,
             fallbackMode = renderConfig.fallbackMode,
-            customWallpaperModified = renderedResult!!.sourceWallpaperModified,
+            customWallpaperModified = currentWallpaperModified,
             panelWidth = profile.panelWidth,
             panelHeight = profile.panelHeight,
             forceFallback = false,
@@ -821,7 +945,12 @@ fun BooxCoverApp(
     )
 
     val callbacks = BooxCoverCallbacks(
-        onRefresh = refreshData,
+        onRefresh = {
+            cachedIllustrationKey = null
+            cachedFallbackKey = null
+            screensaverPipeline.clearPreviewCache()
+            refreshData()
+        },
         onRequestStoragePermission = {
             if (storageAccessor.flavorName == "play") {
                 val initialBooksUri = DocumentsContract.buildDocumentUri(
@@ -848,15 +977,19 @@ fun BooxCoverApp(
         onCropOffsetCommit = { x, y ->
             val clampedX = x.coerceIn(0f, 1f)
             val clampedY = y.coerceIn(0f, 1f)
-            if (isCustomWallpaperPreview) {
+            if (isCustomWallpaperActive) {
                 syncPrefs.setWallpaperCropOffset(clampedX, clampedY)
             } else if (currentUuid != null) {
-                syncPrefs.setCropOffset(currentUuid, clampedX, clampedY)
+                syncPrefs.setCropOffset(currentUuid, clampedX, clampedY, updateDefault = true)
+            } else {
+                syncPrefs.setDefaultCropOffset(clampedX, clampedY)
             }
             val currentRendered = renderedResult
             val book = (bookResult as? BookQueryResult.Success)?.book
             if (currentRendered != null && book != null) {
-                renderedResult = currentRendered.copy(
+                val updated = currentRendered.copy(
+                    cropOffsetX = clampedX,
+                    cropOffsetY = clampedY,
                     cacheKey = ScreensaverPipeline.computeCacheKey(
                         uuid = book.uuid,
                         filePath = book.nativeAbsolutePath,
@@ -865,7 +998,7 @@ fun BooxCoverApp(
                         scaleMode = renderConfig.scaleMode,
                         marginColor = renderConfig.marginColor,
                         fallbackMode = renderConfig.fallbackMode,
-                        customWallpaperModified = currentRendered.sourceWallpaperModified,
+                        customWallpaperModified = currentWallpaperModified,
                         panelWidth = profile.panelWidth,
                         panelHeight = profile.panelHeight,
                         forceFallback = forceFallbackPreview,
@@ -879,6 +1012,12 @@ fun BooxCoverApp(
                         )
                     )
                 )
+                renderedResult = updated
+                if (forceFallbackPreview) {
+                    cachedFallbackResult = updated
+                } else {
+                    cachedIllustrationResult = updated
+                }
             }
         },
         onScaleModeChange = { mode, isFallback ->
@@ -914,6 +1053,10 @@ fun BooxCoverApp(
         },
         onProgressFormatChange = { format ->
             syncPrefs.setProgressFormat(format)
+            renderConfig = syncPrefs.loadConfig()
+        },
+        onProgressPositionChange = { style, position ->
+            syncPrefs.setProgressOverlayPosition(style, position)
             renderConfig = syncPrefs.loadConfig()
         },
         onPickWallpaper = { wallpaperPickerLauncher.launch(arrayOf("image/*")) },
@@ -1042,36 +1185,54 @@ fun BooxCoverApp(
             }
         )
     } else {
-        Scaffold(
-            containerColor = EinkWhite,
-            topBar = {
-                BooxCoverTopBar(
-                    isAppEnabled = isAppEnabled,
-                    onToggleAppEnabled = { onToggleAppEnabled(!isAppEnabled) }
-                )
-            },
-            bottomBar = {
-                BooxCoverBottomBar(
-                    selectedTab = selectedTab,
-                    onTabSelected = { selectedTab = it }
-                )
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                when (selectedTab) {
-                    BooxCoverTab.COVER -> CoverScreen(
-                        state = uiState,
-                        callbacks = callbacks
+        var showFullscreenPreview by rememberSaveable { mutableStateOf(false) }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
+                containerColor = EinkWhite,
+                topBar = {
+                    BooxCoverTopBar(
+                        isAppEnabled = isAppEnabled,
+                        onToggleAppEnabled = { onToggleAppEnabled(!isAppEnabled) }
                     )
-                    BooxCoverTab.SETTINGS -> SettingsScreen(
-                        state = uiState,
-                        callbacks = callbacks
+                },
+                bottomBar = {
+                    BooxCoverBottomBar(
+                        selectedTab = selectedTab,
+                        onTabSelected = { tab ->
+                            if (tab != BooxCoverTab.COVER) {
+                                showFullscreenPreview = false
+                            }
+                            selectedTab = tab
+                        }
                     )
                 }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    when (selectedTab) {
+                        BooxCoverTab.COVER -> CoverScreen(
+                            state = uiState,
+                            callbacks = callbacks,
+                            onOpenFullscreen = { showFullscreenPreview = true }
+                        )
+                        BooxCoverTab.SETTINGS -> SettingsScreen(
+                            state = uiState,
+                            callbacks = callbacks
+                        )
+                    }
+                }
+            }
+
+            if (showFullscreenPreview && renderedResult != null && selectedTab == BooxCoverTab.COVER) {
+                FullscreenPreviewOverlay(
+                    state = uiState,
+                    callbacks = callbacks,
+                    onDismiss = { showFullscreenPreview = false }
+                )
             }
         }
     }
