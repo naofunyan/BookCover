@@ -56,6 +56,7 @@ internal fun CoverStatusBanners(
     } else if (state.isNotOwnerConflict) {
         NotOwnerConflictCard(
             isSyncing = state.isSyncing,
+            onClearConflictingCover = callbacks.onClearConflictingCover,
             onRetrySync = callbacks.onSyncNow
         )
     } else if (state.bookResult is BookQueryResult.EmptyLibrary || state.bookResult is BookQueryResult.Error) {
@@ -339,6 +340,7 @@ private fun AppDisabledCard(
 @Composable
 private fun NotOwnerConflictCard(
     isSyncing: Boolean,
+    onClearConflictingCover: () -> Unit,
     onRetrySync: () -> Unit
 ) {
     Column(
@@ -350,22 +352,28 @@ private fun NotOwnerConflictCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "ACTION REQUIRED: OVERWRITE BLOCKED",
+            text = "ACTION REQUIRED: PREVIOUS COVER.PNG FOUND",
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp
         )
         Text(
-            text = "An existing cover.png in Pictures was created by another install. Delete '/sdcard/Pictures/cover.png' in your file manager and retry.",
+            text = "An existing cover.png in Pictures/ was created by a previous install (such as the GitHub build). Select 'cover.png' below to replace it cleanly.",
             color = EinkBlack,
             fontSize = 13.sp,
             lineHeight = 18.sp
         )
         BrutalistPrimaryButton(
-            text = if (isSyncing) "RETRYING..." else "RETRY SYNC NOW",
+            text = "SELECT & REPLACE COVER.PNG ->",
             enabled = !isSyncing,
-            onClick = onRetrySync
+            onClick = onClearConflictingCover
+        )
+        BrutalistActionButton(
+            text = if (isSyncing) "RETRYING..." else "RETRY SYNC NOW",
+            isInverted = false,
+            onClick = { if (!isSyncing) onRetrySync() },
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

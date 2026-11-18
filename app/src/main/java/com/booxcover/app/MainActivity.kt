@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.widget.Toast
@@ -638,6 +639,18 @@ fun BooxCoverApp(
         renderConfig = syncPrefs.loadConfig()
         syncHistory = syncPrefs.loadSyncHistory()
         fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+        coroutineScope.launch {
+            val hasConflict = withContext(Dispatchers.IO) {
+                screensaverWriter.hasPlayOwnershipConflict()
+            }
+            if (hasConflict) {
+                starterCoverIsNotOwner = true
+                starterCoverReady = false
+                if (starterCoverError == null) {
+                    starterCoverError = "Existing 'cover.png' in Pictures/ was created by another install and cannot be overwritten."
+                }
+            }
+        }
         isAppEnabled = syncPrefs.isAppEnabled
         isAutoSyncEnabled = syncPrefs.isAutoSyncEnabled
         if (isAppEnabled && isAutoSyncEnabled && !autoSyncController.isRunning) {
@@ -713,6 +726,73 @@ fun BooxCoverApp(
                     starterCoverError = e.message ?: "Failed to create cover.png"
                 } finally {
                     isCreatingStarterCover = false
+                }
+            }
+        }
+    }
+
+    val clearConflictingCoverLauncher = rememberLauncherForActivityResult(
+        contract = object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: Context, input: Array<String>): Intent {
+                return super.createIntent(context, input).apply {
+                    putExtra(
+                        DocumentsContract.EXTRA_INITIAL_URI,
+                        DocumentsContract.buildDocumentUri(
+                            "com.android.externalstorage.documents",
+                            "primary:Pictures"
+                        )
+                    )
+                }
+            }
+        }
+    ) { docUri ->
+        if (docUri != null) {
+            val pickedName = runCatching {
+                context.contentResolver.query(
+                    docUri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull()
+
+            if (pickedName != null && !pickedName.equals("cover.png", ignoreCase = true)) {
+                Toast.makeText(
+                    context,
+                    "Please select cover.png inside Pictures/",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@rememberLauncherForActivityResult
+            }
+
+            coroutineScope.launch {
+                val cleared = withContext(Dispatchers.IO) {
+                    val deleted = runCatching {
+                        DocumentsContract.deleteDocument(context.contentResolver, docUri)
+                    }.getOrDefault(false)
+                    deleted || !screensaverWriter.hasPlayOwnershipConflict()
+                }
+                if (cleared) {
+                    starterCoverIsNotOwner = false
+                    starterCoverError = null
+                    starterCoverAttempted = false
+                    starterCoverReady = false
+                    lastSyncOutcome = null
+                    fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+                    if (showOnboarding) {
+                        runInitialCoverCreation()
+                    } else {
+                        onSyncNow()
+                    }
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Could not remove the old cover.png. Delete '/sdcard/Pictures/cover.png' in your file manager and retry.",
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
         }
@@ -1088,6 +1168,9 @@ fun BooxCoverApp(
             renderConfig = syncPrefs.loadConfig()
         },
         onSyncNow = onSyncNow,
+        onClearConflictingCover = {
+            clearConflictingCoverLauncher.launch(arrayOf("image/png", "image/*"))
+        },
         onToggleAppEnabled = onToggleAppEnabled,
         onToggleAutoSync = onToggleAutoSync,
         onAddQuickTile = {

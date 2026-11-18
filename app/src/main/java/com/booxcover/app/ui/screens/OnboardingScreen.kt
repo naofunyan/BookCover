@@ -53,8 +53,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -119,7 +122,7 @@ fun OnboardingScreen(
     allowBackToCaller: Boolean = false
 ) {
     val isPlayFlavor = state.storageFlavor == "play"
-    val isCoverReady = isInitialCoverReady || state.fileExists
+    val isCoverReady = !state.isNotOwnerConflict && (isInitialCoverReady || state.fileExists)
     val copy = OnboardingLocalization.copyFor(state.selectedLanguageCode)
 
     var currentStage by remember {
@@ -231,6 +234,9 @@ fun OnboardingScreen(
                 )
                 val isStep1TwoColumn = uiRules.isStep1TwoColumn(isPlayFlavor = isPlayFlavor)
                 val scrollState = rememberScrollState()
+                LaunchedEffect(currentStage) {
+                    scrollState.scrollTo(0)
+                }
                 val horizontalPad = if (uiRules.isLandscape || maxWidth >= 540.dp) 26.dp else 16.dp
                 val verticalPad = if (uiRules.isLandscape) 24.dp else 18.dp
                 val maxContentWidth = uiRules.maxOnboardingWidthDp(
@@ -274,6 +280,7 @@ fun OnboardingScreen(
                                     hasStoragePermission = state.hasPermission,
                                     copy = copy,
                                     isCoverReady = isCoverReady,
+                                    isNotOwnerConflict = state.isNotOwnerConflict,
                                     isGeneratingStarter = isGeneratingStarter,
                                     starterError = starterError,
                                     starterSourceNote = starterSourceNote,
@@ -283,6 +290,7 @@ fun OnboardingScreen(
                                     hasOpenedBooxSettings = hasOpenedBooxSettings,
                                     wallpaperSignalState = wallpaperSignalState,
                                     onRetryGenerateStarter = onRetryGenerateStarter,
+                                    onClearConflictingCover = callbacks.onClearConflictingCover,
                                     onGoToStep1 = {
                                         updateOnboardingProgress(stage = OnboardingStage.ACCESS)
                                     },
@@ -1325,6 +1333,7 @@ private fun OnboardingStageLinkBoox(
     hasStoragePermission: Boolean,
     copy: OnboardingCopy,
     isCoverReady: Boolean,
+    isNotOwnerConflict: Boolean,
     isGeneratingStarter: Boolean,
     starterError: String?,
     starterSourceNote: String?,
@@ -1334,6 +1343,7 @@ private fun OnboardingStageLinkBoox(
     hasOpenedBooxSettings: Boolean,
     wallpaperSignalState: WallpaperSignalState,
     onRetryGenerateStarter: () -> Unit,
+    onClearConflictingCover: () -> Unit,
     onGoToStep1: () -> Unit,
     onOpenBooxSettings: () -> Unit,
     onConfirmSelected: () -> Unit
@@ -1347,6 +1357,7 @@ private fun OnboardingStageLinkBoox(
             hasStoragePermission = hasStoragePermission,
             copy = copy,
             isCoverReady = isCoverReady,
+            isNotOwnerConflict = isNotOwnerConflict,
             isGeneratingStarter = isGeneratingStarter,
             starterError = starterError,
             starterSourceNote = starterSourceNote,
@@ -1356,6 +1367,7 @@ private fun OnboardingStageLinkBoox(
             hasOpenedBooxSettings = hasOpenedBooxSettings,
             wallpaperSignalState = wallpaperSignalState,
             onRetryGenerateStarter = onRetryGenerateStarter,
+            onClearConflictingCover = onClearConflictingCover,
             onGoToStep1 = onGoToStep1,
             onOpenBooxSettings = onOpenBooxSettings,
             onConfirmSelected = onConfirmSelected
@@ -1368,6 +1380,7 @@ private fun InitialCoverStatusStrip(
     hasStoragePermission: Boolean,
     copy: OnboardingCopy,
     isCoverReady: Boolean,
+    isNotOwnerConflict: Boolean,
     isGeneratingStarter: Boolean,
     starterError: String?,
     starterSourceNote: String?,
@@ -1376,9 +1389,10 @@ private fun InitialCoverStatusStrip(
     fileSizeBytes: Long,
     wallpaperSignalState: WallpaperSignalState,
     onRetryGenerateStarter: () -> Unit,
+    onClearConflictingCover: () -> Unit,
     onGoToStep1: () -> Unit
 ) {
-    val needsAccessFirst = !isCoverReady && !hasStoragePermission && !isGeneratingStarter && starterError == null
+    val needsAccessFirst = !isCoverReady && !isNotOwnerConflict && !hasStoragePermission && !isGeneratingStarter && starterError == null
     when {
         isGeneratingStarter -> {
             Row(
@@ -1445,7 +1459,7 @@ private fun InitialCoverStatusStrip(
             }
         }
 
-        starterError != null && !isCoverReady -> {
+        (isNotOwnerConflict || starterError != null) && !isCoverReady -> {
             TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
                 Column(
                     modifier = Modifier
@@ -1456,7 +1470,7 @@ private fun InitialCoverStatusStrip(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = copy.createErrorTitle,
+                        text = if (isNotOwnerConflict) copy.conflictErrorTitle else copy.createErrorTitle,
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -1464,16 +1478,24 @@ private fun InitialCoverStatusStrip(
                         letterSpacing = 0.5.sp
                     )
                     Text(
-                        text = starterError,
+                        text = if (isNotOwnerConflict) copy.conflictErrorBody else starterError.orEmpty(),
                         color = EinkDarkGray,
                         fontFamily = AtkinsonHyperlegible,
                         fontSize = 14.sp,
                         lineHeight = 20.sp
                     )
+                    if (isNotOwnerConflict) {
+                        TactileActionButton(
+                            text = copy.clearConflictCta,
+                            onClick = onClearConflictingCover,
+                            isInverted = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     TactileActionButton(
                         text = copy.retryCreateCta,
                         onClick = onRetryGenerateStarter,
-                        isInverted = true,
+                        isInverted = !isNotOwnerConflict,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -1674,6 +1696,7 @@ private fun LinkBooxInstructionsContent(
     hasStoragePermission: Boolean,
     copy: OnboardingCopy,
     isCoverReady: Boolean,
+    isNotOwnerConflict: Boolean,
     isGeneratingStarter: Boolean,
     starterError: String?,
     starterSourceNote: String?,
@@ -1683,11 +1706,12 @@ private fun LinkBooxInstructionsContent(
     hasOpenedBooxSettings: Boolean,
     wallpaperSignalState: WallpaperSignalState,
     onRetryGenerateStarter: () -> Unit,
+    onClearConflictingCover: () -> Unit,
     onGoToStep1: () -> Unit,
     onOpenBooxSettings: () -> Unit,
     onConfirmSelected: () -> Unit
 ) {
-    val needsAccessFirst = !isCoverReady && !hasStoragePermission && !isGeneratingStarter && starterError == null
+    val needsAccessFirst = !isCoverReady && !isNotOwnerConflict && !hasStoragePermission && !isGeneratingStarter && starterError == null
     val canOpenBooxWallpaper = isCoverReady && !isGeneratingStarter
     val isSignalDetected = wallpaperSignalState == WallpaperSignalState.DETECTED
     val isNoSignal = wallpaperSignalState == WallpaperSignalState.NOT_DETECTED
@@ -1733,6 +1757,7 @@ private fun LinkBooxInstructionsContent(
             hasStoragePermission = hasStoragePermission,
             copy = copy,
             isCoverReady = isCoverReady,
+            isNotOwnerConflict = isNotOwnerConflict,
             isGeneratingStarter = isGeneratingStarter,
             starterError = starterError,
             starterSourceNote = starterSourceNote,
@@ -1741,12 +1766,13 @@ private fun LinkBooxInstructionsContent(
             fileSizeBytes = fileSizeBytes,
             wallpaperSignalState = wallpaperSignalState,
             onRetryGenerateStarter = onRetryGenerateStarter,
+            onClearConflictingCover = onClearConflictingCover,
             onGoToStep1 = onGoToStep1
         )
 
         TactilePrimaryButton(
             text = when {
-                !canOpenBooxWallpaper && !needsAccessFirst && starterError == null -> copy.waitCreatingCta
+                !canOpenBooxWallpaper && !needsAccessFirst && !isNotOwnerConflict && starterError == null -> copy.waitCreatingCta
                 isNoSignal -> copy.openBooxAgainCta
                 else -> copy.openBooxScreensaverCta
             },
@@ -1842,6 +1868,40 @@ private fun OnboardingStageSync(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         val isPlayFlavor = state.storageFlavor == "play"
+        val density = LocalDensity.current
+        val textMeasurer = rememberTextMeasurer()
+        val stage3ActionWidth = remember(
+            copy.onLabel,
+            copy.offLabel,
+            copy.batteryCta,
+            copy.openAppManagementCta,
+            density
+        ) {
+            val buttonTextStyle = TextStyle(
+                fontFamily = AtkinsonHyperlegible,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 0.5.sp
+            )
+            // Horizontal chrome: 2 * 14.dp padding + 2 * 2.dp border + 3.dp TactileBox shadow + 1.dp rounding slack
+            val baseChromeDp = 36.dp
+            val iconChromeDp = 21.dp // 6.dp spacer + 15.dp trailing arrow icon
+            val toggleMaxPx = maxOf(
+                textMeasurer.measure(copy.onLabel, buttonTextStyle).size.width,
+                textMeasurer.measure(copy.offLabel, buttonTextStyle).size.width
+            )
+            val ctaMaxPx = maxOf(
+                textMeasurer.measure(copy.batteryCta, buttonTextStyle).size.width,
+                textMeasurer.measure(copy.openAppManagementCta, buttonTextStyle).size.width
+            )
+            with(density) {
+                maxOf(
+                    toggleMaxPx.toDp() + baseChromeDp,
+                    ctaMaxPx.toDp() + baseChromeDp + iconChromeDp,
+                    108.dp
+                )
+            }
+        }
 
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1915,7 +1975,7 @@ private fun OnboardingStageSync(
                         text = if (state.isAutoSyncEnabled) copy.onLabel else copy.offLabel,
                         onClick = { callbacks.onToggleAutoSync(!state.isAutoSyncEnabled) },
                         isInverted = state.isAutoSyncEnabled,
-                        modifier = Modifier.widthIn(min = 68.dp)
+                        modifier = Modifier.width(stage3ActionWidth)
                     )
                 }
             }
@@ -1966,6 +2026,7 @@ private fun OnboardingStageSync(
                 badge = copy.batteryRecommendedBadge,
                 body = batteryBodyText,
                 ctaText = copy.batteryCta,
+                ctaModifier = Modifier.width(stage3ActionWidth),
                 onClick = callbacks.onOpenBatteryWhitelist
             )
         }
@@ -1976,24 +2037,30 @@ private fun OnboardingStageSync(
             body = copy.booxAppFreezeBody,
             note = copy.booxAppFreezeNote,
             ctaText = copy.openAppManagementCta,
+            ctaModifier = Modifier.width(stage3ActionWidth),
             onClick = callbacks.onOpenBooxAppManagement
         )
 
-        @Composable
-        fun NaviBallShortcutCard(modifier: Modifier = Modifier) {
-            TactileBox(modifier = modifier, shadowOffset = 3.dp) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(EinkWhite, RectangleShape)
-                        .border(2.dp, EinkBlack, RectangleShape)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+        TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(EinkWhite, RectangleShape)
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
@@ -2001,8 +2068,8 @@ private fun OnboardingStageSync(
                                 color = EinkBlack,
                                 fontFamily = AtkinsonHyperlegible,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                letterSpacing = 0.4.sp,
+                                fontSize = 15.sp,
+                                letterSpacing = 0.5.sp,
                                 modifier = Modifier.align(Alignment.CenterVertically)
                             )
                             Stage3Badge(
@@ -2015,123 +2082,80 @@ private fun OnboardingStageSync(
                                 modifier = Modifier.align(Alignment.CenterVertically)
                             )
                         }
-
                         Text(
                             text = copy.naviBallBodyOff,
                             color = EinkDarkGray,
                             fontFamily = AtkinsonHyperlegible,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TactileActionButton(
-                            text = if (state.isNaviBallSyncEnabled) copy.onLabel else copy.offLabel,
-                            onClick = { callbacks.onToggleNaviBallSync(!state.isNaviBallSyncEnabled) },
-                            isInverted = state.isNaviBallSyncEnabled,
-                            modifier = Modifier.defaultMinSize(minWidth = 64.dp)
-                        )
-                        TactileActionButton(
-                            text = copy.openNaviBallSettingsCta,
-                            onClick = callbacks.onOpenNaviBallSettings,
-                            isInverted = false,
-                            trailingIconRes = R.drawable.ic_arrow_forward,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
-
-        @Composable
-        fun ControlCenterTileCard(modifier: Modifier = Modifier) {
-            TactileBox(modifier = modifier, shadowOffset = 3.dp) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(EinkWhite, RectangleShape)
-                        .border(2.dp, EinkBlack, RectangleShape)
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = copy.quickTileTitle,
-                                color = EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                letterSpacing = 0.4.sp,
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
-                            Stage3Badge(
-                                text = copy.quickTileBadge,
-                                isInverted = false,
-                                modifier = Modifier.align(Alignment.CenterVertically)
-                            )
-                        }
-
-                        Text(
-                            text = copy.quickTileBody,
-                            color = EinkDarkGray,
-                            fontFamily = AtkinsonHyperlegible,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
 
                     TactileActionButton(
-                        text = if (state.isQuickTileAdded) copy.tileAddedCta else copy.addTileCta,
-                        onClick = callbacks.onAddQuickTile,
-                        isInverted = true,
+                        text = if (state.isNaviBallSyncEnabled) copy.onLabel else copy.offLabel,
+                        onClick = { callbacks.onToggleNaviBallSync(!state.isNaviBallSyncEnabled) },
+                        isInverted = state.isNaviBallSyncEnabled,
+                        modifier = Modifier.width(stage3ActionWidth)
+                    )
+                }
+
+                if (state.isNaviBallSyncEnabled) {
+                    TactileActionButton(
+                        text = copy.openNaviBallSettingsCta,
+                        onClick = callbacks.onOpenNaviBallSettings,
+                        isInverted = false,
+                        trailingIconRes = R.drawable.ic_arrow_forward,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
         }
 
-        @Suppress("UnusedBoxWithConstraintsScope")
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            if (maxWidth >= 460.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    NaviBallShortcutCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                    ControlCenterTileCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
+        TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(EinkWhite, RectangleShape)
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = copy.quickTileTitle,
+                            color = EinkBlack,
+                            fontFamily = AtkinsonHyperlegible,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            letterSpacing = 0.5.sp,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        Stage3Badge(
+                            text = copy.quickTileBadge,
+                            isInverted = false,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                    }
+
+                    Text(
+                        text = copy.quickTileBody,
+                        color = EinkDarkGray,
+                        fontFamily = AtkinsonHyperlegible,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp
                     )
                 }
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    NaviBallShortcutCard(modifier = Modifier.fillMaxWidth())
-                    ControlCenterTileCard(modifier = Modifier.fillMaxWidth())
-                }
+
+                TactileActionButton(
+                    text = if (state.isQuickTileAdded) copy.tileAddedCta else copy.addTileCta,
+                    onClick = callbacks.onAddQuickTile,
+                    isInverted = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -2182,7 +2206,9 @@ private fun OnboardingStageSync(
                 text = copy.backCta,
                 onClick = onGoToStep2,
                 isInverted = false,
-                modifier = Modifier.defaultMinSize(minHeight = 52.dp)
+                modifier = Modifier
+                    .widthIn(min = stage3ActionWidth)
+                    .defaultMinSize(minHeight = 52.dp)
             )
             TactilePrimaryButton(
                 text = copy.finishCta,
@@ -2227,6 +2253,7 @@ private fun Stage3RecommendedActionCard(
     body: String,
     ctaText: String,
     note: String? = null,
+    ctaModifier: Modifier = Modifier.defaultMinSize(minWidth = 96.dp),
     onClick: () -> Unit
 ) {
     TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
@@ -2284,7 +2311,7 @@ private fun Stage3RecommendedActionCard(
                 onClick = onClick,
                 isInverted = false,
                 trailingIconRes = R.drawable.ic_arrow_forward,
-                modifier = Modifier.defaultMinSize(minWidth = 96.dp)
+                modifier = ctaModifier
             )
         }
     }

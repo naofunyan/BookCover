@@ -286,6 +286,18 @@ class ScreensaverWriter(
     }
 
     /**
+     * Returns true in Play (Scoped Storage) builds when `/sdcard/Pictures/cover.png` already exists
+     * on disk without an owned MediaStore row (e.g., left behind by an uninstalled GitHub install),
+     * meaning in-place MediaStore writes will be blocked until the user clears or replaces that file.
+     */
+    fun hasPlayOwnershipConflict(): Boolean {
+        if (!isPlayFlavor || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        val primary = inspectScreensaverFile(getPrimaryOnyxScreensaverFile())
+        if (!primary.exists || primary.fileSizeBytes <= 0L) return false
+        return queryExistingMediaStoreUri() == null
+    }
+
+    /**
      * Decodes a compact thumbnail of the active cover.png file for UI preview strips.
      */
     fun loadThumbnailBitmap(sampleSize: Int = 8): Bitmap? {

@@ -67,6 +67,7 @@ data class BooxCoverCallbacks(
     val onPickWallpaper: () -> Unit,
     val onRemoveWallpaper: () -> Unit,
     val onSyncNow: () -> Unit,
+    val onClearConflictingCover: () -> Unit = {},
     val onToggleAutoSync: (Boolean) -> Unit,
     val onAddQuickTile: () -> Unit,
     val onOpenBooxScreensaverSettings: () -> Unit,

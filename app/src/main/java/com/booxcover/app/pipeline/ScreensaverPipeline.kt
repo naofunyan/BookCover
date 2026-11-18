@@ -658,6 +658,12 @@ class ScreensaverPipeline(
         profile: DeviceProfile
     ): InitialCoverResult = withContext(Dispatchers.IO) {
         val existing = screensaverWriter.inspectExistingScreensaverFile()
+        if (screensaverWriter.hasPlayOwnershipConflict()) {
+            return@withContext InitialCoverResult.Error(
+                reason = "An existing 'cover.png' in Pictures/ was created by another install and cannot be overwritten.",
+                isNotOwnerError = true
+            )
+        }
         if (existing.exists && existing.fileSizeBytes > 0L) {
             return@withContext InitialCoverResult.AlreadyExists(
                 filePath = existing.absolutePath,
