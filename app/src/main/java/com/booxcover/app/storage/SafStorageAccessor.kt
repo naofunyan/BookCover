@@ -10,6 +10,8 @@ import android.provider.DocumentsContract
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
+import com.booxcover.app.R
+import com.booxcover.app.localization.AppLocalization
 import org.json.JSONArray
 import java.io.File
 import java.io.InputStream
@@ -196,11 +198,16 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
     override fun hasStoragePermission(): Boolean = getGrantedFolders().isNotEmpty()
 
     override fun getPermissionSummary(): String {
+        val localized = AppLocalization.localizedContext(context)
         val folders = getGrantedFolders()
         return if (folders.isNotEmpty()) {
-            "SAF Folders (${folders.size}): ${folders.joinToString(", ") { it.displayLabel }}"
+            localized.getString(
+                R.string.storage_saf_summary_configured,
+                folders.size,
+                folders.joinToString(", ") { it.displayLabel }
+            )
         } else {
-            "SAF Folder Picker: NOT CONFIGURED"
+            localized.getString(R.string.storage_saf_summary_unconfigured)
         }
     }
 
@@ -255,13 +262,14 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
     }
 
     override fun probeFileAccess(path: String): FileProbeResult {
+        val localized = AppLocalization.localizedContext(context)
         val folders = getGrantedFolders()
         if (folders.isEmpty()) {
             return FileProbeResult(
                 isReadable = false,
                 fileSizeBytes = -1L,
                 canOpenDescriptor = false,
-                statusMessage = "No book folder selected or persistable SAF permission was lost"
+                statusMessage = localized.getString(R.string.storage_saf_probe_no_folder)
             )
         }
 
@@ -273,7 +281,11 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
                 isReadable = false,
                 fileSizeBytes = -1L,
                 canOpenDescriptor = false,
-                statusMessage = "Book path ($path) is outside granted folders (${folders.joinToString { it.displayLabel }})"
+                statusMessage = localized.getString(
+                    R.string.storage_saf_probe_outside,
+                    path,
+                    folders.joinToString { it.displayLabel }
+                )
             )
         }
 
@@ -284,7 +296,7 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
                 isReadable = false,
                 fileSizeBytes = -1L,
                 canOpenDescriptor = false,
-                statusMessage = "DocumentFile could not be found along path: $expectedSegs"
+                statusMessage = localized.getString(R.string.storage_saf_probe_not_found, expectedSegs)
             )
         }
 
@@ -295,20 +307,20 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
                     isReadable = true,
                     fileSizeBytes = length,
                     canOpenDescriptor = pfd.fd >= 0,
-                    statusMessage = "SAF DocumentFile verified: $length bytes, fd=${pfd.fd}"
+                    statusMessage = localized.getString(R.string.storage_saf_probe_verified, length, pfd.fd)
                 )
             } ?: FileProbeResult(
                 isReadable = false,
                 fileSizeBytes = length,
                 canOpenDescriptor = false,
-                statusMessage = "Failed to open ParcelFileDescriptor from ${docFile.uri}"
+                statusMessage = localized.getString(R.string.storage_saf_probe_pfd_failed, docFile.uri.toString())
             )
         } catch (e: Exception) {
             FileProbeResult(
                 isReadable = false,
                 fileSizeBytes = length,
                 canOpenDescriptor = false,
-                statusMessage = "Exception opening PFD: ${e.message}"
+                statusMessage = localized.getString(R.string.storage_saf_probe_pfd_exception, e.message.orEmpty())
             )
         }
     }

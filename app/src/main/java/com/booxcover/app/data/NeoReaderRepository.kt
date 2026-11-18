@@ -4,6 +4,8 @@ import android.content.Context
 import android.database.Cursor
 import android.util.Log
 import androidx.core.net.toUri
+import com.booxcover.app.R
+import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.preferences.ProgressFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,21 +73,26 @@ class NeoReaderRepository(private val context: Context) {
          * 2. raw 'name' column from Metadata
          * 3. filename without extension derived from nativeAbsolutePath
          */
-        fun extractTitle(rawTitle: String?, rawName: String?, path: String?): String {
+        fun extractTitle(
+            rawTitle: String?,
+            rawName: String?,
+            path: String?,
+            untitledFallback: String = "Untitled Book"
+        ): String {
             if (!rawTitle.isNullOrBlank()) return rawTitle.trim()
             if (!rawName.isNullOrBlank()) return rawName.trim()
-            return fallbackTitleFromPath(path)
+            return fallbackTitleFromPath(path, untitledFallback)
         }
 
-        fun fallbackTitleFromPath(path: String?): String {
-            if (path.isNullOrBlank()) return "Untitled Book"
+        fun fallbackTitleFromPath(path: String?, untitledFallback: String = "Untitled Book"): String {
+            if (path.isNullOrBlank()) return untitledFallback
             return try {
                 val decoded = URLDecoder.decode(path, "UTF-8")
                 val filename = File(decoded).name
                 val dotIndex = filename.lastIndexOf('.')
                 if (dotIndex > 0) filename.substring(0, dotIndex) else filename
             } catch (_: Exception) {
-                File(path).nameWithoutExtension.ifBlank { "Untitled Book" }
+                File(path).nameWithoutExtension.ifBlank { untitledFallback }
             }
         }
 
@@ -255,6 +262,7 @@ class NeoReaderRepository(private val context: Context) {
         val metadataUri = METADATA_URI_STRING.toUri()
         val selection = "lastAccess IS NOT NULL AND nativeAbsolutePath IS NOT NULL"
 
+        val localized = AppLocalization.localizedContext(context)
         // Strategy 2: Primary query sorted by lastAccess DESC with LIMIT 1
         try {
             contentResolver.query(
@@ -273,7 +281,7 @@ class NeoReaderRepository(private val context: Context) {
             }
         } catch (se: SecurityException) {
             return@withContext BookQueryResult.Error(
-                reason = "SecurityException accessing Onyx ContentProvider: ${se.message}",
+                reason = localized.getString(R.string.neoreader_error_security, se.message.orEmpty()),
                 exceptionType = se.javaClass.simpleName
             )
         } catch (_: Exception) {
@@ -298,12 +306,12 @@ class NeoReaderRepository(private val context: Context) {
             }
         } catch (se: SecurityException) {
             return@withContext BookQueryResult.Error(
-                reason = "SecurityException accessing Onyx ContentProvider: ${se.message}",
+                reason = localized.getString(R.string.neoreader_error_security, se.message.orEmpty()),
                 exceptionType = se.javaClass.simpleName
             )
         } catch (e: Exception) {
             return@withContext BookQueryResult.Error(
-                reason = "Query error: ${e.message}",
+                reason = localized.getString(R.string.neoreader_error_query, e.message.orEmpty()),
                 exceptionType = e.javaClass.simpleName
             )
         }
@@ -324,7 +332,7 @@ class NeoReaderRepository(private val context: Context) {
         BookQueryResult.EmptyLibrary(
             providerResolved = isProviderResolved,
             neoReaderInstalled = isNeoReaderInstalled,
-            diagnosticNote = "No active book record found in NeoReader database. Open an EPUB, PDF, or CBZ in NeoReader first."
+            diagnosticNote = localized.getString(R.string.neoreader_empty_note)
         )
     }
 
@@ -422,7 +430,8 @@ class NeoReaderRepository(private val context: Context) {
         val rawEventTime = getLongSafe("eventTime") ?: 0L
         val lastAccess = maxOf(rawLastAccess, rawUpdatedAt, rawEventTime).let { if (it > 0L) it else rawLastModified }
 
-        val resolvedTitle = extractTitle(rawTitle, rawName, path)
+        val untitled = AppLocalization.localizedContext(context).getString(R.string.book_untitled)
+        val resolvedTitle = extractTitle(rawTitle, rawName, path, untitled)
         val resolvedAuthors = extractAuthors(rawAuthors, rawAuthor)
         val ext = extractExtension(path)
         val (effectiveCurrPage, effectiveStatsPct) = if (statsCurrPage == null && uuid.isNotBlank()) {

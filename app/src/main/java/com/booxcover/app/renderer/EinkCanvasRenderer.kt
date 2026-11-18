@@ -150,7 +150,11 @@ object EinkCanvasRenderer {
         marginColor: MarginColor,
         regularTypeface: Typeface? = null,
         boldTypeface: Typeface? = null,
-        italicTypeface: Typeface? = null
+        italicTypeface: Typeface? = null,
+        standbyFallbackLabel: String = "STANDBY",
+        badgeFormatPattern: String = "BOOXCOVER • %1\$s",
+        untitledDocumentLabel: String = "Untitled Document",
+        footerLabel: String = "NEOREADER ACTIVE DOCUMENT"
     ): Bitmap {
         val targetBitmap = createBitmap(panelWidth, panelHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(targetBitmap)
@@ -205,7 +209,10 @@ object EinkCanvasRenderer {
             typeface = boldTypeface ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        val badgeText = "BOOXCOVER • ${formatBadge.uppercase().trim().ifEmpty { "STANDBY" }}"
+        val badgeText = String.format(
+            badgeFormatPattern,
+            formatBadge.uppercase().trim().ifEmpty { standbyFallbackLabel }
+        )
         val badgeY = innerMargin + panelHeight * 0.08f
         canvas.drawText(badgeText, panelWidth / 2f, badgeY, badgePaint)
 
@@ -220,7 +227,7 @@ object EinkCanvasRenderer {
         )
 
         // 2. Title Text Layout
-        val cleanTitle = title.trim().ifEmpty { "Untitled Document" }
+        val cleanTitle = title.trim().ifEmpty { untitledDocumentLabel }
         val titleTextSize = when {
             cleanTitle.length < 25 -> panelWidth * 0.060f
             cleanTitle.length < 60 -> panelWidth * 0.048f
@@ -278,7 +285,7 @@ object EinkCanvasRenderer {
             textAlign = Paint.Align.CENTER
         }
         val footerY = panelHeight - innerMargin - panelHeight * 0.04f
-        canvas.drawText("NEOREADER ACTIVE DOCUMENT", panelWidth / 2f, footerY, footerPaint)
+        canvas.drawText(footerLabel, panelWidth / 2f, footerY, footerPaint)
 
         return targetBitmap
     }
@@ -292,7 +299,11 @@ object EinkCanvasRenderer {
         panelWidth: Int,
         panelHeight: Int,
         boldTypeface: Typeface? = null,
-        regularTypeface: Typeface? = null
+        regularTypeface: Typeface? = null,
+        headerLabel: String = "BOOXCOVER",
+        titleLabel: String = "Ready to Sync",
+        subtitleLabel: String = "Open any book in NeoReader\nto display its cover here.",
+        footerLabel: String = "INITIAL SCREENSAVER"
     ): Bitmap {
         val targetBitmap = createBitmap(panelWidth, panelHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(targetBitmap)
@@ -355,7 +366,7 @@ object EinkCanvasRenderer {
             textAlign = Paint.Align.CENTER
             letterSpacing = 0.20f
         }
-        canvas.drawText("BOOXCOVER", centerX, headerY, headerPaint)
+        canvas.drawText(headerLabel, centerX, headerY, headerPaint)
 
         strokePaint.color = ruleWarmGray
         strokePaint.strokeWidth = hairlineStroke
@@ -415,7 +426,7 @@ object EinkCanvasRenderer {
             textSize = unit * 0.060f
             typeface = boldTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        val titleLayout = createStaticLayout("Ready to Sync", titlePaint, contentWidth)
+        val titleLayout = createStaticLayout(titleLabel, titlePaint, contentWidth)
         val titleTop = panelHeight * 0.47f
         canvas.withTranslation(centerX - contentWidth / 2f, titleTop) {
             titleLayout.draw(canvas)
@@ -428,9 +439,9 @@ object EinkCanvasRenderer {
         }
         val subtitleLayout = StaticLayout.Builder
             .obtain(
-                "Open any book in NeoReader\nto display its cover here.",
+                subtitleLabel,
                 0,
-                "Open any book in NeoReader\nto display its cover here.".length,
+                subtitleLabel.length,
                 subtitlePaint,
                 contentWidth
             )
@@ -483,7 +494,7 @@ object EinkCanvasRenderer {
             letterSpacing = 0.14f
         }
         canvas.drawText(
-            "INITIAL SCREENSAVER",
+            footerLabel,
             centerX,
             panelHeight - innerMargin - panelHeight * 0.045f,
             footerPaint

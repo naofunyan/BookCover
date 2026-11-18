@@ -1,7 +1,9 @@
 package com.booxcover.app.preferences
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.core.content.edit
+import com.booxcover.app.R
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -22,26 +24,26 @@ enum class FallbackMode {
 }
 
 enum class ProgressOverlayStyle(
-    val displayName: String,
-    val description: String,
+    @param:StringRes val displayNameRes: Int,
+    @param:StringRes val descriptionRes: Int,
     val showsText: Boolean = true
 ) {
     EDGE_BAR(
-        displayName = "EDGE BAR",
-        description = "Thin progress line along bottom edge",
+        displayNameRes = R.string.progress_style_edge_bar_name,
+        descriptionRes = R.string.progress_style_edge_bar_desc,
         showsText = false
     ),
     CORNER_PILL(
-        displayName = "CORNER PILL",
-        description = "Compact progress badge in bottom-right"
+        displayNameRes = R.string.progress_style_corner_pill_name,
+        descriptionRes = R.string.progress_style_corner_pill_desc
     ),
     FOOTER(
-        displayName = "FOOTER",
-        description = "High-contrast bottom strip with bar + value"
+        displayNameRes = R.string.progress_style_footer_name,
+        descriptionRes = R.string.progress_style_footer_desc
     ),
     BOOKMARK(
-        displayName = "BOOKMARK",
-        description = "Vertical progress ribbon pinned top-right"
+        displayNameRes = R.string.progress_style_bookmark_name,
+        descriptionRes = R.string.progress_style_bookmark_desc
     )
 }
 
@@ -50,15 +52,15 @@ enum class ProgressFormat {
     PAGE
 }
 
-enum class ProgressOverlayPosition(val displayName: String) {
-    TOP("TOP"),
-    BOTTOM("BOTTOM"),
-    TOP_LEFT("TOP LEFT"),
-    TOP_RIGHT("TOP RIGHT"),
-    MID_LEFT("MID LEFT"),
-    MID_RIGHT("MID RIGHT"),
-    BOTTOM_LEFT("BOTTOM LEFT"),
-    BOTTOM_RIGHT("BOTTOM RIGHT");
+enum class ProgressOverlayPosition(@param:StringRes val displayNameRes: Int) {
+    TOP(R.string.progress_pos_top),
+    BOTTOM(R.string.progress_pos_bottom),
+    TOP_LEFT(R.string.progress_pos_top_left),
+    TOP_RIGHT(R.string.progress_pos_top_right),
+    MID_LEFT(R.string.progress_pos_mid_left),
+    MID_RIGHT(R.string.progress_pos_mid_right),
+    BOTTOM_LEFT(R.string.progress_pos_bottom_left),
+    BOTTOM_RIGHT(R.string.progress_pos_bottom_right);
 
     companion object {
         fun optionsFor(style: ProgressOverlayStyle): List<ProgressOverlayPosition> = when (style) {

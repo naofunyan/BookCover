@@ -8,12 +8,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -271,33 +273,43 @@ fun BrutalistActionButton(
     val bg = if (isInverted) EinkBlack else EinkWhite
     val fg = if (isInverted) EinkWhite else EinkBlack
 
-    Row(
-        modifier = modifier
-            .defaultMinSize(minHeight = 46.dp)
-            .background(bg, RectangleShape)
-            .border(2.dp, EinkBlack, RectangleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier = modifier.padding(end = 2.dp, bottom = 2.dp)
     ) {
-        Text(
-            text = text,
-            color = fg,
-            fontFamily = AtkinsonHyperlegible,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
-            letterSpacing = 0.5.sp,
-            maxLines = 1
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 2.dp, y = 2.dp)
+                .background(EinkBlack, RectangleShape)
         )
-        if (trailingIconRes != null) {
-            Spacer(modifier = Modifier.width(6.dp))
-            Icon(
-                painter = painterResource(id = trailingIconRes),
-                contentDescription = null,
-                tint = fg,
-                modifier = Modifier.size(16.dp)
+        Row(
+            modifier = Modifier
+                .defaultMinSize(minHeight = 46.dp)
+                .background(bg, RectangleShape)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = text,
+                color = fg,
+                fontFamily = AtkinsonHyperlegible,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 0.5.sp,
+                maxLines = 1
             )
+            if (trailingIconRes != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    painter = painterResource(id = trailingIconRes),
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }

@@ -15,6 +15,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.booxcover.app.R
+import com.booxcover.app.localization.AppLocalization
 import java.util.concurrent.Executor
 
 object BooxOptimizationLauncher {
@@ -113,16 +114,17 @@ object BooxOptimizationLauncher {
         context: Context,
         onResult: (success: Boolean, message: String) -> Unit
     ) {
+        val localized = AppLocalization.localizedContext(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val statusBarManager = context.getSystemService(StatusBarManager::class.java)
             if (statusBarManager == null) {
-                onResult(false, "StatusBarManager is not available on this device.")
+                onResult(false, localized.getString(R.string.tile_add_unavailable))
                 return
             }
 
             val tileComponent = ComponentName(context, QuickSyncTileService::class.java)
             val icon = Icon.createWithResource(context, R.drawable.ic_qs_sync_cover)
-            val label = context.getString(R.string.qs_tile_label)
+            val label = localized.getString(R.string.qs_tile_label)
             val executor: Executor = ContextCompat.getMainExecutor(context)
 
             try {
@@ -134,26 +136,26 @@ object BooxOptimizationLauncher {
                 ) { statusCode ->
                     when (statusCode) {
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> {
-                            onResult(true, "Tile added to Control Center!")
+                            onResult(true, localized.getString(R.string.tile_add_success))
                         }
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
-                            onResult(true, "Tile is already in Control Center")
+                            onResult(true, localized.getString(R.string.tile_add_already_added))
                         }
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> {
-                            onResult(false, "Tile addition was cancelled or not supported.")
+                            onResult(false, localized.getString(R.string.tile_add_cancelled))
                         }
                         else -> {
-                            onResult(false, "Tile request completed with code: $statusCode")
+                            onResult(false, localized.getString(R.string.tile_add_code, statusCode))
                         }
                     }
                 }
             } catch (e: Exception) {
-                onResult(false, "Could not request tile: ${e.message}")
+                onResult(false, localized.getString(R.string.tile_add_error, e.message.orEmpty()))
             }
         } else {
             onResult(
                 false,
-                "On Android 12 and below, swipe down the Boox Control Center, tap the Edit/Pencil icon, and drag 'Sync Cover' into your active tiles."
+                localized.getString(R.string.tile_add_legacy_guidance)
             )
         }
     }

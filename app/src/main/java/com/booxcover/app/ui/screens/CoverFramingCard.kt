@@ -23,9 +23,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.booxcover.app.R
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ScaleMode
@@ -41,11 +43,9 @@ internal fun FramingPositionContent(
     activeMarginColor: MarginColor,
     callbacks: BooxCoverCallbacks
 ) {
-    val sectionTitle = if (isFallbackFraming) {
-        "FRAMING · FALLBACK COVER"
-    } else {
-        "FRAMING · COVER ART"
-    }
+    val sectionTitle = stringResource(
+        if (isFallbackFraming) R.string.framing_title_fallback else R.string.framing_title_cover
+    )
     Text(
         text = sectionTitle,
         color = EinkBlack,
@@ -59,21 +59,29 @@ internal fun FramingPositionContent(
     val isTypoFallback = isFallbackFraming &&
             state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER
     if (!isTypoFallback) {
-        FramingSectionLabel(text = if (isFallbackFraming) "FALLBACK SCALING MODE" else "COVER SCALING MODE")
+        FramingSectionLabel(
+            text = stringResource(
+                if (isFallbackFraming) {
+                    R.string.framing_scale_label_fallback
+                } else {
+                    R.string.framing_scale_label_cover
+                }
+            )
+        )
         BrutalistConnectedTrack(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp)
         ) {
             BrutalistSegmentItem(
-                text = "FIT COVER",
+                text = stringResource(R.string.framing_scale_fit),
                 isSelected = activeScaleMode == ScaleMode.FIT_CENTER,
                 onClick = { callbacks.onScaleModeChange(ScaleMode.FIT_CENTER, isFallbackFraming) },
                 modifier = Modifier.weight(1f)
             )
             BrutalistTrackDivider()
             BrutalistSegmentItem(
-                text = "FILL SCREEN",
+                text = stringResource(R.string.framing_scale_fill),
                 isSelected = activeScaleMode == ScaleMode.CENTER_CROP,
                 onClick = { callbacks.onScaleModeChange(ScaleMode.CENTER_CROP, isFallbackFraming) },
                 modifier = Modifier.weight(1f)
@@ -83,21 +91,29 @@ internal fun FramingPositionContent(
 
     val showMarginOption = activeScaleMode == ScaleMode.FIT_CENTER || isTypoFallback
     if (showMarginOption) {
-        FramingSectionLabel(text = if (isTypoFallback) "CANVAS BACKGROUND COLOR" else "MARGIN FILL COLOR")
+        FramingSectionLabel(
+            text = stringResource(
+                if (isTypoFallback) {
+                    R.string.framing_margin_label_typo
+                } else {
+                    R.string.framing_margin_label_cover
+                }
+            )
+        )
         BrutalistConnectedTrack(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp)
         ) {
             BrutalistSegmentItem(
-                text = "WHITE MARGINS",
+                text = stringResource(R.string.framing_margin_white),
                 isSelected = activeMarginColor == MarginColor.WHITE,
                 onClick = { callbacks.onMarginColorChange(MarginColor.WHITE, isFallbackFraming) },
                 modifier = Modifier.weight(1f)
             )
             BrutalistTrackDivider()
             BrutalistSegmentItem(
-                text = "BLACK MARGINS",
+                text = stringResource(R.string.framing_margin_black),
                 isSelected = activeMarginColor == MarginColor.BLACK,
                 onClick = { callbacks.onMarginColorChange(MarginColor.BLACK, isFallbackFraming) },
                 modifier = Modifier.weight(1f)
@@ -105,17 +121,17 @@ internal fun FramingPositionContent(
         }
     }
 
-    FramingSectionLabel(text = "MISSING COVER FALLBACK")
+    FramingSectionLabel(text = stringResource(R.string.framing_fallback_label))
     BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
         BrutalistSegmentItem(
-            text = "TYPOGRAPHIC",
+            text = stringResource(R.string.framing_fallback_typographic),
             isSelected = state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER,
             onClick = { callbacks.onFallbackModeChange(FallbackMode.TYPOGRAPHIC_COVER) },
             modifier = Modifier.weight(1f)
         )
         BrutalistTrackDivider()
         BrutalistSegmentItem(
-            text = "CUSTOM IMAGE",
+            text = stringResource(R.string.framing_fallback_custom),
             isSelected = state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER,
             onClick = { callbacks.onFallbackModeChange(FallbackMode.CUSTOM_WALLPAPER) },
             modifier = Modifier.weight(1f)
@@ -174,7 +190,7 @@ private fun CustomWallpaperInlinePanel(
                 if (thumbnail != null) {
                     Image(
                         bitmap = thumbnail.asImageBitmap(),
-                        contentDescription = "Custom Wallpaper Thumbnail",
+                        contentDescription = stringResource(R.string.framing_custom_thumbnail_desc),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .width(64.dp)
@@ -184,7 +200,7 @@ private fun CustomWallpaperInlinePanel(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "CUSTOM FALLBACK ACTIVE",
+                        text = stringResource(R.string.framing_custom_active_title),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -193,7 +209,11 @@ private fun CustomWallpaperInlinePanel(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${dimensions ?: "Ready"} · $sizeKb KB",
+                        text = stringResource(
+                            R.string.framing_custom_meta,
+                            dimensions ?: stringResource(R.string.common_ready),
+                            sizeKb
+                        ),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontSize = 12.sp
@@ -206,13 +226,13 @@ private fun CustomWallpaperInlinePanel(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 CoverShadowButton(
-                    text = "REPLACE",
+                    text = stringResource(R.string.common_replace),
                     imageVector = rememberReplaceImageIcon(),
                     onClick = onPickImage,
                     modifier = Modifier.weight(1f)
                 )
                 CoverShadowButton(
-                    text = "REMOVE",
+                    text = stringResource(R.string.common_remove),
                     imageVector = rememberTrashRemoveIcon(),
                     onClick = onRemoveImage,
                     modifier = Modifier.weight(1f)
@@ -220,13 +240,13 @@ private fun CustomWallpaperInlinePanel(
             }
         } else {
             Text(
-                text = "No custom image picked yet. Using Typographic cover until an image is selected.",
+                text = stringResource(R.string.framing_custom_empty),
                 color = EinkBlack,
                 fontSize = 13.sp,
                 lineHeight = 18.sp
             )
             CoverShadowButton(
-                text = "PICK IMAGE",
+                text = stringResource(R.string.framing_custom_pick),
                 imageVector = rememberReplaceImageIcon(),
                 onClick = onPickImage,
                 modifier = Modifier.fillMaxWidth()

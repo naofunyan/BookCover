@@ -5,6 +5,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
+import com.booxcover.app.R
+import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.pipeline.HeadlessSyncResult
 import com.booxcover.app.pipeline.ScreensaverPipeline
 import com.booxcover.app.writer.OnyxScreensaverNotifier
@@ -71,41 +73,42 @@ class SyncTrampolineActivity : Activity() {
                 Log.i(TAG, "Trampoline sync completed with result: ${result::class.simpleName}")
 
                 if (showToast) {
+                    val localized = AppLocalization.localizedContext(applicationContext)
                     when (result) {
                         is HeadlessSyncResult.Synced -> {
                             AutoSyncControllerFactory.create(applicationContext).updateLastProcessedUuid(result.book.uuid)
                             OnyxScreensaverNotifier.notifyScreensaverUpdated(applicationContext, result.filePath)
                             Toast.makeText(
                                 applicationContext,
-                                "Screensaver updated: ${result.book.title}",
+                                localized.getString(R.string.toast_sync_updated, result.book.title),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
                         is HeadlessSyncResult.UnchangedUuid -> {
                             Toast.makeText(
                                 applicationContext,
-                                "Already up to date: ${result.book.title}",
+                                localized.getString(R.string.toast_sync_up_to_date, result.book.title),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
                         is HeadlessSyncResult.PermissionMissing -> {
                             Toast.makeText(
                                 applicationContext,
-                                "Storage permission required to read books",
+                                localized.getString(R.string.toast_sync_permission_required),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
                         is HeadlessSyncResult.NoActiveBook -> {
                             Toast.makeText(
                                 applicationContext,
-                                "Open a book in NeoReader first",
+                                localized.getString(R.string.toast_sync_no_active_book),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
                         is HeadlessSyncResult.AppDisabled -> {
                             Toast.makeText(
                                 applicationContext,
-                                "BooxCover is OFF — turn it ON in the app",
+                                localized.getString(R.string.toast_sync_app_off),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -113,13 +116,13 @@ class SyncTrampolineActivity : Activity() {
                             if (result.isNotOwnerError) {
                                 Toast.makeText(
                                     applicationContext,
-                                    "Overwrite blocked: delete existing cover.png in BooxCover app",
+                                    localized.getString(R.string.toast_sync_overwrite_blocked_app),
                                     Toast.LENGTH_LONG
                                 ).show()
                             } else {
                                 Toast.makeText(
                                     applicationContext,
-                                    "Sync failed: ${result.reason}",
+                                    localized.getString(R.string.toast_sync_failed, result.reason),
                                     Toast.LENGTH_LONG
                                 ).show()
                             }

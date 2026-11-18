@@ -12,6 +12,7 @@ import android.util.Log
 import android.widget.Toast
 import com.booxcover.app.MainActivity
 import com.booxcover.app.R
+import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.pipeline.HeadlessSyncResult
 import com.booxcover.app.pipeline.ScreensaverPipeline
 import com.booxcover.app.preferences.SyncPreferences
@@ -72,14 +73,15 @@ class QuickSyncTileService : TileService() {
         super.onClick()
         Log.i(TAG, "Quick Settings Tile clicked. isSyncing=$isSyncing")
 
+        val localized = AppLocalization.localizedContext(applicationContext)
         val syncPrefs = SyncPreferences(applicationContext)
         if (!syncPrefs.isAppEnabled) {
             applyTileState(
                 state = Tile.STATE_INACTIVE,
-                label = "BooxCover Off",
-                subtitle = "App is turned off"
+                label = localized.getString(R.string.qs_tile_off_label),
+                subtitle = localized.getString(R.string.qs_tile_off_subtitle)
             )
-            showToast("BooxCover is OFF — turn it ON in the app", Toast.LENGTH_LONG)
+            showToast(localized.getString(R.string.toast_sync_app_off), Toast.LENGTH_LONG)
             openAppAndCollapse(CARD_OUTPUT)
             return
         }
@@ -97,8 +99,8 @@ class QuickSyncTileService : TileService() {
         isSyncing = true
         applyTileState(
             state = Tile.STATE_ACTIVE,
-            label = "Syncing...",
-            subtitle = "Updating cover..."
+            label = localized.getString(R.string.qs_tile_syncing_label),
+            subtitle = localized.getString(R.string.qs_tile_syncing_subtitle)
         )
 
         // Launch invisible SyncTrampolineActivity to collapse shade & pause NeoReader
@@ -143,62 +145,62 @@ class QuickSyncTileService : TileService() {
                             AutoSyncControllerFactory.create(applicationContext).updateLastProcessedUuid(result.book.uuid)
                             applyTileState(
                                 state = Tile.STATE_ACTIVE,
-                                label = "Synced!",
+                                label = localized.getString(R.string.qs_tile_synced_label),
                                 subtitle = result.book.title
                             )
-                            showToast("Screensaver updated: ${result.book.title}")
+                            showToast(localized.getString(R.string.toast_sync_updated, result.book.title))
                         }
                         is HeadlessSyncResult.UnchangedUuid -> {
                             applyTileState(
                                 state = Tile.STATE_ACTIVE,
-                                label = "In Sync",
+                                label = localized.getString(R.string.qs_tile_in_sync_label),
                                 subtitle = result.book.title
                             )
-                            showToast("Already up to date: ${result.book.title}")
+                            showToast(localized.getString(R.string.toast_sync_up_to_date, result.book.title))
                         }
                         is HeadlessSyncResult.PermissionMissing -> {
                             applyTileState(
                                 state = Tile.STATE_INACTIVE,
-                                label = "Permission Required",
-                                subtitle = "Tap to open app"
+                                label = localized.getString(R.string.qs_tile_perm_label),
+                                subtitle = localized.getString(R.string.qs_tile_perm_subtitle)
                             )
-                            showToast("Storage permission required to read books", Toast.LENGTH_LONG)
+                            showToast(localized.getString(R.string.toast_sync_permission_required), Toast.LENGTH_LONG)
                             openAppAndCollapse(CARD_PERMISSIONS)
                         }
                         is HeadlessSyncResult.NoActiveBook -> {
                             applyTileState(
                                 state = Tile.STATE_INACTIVE,
-                                label = "No Active Book",
-                                subtitle = "Open NeoReader first"
+                                label = localized.getString(R.string.qs_tile_no_book_label),
+                                subtitle = localized.getString(R.string.qs_tile_no_book_subtitle)
                             )
-                            showToast("Open a book in NeoReader first", Toast.LENGTH_LONG)
+                            showToast(localized.getString(R.string.toast_sync_no_active_book), Toast.LENGTH_LONG)
                             openAppAndCollapse(CARD_ACTIVE_BOOK)
                         }
                         is HeadlessSyncResult.AppDisabled -> {
                             applyTileState(
                                 state = Tile.STATE_INACTIVE,
-                                label = "BooxCover Off",
-                                subtitle = "App is turned off"
+                                label = localized.getString(R.string.qs_tile_off_label),
+                                subtitle = localized.getString(R.string.qs_tile_off_subtitle)
                             )
-                            showToast("BooxCover is OFF — turn it ON in the app", Toast.LENGTH_LONG)
+                            showToast(localized.getString(R.string.toast_sync_app_off), Toast.LENGTH_LONG)
                         }
                         is HeadlessSyncResult.Failure -> {
                             applyTileState(
                                 state = Tile.STATE_INACTIVE,
-                                label = "Sync Failed",
+                                label = localized.getString(R.string.qs_tile_failed_label),
                                 subtitle = result.reason
                             )
                             if (result.isNotOwnerError) {
-                                showToast("Overwrite blocked: delete existing cover.png", Toast.LENGTH_LONG)
+                                showToast(localized.getString(R.string.toast_sync_overwrite_blocked), Toast.LENGTH_LONG)
                                 openAppAndCollapse(CARD_OUTPUT)
                             } else {
-                                showToast("Sync failed: ${result.reason}", Toast.LENGTH_LONG)
+                                showToast(localized.getString(R.string.toast_sync_failed, result.reason), Toast.LENGTH_LONG)
                             }
                         }
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Unexpected error during tile sync", e)
-                    showToast("Sync error: ${e.message}", Toast.LENGTH_LONG)
+                    showToast(localized.getString(R.string.toast_sync_error, e.message.orEmpty()), Toast.LENGTH_LONG)
                 }
             }
         }
@@ -228,22 +230,23 @@ class QuickSyncTileService : TileService() {
 
     private fun updateTileUi() {
         val tile = qsTile ?: return
+        val localized = AppLocalization.localizedContext(this)
 
         tile.icon = Icon.createWithResource(this, R.drawable.ic_qs_sync_cover)
 
         if (isSyncing) {
             tile.state = Tile.STATE_ACTIVE
-            tile.label = "Syncing..."
+            tile.label = localized.getString(R.string.qs_tile_syncing_label)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = "Updating cover..."
+                tile.subtitle = localized.getString(R.string.qs_tile_syncing_subtitle)
             }
         } else {
             val syncPrefs = SyncPreferences(this)
             if (!syncPrefs.isAppEnabled) {
                 tile.state = Tile.STATE_INACTIVE
-                tile.label = "BooxCover Off"
+                tile.label = localized.getString(R.string.qs_tile_off_label)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = "App is turned off"
+                    tile.subtitle = localized.getString(R.string.qs_tile_off_subtitle)
                 }
             } else {
                 val history = syncPrefs.loadSyncHistory()
@@ -251,9 +254,10 @@ class QuickSyncTileService : TileService() {
                 val fileStatus = writer.inspectExistingScreensaverFile()
 
                 tile.state = if (fileStatus.exists) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-                tile.label = getString(R.string.qs_tile_label)
+                tile.label = localized.getString(R.string.qs_tile_label)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    tile.subtitle = history.lastSyncedBookTitle ?: "Tap to update"
+                    tile.subtitle = history.lastSyncedBookTitle
+                        ?: localized.getString(R.string.qs_tile_tap_to_update)
                 }
             }
         }

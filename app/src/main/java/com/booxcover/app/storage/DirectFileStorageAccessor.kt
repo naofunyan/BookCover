@@ -7,6 +7,8 @@ import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import androidx.core.content.ContextCompat
+import com.booxcover.app.R
+import com.booxcover.app.localization.AppLocalization
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -33,17 +35,18 @@ class DirectFileStorageAccessor(
     }
 
     override fun getPermissionSummary(): String {
+        val localized = AppLocalization.localizedContext(context)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (Environment.isExternalStorageManager()) {
-                "All Files Access (MANAGE_EXTERNAL_STORAGE): GRANTED"
+                localized.getString(R.string.storage_direct_all_granted)
             } else {
-                "All Files Access (MANAGE_EXTERNAL_STORAGE): NOT GRANTED"
+                localized.getString(R.string.storage_direct_all_denied)
             }
         } else {
             if (hasStoragePermission()) {
-                "Legacy Storage (READ/WRITE_EXTERNAL_STORAGE): GRANTED"
+                localized.getString(R.string.storage_direct_legacy_granted)
             } else {
-                "Legacy Storage (READ/WRITE_EXTERNAL_STORAGE): NOT GRANTED"
+                localized.getString(R.string.storage_direct_legacy_denied)
             }
         }
     }
@@ -80,12 +83,13 @@ class DirectFileStorageAccessor(
     }
 
     override fun probeFileAccess(path: String): FileProbeResult {
+        val localized = AppLocalization.localizedContext(context)
         if (!hasStoragePermission()) {
             return FileProbeResult(
                 isReadable = false,
                 fileSizeBytes = -1L,
                 canOpenDescriptor = false,
-                statusMessage = "Storage permission not granted"
+                statusMessage = localized.getString(R.string.storage_direct_probe_no_perm)
             )
         }
 
@@ -95,7 +99,7 @@ class DirectFileStorageAccessor(
                 isReadable = false,
                 fileSizeBytes = -1L,
                 canOpenDescriptor = false,
-                statusMessage = "File does not exist: $path"
+                statusMessage = localized.getString(R.string.storage_direct_probe_not_exist, path)
             )
         }
 
@@ -104,7 +108,7 @@ class DirectFileStorageAccessor(
                 isReadable = false,
                 fileSizeBytes = file.length(),
                 canOpenDescriptor = false,
-                statusMessage = "File exists but cannot be read (permission issue): $path"
+                statusMessage = localized.getString(R.string.storage_direct_probe_unreadable, path)
             )
         }
 
@@ -114,7 +118,11 @@ class DirectFileStorageAccessor(
                     isReadable = true,
                     fileSizeBytes = file.length(),
                     canOpenDescriptor = pfd != null && pfd.fd >= 0,
-                    statusMessage = "Direct file access verified: ${file.length()} bytes, fd=${pfd?.fd}"
+                    statusMessage = localized.getString(
+                        R.string.storage_direct_probe_verified,
+                        file.length(),
+                        pfd?.fd ?: -1
+                    )
                 )
             }
         } catch (e: Exception) {
@@ -122,7 +130,7 @@ class DirectFileStorageAccessor(
                 isReadable = true,
                 fileSizeBytes = file.length(),
                 canOpenDescriptor = false,
-                statusMessage = "Readable but PFD open failed: ${e.message}"
+                statusMessage = localized.getString(R.string.storage_direct_probe_pfd_failed, e.message.orEmpty())
             )
         }
     }

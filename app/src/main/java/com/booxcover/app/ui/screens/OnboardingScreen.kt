@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
+import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.storage.SafGrantedFolder
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.BooxUiScale
@@ -110,7 +112,7 @@ fun OnboardingScreen(
     isInitialCoverReady: Boolean,
     isGeneratingStarter: Boolean,
     starterError: String?,
-    starterSourceNote: String?,
+    starterSyncedFromBook: Boolean = false,
     starterThumbnail: Bitmap? = null,
     wallpaperSignalState: WallpaperSignalState = WallpaperSignalState.IDLE,
     initialStageName: String? = null,
@@ -123,7 +125,6 @@ fun OnboardingScreen(
 ) {
     val isPlayFlavor = state.storageFlavor == "play"
     val isCoverReady = !state.isNotOwnerConflict && (isInitialCoverReady || state.fileExists)
-    val copy = OnboardingLocalization.copyFor(state.selectedLanguageCode)
 
     var currentStage by remember {
         mutableStateOf(
@@ -198,7 +199,6 @@ fun OnboardingScreen(
                 Column(modifier = Modifier.fillMaxWidth().background(EinkWhite)) {
                     OnboardingHeader(
                         storageFlavor = state.storageFlavor,
-                        copy = copy,
                         selectedLanguageCode = state.selectedLanguageCode,
                         isLanguageMenuOpen = isLanguageMenuOpen,
                         onToggleLanguageMenu = { isLanguageMenuOpen = !isLanguageMenuOpen },
@@ -207,7 +207,6 @@ fun OnboardingScreen(
                     HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
                     OnboardingStepperBar(
                         activeStage = currentStage,
-                        copy = copy,
                         isAccessDone = isAccessStageComplete,
                         isLinkDone = stage2Confirmed,
                         onSelectStage = { target ->
@@ -263,7 +262,6 @@ fun OnboardingScreen(
                                     isTwoColumn = isStep1TwoColumn,
                                     isPlayFlavor = isPlayFlavor,
                                     hasStoragePermission = state.hasPermission,
-                                    copy = copy,
                                     grantedFolders = state.grantedBookFolders,
                                     onRequestPermission = callbacks.onRequestStoragePermission,
                                     onRemoveFolder = { folder ->
@@ -278,12 +276,11 @@ fun OnboardingScreen(
                             OnboardingStage.LINK_BOOX -> {
                                 OnboardingStageLinkBoox(
                                     hasStoragePermission = state.hasPermission,
-                                    copy = copy,
                                     isCoverReady = isCoverReady,
                                     isNotOwnerConflict = state.isNotOwnerConflict,
                                     isGeneratingStarter = isGeneratingStarter,
                                     starterError = starterError,
-                                    starterSourceNote = starterSourceNote,
+                                    starterSyncedFromBook = starterSyncedFromBook,
                                     starterThumbnail = starterThumbnail,
                                     hasActiveBook = state.hasPermission && state.bookResult is BookQueryResult.Success,
                                     fileSizeBytes = state.fileSizeBytes,
@@ -310,7 +307,6 @@ fun OnboardingScreen(
                             OnboardingStage.SYNC -> {
                                 OnboardingStageSync(
                                     state = state,
-                                    copy = copy,
                                     callbacks = callbacks,
                                     isAccessDone = isAccessStageComplete,
                                     isLinkDone = stage2Confirmed,
@@ -333,7 +329,7 @@ fun OnboardingScreen(
 
         if (isLanguageMenuOpen) {
             OnboardingLanguageOverlay(
-                title = copy.languageDialogTitle,
+                title = stringResource(R.string.onboarding_language_dialog_title),
                 selectedCode = state.selectedLanguageCode,
                 onDismiss = { isLanguageMenuOpen = false },
                 onSelectLanguage = { code ->
@@ -482,17 +478,18 @@ private fun TactileActionButton(
 @Composable
 private fun OnboardingHeader(
     storageFlavor: String,
-    copy: OnboardingCopy,
     selectedLanguageCode: String,
     isLanguageMenuOpen: Boolean,
     onToggleLanguageMenu: () -> Unit,
     onSkip: () -> Unit
 ) {
-    val versionBadgeText = when (storageFlavor.lowercase()) {
-        "play" -> copy.setupPlayVersion
-        "fdroid" -> copy.setupFdroidVersion
-        else -> copy.setupGithubVersion
-    }
+    val versionBadgeText = stringResource(
+        when (storageFlavor.lowercase()) {
+            "play" -> R.string.onboarding_setup_play
+            "fdroid" -> R.string.onboarding_setup_fdroid
+            else -> R.string.onboarding_setup_github
+        }
+    )
 
     @Suppress("UnusedBoxWithConstraintsScope")
     BoxWithConstraints(
@@ -523,9 +520,13 @@ private fun OnboardingHeader(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         GlobeVectorIcon(tint = langFg, size = 14.dp)
-                        val activeLang = OnboardingLocalization.optionForCode(selectedLanguageCode)
+                        val activeLang = AppLocalization.optionForCode(selectedLanguageCode)
                         Text(
-                            text = if (activeLang.code == "SYSTEM") "SYS" else activeLang.code,
+                            text = if (activeLang.code == "SYSTEM") {
+                                stringResource(R.string.language_system_chip)
+                            } else {
+                                activeLang.code
+                            },
                             color = langFg,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -547,7 +548,7 @@ private fun OnboardingHeader(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = copy.skip,
+                            text = stringResource(R.string.onboarding_skip),
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -581,7 +582,7 @@ private fun OnboardingHeader(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "BooxCover",
+                            text = stringResource(R.string.app_name),
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.ExtraBold,
@@ -613,7 +614,7 @@ private fun OnboardingHeader(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "BooxCover",
+                        text = stringResource(R.string.app_name),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.ExtraBold,
@@ -761,15 +762,22 @@ private fun OnboardingLanguageOverlay(
                 }
                 HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
 
-                val selectedOptionCode = OnboardingLocalization.optionForCode(selectedCode).code
+                val selectedOptionCode = AppLocalization.optionForCode(selectedCode).code
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    OnboardingLocalization.languages.forEachIndexed { index, lang ->
+                    AppLocalization.languages.forEachIndexed { index, lang ->
                         val isSelected = lang.code.equals(selectedOptionCode, ignoreCase = true)
+                        val chipLabel = if (lang.code == "SYSTEM") {
+                            stringResource(R.string.language_system_chip)
+                        } else {
+                            lang.code
+                        }
+                        val nativeLabel = lang.nativeLabelRes?.let { stringResource(it) }
+                            ?: lang.fallbackNativeLabel
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -794,7 +802,7 @@ private fun OnboardingLanguageOverlay(
                                         .padding(horizontal = 5.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = if (lang.code == "SYSTEM") "SYS" else lang.code,
+                                        text = chipLabel,
                                         color = if (isSelected) EinkWhite else EinkBlack,
                                         fontFamily = AtkinsonHyperlegible,
                                         fontWeight = FontWeight.Bold,
@@ -802,7 +810,7 @@ private fun OnboardingLanguageOverlay(
                                     )
                                 }
                                 Text(
-                                    text = lang.nativeLabel,
+                                    text = nativeLabel,
                                     color = if (isSelected) EinkWhite else EinkBlack,
                                     fontFamily = AtkinsonHyperlegible,
                                     fontWeight = FontWeight.Bold,
@@ -821,7 +829,7 @@ private fun OnboardingLanguageOverlay(
                                 )
                             }
                         }
-                        if (index < OnboardingLocalization.languages.lastIndex) {
+                        if (index < AppLocalization.languages.lastIndex) {
                             HorizontalDivider(thickness = 1.dp, color = EinkBlack)
                         }
                     }
@@ -834,7 +842,6 @@ private fun OnboardingLanguageOverlay(
 @Composable
 private fun OnboardingStepperBar(
     activeStage: OnboardingStage,
-    copy: OnboardingCopy,
     isAccessDone: Boolean,
     isLinkDone: Boolean,
     onSelectStage: (OnboardingStage) -> Unit
@@ -849,11 +856,13 @@ private fun OnboardingStepperBar(
             .height(IntrinsicSize.Min)
     ) {
         stages.forEachIndexed { index, stage ->
-            val label = when (stage) {
-                OnboardingStage.ACCESS -> copy.step1Tab
-                OnboardingStage.LINK_BOOX -> copy.step2Tab
-                OnboardingStage.SYNC -> copy.step3Tab
-            }
+            val label = stringResource(
+                when (stage) {
+                    OnboardingStage.ACCESS -> R.string.onboarding_step1_tab
+                    OnboardingStage.LINK_BOOX -> R.string.onboarding_step2_tab
+                    OnboardingStage.SYNC -> R.string.onboarding_step3_tab
+                }
+            )
             val isActive = stage == activeStage
             val isUnlocked = when (stage) {
                 OnboardingStage.ACCESS -> true
@@ -927,7 +936,6 @@ private fun OnboardingStageAccess(
     isTwoColumn: Boolean,
     isPlayFlavor: Boolean,
     hasStoragePermission: Boolean,
-    copy: OnboardingCopy,
     grantedFolders: List<SafGrantedFolder>,
     onRequestPermission: () -> Unit,
     onRemoveFolder: (SafGrantedFolder) -> Unit,
@@ -940,16 +948,13 @@ private fun OnboardingStageAccess(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.weight(0.95f)) {
-                BookToLockscreenDiagram(
-                    footerLeft = copy.diagramFooterLeft
-                )
+                BookToLockscreenDiagram()
             }
             Box(modifier = Modifier.weight(1.05f)) {
                 AccessActionColumn(
                     isTwoColumn = true,
                     isPlayFlavor = isPlayFlavor,
                     hasStoragePermission = hasStoragePermission,
-                    copy = copy,
                     grantedFolders = grantedFolders,
                     onRequestPermission = onRequestPermission,
                     onRemoveFolder = onRemoveFolder,
@@ -962,14 +967,11 @@ private fun OnboardingStageAccess(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            BookToLockscreenDiagram(
-                footerLeft = copy.diagramFooterLeft
-            )
+            BookToLockscreenDiagram()
             AccessActionColumn(
                 isTwoColumn = false,
                 isPlayFlavor = isPlayFlavor,
                 hasStoragePermission = hasStoragePermission,
-                copy = copy,
                 grantedFolders = grantedFolders,
                 onRequestPermission = onRequestPermission,
                 onRemoveFolder = onRemoveFolder,
@@ -980,9 +982,7 @@ private fun OnboardingStageAccess(
 }
 
 @Composable
-private fun BookToLockscreenDiagram(
-    footerLeft: String
-) {
+private fun BookToLockscreenDiagram() {
     TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
         Box(
             modifier = Modifier
@@ -992,7 +992,7 @@ private fun BookToLockscreenDiagram(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.onboarding_book_diagram),
-                contentDescription = "$footerLeft ($SCREENSAVER_RELATIVE_PATH)",
+                contentDescription = "${stringResource(R.string.onboarding_step1_tab)} ($SCREENSAVER_RELATIVE_PATH)",
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1007,7 +1007,6 @@ private fun AccessActionColumn(
     isTwoColumn: Boolean,
     isPlayFlavor: Boolean,
     hasStoragePermission: Boolean,
-    copy: OnboardingCopy,
     grantedFolders: List<SafGrantedFolder>,
     onRequestPermission: () -> Unit,
     onRemoveFolder: (SafGrantedFolder) -> Unit,
@@ -1015,7 +1014,6 @@ private fun AccessActionColumn(
 ) {
     if (isPlayFlavor) {
         PlayAccessActionColumn(
-            copy = copy,
             grantedFolders = grantedFolders,
             onRequestPermission = onRequestPermission,
             onRemoveFolder = onRemoveFolder,
@@ -1030,7 +1028,7 @@ private fun AccessActionColumn(
             horizontalAlignment = horizontalAlign
         ) {
             Text(
-                text = copy.step1GithubEyebrow,
+                text = stringResource(R.string.onboarding_step1_github_eyebrow),
                 color = EinkDarkGray,
                 fontFamily = AtkinsonHyperlegible,
                 fontWeight = FontWeight.Bold,
@@ -1041,7 +1039,7 @@ private fun AccessActionColumn(
             )
 
             Text(
-                text = copy.step1GithubTitle,
+                text = stringResource(R.string.onboarding_step1_github_title),
                 color = EinkBlack,
                 fontFamily = AtkinsonHyperlegible,
                 fontWeight = FontWeight.ExtraBold,
@@ -1052,7 +1050,7 @@ private fun AccessActionColumn(
             )
 
             Text(
-                text = "${copy.step1GithubBody} $SCREENSAVER_RELATIVE_PATH.",
+                text = stringResource(R.string.onboarding_step1_github_body, SCREENSAVER_RELATIVE_PATH),
                 color = EinkDarkGray,
                 fontFamily = AtkinsonHyperlegible,
                 fontSize = 16.sp,
@@ -1063,14 +1061,14 @@ private fun AccessActionColumn(
 
             if (hasStoragePermission) {
                 TactilePrimaryButton(
-                    text = copy.continueToStep2Cta,
+                    text = stringResource(R.string.onboarding_continue_step2_cta),
                     onClick = onContinueStep2,
                     trailingIconRes = R.drawable.ic_arrow_forward,
                     inverted = false
                 )
             } else {
                 TactilePrimaryButton(
-                    text = copy.step1GithubCta,
+                    text = stringResource(R.string.onboarding_step1_github_cta),
                     onClick = onRequestPermission,
                     trailingIconRes = R.drawable.ic_arrow_forward,
                     inverted = false
@@ -1082,7 +1080,6 @@ private fun AccessActionColumn(
 
 @Composable
 private fun PlayAccessActionColumn(
-    copy: OnboardingCopy,
     grantedFolders: List<SafGrantedFolder>,
     onRequestPermission: () -> Unit,
     onRemoveFolder: (SafGrantedFolder) -> Unit,
@@ -1093,7 +1090,7 @@ private fun PlayAccessActionColumn(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = copy.step1PlayEyebrow,
+            text = stringResource(R.string.onboarding_step1_play_eyebrow),
             color = EinkDarkGray,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
@@ -1102,7 +1099,7 @@ private fun PlayAccessActionColumn(
         )
 
         Text(
-            text = copy.step1PlayTitle,
+            text = stringResource(R.string.onboarding_step1_play_title),
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.ExtraBold,
@@ -1111,7 +1108,7 @@ private fun PlayAccessActionColumn(
         )
 
         Text(
-            text = "${copy.step1PlayBody} $SCREENSAVER_RELATIVE_PATH.",
+            text = stringResource(R.string.onboarding_step1_play_body, SCREENSAVER_RELATIVE_PATH),
             color = EinkDarkGray,
             fontFamily = AtkinsonHyperlegible,
             fontSize = 16.sp,
@@ -1135,7 +1132,7 @@ private fun PlayAccessActionColumn(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${copy.grantedFoldersHeader} (${grantedFolders.size})",
+                            text = stringResource(R.string.onboarding_granted_folders_header, grantedFolders.size),
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -1143,7 +1140,7 @@ private fun PlayAccessActionColumn(
                             letterSpacing = 0.6.sp
                         )
                         Text(
-                            text = copy.readOnlyTag,
+                            text = stringResource(R.string.onboarding_read_only_tag),
                             color = EinkDarkGray,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -1189,7 +1186,7 @@ private fun PlayAccessActionColumn(
                                     .padding(horizontal = 7.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = copy.removeFolderLabel,
+                                    text = stringResource(R.string.common_remove),
                                     color = EinkBlack,
                                     fontFamily = AtkinsonHyperlegible,
                                     fontWeight = FontWeight.Bold,
@@ -1205,13 +1202,13 @@ private fun PlayAccessActionColumn(
             }
 
             TactilePrimaryButton(
-                text = copy.addAnotherFolderCta,
+                text = stringResource(R.string.onboarding_add_another_folder_cta),
                 onClick = onRequestPermission,
                 inverted = true
             )
 
             TactilePrimaryButton(
-                text = copy.continueToStep2Cta,
+                text = stringResource(R.string.onboarding_continue_step2_cta),
                 onClick = onContinueStep2,
                 trailingIconRes = R.drawable.ic_arrow_forward,
                 inverted = false
@@ -1236,7 +1233,7 @@ private fun PlayAccessActionColumn(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = copy.step1PlayAllowedTitle,
+                                text = stringResource(R.string.onboarding_step1_play_allowed_title),
                                 color = EinkBlack,
                                 fontFamily = AtkinsonHyperlegible,
                                 fontWeight = FontWeight.Bold,
@@ -1250,7 +1247,7 @@ private fun PlayAccessActionColumn(
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = copy.step1PlayAllowedBadge,
+                                    text = stringResource(R.string.onboarding_step1_play_allowed_badge),
                                     color = EinkWhite,
                                     fontFamily = AtkinsonHyperlegible,
                                     fontWeight = FontWeight.Bold,
@@ -1260,7 +1257,7 @@ private fun PlayAccessActionColumn(
                             }
                         }
                         Text(
-                            text = copy.step1PlayAllowedList,
+                            text = stringResource(R.string.onboarding_step1_play_allowed_list),
                             color = EinkDarkGray,
                             fontFamily = AtkinsonHyperlegible,
                             fontSize = 14.sp,
@@ -1283,7 +1280,7 @@ private fun PlayAccessActionColumn(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = copy.step1PlayDownloadTitle,
+                                text = stringResource(R.string.onboarding_step1_play_download_title),
                                 color = EinkBlack,
                                 fontFamily = AtkinsonHyperlegible,
                                 fontWeight = FontWeight.Bold,
@@ -1298,7 +1295,7 @@ private fun PlayAccessActionColumn(
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = copy.step1PlayDownloadBadge,
+                                    text = stringResource(R.string.onboarding_step1_play_download_badge),
                                     color = EinkBlack,
                                     fontFamily = AtkinsonHyperlegible,
                                     fontWeight = FontWeight.Bold,
@@ -1308,7 +1305,7 @@ private fun PlayAccessActionColumn(
                             }
                         }
                         Text(
-                            text = copy.step1PlayDownloadBody,
+                            text = stringResource(R.string.onboarding_step1_play_download_body),
                             color = EinkDarkGray,
                             fontFamily = AtkinsonHyperlegible,
                             fontSize = 14.sp,
@@ -1319,7 +1316,7 @@ private fun PlayAccessActionColumn(
             }
 
             TactilePrimaryButton(
-                text = copy.selectBookFolderCta,
+                text = stringResource(R.string.onboarding_select_book_folder_cta),
                 onClick = onRequestPermission,
                 trailingIconRes = R.drawable.ic_arrow_forward,
                 inverted = false
@@ -1331,12 +1328,11 @@ private fun PlayAccessActionColumn(
 @Composable
 private fun OnboardingStageLinkBoox(
     hasStoragePermission: Boolean,
-    copy: OnboardingCopy,
     isCoverReady: Boolean,
     isNotOwnerConflict: Boolean,
     isGeneratingStarter: Boolean,
     starterError: String?,
-    starterSourceNote: String?,
+    starterSyncedFromBook: Boolean,
     starterThumbnail: Bitmap?,
     hasActiveBook: Boolean,
     fileSizeBytes: Long,
@@ -1352,15 +1348,14 @@ private fun OnboardingStageLinkBoox(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        BooxScreensaverMockupCard(copy = copy)
+        BooxScreensaverMockupCard()
         LinkBooxInstructionsContent(
             hasStoragePermission = hasStoragePermission,
-            copy = copy,
             isCoverReady = isCoverReady,
             isNotOwnerConflict = isNotOwnerConflict,
             isGeneratingStarter = isGeneratingStarter,
             starterError = starterError,
-            starterSourceNote = starterSourceNote,
+            starterSyncedFromBook = starterSyncedFromBook,
             starterThumbnail = starterThumbnail,
             hasActiveBook = hasActiveBook,
             fileSizeBytes = fileSizeBytes,
@@ -1378,12 +1373,11 @@ private fun OnboardingStageLinkBoox(
 @Composable
 private fun InitialCoverStatusStrip(
     hasStoragePermission: Boolean,
-    copy: OnboardingCopy,
     isCoverReady: Boolean,
     isNotOwnerConflict: Boolean,
     isGeneratingStarter: Boolean,
     starterError: String?,
-    starterSourceNote: String?,
+    starterSyncedFromBook: Boolean,
     starterThumbnail: Bitmap?,
     hasActiveBook: Boolean,
     fileSizeBytes: Long,
@@ -1412,7 +1406,7 @@ private fun InitialCoverStatusStrip(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = copy.creatingTitle,
+                        text = stringResource(R.string.onboarding_creating_title),
                         color = EinkWhite,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -1420,7 +1414,7 @@ private fun InitialCoverStatusStrip(
                         letterSpacing = 0.6.sp
                     )
                     Text(
-                        text = "${copy.creatingSubtitlePrefix} $SCREENSAVER_RELATIVE_PATH",
+                        text = stringResource(R.string.onboarding_creating_subtitle, SCREENSAVER_RELATIVE_PATH),
                         color = EinkLightGray,
                         fontFamily = AtkinsonHyperlegible,
                         fontSize = 13.sp,
@@ -1442,7 +1436,7 @@ private fun InitialCoverStatusStrip(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = copy.needStep1BeforeOpenNotice,
+                        text = stringResource(R.string.onboarding_need_step1_notice),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -1450,7 +1444,7 @@ private fun InitialCoverStatusStrip(
                         lineHeight = 20.sp
                     )
                     TactileActionButton(
-                        text = copy.goToStep1Cta,
+                        text = stringResource(R.string.onboarding_go_step1_cta),
                         onClick = onGoToStep1,
                         isInverted = false,
                         modifier = Modifier.fillMaxWidth()
@@ -1470,7 +1464,13 @@ private fun InitialCoverStatusStrip(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (isNotOwnerConflict) copy.conflictErrorTitle else copy.createErrorTitle,
+                        text = stringResource(
+                            if (isNotOwnerConflict) {
+                                R.string.onboarding_conflict_error_title
+                            } else {
+                                R.string.onboarding_create_error_title
+                            }
+                        ),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -1478,7 +1478,11 @@ private fun InitialCoverStatusStrip(
                         letterSpacing = 0.5.sp
                     )
                     Text(
-                        text = if (isNotOwnerConflict) copy.conflictErrorBody else starterError.orEmpty(),
+                        text = if (isNotOwnerConflict) {
+                            stringResource(R.string.onboarding_conflict_error_body)
+                        } else {
+                            starterError.orEmpty()
+                        },
                         color = EinkDarkGray,
                         fontFamily = AtkinsonHyperlegible,
                         fontSize = 14.sp,
@@ -1486,14 +1490,14 @@ private fun InitialCoverStatusStrip(
                     )
                     if (isNotOwnerConflict) {
                         TactileActionButton(
-                            text = copy.clearConflictCta,
+                            text = stringResource(R.string.onboarding_clear_conflict_cta),
                             onClick = onClearConflictingCover,
                             isInverted = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                     TactileActionButton(
-                        text = copy.retryCreateCta,
+                        text = stringResource(R.string.onboarding_retry_create_cta),
                         onClick = onRetryGenerateStarter,
                         isInverted = !isNotOwnerConflict,
                         modifier = Modifier.fillMaxWidth()
@@ -1504,12 +1508,11 @@ private fun InitialCoverStatusStrip(
 
         isCoverReady -> {
             val kbLabel = if (fileSizeBytes > 0L) {
-                "${(fileSizeBytes / 1024L).coerceAtLeast(1L)} KB"
+                stringResource(R.string.common_size_kb, (fileSizeBytes / 1024L).coerceAtLeast(1L))
             } else {
-                "READY"
+                stringResource(R.string.onboarding_ready_badge)
             }
-            val isSyncedFromBook =
-                hasActiveBook || starterSourceNote?.startsWith("Synced from", ignoreCase = true) == true
+            val isSyncedFromBook = hasActiveBook || starterSyncedFromBook
             val isDetected = wallpaperSignalState == WallpaperSignalState.DETECTED
             val isNotDetected = wallpaperSignalState == WallpaperSignalState.NOT_DETECTED
 
@@ -1580,7 +1583,7 @@ private fun InitialCoverStatusStrip(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = copy.wallpaperDetectedTitle,
+                                            text = stringResource(R.string.onboarding_wallpaper_detected_title),
                                             color = EinkWhite,
                                             fontFamily = AtkinsonHyperlegible,
                                             fontWeight = FontWeight.ExtraBold,
@@ -1591,7 +1594,7 @@ private fun InitialCoverStatusStrip(
                                         )
                                     }
                                     Text(
-                                        text = copy.wallpaperDetectedBody,
+                                        text = stringResource(R.string.onboarding_wallpaper_detected_body),
                                         color = EinkLightGray,
                                         fontFamily = AtkinsonHyperlegible,
                                         fontSize = 13.sp,
@@ -1623,7 +1626,7 @@ private fun InitialCoverStatusStrip(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = copy.wallpaperNotDetectedTitle,
+                                    text = stringResource(R.string.onboarding_wallpaper_not_detected_title),
                                     color = EinkBlack,
                                     fontFamily = AtkinsonHyperlegible,
                                     fontWeight = FontWeight.ExtraBold,
@@ -1632,7 +1635,7 @@ private fun InitialCoverStatusStrip(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = copy.wallpaperNotDetectedBody,
+                                    text = stringResource(R.string.onboarding_wallpaper_not_detected_body),
                                     color = EinkDarkGray,
                                     fontFamily = AtkinsonHyperlegible,
                                     fontSize = 13.sp,
@@ -1656,7 +1659,11 @@ private fun InitialCoverStatusStrip(
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
-                                        text = "$SCREENSAVER_RELATIVE_PATH · ${copy.readyTag}",
+                                        text = stringResource(
+                                            R.string.onboarding_cover_ready_line,
+                                            SCREENSAVER_RELATIVE_PATH,
+                                            stringResource(R.string.common_ready)
+                                        ),
                                         color = EinkBlack,
                                         fontFamily = AtkinsonHyperlegible,
                                         fontWeight = FontWeight.Bold,
@@ -1666,7 +1673,7 @@ private fun InitialCoverStatusStrip(
                                     )
                                     if (isSyncedFromBook) {
                                         Text(
-                                            text = copy.syncedBookSubtitle,
+                                            text = stringResource(R.string.onboarding_synced_book_subtitle),
                                             color = EinkDarkGray,
                                             fontFamily = AtkinsonHyperlegible,
                                             fontSize = 13.sp,
@@ -1694,12 +1701,11 @@ private fun InitialCoverStatusStrip(
 @Composable
 private fun LinkBooxInstructionsContent(
     hasStoragePermission: Boolean,
-    copy: OnboardingCopy,
     isCoverReady: Boolean,
     isNotOwnerConflict: Boolean,
     isGeneratingStarter: Boolean,
     starterError: String?,
-    starterSourceNote: String?,
+    starterSyncedFromBook: Boolean,
     starterThumbnail: Bitmap?,
     hasActiveBook: Boolean,
     fileSizeBytes: Long,
@@ -1721,7 +1727,7 @@ private fun LinkBooxInstructionsContent(
         verticalArrangement = Arrangement.spacedBy(13.dp)
     ) {
         Text(
-            text = copy.step2Eyebrow,
+            text = stringResource(R.string.onboarding_step2_eyebrow),
             color = EinkDarkGray,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
@@ -1732,7 +1738,7 @@ private fun LinkBooxInstructionsContent(
         )
 
         Text(
-            text = copy.step2Title,
+            text = stringResource(R.string.onboarding_step2_title),
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.ExtraBold,
@@ -1743,24 +1749,18 @@ private fun LinkBooxInstructionsContent(
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            NumberedInstructionRow(number = "1", text = copy.step2Rule1)
-            val rule2Text = if (copy.step2Rule2Suffix.isBlank()) {
-                copy.step2Rule2Prefix
-            } else {
-                "${copy.step2Rule2Prefix} $SCREENSAVER_RELATIVE_PATH${copy.step2Rule2Suffix}"
-            }
-            NumberedInstructionRow(number = "2", text = rule2Text)
-            NumberedInstructionRow(number = "3", text = copy.step2Rule3)
+            NumberedInstructionRow(number = "1", text = stringResource(R.string.onboarding_step2_rule1))
+            NumberedInstructionRow(number = "2", text = stringResource(R.string.onboarding_step2_rule2))
+            NumberedInstructionRow(number = "3", text = stringResource(R.string.onboarding_step2_rule3))
         }
 
         InitialCoverStatusStrip(
             hasStoragePermission = hasStoragePermission,
-            copy = copy,
             isCoverReady = isCoverReady,
             isNotOwnerConflict = isNotOwnerConflict,
             isGeneratingStarter = isGeneratingStarter,
             starterError = starterError,
-            starterSourceNote = starterSourceNote,
+            starterSyncedFromBook = starterSyncedFromBook,
             starterThumbnail = starterThumbnail,
             hasActiveBook = hasActiveBook,
             fileSizeBytes = fileSizeBytes,
@@ -1771,11 +1771,13 @@ private fun LinkBooxInstructionsContent(
         )
 
         TactilePrimaryButton(
-            text = when {
-                !canOpenBooxWallpaper && !needsAccessFirst && !isNotOwnerConflict && starterError == null -> copy.waitCreatingCta
-                isNoSignal -> copy.openBooxAgainCta
-                else -> copy.openBooxScreensaverCta
-            },
+            text = stringResource(
+                when {
+                    !canOpenBooxWallpaper && !needsAccessFirst && !isNotOwnerConflict && starterError == null -> R.string.onboarding_wait_creating_cta
+                    isNoSignal -> R.string.onboarding_open_boox_again_cta
+                    else -> R.string.onboarding_open_boox_wallpaper_cta
+                }
+            ),
             onClick = onOpenBooxSettings,
             enabled = canOpenBooxWallpaper,
             trailingIconRes = if (canOpenBooxWallpaper) R.drawable.ic_arrow_forward else null,
@@ -1783,11 +1785,13 @@ private fun LinkBooxInstructionsContent(
         )
 
         TactilePrimaryButton(
-            text = when {
-                isSignalDetected -> copy.continueToStep3Cta
-                hasOpenedBooxSettings -> copy.selectedDoneCta
-                else -> copy.alreadySelectedCta
-            },
+            text = stringResource(
+                when {
+                    isSignalDetected -> R.string.onboarding_continue_step3_cta
+                    hasOpenedBooxSettings -> R.string.onboarding_selected_done_cta
+                    else -> R.string.onboarding_already_selected_cta
+                }
+            ),
             onClick = onConfirmSelected,
             enabled = canOpenBooxWallpaper,
             leadingIconRes = null,
@@ -1829,7 +1833,7 @@ private fun NumberedInstructionRow(number: String, text: String) {
 }
 
 @Composable
-private fun BooxScreensaverMockupCard(copy: OnboardingCopy) {
+private fun BooxScreensaverMockupCard() {
     TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
         Column(
             modifier = Modifier
@@ -1839,7 +1843,7 @@ private fun BooxScreensaverMockupCard(copy: OnboardingCopy) {
         ) {
             Image(
                 painter = painterResource(id = R.drawable.onboarding_boox_link_diagram),
-                contentDescription = copy.mockupFlowHeader,
+                contentDescription = stringResource(R.string.onboarding_step2_title),
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1853,7 +1857,6 @@ private fun BooxScreensaverMockupCard(copy: OnboardingCopy) {
 @Composable
 private fun OnboardingStageSync(
     state: BooxCoverUiState,
-    copy: OnboardingCopy,
     callbacks: BooxCoverCallbacks,
     isAccessDone: Boolean,
     isLinkDone: Boolean,
@@ -1863,18 +1866,22 @@ private fun OnboardingStageSync(
     onGoToStep2: () -> Unit,
     onFinishOnboarding: () -> Unit
 ) {
+    val onLabel = stringResource(R.string.common_on)
+    val offLabel = stringResource(R.string.common_off)
+    val batteryCta = stringResource(R.string.onboarding_battery_cta)
+    val openAppManagementCta = stringResource(R.string.common_open)
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        val isPlayFlavor = state.storageFlavor == "play"
         val density = LocalDensity.current
         val textMeasurer = rememberTextMeasurer()
         val stage3ActionWidth = remember(
-            copy.onLabel,
-            copy.offLabel,
-            copy.batteryCta,
-            copy.openAppManagementCta,
+            onLabel,
+            offLabel,
+            batteryCta,
+            openAppManagementCta,
             density
         ) {
             val buttonTextStyle = TextStyle(
@@ -1887,12 +1894,12 @@ private fun OnboardingStageSync(
             val baseChromeDp = 36.dp
             val iconChromeDp = 21.dp // 6.dp spacer + 15.dp trailing arrow icon
             val toggleMaxPx = maxOf(
-                textMeasurer.measure(copy.onLabel, buttonTextStyle).size.width,
-                textMeasurer.measure(copy.offLabel, buttonTextStyle).size.width
+                textMeasurer.measure(onLabel, buttonTextStyle).size.width,
+                textMeasurer.measure(offLabel, buttonTextStyle).size.width
             )
             val ctaMaxPx = maxOf(
-                textMeasurer.measure(copy.batteryCta, buttonTextStyle).size.width,
-                textMeasurer.measure(copy.openAppManagementCta, buttonTextStyle).size.width
+                textMeasurer.measure(batteryCta, buttonTextStyle).size.width,
+                textMeasurer.measure(openAppManagementCta, buttonTextStyle).size.width
             )
             with(density) {
                 maxOf(
@@ -1909,7 +1916,7 @@ private fun OnboardingStageSync(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = copy.step3Eyebrow,
+                text = stringResource(R.string.onboarding_step3_eyebrow),
                 color = EinkDarkGray,
                 fontFamily = AtkinsonHyperlegible,
                 fontWeight = FontWeight.Bold,
@@ -1919,7 +1926,7 @@ private fun OnboardingStageSync(
             )
 
             Text(
-                text = copy.step3Title,
+                text = stringResource(R.string.onboarding_step3_title),
                 color = EinkBlack,
                 fontFamily = AtkinsonHyperlegible,
                 fontWeight = FontWeight.ExtraBold,
@@ -1929,7 +1936,7 @@ private fun OnboardingStageSync(
             )
 
             Text(
-                text = copy.step3GithubBody,
+                text = stringResource(R.string.onboarding_step3_body),
                 color = EinkDarkGray,
                 fontFamily = AtkinsonHyperlegible,
                 fontSize = 16.sp,
@@ -1955,7 +1962,7 @@ private fun OnboardingStageSync(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = copy.autoSyncTitle,
+                            text = stringResource(R.string.onboarding_auto_sync_title),
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -1963,7 +1970,7 @@ private fun OnboardingStageSync(
                             letterSpacing = 0.5.sp
                         )
                         Text(
-                            text = if (isPlayFlavor) copy.autoSyncPlayBody else copy.autoSyncBody,
+                            text = stringResource(R.string.onboarding_auto_sync_body),
                             color = EinkDarkGray,
                             fontFamily = AtkinsonHyperlegible,
                             fontSize = 15.sp,
@@ -1972,7 +1979,7 @@ private fun OnboardingStageSync(
                     }
 
                     TactileActionButton(
-                        text = if (state.isAutoSyncEnabled) copy.onLabel else copy.offLabel,
+                        text = if (state.isAutoSyncEnabled) onLabel else offLabel,
                         onClick = { callbacks.onToggleAutoSync(!state.isAutoSyncEnabled) },
                         isInverted = state.isAutoSyncEnabled,
                         modifier = Modifier.width(stage3ActionWidth)
@@ -1981,7 +1988,7 @@ private fun OnboardingStageSync(
             }
         }
 
-        val batteryBodyText = if (isPlayFlavor) copy.batteryPlayBody else copy.batteryBody
+        val batteryBodyText = stringResource(R.string.onboarding_battery_body)
         if (state.isBatteryOptimizedWhitelisted) {
             TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
                 Column(
@@ -1998,7 +2005,7 @@ private fun OnboardingStageSync(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = copy.batteryTitle,
+                            text = stringResource(R.string.onboarding_battery_title),
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -2007,7 +2014,7 @@ private fun OnboardingStageSync(
                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
                         Stage3Badge(
-                            text = "✓ ${copy.batteryAllowedBadge}",
+                            text = "✓ ${stringResource(R.string.onboarding_battery_allowed_badge)}",
                             isInverted = true
                         )
                     }
@@ -2022,21 +2029,21 @@ private fun OnboardingStageSync(
             }
         } else {
             Stage3RecommendedActionCard(
-                title = copy.batteryTitle,
-                badge = copy.batteryRecommendedBadge,
+                title = stringResource(R.string.onboarding_battery_title),
+                badge = stringResource(R.string.onboarding_battery_recommended_badge),
                 body = batteryBodyText,
-                ctaText = copy.batteryCta,
+                ctaText = batteryCta,
                 ctaModifier = Modifier.width(stage3ActionWidth),
                 onClick = callbacks.onOpenBatteryWhitelist
             )
         }
 
         Stage3RecommendedActionCard(
-            title = copy.booxAppFreezeTitle,
-            badge = copy.batteryRecommendedBadge,
-            body = copy.booxAppFreezeBody,
-            note = copy.booxAppFreezeNote,
-            ctaText = copy.openAppManagementCta,
+            title = stringResource(R.string.onboarding_boox_freeze_title),
+            badge = stringResource(R.string.onboarding_battery_recommended_badge),
+            body = stringResource(R.string.onboarding_boox_freeze_body),
+            note = stringResource(R.string.onboarding_boox_freeze_note),
+            ctaText = openAppManagementCta,
             ctaModifier = Modifier.width(stage3ActionWidth),
             onClick = callbacks.onOpenBooxAppManagement
         )
@@ -2064,7 +2071,7 @@ private fun OnboardingStageSync(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = copy.naviBallTitle,
+                                text = stringResource(R.string.onboarding_naviball_title),
                                 color = EinkBlack,
                                 fontFamily = AtkinsonHyperlegible,
                                 fontWeight = FontWeight.Bold,
@@ -2073,17 +2080,19 @@ private fun OnboardingStageSync(
                                 modifier = Modifier.align(Alignment.CenterVertically)
                             )
                             Stage3Badge(
-                                text = if (state.isNaviBallSyncEnabled) {
-                                    copy.naviBallActiveBadge
-                                } else {
-                                    copy.naviBallOptionalBadge
-                                },
+                                text = stringResource(
+                                    if (state.isNaviBallSyncEnabled) {
+                                        R.string.onboarding_naviball_active_badge
+                                    } else {
+                                        R.string.onboarding_naviball_optional_badge
+                                    }
+                                ),
                                 isInverted = state.isNaviBallSyncEnabled,
                                 modifier = Modifier.align(Alignment.CenterVertically)
                             )
                         }
                         Text(
-                            text = copy.naviBallBodyOff,
+                            text = stringResource(R.string.onboarding_naviball_body),
                             color = EinkDarkGray,
                             fontFamily = AtkinsonHyperlegible,
                             fontSize = 15.sp,
@@ -2092,7 +2101,7 @@ private fun OnboardingStageSync(
                     }
 
                     TactileActionButton(
-                        text = if (state.isNaviBallSyncEnabled) copy.onLabel else copy.offLabel,
+                        text = if (state.isNaviBallSyncEnabled) onLabel else offLabel,
                         onClick = { callbacks.onToggleNaviBallSync(!state.isNaviBallSyncEnabled) },
                         isInverted = state.isNaviBallSyncEnabled,
                         modifier = Modifier.width(stage3ActionWidth)
@@ -2101,7 +2110,7 @@ private fun OnboardingStageSync(
 
                 if (state.isNaviBallSyncEnabled) {
                     TactileActionButton(
-                        text = copy.openNaviBallSettingsCta,
+                        text = stringResource(R.string.onboarding_open_naviball_cta),
                         onClick = callbacks.onOpenNaviBallSettings,
                         isInverted = false,
                         trailingIconRes = R.drawable.ic_arrow_forward,
@@ -2126,7 +2135,7 @@ private fun OnboardingStageSync(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = copy.quickTileTitle,
+                            text = stringResource(R.string.onboarding_quick_tile_title),
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -2135,14 +2144,14 @@ private fun OnboardingStageSync(
                             modifier = Modifier.align(Alignment.CenterVertically)
                         )
                         Stage3Badge(
-                            text = copy.quickTileBadge,
+                            text = stringResource(R.string.onboarding_quick_tile_badge),
                             isInverted = false,
                             modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     }
 
                     Text(
-                        text = copy.quickTileBody,
+                        text = stringResource(R.string.onboarding_quick_tile_body),
                         color = EinkDarkGray,
                         fontFamily = AtkinsonHyperlegible,
                         fontSize = 15.sp,
@@ -2151,7 +2160,13 @@ private fun OnboardingStageSync(
                 }
 
                 TactileActionButton(
-                    text = if (state.isQuickTileAdded) copy.tileAddedCta else copy.addTileCta,
+                    text = stringResource(
+                        if (state.isQuickTileAdded) {
+                            R.string.onboarding_tile_added_cta
+                        } else {
+                            R.string.onboarding_add_tile_cta
+                        }
+                    ),
                     onClick = callbacks.onAddQuickTile,
                     isInverted = true,
                     modifier = Modifier.fillMaxWidth()
@@ -2160,6 +2175,8 @@ private fun OnboardingStageSync(
         }
 
         if (!canFinishSetup) {
+            val doneLabel = stringResource(R.string.onboarding_step_status_done)
+            val missingLabel = stringResource(R.string.onboarding_step_status_missing)
             TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
                 Column(
                     modifier = Modifier
@@ -2170,7 +2187,7 @@ private fun OnboardingStageSync(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = copy.finishBlockedTitle,
+                        text = stringResource(R.string.onboarding_finish_blocked_title),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -2178,17 +2195,17 @@ private fun OnboardingStageSync(
                         letterSpacing = 0.6.sp
                     )
                     StepPrerequisiteRow(
-                        label = copy.step1Tab,
+                        label = stringResource(R.string.onboarding_step1_tab),
                         done = isAccessDone,
-                        doneLabel = copy.stepStatusDone,
-                        missingLabel = copy.stepStatusMissing,
+                        doneLabel = doneLabel,
+                        missingLabel = missingLabel,
                         onClick = onGoToStep1
                     )
                     StepPrerequisiteRow(
-                        label = copy.step2Tab,
+                        label = stringResource(R.string.onboarding_step2_tab),
                         done = isLinkDone,
-                        doneLabel = copy.stepStatusDone,
-                        missingLabel = copy.stepStatusMissing,
+                        doneLabel = doneLabel,
+                        missingLabel = missingLabel,
                         onClick = onGoToStep2
                     )
                 }
@@ -2203,7 +2220,7 @@ private fun OnboardingStageSync(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TactileActionButton(
-                text = copy.backCta,
+                text = stringResource(R.string.onboarding_back_cta),
                 onClick = onGoToStep2,
                 isInverted = false,
                 modifier = Modifier
@@ -2211,7 +2228,7 @@ private fun OnboardingStageSync(
                     .defaultMinSize(minHeight = 52.dp)
             )
             TactilePrimaryButton(
-                text = copy.finishCta,
+                text = stringResource(R.string.onboarding_finish_cta),
                 onClick = onFinishOnboarding,
                 enabled = canFinishSetup,
                 leadingIconRes = R.drawable.ic_check,

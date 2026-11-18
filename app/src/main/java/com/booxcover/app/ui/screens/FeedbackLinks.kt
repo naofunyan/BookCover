@@ -1,8 +1,11 @@
 package com.booxcover.app.ui.screens
 
+import android.content.Context
 import android.net.Uri
 import com.booxcover.app.BuildConfig
+import com.booxcover.app.R
 import com.booxcover.app.hardware.DeviceProfile
+import com.booxcover.app.localization.AppLocalization
 import java.util.Locale
 
 internal object FeedbackLinks {
@@ -54,36 +57,39 @@ internal object FeedbackLinks {
         return formUrls["EN"]?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    fun buildClipboardDiagnosticsText(profile: DeviceProfile): String {
+    fun buildClipboardDiagnosticsText(context: Context, profile: DeviceProfile): String {
+        val localized = AppLocalization.localizedContext(context)
         val mfg = profile.manufacturer.replaceFirstChar {
             if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString()
         }
         return buildString {
-            appendLine("App: BooxCover v${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR_DISTRIBUTION})")
-            appendLine("Device: $mfg ${profile.model}".trim())
-            appendLine("Android: ${profile.androidRelease} (API ${profile.sdkInt})")
-            append("Display: ${profile.panelWidth} x ${profile.panelHeight} px (${profile.densityDpi} DPI)")
+            appendLine(localized.getString(R.string.feedback_diag_app, BuildConfig.VERSION_NAME, BuildConfig.FLAVOR_DISTRIBUTION))
+            appendLine(localized.getString(R.string.feedback_diag_device, "$mfg ${profile.model}".trim()))
+            appendLine(localized.getString(R.string.feedback_diag_android, profile.androidRelease, profile.sdkInt))
+            append(localized.getString(R.string.feedback_diag_display, profile.panelWidth, profile.panelHeight, profile.densityDpi))
         }
     }
 
-    fun buildDeviceDiagnosticsBody(profile: DeviceProfile): String {
+    fun buildDeviceDiagnosticsBody(context: Context, profile: DeviceProfile): String {
+        val localized = AppLocalization.localizedContext(context)
         return buildString {
-            appendLine("--- Device Diagnostics ---")
-            appendLine(buildClipboardDiagnosticsText(profile))
+            appendLine(localized.getString(R.string.feedback_diag_header))
+            appendLine(buildClipboardDiagnosticsText(context, profile))
             appendLine("--------------------------")
             appendLine()
-            append("Describe the bug or suggestion:")
+            append(localized.getString(R.string.feedback_diag_prompt))
         }
     }
 
-    fun buildGithubIssueUrl(profile: DeviceProfile): String {
-        val body = buildDeviceDiagnosticsBody(profile)
+    fun buildGithubIssueUrl(context: Context, profile: DeviceProfile): String {
+        val body = buildDeviceDiagnosticsBody(context, profile)
         return "$GITHUB_NEW_ISSUE_BASE?body=${Uri.encode(body)}"
     }
 
-    fun buildSupportMailtoUrl(profile: DeviceProfile): String {
-        val subject = "BooxCover v${BuildConfig.VERSION_NAME} Feedback"
-        val body = buildDeviceDiagnosticsBody(profile)
+    fun buildSupportMailtoUrl(context: Context, profile: DeviceProfile): String {
+        val localized = AppLocalization.localizedContext(context)
+        val subject = localized.getString(R.string.feedback_email_subject, BuildConfig.VERSION_NAME)
+        val body = buildDeviceDiagnosticsBody(context, profile)
         return "mailto:$SUPPORT_EMAIL?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}"
     }
 }

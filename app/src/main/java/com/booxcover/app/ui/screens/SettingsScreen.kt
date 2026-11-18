@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,9 +48,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import com.booxcover.app.BuildConfig
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
+import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.BrutalistActionButton
@@ -73,7 +76,7 @@ private data class OpenSourceLibraryEntry(
     val version: String,
     val author: String,
     val license: String,
-    val summary: String,
+    @param:StringRes val summaryRes: Int,
     val sourceUrl: String,
     val websiteUrl: String,
     val licenseUrl: String,
@@ -130,7 +133,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "1.9.3",
         author = "The Android Open Source Project",
         license = "Apache License 2.0",
-        summary = "Compose integration with Android Activity, BackHandler, and ActivityResult launchers.",
+        summaryRes = R.string.settings_license_summary_activity_compose,
         sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:activity/",
         websiteUrl = "https://developer.android.com/jetpack/androidx/releases/activity",
         licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -141,7 +144,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "1.0",
         author = "Braille Institute",
         license = "SIL Open Font License 1.1",
-        summary = "High-legibility typeface designed for low-vision readers and high-contrast E-Ink panels.",
+        summaryRes = R.string.settings_license_summary_atkinson,
         sourceUrl = "https://github.com/googlefonts/atkinson-hyperlegible",
         websiteUrl = "https://brailleinstitute.org/freefont",
         licenseUrl = "https://openfontlicense.org/",
@@ -152,7 +155,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "1.15.0",
         author = "The Android Open Source Project",
         license = "Apache License 2.0",
-        summary = "Kotlin extensions for Android framework APIs, SharedPreferences, and Uri utilities.",
+        summaryRes = R.string.settings_license_summary_core_ktx,
         sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:core/",
         websiteUrl = "https://developer.android.com/jetpack/androidx/releases/core",
         licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -163,7 +166,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "1.0.1",
         author = "The Android Open Source Project",
         license = "Apache License 2.0",
-        summary = "Storage Access Framework tree document traversal for Play flavor book folders.",
+        summaryRes = R.string.settings_license_summary_documentfile,
         sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:documentfile/",
         websiteUrl = "https://developer.android.com/jetpack/androidx/releases/documentfile",
         licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -174,7 +177,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "2024.10.01",
         author = "The Android Open Source Project",
         license = "Apache License 2.0",
-        summary = "Aligned dependency bill of materials for Jetpack Compose UI libraries.",
+        summaryRes = R.string.settings_license_summary_compose_bom,
         sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/",
         websiteUrl = "https://developer.android.com/jetpack/compose",
         licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -185,7 +188,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "2024.10.01",
         author = "The Android Open Source Project",
         license = "Apache License 2.0",
-        summary = "Material 3 layout primitives, Scaffold, dividers, and surface components.",
+        summaryRes = R.string.settings_license_summary_compose_material3,
         sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/material3/",
         websiteUrl = "https://developer.android.com/jetpack/androidx/releases/compose-material3",
         licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -196,7 +199,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "2024.10.01",
         author = "The Android Open Source Project",
         license = "Apache License 2.0",
-        summary = "Declarative UI toolkit, Canvas, and Bitmap rendering surfaces.",
+        summaryRes = R.string.settings_license_summary_compose_ui,
         sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/ui/",
         websiteUrl = "https://developer.android.com/jetpack/androidx/releases/compose-ui",
         licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -207,7 +210,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "2.2.10",
         author = "JetBrains s.r.o.",
         license = "Apache License 2.0",
-        summary = "Kotlin language runtime and standard collection/string APIs.",
+        summaryRes = R.string.settings_license_summary_kotlin_stdlib,
         sourceUrl = "https://github.com/JetBrains/kotlin",
         websiteUrl = "https://kotlinlang.org/",
         licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -218,7 +221,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "1.9.0",
         author = "JetBrains s.r.o.",
         license = "Apache License 2.0",
-        summary = "Structured concurrency and background IO dispatchers for cover extraction and sync.",
+        summaryRes = R.string.settings_license_summary_coroutines,
         sourceUrl = "https://github.com/Kotlin/kotlinx.coroutines",
         websiteUrl = "https://kotlinlang.org/docs/coroutines-overview.html",
         licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -229,7 +232,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         version = "2.8.7",
         author = "The Android Open Source Project",
         license = "Apache License 2.0",
-        summary = "Lifecycle-aware coroutine scopes and Compose state integration.",
+        summaryRes = R.string.settings_license_summary_lifecycle,
         sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:lifecycle/",
         websiteUrl = "https://developer.android.com/jetpack/androidx/releases/lifecycle",
         licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
@@ -357,25 +360,26 @@ private fun AutoSyncAndPowerCategory(
     callbacks: BooxCoverCallbacks
 ) {
     BrutalistSectionCard(
-        title = "AUTO-SYNC & POWER SETTINGS",
+        title = stringResource(R.string.settings_cat_autosync_power),
         iconRes = R.drawable.ic_bolt
     ) {
         // Row 1: Background Auto-Sync
         SettingsActionRow(
-            title = "BACKGROUND AUTO-SYNC",
-            description = when {
-                !state.isAutoSyncSupported ->
-                    "Excluded from the Google Play flavor. Use Control Center Tile or NaviBall below for 1-tap sync."
-                state.isAutoSyncEnabled ->
-                    "Update lockscreen automatically when NeoReader opens or closes a book."
-                else ->
-                    "Paused · Use the Cover tab or Control Center tile to sync manually."
-            },
-            buttonText = when {
-                !state.isAutoSyncSupported -> "TILE"
-                state.isAutoSyncEnabled -> "ON"
-                else -> "OFF"
-            },
+            title = stringResource(R.string.settings_autosync_title),
+            description = stringResource(
+                if (state.isAutoSyncSupported && state.isAutoSyncEnabled) {
+                    R.string.settings_autosync_desc_on
+                } else {
+                    R.string.settings_autosync_desc_off
+                }
+            ),
+            buttonText = stringResource(
+                when {
+                    !state.isAutoSyncSupported -> R.string.settings_autosync_btn_tile
+                    state.isAutoSyncEnabled -> R.string.common_on
+                    else -> R.string.common_off
+                }
+            ),
             buttonInverted = state.isAutoSyncSupported && state.isAutoSyncEnabled,
             onButtonClick = {
                 if (state.isAutoSyncSupported) {
@@ -390,13 +394,21 @@ private fun AutoSyncAndPowerCategory(
 
         // Row 2: Battery Optimization
         SettingsActionRow(
-            title = "BATTERY OPTIMIZATION",
-            description = if (state.isBatteryOptimizedWhitelisted) {
-                "Allow Unrestricted battery usage so Android doesn't pause background sync."
-            } else {
-                "Battery optimization active · Allow Unrestricted battery usage so Android doesn't pause background sync."
-            },
-            buttonText = if (state.isBatteryOptimizedWhitelisted) "ALLOWED" else "RESTRICTED",
+            title = stringResource(R.string.settings_battery_title),
+            description = stringResource(
+                if (state.isBatteryOptimizedWhitelisted) {
+                    R.string.settings_battery_desc_allowed
+                } else {
+                    R.string.settings_battery_desc_restricted
+                }
+            ),
+            buttonText = stringResource(
+                if (state.isBatteryOptimizedWhitelisted) {
+                    R.string.settings_battery_btn_allowed
+                } else {
+                    R.string.settings_battery_btn_restricted
+                }
+            ),
             buttonInverted = state.isBatteryOptimizedWhitelisted,
             onButtonClick = callbacks.onOpenBatteryWhitelist
         )
@@ -417,29 +429,37 @@ private fun AutoSyncAndPowerCategory(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "BOOX APP FREEZE",
+                    text = stringResource(R.string.settings_boox_freeze_title),
                     color = EinkBlack,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
                 Text(
-                    text = "Exclude BooxCover in App Management so BOOX Firmware doesn't suspend it.",
+                    text = stringResource(R.string.settings_boox_freeze_desc),
                     color = EinkBlack,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+                val notePrefix = stringResource(R.string.settings_boox_freeze_note_prefix)
+                val noteBody = stringResource(R.string.settings_boox_freeze_note_body)
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                            append(notePrefix)
+                        }
+                        append(" ")
+                        append(noteBody)
+                    },
+                    color = EinkBlack,
+                    fontFamily = AtkinsonHyperlegible,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
-                Text(
-                    text = "Note: BOOX Firmware may close the app once the first time you turn freeze off - Just reopen BooxCover to resume.",
-                    color = EinkMutedText,
-                    fontFamily = AtkinsonHyperlegible,
-                    fontStyle = FontStyle.Italic,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp
-                )
             }
             SettingsRowFixedButton(
-                text = "OPEN →",
+                text = stringResource(R.string.common_open),
                 isInverted = false,
+                showArrow = true,
                 onClick = callbacks.onOpenBooxAppManagement
             )
         }
@@ -452,15 +472,16 @@ private fun BooxIntegrationCategory(
     callbacks: BooxCoverCallbacks
 ) {
     BrutalistSectionCard(
-        title = "BOOX INTEGRATION & SHORTCUTS",
+        title = stringResource(R.string.settings_cat_integration),
         iconRes = R.drawable.ic_terminal
     ) {
         // Row 1: System Standby Image
         SettingsActionRow(
-            title = "SYSTEM STANDBY IMAGE",
-            description = "Re-select Pictures/cover.png as your standby image if your screensaver resets or misconfigures.",
-            buttonText = "OPEN →",
+            title = stringResource(R.string.settings_standby_image_title),
+            description = stringResource(R.string.settings_standby_image_desc),
+            buttonText = stringResource(R.string.common_open),
             buttonInverted = false,
+            showArrow = true,
             onButtonClick = callbacks.onOpenBooxScreensaverSettings
         )
 
@@ -469,9 +490,9 @@ private fun BooxIntegrationCategory(
         // Row 2: NaviBall 1-Tap Sync + Collapsible Setup Sub-Bar
         Column(modifier = Modifier.fillMaxWidth()) {
             SettingsActionRow(
-                title = "NAVIBALL 1-TAP SYNC",
-                description = "Sync the cover silently in the background when triggered from NaviBall.",
-                buttonText = if (state.isNaviBallSyncEnabled) "ON" else "OFF",
+                title = stringResource(R.string.settings_naviball_title),
+                description = stringResource(R.string.settings_naviball_desc),
+                buttonText = stringResource(if (state.isNaviBallSyncEnabled) R.string.common_on else R.string.common_off),
                 buttonInverted = state.isNaviBallSyncEnabled,
                 onButtonClick = { callbacks.onToggleNaviBallSync(!state.isNaviBallSyncEnabled) }
             )
@@ -482,26 +503,47 @@ private fun BooxIntegrationCategory(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(EinkSurfaceTint)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = buildAnnotatedString {
-                            append("Open NaviBall settings, select ")
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                                append("Open App")
-                            }
-                            append(" and assign \"BooxCover\".")
-                        },
-                        color = EinkBlack,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(EinkBlack)
+                        )
+                        val openAppLabel = stringResource(R.string.settings_naviball_open_app)
+                        val fullGuide = stringResource(R.string.settings_naviball_guide, openAppLabel)
+                        val boldStart = fullGuide.indexOf(openAppLabel)
+                        Text(
+                            text = buildAnnotatedString {
+                                append(fullGuide)
+                                if (boldStart >= 0) {
+                                    addStyle(
+                                        style = SpanStyle(fontWeight = FontWeight.Bold),
+                                        start = boldStart,
+                                        end = boldStart + openAppLabel.length
+                                    )
+                                }
+                            },
+                            color = EinkBlack,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     SettingsRowFixedButton(
-                        text = "NAVIBALL →",
+                        text = stringResource(R.string.settings_naviball_btn),
                         isInverted = false,
+                        showArrow = true,
                         onClick = callbacks.onOpenNaviBallSettings
                     )
                 }
@@ -512,9 +554,11 @@ private fun BooxIntegrationCategory(
 
         // Row 3: Control Center Tile
         SettingsActionRow(
-            title = "CONTROL CENTER TILE",
-            description = "Add a Sync Cover button to the Control Center for instant manual sync.",
-            buttonText = if (state.isQuickTileAdded) "TILE ADDED" else "ADD TILE",
+            title = stringResource(R.string.settings_tile_title),
+            description = stringResource(R.string.settings_tile_desc),
+            buttonText = stringResource(
+                if (state.isQuickTileAdded) R.string.settings_tile_btn_added else R.string.settings_tile_btn_add
+            ),
             buttonInverted = state.isQuickTileAdded,
             onButtonClick = callbacks.onAddQuickTile
         )
@@ -533,13 +577,12 @@ private fun PlaySafFoldersRow(
     callbacks: BooxCoverCallbacks
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -548,56 +591,86 @@ private fun PlaySafFoldersRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "BOOK LIBRARY FOLDERS",
+                    text = stringResource(R.string.settings_saf_folders_title),
                     color = EinkBlack,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
                 )
                 Text(
-                    text = "Grant read access to folders holding your EPUB/PDF/CBZ books on this device.",
+                    text = stringResource(R.string.settings_saf_folders_desc),
                     color = EinkBlack,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
                 )
             }
             SettingsRowFixedButton(
-                text = if (state.grantedBookFolders.isEmpty()) "ADD FOLDER" else "+ FOLDER",
+                text = stringResource(
+                    if (state.grantedBookFolders.isEmpty()) {
+                        R.string.settings_saf_btn_add_first
+                    } else {
+                        R.string.settings_saf_btn_add_more
+                    }
+                ),
                 isInverted = state.grantedBookFolders.isEmpty(),
                 onClick = callbacks.onRequestStoragePermission
             )
         }
 
         if (state.grantedBookFolders.isEmpty()) {
-            Box(
+            DashedDivider()
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(2.dp, EinkBlack, RectangleShape)
                     .background(EinkSurfaceTint)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "NO BOOK FOLDERS ADDED YET · TAP ADD FOLDER TO GRANT ACCESS",
-                    color = EinkBlack,
-                    fontFamily = AtkinsonHyperlegible,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(EinkBlack)
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_saf_empty_notice),
+                        color = EinkBlack,
+                        fontFamily = AtkinsonHyperlegible,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    )
+                }
             }
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(2.dp, EinkBlack, RectangleShape)
-            ) {
-                state.grantedBookFolders.forEachIndexed { index, folder ->
+            state.grantedBookFolders.forEach { folder ->
+                DashedDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(EinkSurfaceTint)
+                        .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .background(EinkSurfaceTint)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .weight(1f)
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(EinkBlack)
+                        )
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -611,33 +684,19 @@ private fun PlaySafFoldersRow(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "READ-ONLY SAF ACCESS",
+                                text = stringResource(R.string.settings_saf_read_only_access),
                                 color = EinkMutedText,
                                 fontFamily = AtkinsonHyperlegible,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.sp
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .border(2.dp, EinkBlack, RectangleShape)
-                                .background(EinkWhite)
-                                .clickable { callbacks.onRemoveSafFolder(folder.uri) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "REMOVE",
-                                color = EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            )
-                        }
                     }
-                    if (index < state.grantedBookFolders.lastIndex) {
-                        HorizontalDivider(thickness = 1.dp, color = EinkBlack)
-                    }
+                    SettingsRowFixedButton(
+                        text = stringResource(R.string.common_remove),
+                        isInverted = false,
+                        onClick = { callbacks.onRemoveSafFolder(folder.uri) }
+                    )
                 }
             }
         }
@@ -652,15 +711,17 @@ private fun DisplayAndDeviceCategory(
     onOpenLanguageModal: () -> Unit
 ) {
     BrutalistSectionCard(
-        title = "DISPLAY & DEVICE INFO",
+        title = stringResource(R.string.settings_cat_display_device),
         iconRes = R.drawable.ic_smartphone
     ) {
         // Row 1: App Language
-        val currentLang = OnboardingLocalization.optionForCode(state.selectedLanguageCode)
+        val currentLang = AppLocalization.optionForCode(state.selectedLanguageCode)
+        val langButtonLabel = currentLang.buttonLabelRes?.let { stringResource(it) }
+            ?: currentLang.fallbackButtonLabel
         SettingsActionRow(
-            title = "APP LANGUAGE",
-            description = "Choose the display language for BooxCover.",
-            buttonText = currentLang.buttonLabel,
+            title = stringResource(R.string.settings_language_title),
+            description = stringResource(R.string.settings_language_desc),
+            buttonText = langButtonLabel,
             buttonInverted = false,
             onButtonClick = onOpenLanguageModal
         )
@@ -685,16 +746,16 @@ private fun DisplayAndDeviceCategory(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = "APP INTERFACE SCALE",
+                        text = stringResource(R.string.settings_ui_scale_title),
                         color = EinkBlack,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
                     Text(
-                        text = "Adjust text & button sizing across BooxCover.",
+                        text = stringResource(R.string.settings_ui_scale_desc),
                         color = EinkBlack,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -705,7 +766,11 @@ private fun DisplayAndDeviceCategory(
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = if (scalePercent == 100) "DEFAULT (100%)" else "CUSTOM ($scalePercent%)",
+                        text = if (scalePercent == 100) {
+                            stringResource(R.string.settings_ui_scale_default)
+                        } else {
+                            stringResource(R.string.settings_ui_scale_custom, scalePercent)
+                        },
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -733,7 +798,7 @@ private fun DisplayAndDeviceCategory(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "$optionPct%",
+                            text = stringResource(R.string.settings_ui_scale_percent, optionPct),
                             color = if (isSelected) EinkWhite else EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -769,14 +834,16 @@ private fun DeviceDiagnosticsGrid(
     }
     val modelLabel = "$manufacturerLabel ${profile.model}".trim()
     val cpuText = profile.cpuLabel.ifBlank { "—" }
-    val ramText = profile.ramLabel.ifBlank { "— RAM" }
+    val ramText = profile.ramLabel.ifBlank { stringResource(R.string.settings_diag_ram_unknown) }
 
-    val readerStatus = when (state.bookResult) {
-        is BookQueryResult.Success -> "• BOOK LOADED"
-        is BookQueryResult.EmptyLibrary -> "• NO BOOK OPEN"
-        is BookQueryResult.Error -> "• QUERY ERROR"
-        null -> "• CHECKING..."
-    }
+    val readerStatus = stringResource(
+        when (state.bookResult) {
+            is BookQueryResult.Success -> R.string.settings_diag_reader_loaded
+            is BookQueryResult.EmptyLibrary -> R.string.settings_diag_reader_none
+            is BookQueryResult.Error -> R.string.settings_diag_reader_error
+            null -> R.string.settings_diag_reader_checking
+        }
+    )
 
     if (isWideGrid) {
         Row(
@@ -847,7 +914,7 @@ private fun HardwareTargetCell(
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(
-            text = "HARDWARE TARGET",
+            text = stringResource(R.string.settings_diag_hardware_target),
             color = EinkMutedText,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
@@ -890,14 +957,14 @@ private fun DisplayCanvasCell(
     isColorEink: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val dpiText = if (densityDpi > 0) "$densityDpi DPI" else "—"
+    val dpiText = if (densityDpi > 0) stringResource(R.string.common_dpi, densityDpi) else "—"
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(
-            text = "DISPLAY CANVAS",
+            text = stringResource(R.string.settings_diag_display_canvas),
             color = EinkMutedText,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
@@ -912,7 +979,7 @@ private fun DisplayCanvasCell(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "B&W",
+                    text = stringResource(R.string.settings_diag_bw),
                     color = EinkMutedText,
                     fontFamily = AtkinsonHyperlegible,
                     fontWeight = FontWeight.Bold,
@@ -927,7 +994,7 @@ private fun DisplayCanvasCell(
                 )
             }
             Text(
-                text = "$profileWidth × $profileHeight px",
+                text = stringResource(R.string.common_dimensions_px, profileWidth, profileHeight),
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp
@@ -941,13 +1008,17 @@ private fun DisplayCanvasCell(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "COLOR",
+                    text = stringResource(R.string.settings_diag_color),
                     color = EinkMutedText,
                     fontFamily = AtkinsonHyperlegible,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp
                 )
-                val colorDpiText = if (densityDpi > 0) "${(densityDpi / 2).coerceAtLeast(75)} DPI" else "—"
+                val colorDpiText = if (densityDpi > 0) {
+                    stringResource(R.string.common_dpi, (densityDpi / 2).coerceAtLeast(75))
+                } else {
+                    "—"
+                }
                 Text(
                     text = colorDpiText,
                     color = EinkMutedText,
@@ -957,14 +1028,14 @@ private fun DisplayCanvasCell(
                 )
             }
             Text(
-                text = "${profileWidth / 2} × ${profileHeight / 2} px",
+                text = stringResource(R.string.common_dimensions_px, profileWidth / 2, profileHeight / 2),
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp
             )
         } else {
             Text(
-                text = "$profileWidth × $profileHeight px",
+                text = stringResource(R.string.common_dimensions_px, profileWidth, profileHeight),
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp
@@ -992,7 +1063,7 @@ private fun ReaderPipelineCell(
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(
-            text = "READER PIPELINE",
+            text = stringResource(R.string.settings_diag_reader_pipeline),
             color = EinkMutedText,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
@@ -1037,7 +1108,7 @@ private fun HelpUpdatesAndAboutCategory(
     val isGithubFlavor = state.storageFlavor == "github"
 
     BrutalistSectionCard(
-        title = "HELP, UPDATES & ABOUT",
+        title = stringResource(R.string.settings_cat_help_about),
         iconRes = R.drawable.ic_info
     ) {
         // Version & Update Check Row (5-tap hidden gesture opens Legacy UI & Diagnostics)
@@ -1062,8 +1133,20 @@ private fun HelpUpdatesAndAboutCategory(
                     modifier = Modifier.size(20.dp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val distributionLabel = if (BuildConfig.FLAVOR_DISTRIBUTION.equals("play", ignoreCase = true)) {
+                        stringResource(R.string.settings_dist_play)
+                    } else {
+                        stringResource(
+                            R.string.settings_dist_other,
+                            BuildConfig.FLAVOR_DISTRIBUTION.uppercase(Locale.US)
+                        )
+                    }
                     Text(
-                        text = "BOOXCOVER V${BuildConfig.VERSION_NAME.uppercase(Locale.US)} (${BuildConfig.FLAVOR_DISTRIBUTION.uppercase(Locale.US)} DISTRIBUTION)",
+                        text = stringResource(
+                            R.string.settings_version_header,
+                            BuildConfig.VERSION_NAME.uppercase(Locale.US),
+                            distributionLabel
+                        ),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -1071,21 +1154,29 @@ private fun HelpUpdatesAndAboutCategory(
                         letterSpacing = 0.5.sp
                     )
                     val statusSubtitle = if (!isGithubFlavor) {
-                        if (state.storageFlavor == "play") {
-                            "UPDATES MANAGED BY GOOGLE PLAY"
-                        } else {
-                            "UPDATES MANAGED BY F-DROID"
-                        }
+                        stringResource(
+                            if (state.storageFlavor == "play") {
+                                R.string.settings_updates_play
+                            } else {
+                                R.string.settings_updates_fdroid
+                            }
+                        )
                     } else {
                         when (val update = state.updateCheckState) {
-                            UpdateCheckState.Idle -> "CHECK GITHUB RELEASES FOR UPDATES"
-                            UpdateCheckState.Checking -> "CHECKING GITHUB RELEASES..."
-                            is UpdateCheckState.UpToDate ->
-                                "UP TO DATE · V${update.currentVersion.uppercase(Locale.US)} IS LATEST"
-                            is UpdateCheckState.UpdateAvailable ->
-                                "UPDATE AVAILABLE · ${update.latestTag.uppercase(Locale.US)}"
-                            is UpdateCheckState.Error ->
-                                "CHECK FAILED · ${update.message.uppercase(Locale.US)}"
+                            UpdateCheckState.Idle -> stringResource(R.string.settings_updates_github_idle)
+                            UpdateCheckState.Checking -> stringResource(R.string.settings_updates_github_checking)
+                            is UpdateCheckState.UpToDate -> stringResource(
+                                R.string.settings_updates_github_uptodate,
+                                update.currentVersion.uppercase(Locale.US)
+                            )
+                            is UpdateCheckState.UpdateAvailable -> stringResource(
+                                R.string.settings_updates_github_available,
+                                update.latestTag.uppercase(Locale.US)
+                            )
+                            is UpdateCheckState.Error -> stringResource(
+                                R.string.settings_updates_github_error,
+                                update.message.uppercase(Locale.US)
+                            )
                         }
                     }
                     Text(
@@ -1099,14 +1190,17 @@ private fun HelpUpdatesAndAboutCategory(
 
             if (isGithubFlavor) {
                 val updateState = state.updateCheckState
-                val btnText = when (updateState) {
-                    UpdateCheckState.Checking -> "CHECKING..."
-                    is UpdateCheckState.UpdateAvailable -> "VIEW →"
-                    else -> "CHECK UPDATE"
-                }
+                val btnText = stringResource(
+                    when (updateState) {
+                        UpdateCheckState.Checking -> R.string.common_checking
+                        is UpdateCheckState.UpdateAvailable -> R.string.common_view
+                        else -> R.string.settings_btn_check_update
+                    }
+                )
                 BrutalistActionButton(
                     text = btnText,
                     isInverted = updateState is UpdateCheckState.UpdateAvailable,
+                    trailingIconRes = if (updateState is UpdateCheckState.UpdateAvailable) R.drawable.ic_arrow_forward else null,
                     onClick = {
                         when (updateState) {
                             is UpdateCheckState.UpdateAvailable -> callbacks.onOpenReleaseUrl(updateState.releaseUrl)
@@ -1121,6 +1215,8 @@ private fun HelpUpdatesAndAboutCategory(
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
 
         // 2x2 Documentation & Legal Grid
+        val openActionLabel = stringResource(R.string.common_open)
+        val viewActionLabel = stringResource(R.string.common_view)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1133,14 +1229,16 @@ private fun HelpUpdatesAndAboutCategory(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     DocGridButton(
-                        title = "SETUP GUIDE",
-                        actionLabel = "OPEN →",
+                        title = stringResource(R.string.settings_doc_setup_guide),
+                        actionLabel = openActionLabel,
+                        showArrow = true,
                         onClick = callbacks.onOpenOnboarding,
                         modifier = Modifier.weight(1f)
                     )
                     DocGridButton(
-                        title = "FAQ & TROUBLESHOOTING",
-                        actionLabel = "OPEN →",
+                        title = stringResource(R.string.settings_doc_faq),
+                        actionLabel = openActionLabel,
+                        showArrow = true,
                         onClick = onOpenFaq,
                         modifier = Modifier.weight(1f)
                     )
@@ -1150,44 +1248,51 @@ private fun HelpUpdatesAndAboutCategory(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     DocGridButton(
-                        title = "OPEN-SOURCE LICENSE",
-                        actionLabel = "VIEW →",
+                        title = stringResource(R.string.settings_doc_licenses),
+                        actionLabel = viewActionLabel,
+                        showArrow = true,
                         onClick = onOpenLicenses,
                         modifier = Modifier.weight(1f)
                     )
                     DocGridButton(
-                        title = "PRIVACY POLICY",
-                        actionLabel = "VIEW →",
+                        title = stringResource(R.string.settings_doc_privacy),
+                        actionLabel = viewActionLabel,
+                        showArrow = true,
                         onClick = onOpenPrivacy,
                         modifier = Modifier.weight(1f)
                     )
                 }
             } else {
                 DocGridButton(
-                    title = "SETUP GUIDE",
-                    actionLabel = "OPEN →",
+                    title = stringResource(R.string.settings_doc_setup_guide),
+                    actionLabel = openActionLabel,
+                    showArrow = true,
                     onClick = callbacks.onOpenOnboarding
                 )
                 DocGridButton(
-                    title = "FAQ & TROUBLESHOOTING",
-                    actionLabel = "OPEN →",
+                    title = stringResource(R.string.settings_doc_faq),
+                    actionLabel = openActionLabel,
+                    showArrow = true,
                     onClick = onOpenFaq
                 )
                 DocGridButton(
-                    title = "OPEN-SOURCE LICENSE",
-                    actionLabel = "VIEW →",
+                    title = stringResource(R.string.settings_doc_licenses),
+                    actionLabel = viewActionLabel,
+                    showArrow = true,
                     onClick = onOpenLicenses
                 )
                 DocGridButton(
-                    title = "PRIVACY POLICY",
-                    actionLabel = "VIEW →",
+                    title = stringResource(R.string.settings_doc_privacy),
+                    actionLabel = viewActionLabel,
+                    showArrow = true,
                     onClick = onOpenPrivacy
                 )
             }
 
             DocGridButton(
-                title = "REPORT BUG / SUGGESTION",
-                actionLabel = "OPEN →",
+                title = stringResource(R.string.settings_doc_feedback),
+                actionLabel = openActionLabel,
+                showArrow = true,
                 onClick = onOpenFeedback
             )
         }
@@ -1200,6 +1305,7 @@ private fun SettingsActionRow(
     description: String,
     buttonText: String,
     buttonInverted: Boolean,
+    showArrow: Boolean = false,
     onButtonClick: () -> Unit
 ) {
     Row(
@@ -1222,39 +1328,32 @@ private fun SettingsActionRow(
             Text(
                 text = description,
                 color = EinkBlack,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
+                fontSize = 14.sp,
+                lineHeight = 20.sp
             )
         }
         SettingsRowFixedButton(
             text = buttonText,
             isInverted = buttonInverted,
+            showArrow = showArrow,
             onClick = onButtonClick
         )
     }
 }
 
 @Composable
-private fun SettingsRowFixedButton(
+private fun SettingsActionLabel(
     text: String,
-    isInverted: Boolean,
-    onClick: () -> Unit
+    color: Color,
+    showArrow: Boolean = false
 ) {
-    val bg = if (isInverted) EinkBlack else EinkWhite
-    val fg = if (isInverted) EinkWhite else EinkBlack
-    Box(
-        modifier = Modifier
-            .width(116.dp)
-            .defaultMinSize(minHeight = 42.dp)
-            .background(bg, RectangleShape)
-            .border(2.dp, EinkBlack, RectangleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = text,
-            color = fg,
+            color = color,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
@@ -1262,6 +1361,70 @@ private fun SettingsRowFixedButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (showArrow) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Canvas(modifier = Modifier.size(width = 12.dp, height = 10.dp)) {
+                val strokePx = 1.8.dp.toPx()
+                val midY = size.height / 2f
+                val tipX = size.width
+                val headSize = size.height * 0.42f
+                drawLine(
+                    color = color,
+                    start = Offset(0f, midY),
+                    end = Offset(tipX - strokePx * 0.4f, midY),
+                    strokeWidth = strokePx
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(tipX - headSize, midY - headSize),
+                    end = Offset(tipX, midY),
+                    strokeWidth = strokePx
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(tipX - headSize, midY + headSize),
+                    end = Offset(tipX, midY),
+                    strokeWidth = strokePx
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRowFixedButton(
+    text: String,
+    isInverted: Boolean,
+    showArrow: Boolean = false,
+    onClick: () -> Unit
+) {
+    val bg = if (isInverted) EinkBlack else EinkWhite
+    val fg = if (isInverted) EinkWhite else EinkBlack
+    Box(
+        modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 2.dp, y = 2.dp)
+                .background(EinkBlack, RectangleShape)
+        )
+        Box(
+            modifier = Modifier
+                .width(116.dp)
+                .defaultMinSize(minHeight = 42.dp)
+                .background(bg, RectangleShape)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            SettingsActionLabel(
+                text = text,
+                color = fg,
+                showArrow = showArrow
+            )
+        }
     }
 }
 
@@ -1270,37 +1433,46 @@ private fun DocGridButton(
     title: String,
     actionLabel: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showArrow: Boolean = false
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 46.dp)
-            .border(2.dp, EinkBlack, RectangleShape)
-            .background(EinkWhite)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier = modifier.padding(end = 2.dp, bottom = 2.dp)
     ) {
-        Text(
-            text = title,
-            color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 2.dp, y = 2.dp)
+                .background(EinkBlack, RectangleShape)
         )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = actionLabel,
-            color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 46.dp)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .background(EinkWhite)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = EinkBlack,
+                fontFamily = AtkinsonHyperlegible,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            SettingsActionLabel(
+                text = actionLabel,
+                color = EinkBlack,
+                showArrow = showArrow
+            )
+        }
     }
 }
 
@@ -1327,11 +1499,11 @@ private fun SettingsLanguageModal(
     onSelectLanguage: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val activeCode = OnboardingLocalization.optionForCode(selectedLanguageCode).code
+    val activeCode = AppLocalization.optionForCode(selectedLanguageCode).code
 
     SettingsModalFrame(
-        title = "APP LANGUAGE",
-        subtitle = "SELECT INTERFACE LOCALE",
+        title = stringResource(R.string.settings_language_title),
+        subtitle = "",
         onDismiss = onDismiss,
         maxWidthDp = 420
     ) {
@@ -1340,54 +1512,76 @@ private fun SettingsLanguageModal(
                 .fillMaxWidth()
                 .heightIn(max = 360.dp)
                 .verticalScroll(rememberScrollState())
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OnboardingLocalization.languages.forEachIndexed { index, lang ->
+            AppLocalization.languages.forEach { lang ->
                 val isSelected = lang.code.equals(activeCode, ignoreCase = true)
-                Row(
+                val langName = lang.nameRes?.let { stringResource(it) } ?: lang.fallbackName
+                val nativeLabel = lang.nativeLabelRes?.let { stringResource(it) } ?: lang.fallbackNativeLabel
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (isSelected) EinkBlack else EinkWhite)
-                        .clickable { onSelectLanguage(lang.code) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(end = 2.dp, bottom = 2.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .offset(x = 2.dp, y = 2.dp)
+                            .background(EinkBlack, RectangleShape)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(2.dp, EinkBlack, RectangleShape)
+                            .background(if (isSelected) EinkSurfaceTint else EinkWhite)
+                            .clickable { onSelectLanguage(lang.code) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = lang.englishName,
-                            color = if (isSelected) EinkWhite else EinkBlack,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = lang.nativeLabel,
-                            color = if (isSelected) EinkWhite else EinkMutedText,
-                            fontFamily = AtkinsonHyperlegible,
-                            fontSize = 12.sp
-                        )
-                    }
-                    if (isSelected) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .border(1.dp, EinkWhite, RectangleShape)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = "SELECTED",
-                                color = EinkWhite,
-                                fontFamily = AtkinsonHyperlegible,
+                                text = langName,
+                                color = EinkBlack,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = nativeLabel,
+                                color = EinkBlack,
+                                fontFamily = AtkinsonHyperlegible,
+                                fontSize = 13.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .background(EinkBlack, RectangleShape)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.common_selected),
+                                    color = EinkWhite,
+                                    fontFamily = AtkinsonHyperlegible,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .border(2.dp, EinkBlack, RectangleShape)
+                                    .background(EinkWhite, RectangleShape)
                             )
                         }
                     }
-                }
-                if (index < OnboardingLocalization.languages.lastIndex) {
-                    HorizontalDivider(thickness = 2.dp, color = EinkBlack)
                 }
             }
         }
@@ -1415,7 +1609,7 @@ private fun SettingsSubScreenHeader(
         ) {
             Icon(
                 painter = painterResource(id = R.drawable.ic_arrow_back),
-                contentDescription = "Back",
+                contentDescription = stringResource(R.string.common_back),
                 tint = EinkBlack,
                 modifier = Modifier.size(22.dp)
             )
@@ -1449,7 +1643,7 @@ private fun OpenSourceLicensesView(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             SettingsSubScreenHeader(
-                title = "Open-source licenses",
+                title = stringResource(R.string.settings_licenses_screen_title),
                 onBack = onBack
             )
 
@@ -1602,13 +1796,13 @@ private fun OpenSourceLicenseDetailModal(
             }
 
             Text(
-                text = "${library.author} · ${library.version}",
+                text = stringResource(R.string.settings_license_author_version, library.author, library.version),
                 color = EinkMutedText,
                 fontFamily = AtkinsonHyperlegible,
                 fontSize = 13.sp
             )
             Text(
-                text = library.summary,
+                text = stringResource(library.summaryRes),
                 color = EinkBlack,
                 fontSize = 13.sp,
                 lineHeight = 18.sp
@@ -1622,17 +1816,17 @@ private fun OpenSourceLicenseDetailModal(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 LicenseLinkButton(
-                    text = "Source",
+                    text = stringResource(R.string.settings_license_source),
                     isInverted = false,
                     onClick = { onOpenUrl(library.sourceUrl) }
                 )
                 LicenseLinkButton(
-                    text = "Website",
+                    text = stringResource(R.string.settings_license_website),
                     isInverted = false,
                     onClick = { onOpenUrl(library.websiteUrl) }
                 )
                 LicenseLinkButton(
-                    text = "View license",
+                    text = stringResource(R.string.settings_license_view),
                     isInverted = true,
                     onClick = { onOpenUrl(library.licenseUrl) }
                 )
@@ -1667,21 +1861,28 @@ private fun LicenseLinkButton(
     onClick: () -> Unit
 ) {
     Box(
-        modifier = Modifier
-            .defaultMinSize(minHeight = 38.dp)
-            .border(2.dp, EinkBlack, RectangleShape)
-            .background(if (isInverted) EinkBlack else EinkWhite)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+        modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)
     ) {
-        Text(
-            text = text,
-            color = if (isInverted) EinkWhite else EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = 2.dp, y = 2.dp)
+                .background(EinkBlack, RectangleShape)
         )
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minHeight = 38.dp)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .background(if (isInverted) EinkBlack else EinkWhite)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            SettingsActionLabel(
+                text = text,
+                color = if (isInverted) EinkWhite else EinkBlack
+            )
+        }
     }
 }
 
@@ -1695,7 +1896,7 @@ private fun PrivacyPolicyView(
             .background(EinkWhite)
     ) {
         SettingsSubScreenHeader(
-            title = "Privacy policy",
+            title = stringResource(R.string.settings_privacy_screen_title),
             onBack = onBack
         )
 
@@ -1721,7 +1922,7 @@ private fun PrivacyPolicyView(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "EFFECTIVE DATE · NOVEMBER 18, 2026 · 100% OFFLINE",
+                            text = stringResource(R.string.privacy_effective_date),
                             color = EinkMutedText,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -1729,7 +1930,7 @@ private fun PrivacyPolicyView(
                             letterSpacing = 0.5.sp
                         )
                         Text(
-                            text = "BooxCover is built with a strict local-first privacy architecture. We do not collect, store, transmit, sell, or share any personal data, reading history, or device analytics on any external servers controlled by us.",
+                            text = stringResource(R.string.privacy_intro),
                             color = EinkBlack,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
@@ -1739,43 +1940,43 @@ private fun PrivacyPolicyView(
                 }
 
                 InfoFaqBlock(
-                    question = "1. LOCAL READING METADATA & BACKGROUND SYNC",
-                    answer = "BooxCover queries the on-device Onyx NeoReader ContentProvider (com.onyx.content.database.ContentProvider and com.onyx.kreader.statistics.provider) solely to identify your currently active book's file path, title, author, and reading progress. All manual and automated background sync processes execute strictly on your device; this metadata never leaves your device."
+                    question = stringResource(R.string.privacy_q1),
+                    answer = stringResource(R.string.privacy_a1)
                 )
                 HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
                 InfoFaqBlock(
-                    question = "2. STORAGE & BOOK FILE PERMISSIONS",
-                    answer = "On Google Play builds, read access is restricted to the specific book folder(s) you explicitly grant via Android's Storage Access Framework (SAF), and cover output is written via MediaStore to Pictures/cover.png. On GitHub and F-Droid builds, All Files Access (MANAGE_EXTERNAL_STORAGE) is used strictly on-device to extract the cover from your active book file and write Pictures/cover.png."
+                    question = stringResource(R.string.privacy_q2),
+                    answer = stringResource(R.string.privacy_a2)
                 )
                 HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
                 InfoFaqBlock(
-                    question = "3. ON-DEVICE IMAGE PROCESSING",
-                    answer = "All cover extraction (EPUB, PDF, CBZ), E-Ink canvas scaling, dithering, and reading progress overlays are processed 100% locally in device memory. Your books, reading logs, and custom fallback wallpapers are never uploaded or transmitted externally."
+                    question = stringResource(R.string.privacy_q3),
+                    answer = stringResource(R.string.privacy_a3)
                 )
                 HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
                 InfoFaqBlock(
-                    question = "4. NETWORK ACCESS BY DISTRIBUTION",
-                    answer = "Google Play and F-Droid distributions do not request the android.permission.INTERNET permission and are technically incapable of making network connections. The GitHub distribution requests android.permission.INTERNET exclusively for the manual CHECK UPDATE action in Settings. Tapping this button queries the public GitHub Releases API (api.github.com/repos/naofunyan/BooxCover/releases). While BooxCover collects no data from this request, standard network metadata (such as your IP address and User-Agent) is transmitted directly to GitHub, Inc. under the GitHub Privacy Statement."
+                    question = stringResource(R.string.privacy_q4),
+                    answer = stringResource(R.string.privacy_a4)
                 )
                 HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
                 InfoFaqBlock(
-                    question = "5. ZERO THIRD-PARTY TRACKING OR ANALYTICS",
-                    answer = "BooxCover contains no advertising SDKs, no telemetry services, no crash-reporting trackers, and no user profiling identifiers."
+                    question = stringResource(R.string.privacy_q5),
+                    answer = stringResource(R.string.privacy_a5)
                 )
                 HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
                 InfoFaqBlock(
-                    question = "6. DATA RETENTION & DELETION",
-                    answer = "Internal App Data: App settings, granted SAF URI permissions, per-book crop offsets, and cached cover previews are stored solely in local Android SharedPreferences and app-private cache storage. Clearing app data or uninstalling BooxCover permanently deletes these records.\n\nExported Standby Image: The generated Pictures/cover.png file is saved to your device's shared storage so the Onyx system standby screen can read it. This file remains in your Pictures directory after uninstallation until you manually delete or overwrite it."
+                    question = stringResource(R.string.privacy_q6),
+                    answer = stringResource(R.string.privacy_a6)
                 )
                 HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
                 InfoFaqBlock(
-                    question = "7. CHILDREN'S PRIVACY",
-                    answer = "BooxCover does not knowingly collect, solicit, or process personal information from anyone, including children under the age of 13 (or the applicable age of digital consent in your jurisdiction)."
+                    question = stringResource(R.string.privacy_q7),
+                    answer = stringResource(R.string.privacy_a7)
                 )
                 HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
                 InfoFaqBlock(
-                    question = "8. CHANGES TO THIS POLICY & CONTACT",
-                    answer = "Any updates to this Privacy Policy will be published in the project repository with an updated effective date.\n\nQuestions or privacy inquiries can be submitted via GitHub Issues at github.com/naofunyan/BooxCover/issues or by email at naofunyan@gmail.com."
+                    question = stringResource(R.string.privacy_q8),
+                    answer = stringResource(R.string.privacy_a8)
                 )
             }
         }
@@ -1787,8 +1988,8 @@ private fun SettingsFaqModal(
     onDismiss: () -> Unit
 ) {
     SettingsModalFrame(
-        title = "FAQ & TROUBLESHOOTING",
-        subtitle = "COMMON BOOX FIRMWARE QUESTIONS",
+        title = stringResource(R.string.settings_doc_faq),
+        subtitle = stringResource(R.string.faq_modal_subtitle),
         onDismiss = onDismiss,
         maxWidthDp = 480
     ) {
@@ -1801,18 +2002,18 @@ private fun SettingsFaqModal(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             InfoFaqBlock(
-                question = "WHY DID AUTO-SYNC STOP AFTER SLEEP?",
-                answer = "BOOX Firmware freezes background apps by default. Open BOOX App Freeze in Settings and exclude BooxCover."
+                question = stringResource(R.string.faq_q1),
+                answer = stringResource(R.string.faq_a1)
             )
             HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
             InfoFaqBlock(
-                question = "WHICH FILE FORMATS ARE SUPPORTED?",
-                answer = "EPUB, PDF, MOBI, AZW3, FB2, and CBZ/CBR opened in NeoReader are automatically detected."
+                question = stringResource(R.string.faq_q2),
+                answer = stringResource(R.string.faq_a2)
             )
             HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
             InfoFaqBlock(
-                question = "WHAT IF A BOOK HAS NO EMBEDDED COVER?",
-                answer = "BooxCover generates a crisp typographic title card or displays your chosen custom fallback image."
+                question = stringResource(R.string.faq_q3),
+                answer = stringResource(R.string.faq_a3)
             )
         }
     }
@@ -1827,18 +2028,22 @@ private fun SettingsFeedbackModal(
     val context = LocalContext.current
     val resolvedLocale = FeedbackLinks.resolveLocaleKey(state.selectedLanguageCode)
     val googleFormUrl = FeedbackLinks.resolveGoogleFormUrl(state.selectedLanguageCode)
-    val diagnosticsText = remember(state.profile) {
-        FeedbackLinks.buildClipboardDiagnosticsText(state.profile)
+    val diagnosticsText = remember(state.profile, state.selectedLanguageCode) {
+        FeedbackLinks.buildClipboardDiagnosticsText(context, state.profile)
     }
+    val clipboardLabel = stringResource(R.string.feedback_clipboard_label)
+    val copiedForFormMsg = stringResource(R.string.feedback_toast_copied_for_form)
+    val copiedClipboardMsg = stringResource(R.string.feedback_toast_copied_clipboard)
+    val formMissingMsg = stringResource(R.string.feedback_toast_form_missing, resolvedLocale)
 
     fun copyDiagnosticsToClipboard(toastMessage: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("BooxCover Device Info", diagnosticsText))
+        clipboard?.setPrimaryClip(ClipData.newPlainText(clipboardLabel, diagnosticsText))
         Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
     }
 
     SettingsModalFrame(
-        title = "REPORT BUG / SUGGESTION",
+        title = stringResource(R.string.settings_doc_feedback),
         subtitle = "",
         onDismiss = onDismiss,
         maxWidthDp = 460
@@ -1862,13 +2067,13 @@ private fun SettingsFeedbackModal(
                         .background(EinkWhite)
                         .clickable {
                             if (googleFormUrl != null) {
-                                copyDiagnosticsToClipboard("Device info copied — paste into the form")
+                                copyDiagnosticsToClipboard(copiedForFormMsg)
                                 onDismiss()
                                 onOpenUrl(googleFormUrl)
                             } else {
                                 Toast.makeText(
                                     context,
-                                    "Google Form URL not configured yet for $resolvedLocale.",
+                                    formMissingMsg,
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -1878,18 +2083,16 @@ private fun SettingsFeedbackModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "GOOGLE FORM",
+                        text = stringResource(R.string.feedback_google_form),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
-                    Text(
-                        text = "OPEN →",
+                    SettingsActionLabel(
+                        text = stringResource(R.string.common_open),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        showArrow = true
                     )
                 }
 
@@ -1908,7 +2111,7 @@ private fun SettingsFeedbackModal(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "DEVICE INFO FOR GOOGLE FORM",
+                            text = stringResource(R.string.feedback_device_info_header),
                             color = EinkMutedText,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -1921,13 +2124,13 @@ private fun SettingsFeedbackModal(
                                 .border(1.5.dp, EinkBlack, RectangleShape)
                                 .background(EinkWhite)
                                 .clickable {
-                                    copyDiagnosticsToClipboard("Device info copied to clipboard")
+                                    copyDiagnosticsToClipboard(copiedClipboardMsg)
                                 }
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "COPY",
+                                text = stringResource(R.string.common_copy),
                                 color = EinkBlack,
                                 fontFamily = AtkinsonHyperlegible,
                                 fontWeight = FontWeight.Bold,
@@ -1946,19 +2149,21 @@ private fun SettingsFeedbackModal(
             }
 
             DocGridButton(
-                title = "GITHUB ISSUES",
-                actionLabel = "OPEN →",
+                title = stringResource(R.string.feedback_github_issues),
+                actionLabel = stringResource(R.string.common_open),
+                showArrow = true,
                 onClick = {
                     onDismiss()
-                    onOpenUrl(FeedbackLinks.buildGithubIssueUrl(state.profile))
+                    onOpenUrl(FeedbackLinks.buildGithubIssueUrl(context, state.profile))
                 }
             )
             DocGridButton(
-                title = "EMAIL",
-                actionLabel = "SEND →",
+                title = stringResource(R.string.feedback_email),
+                actionLabel = stringResource(R.string.common_send),
+                showArrow = true,
                 onClick = {
                     onDismiss()
-                    onOpenUrl(FeedbackLinks.buildSupportMailtoUrl(state.profile))
+                    onOpenUrl(FeedbackLinks.buildSupportMailtoUrl(context, state.profile))
                 }
             )
         }
@@ -2022,7 +2227,7 @@ private fun SettingsModalFrame(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(EinkBlack)
+                    .background(EinkSurfaceTint)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -2030,36 +2235,45 @@ private fun SettingsModalFrame(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        color = EinkWhite,
+                        color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         letterSpacing = 0.8.sp
                     )
                     if (subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
-                            color = Color(0xFFD4D4D4),
+                            color = EinkMutedText,
                             fontFamily = AtkinsonHyperlegible,
-                            fontSize = 10.sp
+                            fontSize = 11.sp
                         )
                     }
                 }
                 Spacer(modifier = Modifier.width(10.dp))
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
-                        .border(1.dp, EinkWhite.copy(alpha = 0.65f), RectangleShape)
+                        .size(32.dp)
+                        .background(EinkWhite, RectangleShape)
+                        .border(2.dp, EinkBlack, RectangleShape)
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "×",
-                        color = EinkWhite,
-                        fontFamily = AtkinsonHyperlegible,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    )
+                    Canvas(modifier = Modifier.size(12.dp)) {
+                        val strokePx = 2.dp.toPx()
+                        drawLine(
+                            color = EinkBlack,
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = strokePx
+                        )
+                        drawLine(
+                            color = EinkBlack,
+                            start = Offset(size.width, 0f),
+                            end = Offset(0f, size.height),
+                            strokeWidth = strokePx
+                        )
+                    }
                 }
             }
 
@@ -2078,7 +2292,7 @@ private fun SettingsModalFrame(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BrutalistActionButton(
-                    text = "DONE",
+                    text = stringResource(R.string.common_done),
                     isInverted = false,
                     onClick = onDismiss
                 )

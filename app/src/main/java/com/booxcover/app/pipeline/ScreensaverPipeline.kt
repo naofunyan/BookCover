@@ -12,6 +12,8 @@ import com.booxcover.app.extractor.CoverExtractionResult
 import com.booxcover.app.extractor.CoverExtractor
 import com.booxcover.app.hardware.DeviceProfile
 import com.booxcover.app.hardware.DeviceProfileResolver
+import com.booxcover.app.localization.AppLocalization
+import com.booxcover.app.R
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressOverlayStyle
@@ -493,17 +495,23 @@ class ScreensaverPipeline(
                 }
 
                 // Default Fallback: Procedurally rendered Typographic Cover
+                val localized = AppLocalization.localizedContext(context)
                 val (regularTf, boldTf, italicTf) = EinkCanvasRenderer.loadTypographicTypefaces(context)
+                val standbyFallback = localized.getString(R.string.renderer_typo_format_fallback)
                 val fullBitmap = EinkCanvasRenderer.renderTypographicCover(
                     title = book.title,
                     author = resolvedAuthor,
-                    formatBadge = book.extension.ifEmpty { "STANDBY" },
+                    formatBadge = book.extension.ifEmpty { standbyFallback },
                     panelWidth = profile.panelWidth,
                     panelHeight = profile.panelHeight,
                     marginColor = config.fallbackMarginColor,
                     regularTypeface = regularTf,
                     boldTypeface = boldTf,
-                    italicTypeface = italicTf
+                    italicTypeface = italicTf,
+                    standbyFallbackLabel = standbyFallback,
+                    badgeFormatPattern = localized.getString(R.string.renderer_typo_badge),
+                    untitledDocumentLabel = localized.getString(R.string.renderer_typo_untitled),
+                    footerLabel = localized.getString(R.string.renderer_typo_footer)
                 )
                 maybeApplyProgressOverlay(fullBitmap, book, config, includeOverlay, boldTf)
                 val preview = createPreviewBitmap(fullBitmap)
@@ -657,10 +665,11 @@ class ScreensaverPipeline(
         config: RenderConfig,
         profile: DeviceProfile
     ): InitialCoverResult = withContext(Dispatchers.IO) {
+        val localized = AppLocalization.localizedContext(context)
         val existing = screensaverWriter.inspectExistingScreensaverFile()
         if (screensaverWriter.hasPlayOwnershipConflict()) {
             return@withContext InitialCoverResult.Error(
-                reason = "An existing 'cover.png' in Pictures/ was created by another install and cannot be overwritten.",
+                reason = localized.getString(R.string.error_pipeline_cover_not_owner),
                 isNotOwnerError = true
             )
         }
@@ -700,7 +709,11 @@ class ScreensaverPipeline(
             panelWidth = profile.panelWidth,
             panelHeight = profile.panelHeight,
             boldTypeface = boldTf,
-            regularTypeface = regularTf
+            regularTypeface = regularTf,
+            headerLabel = localized.getString(R.string.app_name).uppercase(java.util.Locale.US),
+            titleLabel = localized.getString(R.string.renderer_starter_title),
+            subtitleLabel = localized.getString(R.string.renderer_starter_subtitle),
+            footerLabel = localized.getString(R.string.renderer_starter_footer)
         )
 
         val writeRes = try {

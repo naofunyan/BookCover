@@ -44,6 +44,13 @@ android {
         buildConfig = true
     }
 
+    bundle {
+        @Suppress("UnstableApiUsage")
+        language {
+            enableSplit = false
+        }
+    }
+
     signingConfigs {
         create("release") {
             val keystorePath = System.getenv("KEYSTORE_FILE") ?: (project.findProperty("KEYSTORE_FILE") as? String)

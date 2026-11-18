@@ -1,5 +1,7 @@
 package com.booxcover.app.updates
 
+import android.content.Context
+import com.booxcover.app.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -20,7 +22,10 @@ object GithubUpdateChecker {
     private const val RELEASES_PAGE_URL =
         "https://github.com/naofunyan/BooxCover/releases"
 
-    suspend fun checkLatestRelease(currentVersion: String): UpdateCheckState = withContext(Dispatchers.IO) {
+    suspend fun checkLatestRelease(
+        currentVersion: String,
+        context: Context? = null
+    ): UpdateCheckState = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
             val url = URL(RELEASES_API_URL)
@@ -34,7 +39,9 @@ object GithubUpdateChecker {
 
             val code = connection.responseCode
             if (code !in 200..299) {
-                return@withContext UpdateCheckState.Error("GitHub API returned HTTP $code")
+                val msg = context?.getString(R.string.update_error_http, code)
+                    ?: "GitHub API returned HTTP $code"
+                return@withContext UpdateCheckState.Error(msg)
             }
 
             val body = connection.inputStream.bufferedReader().use { it.readText() }
@@ -51,7 +58,8 @@ object GithubUpdateChecker {
                 UpdateCheckState.UpToDate(currentVersion)
             }
         } catch (e: Exception) {
-            UpdateCheckState.Error(e.message ?: "Unable to reach GitHub")
+            val fallbackMsg = context?.getString(R.string.update_error_unreachable) ?: "Unable to reach GitHub"
+            UpdateCheckState.Error(e.message ?: fallbackMsg)
         } finally {
             connection?.disconnect()
         }

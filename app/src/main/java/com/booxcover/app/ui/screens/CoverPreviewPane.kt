@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -243,7 +244,7 @@ internal fun FullscreenPreviewOverlay(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "FULLSCREEN PREVIEW",
+                        text = stringResource(R.string.preview_fullscreen_title),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -272,7 +273,7 @@ internal fun FullscreenPreviewOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "DONE",
+                            text = stringResource(R.string.common_done),
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -353,7 +354,7 @@ private fun PreviewCanvasBox(
         when {
             state.isRenderingPreview && (rendered == null || state.forceFallbackPreview != rendered.isFallback) -> {
                 Text(
-                    text = "RENDERING CANVAS...",
+                    text = stringResource(R.string.preview_rendering_canvas),
                     color = EinkBlack,
                     fontFamily = AtkinsonHyperlegible,
                     fontWeight = FontWeight.Bold,
@@ -453,7 +454,7 @@ private fun PreviewCanvasBox(
                 } else {
                     Image(
                         bitmap = rendered.previewBitmap.asImageBitmap(),
-                        contentDescription = "Standby Screensaver Preview",
+                        contentDescription = stringResource(R.string.preview_image_cd),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
@@ -463,11 +464,13 @@ private fun PreviewCanvasBox(
             }
             else -> {
                 Text(
-                    text = if (!state.hasPermission) {
-                        "GRANT STORAGE ACCESS\nTO PREVIEW COVER"
-                    } else {
-                        "OPEN A BOOK IN\nNEOREADER TO PREVIEW"
-                    },
+                    text = stringResource(
+                        if (!state.hasPermission) {
+                            R.string.preview_empty_permission
+                        } else {
+                            R.string.preview_empty_no_book
+                        }
+                    ),
                     color = EinkBlack,
                     fontFamily = AtkinsonHyperlegible,
                     fontSize = 11.sp,
@@ -530,7 +533,7 @@ private fun PreviewCanvasBox(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_fullscreen),
-                        contentDescription = "Fullscreen preview",
+                        contentDescription = stringResource(R.string.preview_fullscreen_cd),
                         tint = EinkBlack,
                         modifier = Modifier.size(16.dp)
                     )
@@ -557,11 +560,13 @@ private fun QuickAlignmentSection(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = if (activeScaleMode == ScaleMode.CENTER_CROP) {
-                "QUICK CROP ALIGNMENT"
-            } else {
-                "QUICK ALIGNMENT"
-            },
+            text = stringResource(
+                if (activeScaleMode == ScaleMode.CENTER_CROP) {
+                    R.string.preview_quick_crop_alignment
+                } else {
+                    R.string.preview_quick_alignment
+                }
+            ),
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
@@ -581,7 +586,9 @@ private fun QuickAlignmentSection(
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = if (isVerticalAxis) "DRAG UP/DOWN" else "DRAG LEFT/RIGHT",
+                text = stringResource(
+                    if (isVerticalAxis) R.string.preview_drag_vertical else R.string.preview_drag_horizontal
+                ),
                 color = EinkBlack,
                 fontFamily = AtkinsonHyperlegible,
                 fontWeight = FontWeight.Bold,
@@ -594,18 +601,22 @@ private fun QuickAlignmentSection(
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val isVeryNarrow = maxWidth < 390.dp
-        val firstLabel = when {
-            isVerticalAxis && isVeryNarrow -> "TOP"
-            isVerticalAxis -> "TOP ALIGN"
-            isVeryNarrow -> "LEFT"
-            else -> "LEFT ALIGN"
-        }
-        val lastLabel = when {
-            isVerticalAxis && isVeryNarrow -> "BOTTOM"
-            isVerticalAxis -> "BOTTOM ALIGN"
-            isVeryNarrow -> "RIGHT"
-            else -> "RIGHT ALIGN"
-        }
+        val firstLabel = stringResource(
+            when {
+                isVerticalAxis && isVeryNarrow -> R.string.preview_align_top_short
+                isVerticalAxis -> R.string.preview_align_top
+                isVeryNarrow -> R.string.preview_align_left_short
+                else -> R.string.preview_align_left
+            }
+        )
+        val lastLabel = stringResource(
+            when {
+                isVerticalAxis && isVeryNarrow -> R.string.preview_align_bottom_short
+                isVerticalAxis -> R.string.preview_align_bottom
+                isVeryNarrow -> R.string.preview_align_right_short
+                else -> R.string.preview_align_right
+            }
+        )
 
         BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
             BrutalistSegmentItem(
@@ -622,7 +633,7 @@ private fun QuickAlignmentSection(
             )
             BrutalistTrackDivider()
             BrutalistSegmentItem(
-                text = "CENTER",
+                text = stringResource(R.string.preview_align_center),
                 iconRes = if (isVerticalAxis) R.drawable.ic_align_center else R.drawable.ic_align_center_horizontal,
                 isSelected = activeVal in 0.45f..0.55f,
                 onClick = {
@@ -651,7 +662,7 @@ private fun QuickAlignmentSection(
 @Composable
 private fun CanvasPreviewHeaderTitle() {
     Text(
-        text = "CANVAS PREVIEW",
+        text = stringResource(R.string.preview_header_title),
         color = EinkBlack,
         fontFamily = AtkinsonHyperlegible,
         fontWeight = FontWeight.Bold,
@@ -672,7 +683,9 @@ private fun PreviewSourceChips(
     BrutalistConnectedTrack(modifier = modifier) {
         val chipModifier = if (equalWidth) Modifier.weight(1f) else Modifier
         PreviewSourceChip(
-            label = if (illustrationAvailable) "ILLUSTRATION" else "NO COVER",
+            label = stringResource(
+                if (illustrationAvailable) R.string.preview_chip_illustration else R.string.preview_chip_no_cover
+            ),
             isSelected = !showingFallback && illustrationAvailable,
             enabled = illustrationAvailable,
             onClick = { onToggleFallbackPreview(false) },
@@ -680,7 +693,7 @@ private fun PreviewSourceChips(
         )
         BrutalistTrackDivider()
         PreviewSourceChip(
-            label = "FALLBACK COVER",
+            label = stringResource(R.string.preview_chip_fallback),
             isSelected = showingFallback,
             enabled = true,
             onClick = { onToggleFallbackPreview(true) },

@@ -12,6 +12,8 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
 import com.booxcover.app.BuildConfig
+import com.booxcover.app.R
+import com.booxcover.app.localization.AppLocalization
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
@@ -358,6 +360,7 @@ class ScreensaverWriter(
     }
 
     private fun writeDirectAtomic(bitmap: Bitmap, startTime: Long): ScreensaverWriteResult {
+        val localized = AppLocalization.localizedContext(context)
         return try {
             // Write primarily to Onyx's root Screensaver directory (/storage/emulated/0/Screensaver)
             val primaryDir = getPrimaryOnyxScreensaverDirectory()
@@ -393,7 +396,7 @@ class ScreensaverWriter(
             )
         } catch (e: Exception) {
             ScreensaverWriteResult.Error(
-                reason = "Atomic file write failed: ${e.message}",
+                reason = localized.getString(R.string.writer_error_atomic_failed, e.message.orEmpty()),
                 exceptionType = e.javaClass.simpleName,
                 isNotOwnerError = false
             )
@@ -402,6 +405,7 @@ class ScreensaverWriter(
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun writePlayMediaStore(bitmap: Bitmap, startTime: Long): ScreensaverWriteResult {
+        val localized = AppLocalization.localizedContext(context)
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val relativePath = "${Environment.DIRECTORY_PICTURES}/"
 
@@ -409,7 +413,7 @@ class ScreensaverWriter(
             queryExistingMediaStoreUri()
         } catch (e: Exception) {
             return ScreensaverWriteResult.Error(
-                reason = "Querying MediaStore failed: ${e.message}",
+                reason = localized.getString(R.string.writer_error_mediastore_query, e.message.orEmpty()),
                 exceptionType = e.javaClass.simpleName
             )
         }
@@ -430,11 +434,11 @@ class ScreensaverWriter(
                 context.contentResolver.insert(collection, values)
             } catch (e: Exception) {
                 return ScreensaverWriteResult.Error(
-                    reason = "Inserting MediaStore entry failed: ${e.message}",
+                    reason = localized.getString(R.string.writer_error_mediastore_insert, e.message.orEmpty()),
                     exceptionType = e.javaClass.simpleName
                 )
             } ?: return ScreensaverWriteResult.Error(
-                reason = "MediaStore insert returned null URI",
+                reason = localized.getString(R.string.writer_error_mediastore_null_uri),
                 exceptionType = "NullUriException"
             )
 
@@ -461,7 +465,11 @@ class ScreensaverWriter(
                 } catch (_: Exception) {}
 
                 return ScreensaverWriteResult.Error(
-                    reason = "Existing '$FILE_NAME' is not owned by BooxCover (MediaStore assigned '$actualDisplayName')",
+                    reason = localized.getString(
+                        R.string.writer_error_mediastore_not_owner,
+                        FILE_NAME,
+                        actualDisplayName
+                    ),
                     exceptionType = "MediaStoreNameConflictException",
                     isNotOwnerError = true
                 )
@@ -478,25 +486,37 @@ class ScreensaverWriter(
                     val encoded = writeFastPng(bitmap, out)
                     out.flush()
                     if (!encoded) {
-                        return ScreensaverWriteResult.Error("Bitmap compression failed")
+                        return ScreensaverWriteResult.Error(
+                            localized.getString(R.string.writer_error_compression_failed)
+                        )
                     }
                 }
-            } ?: return ScreensaverWriteResult.Error("Failed to open output stream for $targetUri")
+            } ?: return ScreensaverWriteResult.Error(
+                localized.getString(R.string.writer_error_open_stream_failed, targetUri.toString())
+            )
         } catch (rse: RecoverableSecurityException) {
             return ScreensaverWriteResult.Error(
-                reason = "Existing '$FILE_NAME' is not owned by BooxCover: ${rse.message}",
+                reason = localized.getString(
+                    R.string.writer_error_mediastore_rse,
+                    FILE_NAME,
+                    rse.message.orEmpty()
+                ),
                 exceptionType = "RecoverableSecurityException",
                 isNotOwnerError = true
             )
         } catch (se: SecurityException) {
             return ScreensaverWriteResult.Error(
-                reason = "SecurityException accessing '$FILE_NAME': ${se.message}",
+                reason = localized.getString(
+                    R.string.writer_error_mediastore_sec,
+                    FILE_NAME,
+                    se.message.orEmpty()
+                ),
                 exceptionType = se.javaClass.simpleName,
                 isNotOwnerError = true
             )
         } catch (e: Exception) {
             return ScreensaverWriteResult.Error(
-                reason = "Writing to MediaStore failed: ${e.message}",
+                reason = localized.getString(R.string.writer_error_mediastore_write, e.message.orEmpty()),
                 exceptionType = e.javaClass.simpleName
             )
         }

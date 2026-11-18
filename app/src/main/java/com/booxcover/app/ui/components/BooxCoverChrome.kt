@@ -1,6 +1,7 @@
 package com.booxcover.app.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -38,11 +40,11 @@ import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkWhite
 
 enum class BooxCoverTab(
-    val label: String,
+    @param:StringRes val labelRes: Int,
     @param:DrawableRes val iconRes: Int
 ) {
-    COVER("COVER", R.drawable.ic_auto_stories),
-    SETTINGS("SETTINGS", R.drawable.ic_tune)
+    COVER(R.string.tab_cover, R.drawable.ic_auto_stories),
+    SETTINGS(R.string.tab_settings, R.drawable.ic_tune)
 }
 
 @Composable
@@ -74,7 +76,7 @@ fun BooxCoverTopBar(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "BooxCover",
+                    text = stringResource(R.string.app_name),
                     color = EinkBlack,
                     fontWeight = FontWeight.Bold,
                     fontSize = 25.sp,
@@ -100,7 +102,10 @@ private fun BooxCoverPowerSwitch(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val stateLabel = if (isAppEnabled) "BooxCover is ON" else "BooxCover is OFF"
+    val stateLabel = stringResource(
+        if (isAppEnabled) R.string.power_switch_state_on else R.string.power_switch_state_off
+    )
+    val a11yDescription = stringResource(R.string.power_switch_a11y, stateLabel)
 
     Row(
         modifier = modifier
@@ -109,7 +114,7 @@ private fun BooxCoverPowerSwitch(
             .border(2.dp, EinkBlack, RectangleShape)
             .background(EinkWhite, RectangleShape)
             .semantics {
-                contentDescription = "$stateLabel. Double tap to toggle."
+                contentDescription = a11yDescription
             }
             .clickable(
                 role = Role.Switch,
@@ -118,13 +123,13 @@ private fun BooxCoverPowerSwitch(
             .padding(2.dp)
     ) {
         PowerRockerHalf(
-            label = "OFF",
+            label = stringResource(R.string.common_off),
             iconRes = R.drawable.ic_power_off,
             isActive = !isAppEnabled,
             modifier = Modifier.weight(1f)
         )
         PowerRockerHalf(
-            label = "ON",
+            label = stringResource(R.string.common_on),
             iconRes = R.drawable.ic_power,
             isActive = isAppEnabled,
             modifier = Modifier.weight(1f)
@@ -211,15 +216,16 @@ fun BooxCoverBottomBar(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val tabLabel = stringResource(tab.labelRes)
                         Icon(
                             painter = painterResource(id = tab.iconRes),
-                            contentDescription = tab.label,
+                            contentDescription = tabLabel,
                             tint = fg,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(
-                            text = tab.label,
+                            text = tabLabel,
                             color = fg,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,

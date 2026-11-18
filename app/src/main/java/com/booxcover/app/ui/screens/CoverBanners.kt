@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.BrutalistActionButton
@@ -80,13 +82,13 @@ internal fun ReadingSubHeaderTicker(
 
     when {
         !hasPermission -> {
-            badgeText = "SETUP"
-            mainText = "Storage permission required"
+            badgeText = stringResource(R.string.ticker_badge_setup)
+            mainText = stringResource(R.string.ticker_msg_setup)
             authorText = null
             extBadge = null
         }
         bookResult is BookQueryResult.Success -> {
-            badgeText = "READING"
+            badgeText = stringResource(R.string.ticker_badge_reading)
             mainText = bookResult.book.title
             authorText = bookResult.book.authors.takeIf { it.isNotBlank() }
             extBadge = bookResult.book.extension.takeIf { it.isNotBlank() }?.let {
@@ -94,14 +96,14 @@ internal fun ReadingSubHeaderTicker(
             }
         }
         bookResult is BookQueryResult.EmptyLibrary || bookResult is BookQueryResult.Error -> {
-            badgeText = "WAITING"
-            mainText = "Open a book in NeoReader"
+            badgeText = stringResource(R.string.ticker_badge_waiting)
+            mainText = stringResource(R.string.ticker_msg_waiting)
             authorText = null
             extBadge = null
         }
         else -> {
-            badgeText = "SYNCING"
-            mainText = "Checking NeoReader library..."
+            badgeText = stringResource(R.string.ticker_badge_syncing)
+            mainText = stringResource(R.string.ticker_msg_syncing)
             authorText = null
             extBadge = null
         }
@@ -277,7 +279,7 @@ private fun PermissionOnboardingCard(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "BOOK STORAGE ACCESS REQUIRED",
+            text = stringResource(R.string.banner_perm_title),
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
@@ -286,7 +288,7 @@ private fun PermissionOnboardingCard(
         )
         Text(
             text = if (storageFlavor == "play") {
-                "Pick Books, Documents, WifiTransfer, or a subfolder like Download/Books (Android blocks root Download/)."
+                stringResource(R.string.banner_perm_play_body)
             } else {
                 permissionSummary
             },
@@ -296,9 +298,9 @@ private fun PermissionOnboardingCard(
         )
         BrutalistPrimaryButton(
             text = if (storageFlavor == "play") {
-                "SELECT BOOK FOLDER"
+                stringResource(R.string.banner_perm_play_cta)
             } else {
-                "GRANT ALL FILES ACCESS"
+                stringResource(R.string.banner_perm_direct_cta)
             },
             onClick = onRequestPermission
         )
@@ -318,20 +320,20 @@ private fun AppDisabledCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "BOOXCOVER IS TURNED OFF",
+            text = stringResource(R.string.banner_app_off_title),
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp
         )
         Text(
-            text = "Background auto-sync, the quick settings tile, and manual screensaver updates are paused until you turn BooxCover back ON.",
+            text = stringResource(R.string.banner_app_off_body),
             color = EinkBlack,
             fontSize = 13.sp,
             lineHeight = 18.sp
         )
         BrutalistPrimaryButton(
-            text = "TURN APP ON",
+            text = stringResource(R.string.banner_app_off_cta),
             onClick = onTurnOn
         )
     }
@@ -352,25 +354,29 @@ private fun NotOwnerConflictCard(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "ACTION REQUIRED: PREVIOUS COVER.PNG FOUND",
+            text = stringResource(R.string.banner_conflict_title),
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp
         )
         Text(
-            text = "An existing cover.png in Pictures/ was created by a previous install (such as the GitHub build). Select 'cover.png' below to replace it cleanly.",
+            text = stringResource(R.string.banner_conflict_body),
             color = EinkBlack,
             fontSize = 13.sp,
             lineHeight = 18.sp
         )
         BrutalistPrimaryButton(
-            text = "SELECT & REPLACE COVER.PNG ->",
+            text = stringResource(R.string.banner_conflict_cta),
             enabled = !isSyncing,
             onClick = onClearConflictingCover
         )
         BrutalistActionButton(
-            text = if (isSyncing) "RETRYING..." else "RETRY SYNC NOW",
+            text = if (isSyncing) {
+                stringResource(R.string.banner_conflict_retrying)
+            } else {
+                stringResource(R.string.banner_conflict_retry_now)
+            },
             isInverted = false,
             onClick = { if (!isSyncing) onRetrySync() },
             modifier = Modifier.fillMaxWidth()
@@ -385,9 +391,9 @@ private fun BookNoticeCard(
     onRefresh: () -> Unit
 ) {
     val title = if (bookResult is BookQueryResult.EmptyLibrary) {
-        "NO ACTIVE BOOK DETECTED"
+        stringResource(R.string.banner_notice_empty_title)
     } else {
-        "COULD NOT READ NEOREADER"
+        stringResource(R.string.banner_notice_error_title)
     }
     val message = when (bookResult) {
         is BookQueryResult.EmptyLibrary -> bookResult.diagnosticNote
@@ -417,7 +423,11 @@ private fun BookNoticeCard(
             lineHeight = 18.sp
         )
         BrutalistActionButton(
-            text = if (isRefreshing) "CHECKING..." else "REFRESH ACTIVE BOOK",
+            text = if (isRefreshing) {
+                stringResource(R.string.common_checking)
+            } else {
+                stringResource(R.string.banner_notice_refresh)
+            },
             isInverted = false,
             onClick = { if (!isRefreshing) onRefresh() },
             modifier = Modifier.fillMaxWidth()

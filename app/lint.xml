@@ -3,4 +3,5 @@
     <issue id="ScopedStorage" severity="ignore" />
     <issue id="ForegroundServicePermission" severity="ignore" />
     <issue id="MissingApplicationIcon" severity="ignore" />
+    <issue id="MissingTranslation" severity="warning" />
 </lint>

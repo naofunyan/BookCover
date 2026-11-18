@@ -49,6 +49,7 @@ import androidx.core.net.toUri
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.hardware.DeviceProfileResolver
+import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.service.BooxOptimizationLauncher
 import com.booxcover.app.storage.FileProbeResult
 import com.booxcover.app.storage.SafStorageAccessor
@@ -113,7 +114,12 @@ class LegacyUiActivity : ComponentActivity() {
                 try {
                     startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Cannot open settings: ${e.message}", Toast.LENGTH_SHORT).show()
+                    val localized = AppLocalization.localizedContext(this)
+                    Toast.makeText(
+                        localized,
+                        localized.getString(R.string.toast_cannot_open_settings, e.message.orEmpty()),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
@@ -127,11 +133,12 @@ fun LegacyMainScreen(
     refreshSignal: Int,
     onRequestGithubPermissions: () -> Unit
 ) {
-    val context = LocalContext.current
+    val baseContext = LocalContext.current
+    val context = remember(baseContext) { AppLocalization.localizedContext(baseContext) }
     val coroutineScope = rememberCoroutineScope()
-    val screensaverWriter = remember { ScreensaverWriter(context) }
+    val screensaverWriter = remember { ScreensaverWriter(baseContext) }
 
-    var profile by remember { mutableStateOf(DeviceProfileResolver.resolve(context)) }
+    var profile by remember { mutableStateOf(DeviceProfileResolver.resolve(baseContext)) }
     var hasPermission by remember { mutableStateOf(storageAccessor.hasStoragePermission()) }
     var permissionSummary by remember { mutableStateOf(storageAccessor.getPermissionSummary()) }
     var bookResult by remember { mutableStateOf<BookQueryResult?>(null) }
@@ -139,9 +146,12 @@ fun LegacyMainScreen(
     var isRefreshing by remember { mutableStateOf(false) }
 
     // Phase 0 Diagnostics State
-    var test1Log by remember { mutableStateOf("Tap 'Run Test 1' to probe Onyx ContentProviders.") }
-    var test2Log by remember { mutableStateOf("Status: Ready. Tap Button A to write initial test cover.") }
-    var test2Observation by remember { mutableStateOf("Not tested yet") }
+    val initialTest1 = context.getString(R.string.legacy_test1_initial)
+    val initialTest2 = context.getString(R.string.legacy_test2_initial)
+    val initialObservation = context.getString(R.string.legacy_test2_not_tested)
+    var test1Log by remember { mutableStateOf(initialTest1) }
+    var test2Log by remember { mutableStateOf(initialTest2) }
+    var test2Observation by remember { mutableStateOf(initialObservation) }
 
     // Card 5: Resource & Battery Cycle Monitor State
     var monitorState by remember { mutableStateOf(BatterySessionMonitor.syncPowerState(context)) }
@@ -178,7 +188,11 @@ fun LegacyMainScreen(
                     fileProbe = storageAccessor.probeFileAccess(book.nativeAbsolutePath)
                 }
             } catch (e: Exception) {
-                Toast.makeText(context, "Failed to persist SAF permission: ${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.legacy_toast_saf_failed, e.message.orEmpty()),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -224,13 +238,13 @@ fun LegacyMainScreen(
         ) {
             Column {
                 Text(
-                    text = "BooxCover · Legacy & Dev",
+                    text = context.getString(R.string.legacy_header_title),
                     color = EinkBlack,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Diagnostics & Phase 0 Feasibility Suite",
+                    text = context.getString(R.string.legacy_header_subtitle),
                     color = EinkBlack,
                     fontSize = 12.sp
                 )
@@ -242,7 +256,7 @@ fun LegacyMainScreen(
         }
 
         // Card 1: Storage Permission Onboarding
-        EinkCard(title = "1. Storage Access & Permissions") {
+        EinkCard(title = context.getString(R.string.legacy_card1_title)) {
             Text(
                 text = permissionSummary,
                 color = EinkBlack,
@@ -251,9 +265,9 @@ fun LegacyMainScreen(
             )
             if (!hasPermission) {
                 val btnText = if (storageAccessor.flavorName == "play") {
-                    "Select Book Library Folder (SAF)"
+                    context.getString(R.string.legacy_btn_select_saf)
                 } else {
-                    "Grant All Files Access"
+                    context.getString(R.string.legacy_btn_grant_all_files)
                 }
                 EinkButton(
                     text = btnText,
@@ -275,16 +289,16 @@ fun LegacyMainScreen(
             } else {
                 EinkMonospaceBox(
                     text = if (storageAccessor.flavorName == "play") {
-                        "SAF folder access is active. Covers inside granted folder trees are accessible."
+                        context.getString(R.string.legacy_saf_active_note)
                     } else {
-                        "Direct filesystem access is active. Sideloaded books and MicroSD cards can be read directly."
+                        context.getString(R.string.legacy_direct_active_note)
                     }
                 )
             }
         }
 
         // Card 2: Hardware Profile & Eink Panel
-        EinkCard(title = "2. Hardware & Display Profile") {
+        EinkCard(title = context.getString(R.string.legacy_card2_title)) {
             val profileText = buildString {
                 appendLine("Model       : ${profile.manufacturer} ${profile.model} (${profile.device})")
                 appendLine("Android OS  : Android ${profile.androidRelease} (API ${profile.sdkInt})")
@@ -295,23 +309,27 @@ fun LegacyMainScreen(
         }
 
         // Card 3: Active NeoReader Book & File Access
-        EinkCard(title = "3. Active NeoReader Book") {
+        EinkCard(title = context.getString(R.string.legacy_card3_title)) {
             when (val res = bookResult) {
                 null -> {
-                    Text(text = "Querying NeoReader ContentProvider...", color = EinkBlack, fontSize = 13.sp)
+                    Text(
+                        text = context.getString(R.string.legacy_querying_neoreader),
+                        color = EinkBlack,
+                        fontSize = 13.sp
+                    )
                 }
                 is BookQueryResult.Success -> {
                     val b = res.book
                     val timeFormatted = if (b.lastAccessMillis > 0) {
                         SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(b.lastAccessMillis))
                     } else {
-                        "Unknown"
+                        context.getString(R.string.legacy_unknown)
                     }
                     val bookDetails = buildString {
                         appendLine("Title      : ${b.title}")
                         if (b.authors.isNotBlank()) appendLine("Author(s)  : ${b.authors}")
                         appendLine("Format     : ${b.extension.uppercase(Locale.US).ifBlank { "UNKNOWN" }}")
-                        appendLine("Progress   : ${b.readingProgress?.let { "${it.currentPage}/${it.totalPages} (${it.percentage}%)" } ?: "Unavailable"}")
+                        appendLine("Progress   : ${b.readingProgress?.let { "${it.currentPage}/${it.totalPages} (${it.percentage}%)" } ?: context.getString(R.string.legacy_unavailable)}")
                         appendLine("Path       : ${b.nativeAbsolutePath}")
                         appendLine("UUID       : ${b.uuid}")
                         appendLine("Last Read  : $timeFormatted")
@@ -327,10 +345,10 @@ fun LegacyMainScreen(
                             if (fp.fileSizeBytes > 0) appendLine("File Size     : ${fp.fileSizeBytes / 1024} KB")
                             append("Probe Notes   : ${fp.statusMessage}")
                         }
-                    } ?: "Probing file access..."
+                    } ?: context.getString(R.string.legacy_probing_file)
 
                     Text(
-                        text = "Storage File Probe (${storageAccessor.flavorName}):",
+                        text = context.getString(R.string.legacy_probe_title, storageAccessor.flavorName),
                         color = EinkBlack,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -353,16 +371,18 @@ fun LegacyMainScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
             EinkButton(
-                text = if (isRefreshing) "Refreshing..." else "Refresh Active Book",
+                text = context.getString(
+                    if (isRefreshing) R.string.legacy_btn_refreshing else R.string.legacy_btn_refresh_book
+                ),
                 onClick = { refreshData() },
                 enabled = !isRefreshing
             )
         }
 
         // Card 4: Phase 0 Diagnostics Suite (moved inline into Legacy Dev Screen)
-        EinkCard(title = "4. Phase 0 Diagnostics Suite") {
+        EinkCard(title = context.getString(R.string.legacy_card4_title)) {
             Text(
-                text = "Low-level ContentProvider SQL probe, native Boox standby sleep cache test, and copyable hardware report.",
+                text = context.getString(R.string.legacy_card4_desc),
                 color = EinkBlack,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 10.dp)
@@ -370,14 +390,14 @@ fun LegacyMainScreen(
 
             // Test 1: ContentProvider SQL & Fallback Probe
             Text(
-                text = "Test 1 · Onyx ContentProvider SQL Probe",
+                text = context.getString(R.string.legacy_test1_title),
                 color = EinkBlack,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
             EinkButton(
-                text = "Run Test 1: ContentProvider Probe",
+                text = context.getString(R.string.legacy_test1_btn),
                 onClick = {
                     coroutineScope.launch {
                         test1Log = withContext(Dispatchers.IO) {
@@ -393,7 +413,7 @@ fun LegacyMainScreen(
 
             // Test 2: Native Screensaver Sleep Cache Validation
             Text(
-                text = "Test 2 · Standby Screensaver Cache Validation",
+                text = context.getString(R.string.legacy_test2_title),
                 color = EinkBlack,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -404,7 +424,7 @@ fun LegacyMainScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 EinkButton(
-                    text = "Write Image A (BLACK)",
+                    text = context.getString(R.string.legacy_test2_btn_a),
                     onClick = {
                         coroutineScope.launch {
                             test2Log = writeSolidPhase0TestImage(
@@ -418,7 +438,7 @@ fun LegacyMainScreen(
                     modifier = Modifier.weight(1f)
                 )
                 EinkButton(
-                    text = "Write Image B (WHITE)",
+                    text = context.getString(R.string.legacy_test2_btn_b),
                     onClick = {
                         coroutineScope.launch {
                             test2Log = writeSolidPhase0TestImage(
@@ -438,18 +458,18 @@ fun LegacyMainScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 EinkButton(
-                    text = "PASS: Showed B",
+                    text = context.getString(R.string.legacy_test2_btn_pass),
                     onClick = {
-                        test2Observation = "PASS — Standby screen dynamically showed Image B (White)"
-                        test2Log = "Recorded: $test2Observation"
+                        test2Observation = context.getString(R.string.legacy_test2_obs_pass)
+                        test2Log = context.getString(R.string.legacy_test2_recorded, test2Observation)
                     },
                     modifier = Modifier.weight(1f)
                 )
                 EinkButton(
-                    text = "FAIL: Stale A",
+                    text = context.getString(R.string.legacy_test2_btn_fail),
                     onClick = {
-                        test2Observation = "FAIL — Standby screen showed cached/stale Image A (Black)"
-                        test2Log = "Recorded: $test2Observation"
+                        test2Observation = context.getString(R.string.legacy_test2_obs_fail)
+                        test2Log = context.getString(R.string.legacy_test2_recorded, test2Observation)
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -461,7 +481,7 @@ fun LegacyMainScreen(
 
             // Copy Full Phase 0 Diagnostic Report
             EinkButton(
-                text = "Copy Phase 0 Report to Clipboard",
+                text = context.getString(R.string.legacy_btn_copy_phase0),
                 onClick = {
                     val report = buildString {
                         appendLine("# BooxCover Phase 0 Diagnostic Report")
@@ -479,15 +499,19 @@ fun LegacyMainScreen(
                     }
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     clipboard?.setPrimaryClip(ClipData.newPlainText("Phase0Report", report))
-                    Toast.makeText(context, "Copied Phase 0 report to clipboard", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.legacy_toast_copied_phase0),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             )
         }
 
         // Card 5: Resource & Battery Usage Monitor (Unplugged -> Recharge Cycle)
-        EinkCard(title = "5. Resource & Battery Usage Monitor") {
+        EinkCard(title = context.getString(R.string.legacy_card5_title)) {
             Text(
-                text = "Monitors memory, CPU, storage, and sync activity from unplug until recharge (1 cycle = 1 report).",
+                text = context.getString(R.string.legacy_card5_desc),
                 color = EinkBlack,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 10.dp)
@@ -495,7 +519,7 @@ fun LegacyMainScreen(
 
             // Live Snapshot
             Text(
-                text = "Live System & Process Snapshot",
+                text = context.getString(R.string.legacy_live_snapshot_title),
                 color = EinkBlack,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -530,7 +554,7 @@ fun LegacyMainScreen(
 
             // Active Unplugged Session
             Text(
-                text = "Current Unplugged Session (In Progress)",
+                text = context.getString(R.string.legacy_current_session_title),
                 color = EinkBlack,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -540,7 +564,7 @@ fun LegacyMainScreen(
             val activeText = if (activeCycle != null) {
                 formatCycleReportText(activeCycle, isCompleted = false)
             } else {
-                "Device is currently charging/plugged.\nUnplug the charger to automatically start tracking a new cycle report."
+                context.getString(R.string.legacy_current_session_plugged)
             }
             EinkMonospaceBox(text = activeText)
 
@@ -549,7 +573,7 @@ fun LegacyMainScreen(
             // Completed Unplugged -> Recharge Reports
             val completedList = monitorState.completedCycles
             Text(
-                text = "Completed Cycle Reports (${completedList.size} saved)",
+                text = context.getString(R.string.legacy_completed_reports_title, completedList.size),
                 color = EinkBlack,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -557,7 +581,7 @@ fun LegacyMainScreen(
             )
             if (completedList.isEmpty()) {
                 EinkMonospaceBox(
-                    text = "No completed Unplugged -> Recharge report yet.\nWhen you plug the charger back in, the active session saves here automatically."
+                    text = context.getString(R.string.legacy_completed_reports_empty)
                 )
             } else {
                 val safeIdx = selectedCompletedIndex.coerceIn(0, completedList.lastIndex)
@@ -570,19 +594,19 @@ fun LegacyMainScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         EinkButton(
-                            text = "< Newer",
+                            text = context.getString(R.string.legacy_btn_newer),
                             enabled = safeIdx > 0,
                             onClick = { selectedCompletedIndex = (safeIdx - 1).coerceAtLeast(0) },
                             modifier = Modifier.weight(1f)
                         )
                         EinkButton(
-                            text = "Report ${safeIdx + 1}/${completedList.size}",
+                            text = context.getString(R.string.legacy_btn_report_index, safeIdx + 1, completedList.size),
                             enabled = false,
                             onClick = {},
                             modifier = Modifier.weight(1f)
                         )
                         EinkButton(
-                            text = "Older >",
+                            text = context.getString(R.string.legacy_btn_older),
                             enabled = safeIdx < completedList.lastIndex,
                             onClick = { selectedCompletedIndex = (safeIdx + 1).coerceAtMost(completedList.lastIndex) },
                             modifier = Modifier.weight(1f)
@@ -599,12 +623,12 @@ fun LegacyMainScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 EinkButton(
-                    text = "Refresh Monitor",
+                    text = context.getString(R.string.legacy_btn_refresh_monitor),
                     onClick = refreshMonitor,
                     modifier = Modifier.weight(1f)
                 )
                 EinkButton(
-                    text = "App Battery Info",
+                    text = context.getString(R.string.legacy_btn_app_battery_info),
                     onClick = { BooxOptimizationLauncher.openAppDetails(context) },
                     modifier = Modifier.weight(1f)
                 )
@@ -615,7 +639,7 @@ fun LegacyMainScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 EinkButton(
-                    text = "Copy Full Report",
+                    text = context.getString(R.string.legacy_btn_copy_full_report),
                     onClick = {
                         val fullReport = buildString {
                             appendLine("# BooxCover Resource & Battery Report")
@@ -638,17 +662,25 @@ fun LegacyMainScreen(
                         }
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         clipboard?.setPrimaryClip(ClipData.newPlainText("BatteryCycleReport", fullReport))
-                        Toast.makeText(context, "Copied resource & cycle report", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.legacy_toast_copied_battery_report),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     },
                     modifier = Modifier.weight(1f)
                 )
                 EinkButton(
-                    text = "Reset History",
+                    text = context.getString(R.string.legacy_btn_reset_history),
                     onClick = {
                         BatterySessionMonitor.resetAll(context)
                         selectedCompletedIndex = 0
                         refreshMonitor()
-                        Toast.makeText(context, "Monitor history reset", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.legacy_toast_history_reset),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     },
                     modifier = Modifier.weight(1f)
                 )

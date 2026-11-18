@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
@@ -263,10 +264,10 @@ private fun PrimarySyncCtaBlock(
         val showAppliedState = isAppEnabled && !isSyncing && canSync && isInSync
         BrutalistPrimaryButton(
             text = when {
-                !isAppEnabled -> "BOOXCOVER IS OFF"
-                isSyncing -> "SAVING SCREENSAVER..."
-                showAppliedState -> "APPLIED TO SCREENSAVER"
-                else -> "SAVE & APPLY TO SCREENSAVER"
+                !isAppEnabled -> stringResource(R.string.cover_cta_app_off)
+                isSyncing -> stringResource(R.string.cover_cta_saving)
+                showAppliedState -> stringResource(R.string.cover_cta_applied)
+                else -> stringResource(R.string.cover_cta_save_apply)
             },
             iconRes = if (showAppliedState) R.drawable.ic_check else null,
             inverted = showAppliedState,
@@ -289,6 +290,7 @@ private fun PrimarySyncCtaBlock(
     }
 }
 
+@Composable
 private fun formatSyncFooterText(
     isAppEnabled: Boolean,
     lastSyncMillis: Long,
@@ -296,22 +298,22 @@ private fun formatSyncFooterText(
     hasBook: Boolean
 ): String {
     if (!isAppEnabled) {
-        return "PAUSED · APP IS TURNED OFF"
+        return stringResource(R.string.cover_footer_paused)
     }
     if (lastSyncMillis <= 0L) {
-        return "LAST SYNC: NEVER"
+        return stringResource(R.string.cover_footer_last_sync_never)
     }
     val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastSyncMillis))
     val dayStr = if (DateUtils.isToday(lastSyncMillis)) {
-        "TODAY, $timeStr"
+        stringResource(R.string.cover_footer_today, timeStr)
     } else {
         SimpleDateFormat("MMM d, $timeStr", Locale.getDefault())
             .format(Date(lastSyncMillis))
-            .uppercase(Locale.US)
+            .uppercase(Locale.getDefault())
     }
     return when {
-        !hasBook -> "LAST SYNC: $dayStr"
-        isInSync -> "IN SYNC · LAST SYNC: $dayStr"
-        else -> "UNSAVED CHANGES · LAST SYNC: $dayStr"
+        !hasBook -> stringResource(R.string.cover_footer_last_sync, dayStr)
+        isInSync -> stringResource(R.string.cover_footer_in_sync, dayStr)
+        else -> stringResource(R.string.cover_footer_unsaved, dayStr)
     }
 }

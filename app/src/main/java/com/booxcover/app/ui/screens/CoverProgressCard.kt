@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -52,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.booxcover.app.R
 import com.booxcover.app.data.ReadingProgress
 import com.booxcover.app.preferences.ProgressFormat
 import com.booxcover.app.preferences.ProgressOverlayPosition
@@ -96,7 +98,7 @@ internal fun ReadingProgressControlsCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "READING PROGRESS",
+                text = stringResource(R.string.progress_card_title),
                 color = EinkBlack,
                 fontFamily = AtkinsonHyperlegible,
                 fontWeight = FontWeight.Bold,
@@ -106,13 +108,13 @@ internal fun ReadingProgressControlsCard(
             )
             BrutalistConnectedTrack {
                 ProgressToggleChip(
-                    text = "OFF",
+                    text = stringResource(R.string.common_off),
                     isSelected = !renderConfig.showProgressOverlay,
                     onClick = { onToggleOverlay(false) }
                 )
                 BrutalistTrackDivider()
                 ProgressToggleChip(
-                    text = "ON",
+                    text = stringResource(R.string.common_on),
                     isSelected = renderConfig.showProgressOverlay,
                     onClick = { onToggleOverlay(true) }
                 )
@@ -122,7 +124,7 @@ internal fun ReadingProgressControlsCard(
         if (renderConfig.showProgressOverlay) {
             if (hasActiveBook && bookProgress == null) {
                 Text(
-                    text = "SAMPLE PREVIEW (64%) · NO SAVED PROGRESS ON THIS BOOK YET",
+                    text = stringResource(R.string.progress_sample_notice),
                     color = EinkBlack,
                     fontFamily = AtkinsonHyperlegible,
                     fontSize = 11.sp,
@@ -137,7 +139,7 @@ internal fun ReadingProgressControlsCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "OVERLAY DISPLAY STYLE",
+                        text = stringResource(R.string.progress_style_label),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -145,7 +147,7 @@ internal fun ReadingProgressControlsCard(
                         letterSpacing = 0.5.sp
                     )
                     Text(
-                        text = "${activeIdx + 1} / ${styles.size}",
+                        text = stringResource(R.string.progress_index_of_total, activeIdx + 1, styles.size),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontSize = 11.sp
@@ -189,7 +191,7 @@ internal fun ReadingProgressControlsCard(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = activeStyle.displayName,
+                                text = stringResource(activeStyle.displayNameRes),
                                 color = EinkBlack,
                                 fontFamily = AtkinsonHyperlegible,
                                 fontWeight = FontWeight.Bold,
@@ -231,7 +233,7 @@ internal fun ReadingProgressControlsCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "VALUE FORMAT",
+                        text = stringResource(R.string.progress_value_format_label),
                         color = formatLabelColor,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -240,9 +242,12 @@ internal fun ReadingProgressControlsCard(
                     )
                     Text(
                         text = if (showsText) {
-                            "SHOWS AS ${previewProgress.formatted(renderConfig.progressFormat)}"
+                            stringResource(
+                                R.string.progress_shows_as,
+                                previewProgress.formatted(renderConfig.progressFormat)
+                            )
                         } else {
-                            "N/A ON EDGE BAR"
+                            stringResource(R.string.progress_na_edge_bar)
                         },
                         color = formatLabelColor,
                         fontFamily = AtkinsonHyperlegible,
@@ -252,7 +257,7 @@ internal fun ReadingProgressControlsCard(
 
                 BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
                     BrutalistSegmentItem(
-                        text = "PERCENT (%)",
+                        text = stringResource(R.string.progress_format_percent),
                         isSelected = renderConfig.progressFormat == ProgressFormat.PERCENT,
                         enabled = showsText,
                         onClick = { onFormatChange(ProgressFormat.PERCENT) },
@@ -260,7 +265,7 @@ internal fun ReadingProgressControlsCard(
                     )
                     BrutalistTrackDivider()
                     BrutalistSegmentItem(
-                        text = "PAGE (X/Y)",
+                        text = stringResource(R.string.progress_format_page),
                         isSelected = renderConfig.progressFormat == ProgressFormat.PAGE,
                         enabled = showsText,
                         onClick = { onFormatChange(ProgressFormat.PAGE) },
@@ -349,7 +354,7 @@ private fun ProgressStylePickerDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "OVERLAY DISPLAY STYLE",
+                            text = stringResource(R.string.progress_style_label),
                             color = EinkWhite,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -357,7 +362,7 @@ private fun ProgressStylePickerDialog(
                             letterSpacing = 0.6.sp
                         )
                         Text(
-                            text = "SELECT PROGRESS INDICATOR ON SCREENSAVER",
+                            text = stringResource(R.string.progress_style_modal_subtitle),
                             color = EinkWhite,
                             fontFamily = AtkinsonHyperlegible,
                             fontSize = 10.sp,
@@ -403,7 +408,11 @@ private fun ProgressStylePickerDialog(
                                 val cardBg = if (isActive) EinkBlack else EinkWhite
                                 val cardFg = if (isActive) EinkWhite else EinkBlack
                                 val subFg = if (isActive) EinkWhite else EinkBlack
-                                val tag = if (isActive) "ACTIVE" else "#${idx + 1}"
+                                val tag = if (isActive) {
+                                    stringResource(R.string.progress_style_active_badge)
+                                } else {
+                                    stringResource(R.string.progress_style_index_badge, idx + 1)
+                                }
 
                                 Column(
                                     modifier = Modifier
@@ -436,7 +445,7 @@ private fun ProgressStylePickerDialog(
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
-                                            text = style.displayName,
+                                            text = stringResource(style.displayNameRes),
                                             color = cardFg,
                                             fontFamily = AtkinsonHyperlegible,
                                             fontWeight = FontWeight.Bold,
@@ -444,7 +453,7 @@ private fun ProgressStylePickerDialog(
                                             letterSpacing = 0.4.sp
                                         )
                                         Text(
-                                            text = style.description,
+                                            text = stringResource(style.descriptionRes),
                                             color = subFg,
                                             fontFamily = AtkinsonHyperlegible,
                                             fontSize = 11.sp,
@@ -471,7 +480,7 @@ private fun ProgressStylePickerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "TAP ANY STYLE TO APPLY",
+                        text = stringResource(R.string.progress_style_modal_hint),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontSize = 11.sp,
@@ -485,7 +494,7 @@ private fun ProgressStylePickerDialog(
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = "CLOSE",
+                            text = stringResource(R.string.common_close),
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -634,7 +643,7 @@ private fun ProgressPositionDropdownSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "OVERLAY POSITION",
+                text = stringResource(R.string.progress_position_label),
                 color = EinkBlack,
                 fontFamily = AtkinsonHyperlegible,
                 fontWeight = FontWeight.Bold,
@@ -642,7 +651,7 @@ private fun ProgressPositionDropdownSection(
                 letterSpacing = 0.5.sp
             )
             Text(
-                text = "${activeIdx + 1} / ${options.size}",
+                text = stringResource(R.string.progress_index_of_total, activeIdx + 1, options.size),
                 color = EinkBlack,
                 fontFamily = AtkinsonHyperlegible,
                 fontSize = 11.sp
@@ -675,7 +684,7 @@ private fun ProgressPositionDropdownSection(
                         modifier = Modifier.size(width = 16.dp, height = 20.dp)
                     )
                     Text(
-                        text = activePosition.displayName,
+                        text = stringResource(activePosition.displayNameRes),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
                         fontWeight = FontWeight.Bold,
@@ -749,7 +758,7 @@ private fun ProgressPositionDropdownSection(
                                             modifier = Modifier.size(width = 16.dp, height = 20.dp)
                                         )
                                         Text(
-                                            text = opt.displayName,
+                                            text = stringResource(opt.displayNameRes),
                                             color = rowFg,
                                             fontFamily = AtkinsonHyperlegible,
                                             fontWeight = FontWeight.Bold,

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import com.booxcover.app.R
+import com.booxcover.app.localization.AppLocalization
 
 object BooxScreensaverLauncher {
 
@@ -32,9 +34,10 @@ object BooxScreensaverLauncher {
             } catch (_: Exception) {}
         }
         val targetPath = "Pictures/cover.png"
+        val localized = AppLocalization.localizedContext(context)
         Toast.makeText(
-            context,
-            "Open the 'Screensaver' app from the Boox Apps screen and select $targetPath",
+            localized,
+            localized.getString(R.string.screensaver_launcher_fallback, targetPath),
             Toast.LENGTH_LONG
         ).show()
         return false

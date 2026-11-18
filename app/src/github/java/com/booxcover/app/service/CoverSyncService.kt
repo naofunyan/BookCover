@@ -28,6 +28,7 @@ import com.booxcover.app.MainActivity
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.NeoReaderRepository
+import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.pipeline.HeadlessSyncResult
 import com.booxcover.app.pipeline.ScreensaverPipeline
 import com.booxcover.app.preferences.SyncPreferences
@@ -508,15 +509,16 @@ class CoverSyncService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val localized = AppLocalization.localizedContext(this)
         val contentText = if (!bookTitle.isNullOrBlank()) {
-            "Screensaver: $bookTitle"
+            localized.getString(R.string.notification_screensaver_book, bookTitle)
         } else {
-            getString(R.string.notification_active_text)
+            localized.getString(R.string.notification_active_text)
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_qs_sync_cover)
-            .setContentTitle(getString(R.string.notification_title))
+            .setContentTitle(localized.getString(R.string.notification_title))
             .setContentText(contentText)
             .setContentIntent(pendingIntent)
             .setOngoing(false) // Non-persistent: user can dismiss
@@ -538,12 +540,13 @@ class CoverSyncService : Service() {
     }
 
     private fun createNotificationChannel() {
+        val localized = AppLocalization.localizedContext(this)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            getString(R.string.notification_channel_name),
+            localized.getString(R.string.notification_channel_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = getString(R.string.notification_channel_desc)
+            description = localized.getString(R.string.notification_channel_desc)
             enableLights(false)
             enableVibration(false)
             setShowBadge(false)

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toDrawable
@@ -45,6 +47,7 @@ import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.extractor.BitmapDecodeUtils
 import com.booxcover.app.hardware.DeviceProfileResolver
+import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.pipeline.InitialCoverResult
 import com.booxcover.app.pipeline.RenderedScreensaverResult
 import com.booxcover.app.pipeline.ScreensaverPipeline
@@ -279,7 +282,12 @@ class MainActivity : ComponentActivity() {
                 try {
                     startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                 } catch (e: Exception) {
-                    Toast.makeText(this, "Cannot open settings: ${e.message}", Toast.LENGTH_SHORT).show()
+                    val localized = AppLocalization.localizedContext(this)
+                    Toast.makeText(
+                        localized,
+                        localized.getString(R.string.toast_cannot_open_settings, e.message.orEmpty()),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
@@ -299,18 +307,26 @@ fun BooxCoverApp(
     onRequestGithubPermissions: () -> Unit,
     onOpenLegacyUi: () -> Unit
 ) {
-    val context = LocalContext.current
+    val baseContext = LocalContext.current
+    val baseConfig = LocalConfiguration.current
     val coroutineScope = rememberCoroutineScope()
-    val syncPrefs = remember { SyncPreferences(context) }
-    val screensaverWriter = remember { ScreensaverWriter(context) }
+    val syncPrefs = remember { SyncPreferences(baseContext) }
+    var selectedLanguageCode by remember { mutableStateOf(syncPrefs.selectedLanguageCode) }
+    val localizedContext = remember(baseContext, baseConfig, selectedLanguageCode) {
+        AppLocalization.localizedContext(baseContext, selectedLanguageCode)
+    }
+    val localizedConfig = remember(baseConfig, selectedLanguageCode) {
+        AppLocalization.buildLocalizedConfiguration(baseConfig, selectedLanguageCode)
+    }
+    val screensaverWriter = remember { ScreensaverWriter(baseContext) }
     val screensaverPipeline = remember {
         ScreensaverPipeline(
-            context = context,
+            context = baseContext,
             syncPreferences = syncPrefs,
             screensaverWriter = screensaverWriter
         )
     }
-    val autoSyncController = remember { AutoSyncControllerFactory.create(context) }
+    val autoSyncController = remember { AutoSyncControllerFactory.create(baseContext) }
 
     var selectedTab by rememberSaveable { mutableStateOf(if (openSettingsDirectly) BooxCoverTab.SETTINGS else BooxCoverTab.COVER) }
     var showOnboarding by rememberSaveable {
@@ -330,17 +346,16 @@ fun BooxCoverApp(
     var starterCoverReady by rememberSaveable { mutableStateOf(false) }
     var starterCoverError by rememberSaveable { mutableStateOf<String?>(null) }
     var starterCoverIsNotOwner by rememberSaveable { mutableStateOf(false) }
-    var starterSourceNote by rememberSaveable { mutableStateOf<String?>(null) }
+    var starterSyncedFromBook by rememberSaveable { mutableStateOf(false) }
     var devTapCount by remember { mutableIntStateOf(0) }
     var lastDevTapMillis by remember { mutableLongStateOf(0L) }
 
-    var profile by remember { mutableStateOf(DeviceProfileResolver.resolve(context)) }
+    var profile by remember { mutableStateOf(DeviceProfileResolver.resolve(baseContext)) }
     var hasPermission by remember { mutableStateOf(storageAccessor.hasStoragePermission()) }
     var permissionSummary by remember { mutableStateOf(storageAccessor.getPermissionSummary()) }
     var grantedBookFolders by remember {
         mutableStateOf((storageAccessor as? SafStorageAccessor)?.getGrantedFolders().orEmpty())
     }
-    var selectedLanguageCode by remember { mutableStateOf(syncPrefs.selectedLanguageCode) }
     var bookResult by remember { mutableStateOf<BookQueryResult?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -374,7 +389,7 @@ fun BooxCoverApp(
     var isAppEnabled by remember { mutableStateOf(syncPrefs.isAppEnabled) }
     var isAutoSyncEnabled by remember { mutableStateOf(syncPrefs.isAutoSyncEnabled) }
     var isBatteryOptimizedWhitelisted by remember {
-        mutableStateOf(BooxOptimizationLauncher.isIgnoringBatteryOptimizations(context))
+        mutableStateOf(BooxOptimizationLauncher.isIgnoringBatteryOptimizations(baseContext))
     }
     var isNaviBallSyncEnabled by remember {
         mutableStateOf(syncPrefs.isNaviBallQuickSyncEnabled)
@@ -398,21 +413,21 @@ fun BooxCoverApp(
                 }
             }
             ContextCompat.registerReceiver(
-                context,
+                baseContext,
                 receiver,
                 IntentFilter("onyx.action.WALLPAPER_CHANGED"),
                 ContextCompat.RECEIVER_EXPORTED
             )
             onDispose {
                 try {
-                    context.unregisterReceiver(receiver)
+                    baseContext.unregisterReceiver(receiver)
                 } catch (_: Exception) {
                 }
             }
         }
     }
 
-    LaunchedEffect(fileStatus.exists, fileStatus.fileSizeBytes, starterCoverReady, starterSourceNote) {
+    LaunchedEffect(fileStatus.exists, fileStatus.fileSizeBytes, starterCoverReady, starterSyncedFromBook) {
         starterThumbnail = if (fileStatus.exists || starterCoverReady) {
             withContext(Dispatchers.IO) {
                 screensaverWriter.loadThumbnailBitmap(sampleSize = 8)
@@ -426,7 +441,7 @@ fun BooxCoverApp(
     var customWallpaperDimensions by remember { mutableStateOf<String?>(null) }
     var customWallpaperSizeKb by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(renderConfig.hasCustomWallpaper, renderConfig.customWallpaperRevision) {
+    LaunchedEffect(renderConfig.hasCustomWallpaper, renderConfig.customWallpaperRevision, selectedLanguageCode) {
         if (renderConfig.hasCustomWallpaper) {
             withContext(Dispatchers.IO) {
                 val file = syncPrefs.getWallpaperFile()
@@ -438,7 +453,9 @@ fun BooxCoverApp(
                         reqHeight = 400
                     )
                     customWallpaperThumbnail = decoded?.bitmap
-                    customWallpaperDimensions = decoded?.let { "${it.originalWidth} × ${it.originalHeight} px" }
+                    customWallpaperDimensions = decoded?.let {
+                        localizedContext.getString(R.string.common_dimensions_px, it.originalWidth, it.originalHeight)
+                    }
                 } else {
                     customWallpaperThumbnail = null
                     customWallpaperDimensions = null
@@ -467,13 +484,17 @@ fun BooxCoverApp(
         if (treeUri != null) {
             try {
                 val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                context.contentResolver.takePersistableUriPermission(treeUri, flags)
+                baseContext.contentResolver.takePersistableUriPermission(treeUri, flags)
                 (storageAccessor as? SafStorageAccessor)?.addTreeUri(treeUri)
                 hasPermission = storageAccessor.hasStoragePermission()
                 permissionSummary = storageAccessor.getPermissionSummary()
                 grantedBookFolders = (storageAccessor as? SafStorageAccessor)?.getGrantedFolders().orEmpty()
             } catch (e: Exception) {
-                Toast.makeText(context, "Failed to persist folder access: ${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    localizedContext,
+                    localizedContext.getString(R.string.toast_saf_persist_failed, e.message.orEmpty()),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -483,17 +504,29 @@ fun BooxCoverApp(
     ) { imageUri ->
         if (imageUri != null) {
             try {
-                val saved = context.contentResolver.openInputStream(imageUri)?.use { stream ->
+                val saved = baseContext.contentResolver.openInputStream(imageUri)?.use { stream ->
                     syncPrefs.saveCustomWallpaper(stream)
                 } ?: false
                 if (saved) {
                     renderConfig = syncPrefs.loadConfig()
-                    Toast.makeText(context, "Custom wallpaper saved", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        localizedContext,
+                        localizedContext.getString(R.string.toast_wallpaper_saved),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 } else {
-                    Toast.makeText(context, "Failed to save wallpaper image", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        localizedContext,
+                        localizedContext.getString(R.string.toast_wallpaper_save_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             } catch (e: Exception) {
-                Toast.makeText(context, "Error saving wallpaper: ${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    localizedContext,
+                    localizedContext.getString(R.string.toast_wallpaper_save_error, e.message.orEmpty()),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -504,14 +537,16 @@ fun BooxCoverApp(
         if (granted) {
             autoSyncController.start()
             isAutoSyncEnabled = true
-            val msg = if (isAppEnabled) {
-                "Background auto-sync enabled"
-            } else {
-                "Background auto-sync enabled (paused while BooxCover is OFF)"
-            }
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            val msg = localizedContext.getString(
+                if (isAppEnabled) R.string.toast_autosync_enabled else R.string.toast_autosync_enabled_paused
+            )
+            Toast.makeText(localizedContext, msg, Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(context, "Notification permission is required for background auto-sync", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                localizedContext,
+                localizedContext.getString(R.string.toast_notification_perm_required),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -522,10 +557,18 @@ fun BooxCoverApp(
             if (isAutoSyncEnabled && autoSyncController.isSupported && !autoSyncController.isRunning) {
                 autoSyncController.start()
             }
-            Toast.makeText(context, "BooxCover enabled", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                localizedContext,
+                localizedContext.getString(R.string.toast_app_enabled),
+                Toast.LENGTH_SHORT
+            ).show()
         } else {
             autoSyncController.pause()
-            Toast.makeText(context, "BooxCover turned off", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                localizedContext,
+                localizedContext.getString(R.string.toast_app_disabled),
+                Toast.LENGTH_SHORT
+            ).show()
         }
         onAppEnabledChanged(enable, selectedTab == BooxCoverTab.SETTINGS)
     }
@@ -534,23 +577,25 @@ fun BooxCoverApp(
         if (enable) {
             if (autoSyncController.requiresNotificationPermission &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ContextCompat.checkSelfPermission(baseContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 autoSyncController.start()
                 isAutoSyncEnabled = true
-                val msg = if (isAppEnabled) {
-                    "Background auto-sync enabled"
-                } else {
-                    "Background auto-sync enabled (paused while BooxCover is OFF)"
-                }
-                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                val msg = localizedContext.getString(
+                    if (isAppEnabled) R.string.toast_autosync_enabled else R.string.toast_autosync_enabled_paused
+                )
+                Toast.makeText(localizedContext, msg, Toast.LENGTH_SHORT).show()
             }
         } else {
             autoSyncController.stop()
             isAutoSyncEnabled = false
-            Toast.makeText(context, "Background auto-sync disabled", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                localizedContext,
+                localizedContext.getString(R.string.toast_autosync_disabled),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -608,21 +653,37 @@ fun BooxCoverApp(
                         val slackY = kotlin.math.abs(profile.panelHeight - placement.height)
                         val isVerticalAxis = slackY >= slackX
                         val activeVal = if (isVerticalAxis) syncCropY else syncCropX
-                        val modeLabel = if (effectiveScaleMode == ScaleMode.FIT_CENTER) "Fit Cover" else "Fill"
+                        val modeLabel = localizedContext.getString(
+                            if (effectiveScaleMode == ScaleMode.FIT_CENTER) {
+                                R.string.sync_toast_mode_fit
+                            } else {
+                                R.string.sync_toast_mode_fill
+                            }
+                        )
                         val alignName = if (slackX < 2f && slackY < 2f) {
                             modeLabel
                         } else {
-                            val posLabel = when {
-                                activeVal <= 0.05f -> if (isVerticalAxis) "Top" else "Left"
-                                activeVal >= 0.95f -> if (isVerticalAxis) "Bottom" else "Right"
-                                else -> "Center"
-                            }
-                            "$modeLabel · $posLabel"
+                            val posLabel = localizedContext.getString(
+                                when {
+                                    activeVal <= 0.05f -> if (isVerticalAxis) R.string.sync_toast_pos_top else R.string.sync_toast_pos_left
+                                    activeVal >= 0.95f -> if (isVerticalAxis) R.string.sync_toast_pos_bottom else R.string.sync_toast_pos_right
+                                    else -> R.string.sync_toast_pos_center
+                                }
+                            )
+                            localizedContext.getString(R.string.sync_toast_mode_pos_format, modeLabel, posLabel)
                         }
-                        Toast.makeText(context, "Screensaver saved ($alignName)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            localizedContext,
+                            localizedContext.getString(R.string.toast_screensaver_saved, alignName),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                     is ScreensaverSyncOutcome.Error -> {
-                        Toast.makeText(context, "Save failed: ${outcome.reason}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            localizedContext,
+                            localizedContext.getString(R.string.toast_save_failed, outcome.reason),
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
             }
@@ -631,7 +692,7 @@ fun BooxCoverApp(
 
     val refreshData: () -> Unit = {
         isRefreshing = true
-        profile = DeviceProfileResolver.resolve(context)
+        profile = DeviceProfileResolver.resolve(baseContext)
         hasPermission = storageAccessor.hasStoragePermission()
         permissionSummary = storageAccessor.getPermissionSummary()
         grantedBookFolders = (storageAccessor as? SafStorageAccessor)?.getGrantedFolders().orEmpty()
@@ -647,7 +708,7 @@ fun BooxCoverApp(
                 starterCoverIsNotOwner = true
                 starterCoverReady = false
                 if (starterCoverError == null) {
-                    starterCoverError = "Existing 'cover.png' in Pictures/ was created by another install and cannot be overwritten."
+                    starterCoverError = localizedContext.getString(R.string.error_cover_not_owner)
                 }
             }
         }
@@ -658,7 +719,7 @@ fun BooxCoverApp(
         } else if (!isAppEnabled && autoSyncController.isRunning) {
             autoSyncController.pause()
         }
-        isBatteryOptimizedWhitelisted = BooxOptimizationLauncher.isIgnoringBatteryOptimizations(context)
+        isBatteryOptimizedWhitelisted = BooxOptimizationLauncher.isIgnoringBatteryOptimizations(baseContext)
         isNaviBallSyncEnabled = syncPrefs.isNaviBallQuickSyncEnabled
 
         coroutineScope.launch {
@@ -676,6 +737,13 @@ fun BooxCoverApp(
         if (openedBooxWallpaperPending && wallpaperSignalState != WallpaperSignalState.DETECTED) {
             openedBooxWallpaperPending = false
             wallpaperSignalState = WallpaperSignalState.NOT_DETECTED
+        }
+    }
+
+    LaunchedEffect(selectedLanguageCode) {
+        permissionSummary = storageAccessor.getPermissionSummary()
+        if (hasPermission && bookResult !is BookQueryResult.Success) {
+            bookResult = neoReaderRepository.queryActiveBook()
         }
     }
 
@@ -702,18 +770,15 @@ fun BooxCoverApp(
                     ) {
                         is InitialCoverResult.AlreadyExists -> {
                             starterCoverReady = true
-                            val kb = (res.fileSizeBytes / 1024L).coerceAtLeast(1L)
-                            starterSourceNote = "Existing file · $kb KB"
+                            starterSyncedFromBook = false
                         }
                         is InitialCoverResult.GeneratedFromBook -> {
                             starterCoverReady = true
-                            val kb = (res.fileSizeBytes / 1024L).coerceAtLeast(1L)
-                            starterSourceNote = "Synced from ${res.bookTitle} · $kb KB"
+                            starterSyncedFromBook = true
                         }
                         is InitialCoverResult.GeneratedStarter -> {
                             starterCoverReady = true
-                            val kb = (res.fileSizeBytes / 1024L).coerceAtLeast(1L)
-                            starterSourceNote = "Starter cover ready · $kb KB"
+                            starterSyncedFromBook = false
                         }
                         is InitialCoverResult.Error -> {
                             starterCoverError = res.reason
@@ -723,7 +788,7 @@ fun BooxCoverApp(
                     fileStatus = screensaverWriter.inspectExistingScreensaverFile()
                     syncHistory = syncPrefs.loadSyncHistory()
                 } catch (e: Exception) {
-                    starterCoverError = e.message ?: "Failed to create cover.png"
+                    starterCoverError = e.message ?: localizedContext.getString(R.string.starter_error_create_failed)
                 } finally {
                     isCreatingStarterCover = false
                 }
@@ -748,7 +813,7 @@ fun BooxCoverApp(
     ) { docUri ->
         if (docUri != null) {
             val pickedName = runCatching {
-                context.contentResolver.query(
+                baseContext.contentResolver.query(
                     docUri,
                     arrayOf(OpenableColumns.DISPLAY_NAME),
                     null,
@@ -761,8 +826,8 @@ fun BooxCoverApp(
 
             if (pickedName != null && !pickedName.equals("cover.png", ignoreCase = true)) {
                 Toast.makeText(
-                    context,
-                    "Please select cover.png inside Pictures/",
+                    localizedContext,
+                    localizedContext.getString(R.string.toast_select_cover_png),
                     Toast.LENGTH_LONG
                 ).show()
                 return@rememberLauncherForActivityResult
@@ -771,7 +836,7 @@ fun BooxCoverApp(
             coroutineScope.launch {
                 val cleared = withContext(Dispatchers.IO) {
                     val deleted = runCatching {
-                        DocumentsContract.deleteDocument(context.contentResolver, docUri)
+                        DocumentsContract.deleteDocument(baseContext.contentResolver, docUri)
                     }.getOrDefault(false)
                     deleted || !screensaverWriter.hasPlayOwnershipConflict()
                 }
@@ -789,8 +854,8 @@ fun BooxCoverApp(
                     }
                 } else {
                     Toast.makeText(
-                        context,
-                        "Could not remove the old cover.png. Delete '/sdcard/Pictures/cover.png' in your file manager and retry.",
+                        localizedContext,
+                        localizedContext.getString(R.string.toast_could_not_remove_cover),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -847,8 +912,7 @@ fun BooxCoverApp(
                     ) {
                         is ScreensaverSyncOutcome.Success -> {
                             starterCoverReady = true
-                            val kb = (outcome.writeResult.fileSizeBytes / 1024L).coerceAtLeast(1L)
-                            starterSourceNote = "Synced from ${book.title} · $kb KB"
+                            starterSyncedFromBook = true
                         }
                         is ScreensaverSyncOutcome.Error -> {
                             starterCoverError = outcome.reason
@@ -1174,32 +1238,32 @@ fun BooxCoverApp(
         onToggleAppEnabled = onToggleAppEnabled,
         onToggleAutoSync = onToggleAutoSync,
         onAddQuickTile = {
-            BooxOptimizationLauncher.requestAddQuickSettingsTile(context) { success, msg ->
+            BooxOptimizationLauncher.requestAddQuickSettingsTile(localizedContext) { success, msg ->
                 if (success) {
                     isQuickTileAdded = true
                     syncPrefs.isQuickTileAdded = true
                 }
-                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                Toast.makeText(localizedContext, msg, Toast.LENGTH_LONG).show()
             }
         },
         onOpenBooxScreensaverSettings = {
             if (showOnboarding) {
                 openedBooxWallpaperPending = true
             }
-            BooxScreensaverLauncher.openScreensaverSettings(context)
+            BooxScreensaverLauncher.openScreensaverSettings(localizedContext)
         },
         onOpenBatteryWhitelist = {
-            BooxOptimizationLauncher.openBatteryOptimizationSettings(context)
+            BooxOptimizationLauncher.openBatteryOptimizationSettings(localizedContext)
         },
         onOpenBooxAppManagement = {
             if (!showOnboarding) {
                 syncPrefs.resumeSettingsOnLaunch = true
             }
-            if (!BooxOptimizationLauncher.openBooxAppManagement(context)) {
+            if (!BooxOptimizationLauncher.openBooxAppManagement(localizedContext)) {
                 syncPrefs.resumeSettingsOnLaunch = false
                 Toast.makeText(
-                    context,
-                    "Could not open Boox App Management directly. Open Apps -> App Management -> App Freeze.",
+                    localizedContext,
+                    localizedContext.getString(R.string.toast_boox_app_mgmt_fallback),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -1207,18 +1271,16 @@ fun BooxCoverApp(
         onToggleNaviBallSync = { enabled ->
             syncPrefs.isNaviBallQuickSyncEnabled = enabled
             isNaviBallSyncEnabled = enabled
-            val msg = if (enabled) {
-                "NaviBall 1-tap sync ON · Assign Open App → BooxCover in NaviBall. Use the App Drawer icon anytime for Settings."
-            } else {
-                "NaviBall 1-tap sync OFF · Tapping BooxCover in NaviBall opens the app normally."
-            }
-            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            val msg = localizedContext.getString(
+                if (enabled) R.string.toast_naviball_sync_on else R.string.toast_naviball_sync_off
+            )
+            Toast.makeText(localizedContext, msg, Toast.LENGTH_LONG).show()
         },
         onOpenNaviBallSettings = {
-            if (!BooxOptimizationLauncher.openNaviBallSettings(context)) {
+            if (!BooxOptimizationLauncher.openNaviBallSettings(localizedContext)) {
                 Toast.makeText(
-                    context,
-                    "Could not open NaviBall Settings directly. Open Boox Settings -> NaviBall.",
+                    localizedContext,
+                    localizedContext.getString(R.string.toast_naviball_settings_fallback),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -1228,7 +1290,7 @@ fun BooxCoverApp(
             starterCoverError = null
             starterCoverIsNotOwner = false
             starterCoverReady = fileStatus.exists
-            starterSourceNote = null
+            starterSyncedFromBook = false
             wallpaperSignalState = WallpaperSignalState.IDLE
             openedBooxWallpaperPending = false
             syncPrefs.resetOnboardingProgress()
@@ -1253,27 +1315,27 @@ fun BooxCoverApp(
             if (storageAccessor.flavorName == "github" && updateCheckState !is UpdateCheckState.Checking) {
                 updateCheckState = UpdateCheckState.Checking
                 coroutineScope.launch {
-                    val result = GithubUpdateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
+                    val result = GithubUpdateChecker.checkLatestRelease(BuildConfig.VERSION_NAME, localizedContext)
                     updateCheckState = result
                     when (result) {
                         is UpdateCheckState.UpToDate -> {
                             Toast.makeText(
-                                context,
-                                "BooxCover v${result.currentVersion} is up to date",
+                                localizedContext,
+                                localizedContext.getString(R.string.toast_update_up_to_date, result.currentVersion),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
                         is UpdateCheckState.UpdateAvailable -> {
                             Toast.makeText(
-                                context,
-                                "New release available: ${result.latestTag}",
+                                localizedContext,
+                                localizedContext.getString(R.string.toast_update_available, result.latestTag),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
                         is UpdateCheckState.Error -> {
                             Toast.makeText(
-                                context,
-                                "Update check failed: ${result.message}",
+                                localizedContext,
+                                localizedContext.getString(R.string.toast_update_check_failed, result.message),
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -1287,9 +1349,13 @@ fun BooxCoverApp(
                 val intent = Intent(Intent.ACTION_VIEW, releaseUrl.toUri()).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                context.startActivity(intent)
+                baseContext.startActivity(intent)
             } catch (e: Exception) {
-                Toast.makeText(context, "Cannot open browser: ${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    localizedContext,
+                    localizedContext.getString(R.string.toast_cannot_open_browser, e.message.orEmpty()),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         },
         onVersionBadgeTap = {
@@ -1302,8 +1368,12 @@ fun BooxCoverApp(
             if (devTapCount in 3..4) {
                 val remaining = 5 - devTapCount
                 Toast.makeText(
-                    context,
-                    "Tap $remaining more time${if (remaining == 1) "" else "s"} for Legacy UI & Diagnostics",
+                    localizedContext,
+                    localizedContext.resources.getQuantityString(
+                        R.plurals.toast_legacy_ui_tap_remaining,
+                        remaining,
+                        remaining
+                    ),
                     Toast.LENGTH_SHORT
                 ).show()
             } else if (devTapCount >= 5) {
@@ -1313,88 +1383,93 @@ fun BooxCoverApp(
         }
     )
 
-    if (showOnboarding) {
-        OnboardingScreen(
-            state = uiState,
-            callbacks = callbacks,
-            isInitialCoverReady = starterCoverReady,
-            isGeneratingStarter = isCreatingStarterCover,
-            starterError = starterCoverError,
-            starterSourceNote = starterSourceNote,
-            starterThumbnail = starterThumbnail,
-            wallpaperSignalState = wallpaperSignalState,
-            initialStageName = syncPrefs.onboardingStage,
-            initialLinkConfirmed = syncPrefs.onboardingLinkConfirmed,
-            onOnboardingProgressChanged = { stageName, linkConfirmed ->
-                syncPrefs.saveOnboardingProgress(stageName, linkConfirmed)
-            },
-            onRetryGenerateStarter = {
-                starterCoverAttempted = false
-                runInitialCoverCreation()
-            },
-            onFinishOnboarding = {
-                syncPrefs.resetOnboardingProgress()
-                syncPrefs.hasCompletedOnboarding = true
-                openedOnboardingFromSettings = false
-                showOnboarding = false
-            },
-            onSkipOnboarding = {
-                syncPrefs.resetOnboardingProgress()
-                syncPrefs.hasCompletedOnboarding = true
-                openedOnboardingFromSettings = false
-                showOnboarding = false
-            },
-            allowBackToCaller = openedOnboardingFromSettings
-        )
-    } else {
-        var showFullscreenPreview by rememberSaveable { mutableStateOf(false) }
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            Scaffold(
-                containerColor = EinkWhite,
-                topBar = {
-                    BooxCoverTopBar(
-                        isAppEnabled = isAppEnabled,
-                        onToggleAppEnabled = { onToggleAppEnabled(!isAppEnabled) }
-                    )
+    CompositionLocalProvider(
+        LocalContext provides localizedContext,
+        LocalConfiguration provides localizedConfig
+    ) {
+        if (showOnboarding) {
+            OnboardingScreen(
+                state = uiState,
+                callbacks = callbacks,
+                isInitialCoverReady = starterCoverReady,
+                isGeneratingStarter = isCreatingStarterCover,
+                starterError = starterCoverError,
+                starterSyncedFromBook = starterSyncedFromBook,
+                starterThumbnail = starterThumbnail,
+                wallpaperSignalState = wallpaperSignalState,
+                initialStageName = syncPrefs.onboardingStage,
+                initialLinkConfirmed = syncPrefs.onboardingLinkConfirmed,
+                onOnboardingProgressChanged = { stageName, linkConfirmed ->
+                    syncPrefs.saveOnboardingProgress(stageName, linkConfirmed)
                 },
-                bottomBar = {
-                    BooxCoverBottomBar(
-                        selectedTab = selectedTab,
-                        onTabSelected = { tab ->
-                            if (tab != BooxCoverTab.COVER) {
-                                showFullscreenPreview = false
-                            }
-                            selectedTab = tab
-                        }
-                    )
-                }
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
-                    when (selectedTab) {
-                        BooxCoverTab.COVER -> CoverScreen(
-                            state = uiState,
-                            callbacks = callbacks,
-                            onOpenFullscreen = { showFullscreenPreview = true }
+                onRetryGenerateStarter = {
+                    starterCoverAttempted = false
+                    runInitialCoverCreation()
+                },
+                onFinishOnboarding = {
+                    syncPrefs.resetOnboardingProgress()
+                    syncPrefs.hasCompletedOnboarding = true
+                    openedOnboardingFromSettings = false
+                    showOnboarding = false
+                },
+                onSkipOnboarding = {
+                    syncPrefs.resetOnboardingProgress()
+                    syncPrefs.hasCompletedOnboarding = true
+                    openedOnboardingFromSettings = false
+                    showOnboarding = false
+                },
+                allowBackToCaller = openedOnboardingFromSettings
+            )
+        } else {
+            var showFullscreenPreview by rememberSaveable { mutableStateOf(false) }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                Scaffold(
+                    containerColor = EinkWhite,
+                    topBar = {
+                        BooxCoverTopBar(
+                            isAppEnabled = isAppEnabled,
+                            onToggleAppEnabled = { onToggleAppEnabled(!isAppEnabled) }
                         )
-                        BooxCoverTab.SETTINGS -> SettingsScreen(
-                            state = uiState,
-                            callbacks = callbacks
+                    },
+                    bottomBar = {
+                        BooxCoverBottomBar(
+                            selectedTab = selectedTab,
+                            onTabSelected = { tab ->
+                                if (tab != BooxCoverTab.COVER) {
+                                    showFullscreenPreview = false
+                                }
+                                selectedTab = tab
+                            }
                         )
                     }
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        when (selectedTab) {
+                            BooxCoverTab.COVER -> CoverScreen(
+                                state = uiState,
+                                callbacks = callbacks,
+                                onOpenFullscreen = { showFullscreenPreview = true }
+                            )
+                            BooxCoverTab.SETTINGS -> SettingsScreen(
+                                state = uiState,
+                                callbacks = callbacks
+                            )
+                        }
+                    }
                 }
-            }
 
-            if (showFullscreenPreview && renderedResult != null && selectedTab == BooxCoverTab.COVER) {
-                FullscreenPreviewOverlay(
-                    state = uiState,
-                    callbacks = callbacks,
-                    onDismiss = { showFullscreenPreview = false }
-                )
+                if (showFullscreenPreview && renderedResult != null && selectedTab == BooxCoverTab.COVER) {
+                    FullscreenPreviewOverlay(
+                        state = uiState,
+                        callbacks = callbacks,
+                        onDismiss = { showFullscreenPreview = false }
+                    )
+                }
             }
         }
     }
