@@ -109,4 +109,19 @@ class BooxUiScaleTest {
         assertEquals(860f, landscapeNoteMax.step3MaxDp, 0.001f)
         assertEquals(640f, landscapeNoteMax.step3SubtextMaxDp, 0.001f)
     }
+
+    @Test
+    fun `user interface scale multiplies hardware uiScale across the app`() {
+        val defaultGo7 = BooxUiScale.resolveLayoutRules(rawWidthDp = 674f, rawHeightDp = 896f, userScale = 1.0f)
+        val largerGo7 = BooxUiScale.resolveLayoutRules(rawWidthDp = 674f, rawHeightDp = 896f, userScale = 1.25f)
+        val smallerGo7 = BooxUiScale.resolveLayoutRules(rawWidthDp = 674f, rawHeightDp = 896f, userScale = 0.9f)
+
+        assertEquals(1.0f, defaultGo7.uiScale, 0.001f)
+        assertEquals(1.25f, largerGo7.uiScale, 0.001f)
+        assertEquals(674f / 1.25f, largerGo7.effectiveWidthDp, 0.01f)
+        assertEquals(0.9f, smallerGo7.uiScale, 0.001f)
+
+        val largerNoteAir = BooxUiScale.resolveLayoutRules(rawWidthDp = 992f, rawHeightDp = 1322f, userScale = 1.15f)
+        assertEquals(1.45f * 1.15f, largerNoteAir.uiScale, 0.001f)
+    }
 }

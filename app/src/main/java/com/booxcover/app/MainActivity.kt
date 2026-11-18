@@ -59,6 +59,7 @@ import com.booxcover.app.service.SyncTrampolineActivity
 import com.booxcover.app.storage.SafStorageAccessor
 import com.booxcover.app.storage.StorageAccessor
 import com.booxcover.app.storage.StorageAccessorFactory
+import com.booxcover.app.telemetry.BatterySessionMonitor
 import com.booxcover.app.ui.components.BooxCoverBottomBar
 import com.booxcover.app.ui.components.BooxCoverTab
 import com.booxcover.app.ui.components.BooxCoverTopBar
@@ -71,6 +72,8 @@ import com.booxcover.app.ui.screens.SettingsScreen
 import com.booxcover.app.ui.screens.WallpaperSignalState
 import com.booxcover.app.ui.theme.EinkTheme
 import com.booxcover.app.ui.theme.EinkWhite
+import com.booxcover.app.updates.GithubUpdateChecker
+import com.booxcover.app.updates.UpdateCheckState
 import com.booxcover.app.writer.BooxScreensaverLauncher
 import com.booxcover.app.writer.ScreensaverWriter
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +107,11 @@ class MainActivity : ComponentActivity() {
                     return
                 }
                 LaunchRoute.SETTINGS -> openSettingsDirectly.value = true
-                LaunchRoute.NORMAL -> Unit
+                LaunchRoute.NORMAL -> {
+                    if (SyncPreferences(this).consumeResumeSettingsOnLaunch()) {
+                        openSettingsDirectly.value = true
+                    }
+                }
             }
         }
 
@@ -117,12 +124,17 @@ class MainActivity : ComponentActivity() {
         updateRecentsExclusion(initialAppEnabled)
 
         setContent {
-            EinkTheme {
+            var appUiScale by remember { mutableFloatStateOf(SyncPreferences(this).appUiScale) }
+            EinkTheme(userUiScale = appUiScale) {
                 BooxCoverApp(
                     storageAccessor = storageAccessor,
                     neoReaderRepository = neoReaderRepository,
                     refreshSignal = refreshTrigger.intValue,
                     openSettingsDirectly = openSettingsDirectly.value,
+                    appUiScale = appUiScale,
+                    onAppUiScaleChanged = { newScale ->
+                        appUiScale = newScale
+                    },
                     onSettingsRouteConsumed = { openSettingsDirectly.value = false },
                     onAppEnabledChanged = { enabled, isSettingsTab ->
                         updateRecentsExclusion(
@@ -245,7 +257,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        updateRecentsExclusion(SyncPreferences(this).isAppEnabled)
+        BatterySessionMonitor.syncPowerState(this, includeProcessSample = false)
+        val prefs = SyncPreferences(this)
+        if (prefs.resumeSettingsOnLaunch) {
+            prefs.resumeSettingsOnLaunch = false
+        }
+        updateRecentsExclusion(prefs.isAppEnabled)
         refreshTrigger.intValue++
     }
 
@@ -274,6 +291,8 @@ fun BooxCoverApp(
     neoReaderRepository: NeoReaderRepository,
     refreshSignal: Int,
     openSettingsDirectly: Boolean,
+    appUiScale: Float,
+    onAppUiScaleChanged: (Float) -> Unit,
     onSettingsRouteConsumed: () -> Unit,
     onAppEnabledChanged: (Boolean, Boolean) -> Unit,
     onRequestGithubPermissions: () -> Unit,
@@ -296,6 +315,7 @@ fun BooxCoverApp(
     var showOnboarding by rememberSaveable {
         mutableStateOf(!openSettingsDirectly && !syncPrefs.hasCompletedOnboarding)
     }
+    var openedOnboardingFromSettings by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(openSettingsDirectly) {
         if (openSettingsDirectly) {
@@ -358,7 +378,8 @@ fun BooxCoverApp(
     var isNaviBallSyncEnabled by remember {
         mutableStateOf(syncPrefs.isNaviBallQuickSyncEnabled)
     }
-    var isQuickTileAdded by remember { mutableStateOf(false) }
+    var isQuickTileAdded by remember { mutableStateOf(syncPrefs.isQuickTileAdded) }
+    var updateCheckState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
     var starterThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var wallpaperSignalState by rememberSaveable { mutableStateOf(WallpaperSignalState.IDLE) }
     var openedBooxWallpaperPending by rememberSaveable { mutableStateOf(false) }
@@ -941,7 +962,9 @@ fun BooxCoverApp(
         isNaviBallSyncEnabled = isNaviBallSyncEnabled,
         isQuickTileAdded = isQuickTileAdded,
         grantedBookFolders = grantedBookFolders,
-        selectedLanguageCode = selectedLanguageCode
+        selectedLanguageCode = selectedLanguageCode,
+        appUiScale = appUiScale,
+        updateCheckState = updateCheckState
     )
 
     val callbacks = BooxCoverCallbacks(
@@ -1071,6 +1094,7 @@ fun BooxCoverApp(
             BooxOptimizationLauncher.requestAddQuickSettingsTile(context) { success, msg ->
                 if (success) {
                     isQuickTileAdded = true
+                    syncPrefs.isQuickTileAdded = true
                 }
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
@@ -1085,7 +1109,11 @@ fun BooxCoverApp(
             BooxOptimizationLauncher.openBatteryOptimizationSettings(context)
         },
         onOpenBooxAppManagement = {
+            if (!showOnboarding) {
+                syncPrefs.resumeSettingsOnLaunch = true
+            }
             if (!BooxOptimizationLauncher.openBooxAppManagement(context)) {
+                syncPrefs.resumeSettingsOnLaunch = false
                 Toast.makeText(
                     context,
                     "Could not open Boox App Management directly. Open Apps -> App Management -> App Freeze.",
@@ -1121,6 +1149,7 @@ fun BooxCoverApp(
             wallpaperSignalState = WallpaperSignalState.IDLE
             openedBooxWallpaperPending = false
             syncPrefs.resetOnboardingProgress()
+            openedOnboardingFromSettings = true
             showOnboarding = true
         },
         onRemoveSafFolder = { uri ->
@@ -1132,6 +1161,53 @@ fun BooxCoverApp(
         onSelectLanguage = { code ->
             syncPrefs.selectedLanguageCode = code
             selectedLanguageCode = code
+        },
+        onAppUiScaleChange = { scale ->
+            syncPrefs.appUiScale = scale
+            onAppUiScaleChanged(syncPrefs.appUiScale)
+        },
+        onCheckUpdate = {
+            if (storageAccessor.flavorName == "github" && updateCheckState !is UpdateCheckState.Checking) {
+                updateCheckState = UpdateCheckState.Checking
+                coroutineScope.launch {
+                    val result = GithubUpdateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
+                    updateCheckState = result
+                    when (result) {
+                        is UpdateCheckState.UpToDate -> {
+                            Toast.makeText(
+                                context,
+                                "BooxCover v${result.currentVersion} is up to date",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        is UpdateCheckState.UpdateAvailable -> {
+                            Toast.makeText(
+                                context,
+                                "New release available: ${result.latestTag}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        is UpdateCheckState.Error -> {
+                            Toast.makeText(
+                                context,
+                                "Update check failed: ${result.message}",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+        },
+        onOpenReleaseUrl = { releaseUrl ->
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, releaseUrl.toUri()).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            } catch (e: Exception) {
+                Toast.makeText(context, "Cannot open browser: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
         },
         onVersionBadgeTap = {
             val now = System.currentTimeMillis()
@@ -1176,13 +1252,16 @@ fun BooxCoverApp(
             onFinishOnboarding = {
                 syncPrefs.resetOnboardingProgress()
                 syncPrefs.hasCompletedOnboarding = true
+                openedOnboardingFromSettings = false
                 showOnboarding = false
             },
             onSkipOnboarding = {
                 syncPrefs.resetOnboardingProgress()
                 syncPrefs.hasCompletedOnboarding = true
+                openedOnboardingFromSettings = false
                 showOnboarding = false
-            }
+            },
+            allowBackToCaller = openedOnboardingFromSettings
         )
     } else {
         var showFullscreenPreview by rememberSaveable { mutableStateOf(false) }

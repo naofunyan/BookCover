@@ -14,6 +14,7 @@ import com.booxcover.app.preferences.RenderConfig
 import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.preferences.SyncHistoryRecord
 import com.booxcover.app.storage.SafGrantedFolder
+import com.booxcover.app.updates.UpdateCheckState
 
 data class BooxCoverUiState(
     val isAppEnabled: Boolean,
@@ -44,7 +45,9 @@ data class BooxCoverUiState(
     val isNaviBallSyncEnabled: Boolean = false,
     val isQuickTileAdded: Boolean = false,
     val grantedBookFolders: List<SafGrantedFolder> = emptyList(),
-    val selectedLanguageCode: String = "EN"
+    val selectedLanguageCode: String = "EN",
+    val appUiScale: Float = 1.0f,
+    val updateCheckState: UpdateCheckState = UpdateCheckState.Idle
 )
 
 data class BooxCoverCallbacks(
@@ -74,5 +77,8 @@ data class BooxCoverCallbacks(
     val onOpenOnboarding: () -> Unit = {},
     val onRemoveSafFolder: (Uri) -> Unit = {},
     val onSelectLanguage: (String) -> Unit = {},
+    val onAppUiScaleChange: (Float) -> Unit = {},
+    val onCheckUpdate: () -> Unit = {},
+    val onOpenReleaseUrl: (String) -> Unit = {},
     val onVersionBadgeTap: () -> Unit
 )

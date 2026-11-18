@@ -150,13 +150,20 @@ class SyncPreferences(private val context: Context) {
         const val KEY_HAS_COMPLETED_ONBOARDING = "has_completed_onboarding"
         const val KEY_ONBOARDING_STAGE = "onboarding_stage"
         const val KEY_ONBOARDING_LINK_CONFIRMED = "onboarding_link_confirmed"
+        const val KEY_RESUME_SETTINGS_ON_LAUNCH = "resume_settings_on_launch"
         const val KEY_SELECTED_LANGUAGE = "selected_language"
+        const val KEY_APP_UI_SCALE = "app_ui_scale"
+        const val KEY_QUICK_TILE_ADDED = "quick_tile_added"
         const val KEY_CACHED_PANEL_WIDTH = "cached_panel_width"
         const val KEY_CACHED_PANEL_HEIGHT = "cached_panel_height"
         const val KEY_DEFAULT_CROP_X = "default_crop_x"
         const val KEY_DEFAULT_CROP_Y = "default_crop_y"
 
         const val WALLPAPER_FILENAME = "fallback_wallpaper.img"
+        val APP_UI_SCALE_OPTIONS = listOf(0.9f, 1.0f, 1.15f, 1.25f)
+
+        fun sanitizeAppUiScale(value: Float): Float =
+            APP_UI_SCALE_OPTIONS.minByOrNull { kotlin.math.abs(it - value) } ?: 1.0f
     }
 
     private val prefs by lazy {
@@ -408,10 +415,36 @@ class SyncPreferences(private val context: Context) {
         }
     }
 
+    var resumeSettingsOnLaunch: Boolean
+        get() = prefs.getBoolean(KEY_RESUME_SETTINGS_ON_LAUNCH, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_RESUME_SETTINGS_ON_LAUNCH, value) }
+        }
+
+    fun consumeResumeSettingsOnLaunch(): Boolean {
+        val pending = resumeSettingsOnLaunch
+        if (pending) {
+            resumeSettingsOnLaunch = false
+        }
+        return pending
+    }
+
     var selectedLanguageCode: String
         get() = prefs.getString(KEY_SELECTED_LANGUAGE, "EN") ?: "EN"
         set(value) {
             prefs.edit { putString(KEY_SELECTED_LANGUAGE, value) }
+        }
+
+    var appUiScale: Float
+        get() = sanitizeAppUiScale(prefs.getFloat(KEY_APP_UI_SCALE, 1.0f))
+        set(value) {
+            prefs.edit(commit = true) { putFloat(KEY_APP_UI_SCALE, sanitizeAppUiScale(value)) }
+        }
+
+    var isQuickTileAdded: Boolean
+        get() = prefs.getBoolean(KEY_QUICK_TILE_ADDED, false)
+        set(value) {
+            prefs.edit { putBoolean(KEY_QUICK_TILE_ADDED, value) }
         }
 
     fun setCachedPanelDimensions(width: Int, height: Int) {

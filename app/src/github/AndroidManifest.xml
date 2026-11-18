@@ -3,6 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="ScopedStorage,ForegroundServicePermission,MissingApplicationIcon">
 
+    <!-- Manual release update check against GitHub Releases API (GitHub flavor only) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Direct file access permissions for the github / fdroid flavor -->
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"

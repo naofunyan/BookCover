@@ -134,10 +134,10 @@ object BooxOptimizationLauncher {
                 ) { statusCode ->
                     when (statusCode) {
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> {
-                            onResult(true, "Tile added to Control Center successfully!")
+                            onResult(true, "Tile added to Control Center!")
                         }
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
-                            onResult(true, "Tile is already present in your Control Center.")
+                            onResult(true, "Tile is already in Control Center")
                         }
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> {
                             onResult(false, "Tile addition was cancelled or not supported.")

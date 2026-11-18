@@ -1,8 +1,12 @@
 package com.booxcover.app.ui.screens
 
+import java.util.Locale
+
 internal data class OnboardingLanguageOption(
     val code: String,
-    val nativeLabel: String
+    val englishName: String,
+    val nativeLabel: String,
+    val buttonLabel: String = nativeLabel.uppercase(Locale.US)
 )
 
 internal data class OnboardingCopy(
@@ -109,14 +113,15 @@ internal data class OnboardingCopy(
 internal object OnboardingLocalization {
 
     val languages = listOf(
-        OnboardingLanguageOption("EN", "English"),
-        OnboardingLanguageOption("VI", "Tiếng Việt"),
-        OnboardingLanguageOption("JA", "日本語"),
-        OnboardingLanguageOption("ZH", "简体中文"),
-        OnboardingLanguageOption("DE", "Deutsch"),
-        OnboardingLanguageOption("FR", "Français"),
-        OnboardingLanguageOption("ES", "Español")
+        OnboardingLanguageOption("EN", "English", "English (US)", "ENGLISH"),
+        OnboardingLanguageOption("VI", "Vietnamese", "Tiếng Việt", "TIẾNG VIỆT")
     )
+
+    fun optionForCode(code: String): OnboardingLanguageOption {
+        val normalized = code.uppercase(Locale.US)
+        return languages.firstOrNull { it.code.equals(normalized, ignoreCase = true) }
+            ?: languages.first()
+    }
 
     private val english = OnboardingCopy(
         setupGithubVersion = "SETUP GITHUB VERSION",
@@ -414,13 +419,20 @@ internal object OnboardingLocalization {
         finishCta = "FINALIZAR"
     )
 
-    fun copyFor(code: String): OnboardingCopy = when (code.uppercase()) {
-        "VI" -> vietnamese
-        "JA" -> japanese
-        "ZH" -> chinese
-        "DE" -> german
-        "FR" -> french
-        "ES" -> spanish
-        else -> english
+    fun copyFor(code: String): OnboardingCopy {
+        val resolved = if (code.equals("SYSTEM", ignoreCase = true)) {
+            Locale.getDefault().language.uppercase(Locale.US)
+        } else {
+            code.uppercase(Locale.US)
+        }
+        return when {
+            resolved == "VI" -> vietnamese
+            resolved == "JA" -> japanese
+            resolved == "ZH" || resolved == "ZH-CN" || resolved == "ZH-TW" -> chinese
+            resolved == "DE" -> german
+            resolved == "FR" -> french
+            resolved == "ES" -> spanish
+            else -> english
+        }
     }
 }

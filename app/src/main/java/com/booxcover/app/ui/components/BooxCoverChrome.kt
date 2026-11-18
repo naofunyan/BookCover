@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -178,35 +179,35 @@ fun BooxCoverBottomBar(
             .background(EinkWhite)
             .navigationBarsPadding()
     ) {
-        HorizontalDivider(thickness = 1.dp, color = EinkBlack)
+        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
+                .height(54.dp)
                 .background(EinkWhite)
+                .padding(horizontal = 16.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             BooxCoverTab.entries.forEach { tab ->
                 val isSelected = tab == selectedTab
-                val fg = EinkBlack
+                val fg = if (isSelected) EinkBlack else Color(0xFF666666)
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .background(EinkWhite)
-                        .clickable { onTabSelected(tab) }
-                ) {
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .background(EinkBlack)
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(2.dp, EinkBlack, RectangleShape)
+                            } else {
+                                Modifier
+                            }
                         )
-                    }
+                        .background(EinkWhite)
+                        .clickable { onTabSelected(tab) },
+                    contentAlignment = Alignment.Center
+                ) {
                     Row(
-                        modifier = Modifier.align(Alignment.Center),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {

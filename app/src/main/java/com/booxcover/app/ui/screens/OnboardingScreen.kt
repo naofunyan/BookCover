@@ -1,6 +1,7 @@
 package com.booxcover.app.ui.screens
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -113,7 +115,8 @@ fun OnboardingScreen(
     onOnboardingProgressChanged: (stageName: String, linkConfirmed: Boolean) -> Unit = { _, _ -> },
     onRetryGenerateStarter: () -> Unit,
     onFinishOnboarding: () -> Unit,
-    onSkipOnboarding: () -> Unit
+    onSkipOnboarding: () -> Unit,
+    allowBackToCaller: Boolean = false
 ) {
     val isPlayFlavor = state.storageFlavor == "play"
     val isCoverReady = isInitialCoverReady || state.fileExists
@@ -134,6 +137,14 @@ fun OnboardingScreen(
     }
     var hasOpenedBooxSettings by remember { mutableStateOf(false) }
     var isLanguageMenuOpen by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = isLanguageMenuOpen || allowBackToCaller) {
+        if (isLanguageMenuOpen) {
+            isLanguageMenuOpen = false
+        } else if (allowBackToCaller) {
+            onSkipOnboarding()
+        }
+    }
 
     fun updateOnboardingProgress(
         stage: OnboardingStage = currentStage,
@@ -203,6 +214,7 @@ fun OnboardingScreen(
                 }
             }
         ) { innerPadding ->
+            @Suppress("UnusedBoxWithConstraintsScope")
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -474,6 +486,7 @@ private fun OnboardingHeader(
         else -> copy.setupGithubVersion
     }
 
+    @Suppress("UnusedBoxWithConstraintsScope")
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -502,8 +515,9 @@ private fun OnboardingHeader(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         GlobeVectorIcon(tint = langFg, size = 14.dp)
+                        val activeLang = OnboardingLocalization.optionForCode(selectedLanguageCode)
                         Text(
-                            text = selectedLanguageCode.uppercase(),
+                            text = if (activeLang.code == "SYSTEM") "SYS" else activeLang.code,
                             color = langFg,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
@@ -691,7 +705,7 @@ private fun OnboardingLanguageOverlay(
         contentAlignment = Alignment.TopEnd
     ) {
         TactileBox(
-            modifier = Modifier.width(248.dp),
+            modifier = Modifier.width(280.dp),
             shadowOffset = 4.dp
         ) {
             Column(
@@ -739,57 +753,69 @@ private fun OnboardingLanguageOverlay(
                 }
                 HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
 
-                OnboardingLocalization.languages.forEachIndexed { index, lang ->
-                    val isSelected = lang.code.equals(selectedCode, ignoreCase = true)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(if (isSelected) EinkBlack else EinkWhite, RectangleShape)
-                            .clickable { onSelectLanguage(lang.code) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                val selectedOptionCode = OnboardingLocalization.optionForCode(selectedCode).code
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    OnboardingLocalization.languages.forEachIndexed { index, lang ->
+                        val isSelected = lang.code.equals(selectedOptionCode, ignoreCase = true)
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (isSelected) EinkBlack else EinkWhite, RectangleShape)
+                                .clickable { onSelectLanguage(lang.code) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .border(
-                                        1.dp,
-                                        if (isSelected) EinkWhite else EinkBlack,
-                                        RectangleShape
-                                    )
-                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .border(
+                                            1.dp,
+                                            if (isSelected) EinkWhite else EinkBlack,
+                                            RectangleShape
+                                        )
+                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = if (lang.code == "SYSTEM") "SYS" else lang.code,
+                                        color = if (isSelected) EinkWhite else EinkBlack,
+                                        fontFamily = AtkinsonHyperlegible,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp
+                                    )
+                                }
                                 Text(
-                                    text = lang.code,
+                                    text = lang.nativeLabel,
                                     color = if (isSelected) EinkWhite else EinkBlack,
                                     fontFamily = AtkinsonHyperlegible,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = lang.nativeLabel,
-                                color = if (isSelected) EinkWhite else EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
+                            if (isSelected) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_check),
+                                    contentDescription = null,
+                                    tint = EinkWhite,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
-                        if (isSelected) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_check),
-                                contentDescription = null,
-                                tint = EinkWhite,
-                                modifier = Modifier.size(14.dp)
-                            )
+                        if (index < OnboardingLocalization.languages.lastIndex) {
+                            HorizontalDivider(thickness = 1.dp, color = EinkBlack)
                         }
-                    }
-                    if (index < OnboardingLocalization.languages.lastIndex) {
-                        HorizontalDivider(thickness = 1.dp, color = EinkBlack)
                     }
                 }
             }
@@ -2078,6 +2104,7 @@ private fun OnboardingStageSync(
             }
         }
 
+        @Suppress("UnusedBoxWithConstraintsScope")
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             if (maxWidth >= 460.dp) {
                 Row(

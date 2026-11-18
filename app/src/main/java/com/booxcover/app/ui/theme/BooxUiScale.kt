@@ -76,12 +76,18 @@ object BooxUiScale {
         }
     }
 
-    fun resolveLayoutRules(rawWidthDp: Float, rawHeightDp: Float): BooxUiLayoutRules {
+    fun resolveLayoutRules(
+        rawWidthDp: Float,
+        rawHeightDp: Float,
+        userScale: Float = 1.0f
+    ): BooxUiLayoutRules {
         val safeRawW = rawWidthDp.coerceAtLeast(1f)
         val safeRawH = rawHeightDp.coerceAtLeast(1f)
         val rawPortraitWidthDp = minOf(safeRawW, safeRawH)
         val group = classifyGroup(rawPortraitWidthDp)
-        val uiScale = computeUiScale(rawPortraitWidthDp, group)
+        val baseUiScale = computeUiScale(rawPortraitWidthDp, group)
+        val clampedUserScale = userScale.coerceIn(0.75f, 1.5f)
+        val uiScale = baseUiScale * clampedUserScale
         val effectiveWidthDp = safeRawW / uiScale
         val effectiveHeightDp = safeRawH / uiScale
         return resolveForEffectiveViewport(

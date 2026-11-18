@@ -99,5 +99,30 @@ class NeoReaderRepositoryTest {
         assertEquals(93, recovered.currentPage)
         assertEquals(539, recovered.totalPages)
         assertEquals(17, recovered.percentage)
+
+        // When Metadata.progress holds NeoReader's synthetic "1570/10000" offset while
+        // OnyxStatisticsModel has currPage=92 and extraAttributes has total_page=539,
+        // keep 93/539 for PAGE and use NeoReader's floored 15% for PERCENT.
+        val syntheticOverriddenByLiveStats = NeoReaderRepository.parseProgress(
+            rawProgress = "1570/10000",
+            extraAttributesJson = """{"backend":{"total_page":539}}""",
+            statsCurrPageZeroBased = 92,
+            statsReadingProgress = 17.25
+        )!!
+        assertEquals(93, syntheticOverriddenByLiveStats.currentPage)
+        assertEquals(539, syntheticOverriddenByLiveStats.totalPages)
+        assertEquals(15, syntheticOverriddenByLiveStats.percentage)
+        assertEquals("15%", syntheticOverriddenByLiveStats.formatted(ProgressFormat.PERCENT))
+        assertEquals("93/539", syntheticOverriddenByLiveStats.formatted(ProgressFormat.PAGE))
+
+        // When stats are absent but Metadata.progress is "1570/10000" and total_page=539,
+        // scale 1570/10000 onto 539 pages and floor percentage to 15%.
+        val syntheticScaledToTotalPage = NeoReaderRepository.parseProgress(
+            rawProgress = "1570/10000",
+            extraAttributesJson = """{"backend":{"total_page":539}}"""
+        )!!
+        assertEquals(85, syntheticScaledToTotalPage.currentPage)
+        assertEquals(539, syntheticScaledToTotalPage.totalPages)
+        assertEquals(15, syntheticScaledToTotalPage.percentage)
     }
 }

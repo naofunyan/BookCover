@@ -34,7 +34,6 @@ android {
 
     sourceSets {
         named("fdroid") {
-            manifest.srcFile("src/github/AndroidManifest.xml")
             java.directories.add("src/github/java")
             kotlin.directories.add("src/github/java")
         }

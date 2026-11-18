@@ -103,9 +103,13 @@ class NeoReaderRepository(private val context: Context) {
         private val TOTAL_PAGE_JSON_REGEX = Regex(""""total_page"\s*:\s*(\d+)""")
 
         /**
-         * Parses NeoReader reading progress cleanly from `Metadata.progress` (e.g. "93/539")
-         * with optional fallback from `extraAttributes` (`total_page`) + `OnyxStatisticsModel`
-         * (`currPage` 0-indexed / `readingProgress` percentage).
+         * Parses NeoReader reading progress cleanly from `Metadata.progress` (e.g. "93/539"),
+         * `extraAttributes` (`total_page`), and `OnyxStatisticsModel` (`currPage` 0-indexed /
+         * `readingProgress` percentage).
+         *
+         * Handles NeoReader's synthetic `/10000` character-offset progress (e.g. `1570/10000`)
+         * by preferring live 0-based `currPage` + `total_page` when available, or scaling the
+         * `/10000` ratio onto `total_page`.
          */
         fun parseProgress(
             rawProgress: String?,
@@ -113,46 +117,82 @@ class NeoReaderRepository(private val context: Context) {
             statsCurrPageZeroBased: Int? = null,
             statsReadingProgress: Double? = null
         ): ReadingProgress? {
+            val totalFromExtra = extraAttributesJson?.let { json ->
+                TOTAL_PAGE_JSON_REGEX.find(json)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            }?.takeIf { it > 0 }
+
+            var rawCur: Int? = null
+            var rawTotal: Int? = null
             if (!rawProgress.isNullOrBlank()) {
                 val parts = rawProgress.trim().split('/')
                 if (parts.size == 2) {
                     val cur = parts[0].trim().toIntOrNull()
                     val total = parts[1].trim().toIntOrNull()
                     if (cur != null && total != null && total > 0 && cur >= 0) {
-                        val clampedCurrent = cur.coerceIn(0, total)
-                        val pct = ((clampedCurrent.toFloat() / total.toFloat()) * 100f)
-                            .roundToInt()
-                            .coerceIn(0, 100)
-                        return ReadingProgress(
-                            currentPage = clampedCurrent,
-                            totalPages = total,
-                            percentage = pct
-                        )
+                        rawCur = cur
+                        rawTotal = total
                     }
                 }
             }
 
-            val totalFromExtra = extraAttributesJson?.let { json ->
-                TOTAL_PAGE_JSON_REGEX.find(json)?.groupValues?.getOrNull(1)?.toIntOrNull()
-            }?.takeIf { it > 0 }
+            val realTotalPages = totalFromExtra ?: rawTotal?.takeIf { it != 10000 }
+            val neoReaderFlooredPercent = if (rawCur != null && rawTotal == 10000) {
+                ((rawCur.coerceIn(0, 10000) * 100) / 10000).coerceIn(0, 100)
+            } else {
+                null
+            }
 
-            if (totalFromExtra != null) {
-                val pageFromStats = when {
-                    statsCurrPageZeroBased != null && statsCurrPageZeroBased >= 0 ->
-                        (statsCurrPageZeroBased + 1).coerceIn(1, totalFromExtra)
-                    statsReadingProgress != null && statsReadingProgress > 0.0 ->
-                        ((statsReadingProgress / 100.0) * totalFromExtra).roundToInt().coerceIn(1, totalFromExtra)
-                    else -> null
-                }
-                if (pageFromStats != null) {
-                    val pct = statsReadingProgress?.takeIf { it > 0.0 }?.roundToInt()?.coerceIn(0, 100)
-                        ?: ((pageFromStats.toFloat() / totalFromExtra.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
+            // 1. Live 0-based page from OnyxStatisticsModel paired with real total page count
+            if (statsCurrPageZeroBased != null && statsCurrPageZeroBased >= 0 && realTotalPages != null) {
+                val page = (statsCurrPageZeroBased + 1).coerceIn(1, realTotalPages)
+                val pct = neoReaderFlooredPercent ?: ((page.toFloat() / realTotalPages.toFloat()) * 100f)
+                    .roundToInt()
+                    .coerceIn(0, 100)
+                return ReadingProgress(
+                    currentPage = page,
+                    totalPages = realTotalPages,
+                    percentage = pct
+                )
+            }
+
+            // 2. Metadata.progress ("93/539" or synthetic "1570/10000" scaled to total_page)
+            if (rawCur != null && rawTotal != null) {
+                if (rawTotal == 10000 && totalFromExtra != null && totalFromExtra != 10000) {
+                    val scaledPage = ((rawCur.toDouble() / 10000.0) * totalFromExtra)
+                        .roundToInt()
+                        .coerceIn(if (rawCur > 0) 1 else 0, totalFromExtra)
+                    val pct = neoReaderFlooredPercent ?: ((rawCur.toFloat() / 10000f) * 100f)
+                        .roundToInt()
+                        .coerceIn(0, 100)
                     return ReadingProgress(
-                        currentPage = pageFromStats,
+                        currentPage = scaledPage,
                         totalPages = totalFromExtra,
                         percentage = pct
                     )
                 }
+
+                val clampedCurrent = rawCur.coerceIn(0, rawTotal)
+                val pct = ((clampedCurrent.toFloat() / rawTotal.toFloat()) * 100f)
+                    .roundToInt()
+                    .coerceIn(0, 100)
+                return ReadingProgress(
+                    currentPage = clampedCurrent,
+                    totalPages = rawTotal,
+                    percentage = pct
+                )
+            }
+
+            // 3. Percentage-only fallback from OnyxStatisticsModel + total_page
+            if (totalFromExtra != null && statsReadingProgress != null && statsReadingProgress > 0.0) {
+                val pageFromStats = ((statsReadingProgress / 100.0) * totalFromExtra)
+                    .roundToInt()
+                    .coerceIn(1, totalFromExtra)
+                val pct = statsReadingProgress.roundToInt().coerceIn(0, 100)
+                return ReadingProgress(
+                    currentPage = pageFromStats,
+                    totalPages = totalFromExtra,
+                    percentage = pct
+                )
             }
 
             return null
@@ -385,16 +425,17 @@ class NeoReaderRepository(private val context: Context) {
         val resolvedTitle = extractTitle(rawTitle, rawName, path)
         val resolvedAuthors = extractAuthors(rawAuthors, rawAuthor)
         val ext = extractExtension(path)
-        var resolvedProgress = parseProgress(
+        val (effectiveCurrPage, effectiveStatsPct) = if (statsCurrPage == null && uuid.isNotBlank()) {
+            queryLatestStatsFields(uuid)
+        } else {
+            statsCurrPage to statsReadingProgress
+        }
+        val resolvedProgress = parseProgress(
             rawProgress = rawProgress,
             extraAttributesJson = rawExtraAttributes,
-            statsCurrPageZeroBased = statsCurrPage,
-            statsReadingProgress = statsReadingProgress
+            statsCurrPageZeroBased = effectiveCurrPage,
+            statsReadingProgress = effectiveStatsPct
         )
-
-        if (resolvedProgress == null && !rawExtraAttributes.isNullOrBlank() && uuid.isNotBlank()) {
-            resolvedProgress = queryStatsFallbackProgress(uuid, rawExtraAttributes)
-        }
 
         return ActiveBook(
             uuid = uuid.ifBlank { path.hashCode().toString() },
@@ -408,31 +449,43 @@ class NeoReaderRepository(private val context: Context) {
         )
     }
 
-    private fun queryStatsFallbackProgress(docUuid: String, extraAttributesJson: String): ReadingProgress? {
+    private fun queryLatestStatsFields(docUuid: String): Pair<Int?, Double?> {
         return try {
             val statsUri = STATS_URI_STRING.toUri()
             context.contentResolver.query(
                 statsUri,
                 arrayOf("currPage", "readingProgress"),
-                "docId = ? AND currPage >= 0",
+                "docId = ? AND (currPage >= 0 OR readingProgress > 0)",
                 arrayOf(docUuid),
-                "id DESC LIMIT 1"
+                "id DESC LIMIT 5"
             )?.use { cursor ->
-                if (cursor.moveToFirst()) {
+                var foundCurrPage: Int? = null
+                var foundPct: Double? = null
+                while (cursor.moveToNext()) {
                     val currPageIdx = cursor.getColumnIndex("currPage")
-                    val currPage = if (currPageIdx >= 0 && !cursor.isNull(currPageIdx)) cursor.getInt(currPageIdx) else null
+                    val rowPage = if (currPageIdx >= 0 && !cursor.isNull(currPageIdx)) {
+                        cursor.getInt(currPageIdx).takeIf { it >= 0 }
+                    } else {
+                        null
+                    }
                     val pctIdx = cursor.getColumnIndex("readingProgress")
-                    val pct = if (pctIdx >= 0 && !cursor.isNull(pctIdx)) cursor.getDouble(pctIdx) else null
-                    parseProgress(
-                        rawProgress = null,
-                        extraAttributesJson = extraAttributesJson,
-                        statsCurrPageZeroBased = currPage,
-                        statsReadingProgress = pct
-                    )
-                } else null
-            }
+                    val rowPct = if (pctIdx >= 0 && !cursor.isNull(pctIdx)) {
+                        cursor.getDouble(pctIdx).takeIf { it > 0.0 }
+                    } else {
+                        null
+                    }
+                    if (foundCurrPage == null && rowPage != null) {
+                        foundCurrPage = rowPage
+                    }
+                    if (foundPct == null && rowPct != null && (foundCurrPage == null || rowPage == foundCurrPage)) {
+                        foundPct = rowPct
+                    }
+                    if (foundCurrPage != null && foundPct != null) break
+                }
+                foundCurrPage to foundPct
+            } ?: (null to null)
         } catch (_: Exception) {
-            null
+            null to null
         }
     }
 }

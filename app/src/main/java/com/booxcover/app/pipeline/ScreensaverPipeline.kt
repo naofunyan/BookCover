@@ -19,6 +19,7 @@ import com.booxcover.app.preferences.RenderConfig
 import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.renderer.EinkCanvasRenderer
+import com.booxcover.app.telemetry.BatterySessionMonitor
 import com.booxcover.app.storage.StorageAccessor
 import com.booxcover.app.storage.StorageAccessorFactory
 import com.booxcover.app.writer.OnyxScreensaverNotifier
@@ -566,6 +567,9 @@ class ScreensaverPipeline(
         cropOffsetY: Float? = null,
         triggerSource: String = "Manual In-App"
     ): ScreensaverSyncOutcome = withContext(Dispatchers.IO) {
+        val syncStartWallMs = System.currentTimeMillis()
+        val syncStartCpuMs = android.os.Process.getElapsedCpuTime()
+
         // Always render real book result (ignoring preview forceFallback)
         val rendered = render(
             storageAccessor = storageAccessor,
@@ -581,6 +585,12 @@ class ScreensaverPipeline(
             val history = syncPreferences.loadSyncHistory()
             val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
             if (history.lastSyncedCacheKey == rendered.cacheKey && fileStatus.exists) {
+                BatterySessionMonitor.recordSyncExecution(
+                    context = context,
+                    elapsedMs = 0L,
+                    cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
+                    isSkipped = true
+                )
                 return@withContext ScreensaverSyncOutcome.Success(
                     book = book,
                     renderedResult = rendered,
@@ -612,6 +622,12 @@ class ScreensaverPipeline(
                     writeMethod = writeRes.writeMethod,
                     mediaUri = writeRes.mediaStoreUri ?: writeRes.scannedUri,
                     triggerSource = triggerSource
+                )
+                BatterySessionMonitor.recordSyncExecution(
+                    context = context,
+                    elapsedMs = System.currentTimeMillis() - syncStartWallMs,
+                    cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
+                    isSkipped = false
                 )
                 ScreensaverSyncOutcome.Success(
                     book = book,

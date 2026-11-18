@@ -1,5 +1,6 @@
 package com.booxcover.app.hardware
 
+import android.app.ActivityManager
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Build
@@ -7,6 +8,8 @@ import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
 import com.booxcover.app.preferences.SyncPreferences
+import java.io.File
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
@@ -27,7 +30,12 @@ data class DeviceProfile(
     val panelWidth: Int,
     val panelHeight: Int,
     val aspectRatio: String,
-    val formFactorLabel: String
+    val formFactorLabel: String,
+    val cpuLabel: String = "",
+    val ramLabel: String = "",
+    val densityDpi: Int = 0,
+    val densityBucket: String = "",
+    val isColorEink: Boolean = false
 )
 
 data class NormalizedDimensions(
@@ -51,6 +59,12 @@ object DeviceProfileResolver {
             SyncPreferences(context).setCachedPanelDimensions(normalized.panelWidth, normalized.panelHeight)
         } catch (_: Exception) {}
 
+        val cpuLabel = resolveCpuLabel()
+        val ramLabel = resolveRamLabel(context)
+        val densityDpi = resolveDensityDpi(context)
+        val densityBucket = classifyDensityBucket(densityDpi)
+        val isColorEink = detectColorEinkPanel(model = Build.MODEL, device = Build.DEVICE)
+
         return DeviceProfile(
             manufacturer = Build.MANUFACTURER,
             brand = Build.BRAND,
@@ -64,8 +78,151 @@ object DeviceProfileResolver {
             panelWidth = normalized.panelWidth,
             panelHeight = normalized.panelHeight,
             aspectRatio = normalized.aspectRatio,
-            formFactorLabel = normalized.formFactorLabel
+            formFactorLabel = normalized.formFactorLabel,
+            cpuLabel = cpuLabel,
+            ramLabel = ramLabel,
+            densityDpi = densityDpi,
+            densityBucket = densityBucket,
+            isColorEink = isColorEink
         )
+    }
+
+    private fun resolveCpuLabel(): String {
+        val socMfg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER else null
+        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null
+        val cpuinfoText = try {
+            val f = File("/proc/cpuinfo")
+            if (f.canRead()) f.readText() else null
+        } catch (_: Exception) {
+            null
+        }
+        return formatCpuLabel(
+            socManufacturer = socMfg,
+            socModel = socModel,
+            cpuinfoText = cpuinfoText,
+            hardware = Build.HARDWARE,
+            board = Build.BOARD
+        )
+    }
+
+    private fun resolveRamLabel(context: Context): String {
+        val meminfoKb = try {
+            val f = File("/proc/meminfo")
+            if (f.canRead()) parseMemTotalKb(f.readText()) else null
+        } catch (_: Exception) {
+            null
+        }
+        if (meminfoKb != null && meminfoKb > 0L) {
+            return formatRamLabel(meminfoKb)
+        }
+        val amKb = try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            if (am != null) {
+                val info = ActivityManager.MemoryInfo()
+                am.getMemoryInfo(info)
+                if (info.totalMem > 0L) info.totalMem / 1024L else null
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        return formatRamLabel(amKb)
+    }
+
+    private fun resolveDensityDpi(context: Context): Int {
+        return try {
+            val resDpi = context.resources.displayMetrics.densityDpi
+            if (resDpi > 0) resDpi else DisplayMetrics.DENSITY_DEFAULT
+        } catch (_: Exception) {
+            DisplayMetrics.DENSITY_DEFAULT
+        }
+    }
+
+    internal fun formatCpuLabel(
+        socManufacturer: String?,
+        socModel: String?,
+        cpuinfoText: String?,
+        hardware: String?,
+        board: String?
+    ): String {
+        fun cleanField(raw: String?): String? {
+            val trimmed = raw?.trim().orEmpty()
+            return if (trimmed.isEmpty() || trimmed.equals("unknown", ignoreCase = true)) null else trimmed
+        }
+
+        val cleanModel = cleanField(socModel)
+        val cleanMfg = cleanField(socManufacturer)?.let { mfg ->
+            if (mfg.equals("QTI", ignoreCase = true)) "Qualcomm" else mfg
+        }
+        if (cleanModel != null) {
+            return if (cleanMfg != null && !cleanModel.contains(cleanMfg, ignoreCase = true)) {
+                "$cleanMfg $cleanModel"
+            } else {
+                cleanModel
+            }
+        }
+
+        if (!cpuinfoText.isNullOrBlank()) {
+            val line = cpuinfoText.lineSequence()
+                .map { it.trim() }
+                .firstOrNull {
+                    it.startsWith("Hardware", ignoreCase = true) ||
+                        it.startsWith("model name", ignoreCase = true)
+                }
+            val parsed = cleanField(line?.substringAfter(':', ""))
+            if (parsed != null) return parsed
+        }
+
+        return cleanField(hardware) ?: cleanField(board) ?: "Unknown SoC"
+    }
+
+    internal fun parseMemTotalKb(meminfoText: String): Long? {
+        val match = Regex("""MemTotal:\s*(\d+)\s*kB""", RegexOption.IGNORE_CASE).find(meminfoText)
+        return match?.groupValues?.getOrNull(1)?.toLongOrNull()
+    }
+
+    internal fun formatRamLabel(memTotalKb: Long?): String {
+        if (memTotalKb == null || memTotalKb <= 0L) return "— RAM"
+        val gb = memTotalKb / (1024.0 * 1024.0)
+        val roundedTier = when {
+            gb in 1.45..2.05 -> 2
+            gb in 2.45..3.05 -> 3
+            gb in 3.15..4.05 -> 4
+            gb in 4.95..6.05 -> 6
+            gb in 6.95..8.05 -> 8
+            gb in 10.5..12.1 -> 12
+            gb in 14.2..16.2 -> 16
+            else -> null
+        }
+        return if (roundedTier != null) {
+            "$roundedTier GB RAM"
+        } else {
+            String.format(Locale.US, "%.1f GB RAM", gb)
+        }
+    }
+
+    internal fun classifyDensityBucket(dpi: Int): String = when {
+        dpi <= 0 -> "unknown"
+        dpi <= 120 -> "ldpi"
+        dpi <= 160 -> "mdpi"
+        dpi <= 213 -> "tvdpi"
+        dpi <= 240 -> "hdpi"
+        dpi <= 320 -> "xhdpi"
+        dpi <= 480 -> "xxhdpi"
+        else -> "xxxhdpi"
+    }
+
+    internal fun detectColorEinkPanel(model: String, device: String): Boolean {
+        val combined = "$model $device".lowercase(Locale.US)
+        return combined.contains("color") ||
+            combined.contains("tabminic") ||
+            combined.contains("noteminic") ||
+            combined.contains("tabultrac") ||
+            combined.contains("tabxc") ||
+            combined.contains("novaairc") ||
+            combined.contains("palma2pro") ||
+            Regex("""note\s*air\s*\d*\s*c\b""").containsMatchIn(combined)
     }
 
     @Suppress("DEPRECATION")

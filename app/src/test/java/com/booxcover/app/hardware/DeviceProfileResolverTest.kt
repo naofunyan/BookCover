@@ -66,4 +66,40 @@ class DeviceProfileResolverTest {
         assertEquals("2:3", dims.aspectRatio)
         assertTrue(dims.formFactorLabel.contains("Universal E-Ink Panel"))
     }
+
+    @Test
+    fun testHardwareCpuAndRamAndDpiHelpers() {
+        assertEquals(
+            "Qualcomm SM6350",
+            DeviceProfileResolver.formatCpuLabel("QTI", "SM6350", null, "qcom", "kona")
+        )
+        assertEquals(
+            "Qualcomm Technologies, Inc SM6115",
+            DeviceProfileResolver.formatCpuLabel(
+                socManufacturer = null,
+                socModel = "Unknown",
+                cpuinfoText = "Processor : AArch64\nHardware : Qualcomm Technologies, Inc SM6115\n",
+                hardware = "qcom",
+                board = "bengal"
+            )
+        )
+        assertEquals(
+            "Unknown SoC",
+            DeviceProfileResolver.formatCpuLabel(null, null, null, "unknown", "")
+        )
+
+        val memKb = DeviceProfileResolver.parseMemTotalKb("MemTotal:        3842120 kB\nMemFree: 120000 kB")
+        assertEquals(3842120L, memKb)
+        assertEquals("4 GB RAM", DeviceProfileResolver.formatRamLabel(memKb))
+        assertEquals("4 GB RAM", DeviceProfileResolver.formatRamLabel(3_540_000L))
+        assertEquals("— RAM", DeviceProfileResolver.formatRamLabel(null))
+
+        assertEquals("xhdpi", DeviceProfileResolver.classifyDensityBucket(300))
+        assertEquals("tvdpi", DeviceProfileResolver.classifyDensityBucket(207))
+        assertEquals("hdpi", DeviceProfileResolver.classifyDensityBucket(227))
+
+        assertTrue(DeviceProfileResolver.detectColorEinkPanel("GoColor7_2", "GoColor7_2"))
+        assertTrue(DeviceProfileResolver.detectColorEinkPanel("NoteAir4C", "NoteAir4C"))
+        assertTrue(!DeviceProfileResolver.detectColorEinkPanel("Go103", "Go103"))
+    }
 }

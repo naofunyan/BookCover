@@ -115,18 +115,26 @@ object NoIndication : IndicationNodeFactory {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EinkTheme(content: @Composable () -> Unit) {
+fun EinkTheme(
+    userUiScale: Float = 1.0f,
+    content: @Composable () -> Unit
+) {
     val configuration = LocalConfiguration.current
     val baseDensity = LocalDensity.current
     val rawWidthDp = configuration.screenWidthDp.toFloat().coerceAtLeast(1f)
     val rawHeightDp = configuration.screenHeightDp.toFloat().coerceAtLeast(1f)
-    val booxUiProfile = remember(rawWidthDp, rawHeightDp) {
-        BooxUiScale.resolveLayoutRules(rawWidthDp = rawWidthDp, rawHeightDp = rawHeightDp)
+    val booxUiProfile = remember(rawWidthDp, rawHeightDp, userUiScale) {
+        BooxUiScale.resolveLayoutRules(
+            rawWidthDp = rawWidthDp,
+            rawHeightDp = rawHeightDp,
+            userScale = userUiScale
+        )
     }
     val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, booxUiProfile.uiScale) {
         Density(
             density = baseDensity.density * booxUiProfile.uiScale,
-            fontScale = baseDensity.fontScale
+            // Slight 8% font boost improves legibility on high-DPI E-Ink panels without altering dp layout
+            fontScale = baseDensity.fontScale * 1.08f
         )
     }
     CompositionLocalProvider(

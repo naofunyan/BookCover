@@ -31,6 +31,7 @@ import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.pipeline.HeadlessSyncResult
 import com.booxcover.app.pipeline.ScreensaverPipeline
 import com.booxcover.app.preferences.SyncPreferences
+import com.booxcover.app.telemetry.BatterySessionMonitor
 import com.booxcover.app.writer.OnyxScreensaverNotifier
 import com.booxcover.app.writer.ScreensaverWriter
 import kotlinx.coroutines.CoroutineScope
@@ -114,6 +115,7 @@ class CoverSyncService : Service() {
         if (lastProcessedUuid == null) {
             lastProcessedUuid = history.lastSyncedBookUuid
         }
+        BatterySessionMonitor.syncPowerState(applicationContext)
 
         // 150ms rapid debounce so cover is written to disk right when user opens the book
         debouncedTrigger = DebouncedSyncTrigger(
@@ -361,12 +363,19 @@ class CoverSyncService : Service() {
                     }
                     Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                         Log.i(TAG, "Device wake received (${intent.action}). Refreshing notification state...")
+                        BatterySessionMonitor.syncPowerState(applicationContext)
                         val history = SyncPreferences(this@CoverSyncService).loadSyncHistory()
                         if (!history.lastSyncedBookTitle.isNullOrBlank()) {
                             updateNotificationContent(history.lastSyncedBookTitle)
                         }
                         // Re-trigger evaluation to catch any book change
                         debouncedTrigger.trigger()
+                    }
+                    Intent.ACTION_POWER_DISCONNECTED -> {
+                        BatterySessionMonitor.syncPowerState(applicationContext, explicitPlugged = false)
+                    }
+                    Intent.ACTION_POWER_CONNECTED -> {
+                        BatterySessionMonitor.syncPowerState(applicationContext, explicitPlugged = true)
                     }
                 }
             }
@@ -376,6 +385,8 @@ class CoverSyncService : Service() {
             addAction("com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP")
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_POWER_CONNECTED)
             addAction("com.onyx.kreader.action.UPDATE_TAB_DATA")
             addAction("com.onyx.kreader.action.DOCUMENT_ACTIVATED")
             addAction("com.onyx.kreader.action.DOCUMENT_CHANGED")
