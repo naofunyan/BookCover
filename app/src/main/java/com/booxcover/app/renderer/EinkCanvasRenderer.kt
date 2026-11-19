@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -123,14 +124,22 @@ object EinkCanvasRenderer {
     }
 
     /**
-     * Loads the bundled Atkinson Hyperlegible font family for typographic cover rendering.
+     * Loads the bundled Google Sans Flex font family for typographic cover rendering.
      * Returns (regular, bold, italic) and gracefully falls back to nulls in headless JVM tests.
      */
     fun loadTypographicTypefaces(context: Context): Triple<Typeface?, Typeface?, Typeface?> {
         return try {
-            val regular = ResourcesCompat.getFont(context, R.font.atkinson_hyperlegible_regular)
-            val bold = ResourcesCompat.getFont(context, R.font.atkinson_hyperlegible_bold)
-            val italic = ResourcesCompat.getFont(context, R.font.atkinson_hyperlegible_italic)
+            val regular = ResourcesCompat.getFont(context, R.font.google_sans_flex)
+            val bold = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && regular != null) {
+                Typeface.create(regular, 700, false)
+            } else {
+                regular?.let { Typeface.create(it, Typeface.BOLD) }
+            }
+            val italic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && regular != null) {
+                Typeface.create(regular, 400, true)
+            } else {
+                regular?.let { Typeface.create(it, Typeface.ITALIC) }
+            }
             Triple(regular, bold, italic)
         } catch (_: Exception) {
             Triple(null, null, null)

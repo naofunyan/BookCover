@@ -283,7 +283,7 @@ private fun PermissionOnboardingCard(
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = 15.sp,
             letterSpacing = 0.6.sp
         )
         Text(
@@ -293,8 +293,8 @@ private fun PermissionOnboardingCard(
                 permissionSummary
             },
             color = EinkBlack,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
+            fontSize = 14.sp,
+            lineHeight = 20.sp
         )
         BrutalistPrimaryButton(
             text = if (storageFlavor == "play") {
@@ -324,13 +324,13 @@ private fun AppDisabledCard(
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
+            fontSize = 15.sp
         )
         Text(
             text = stringResource(R.string.banner_app_off_body),
             color = EinkBlack,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
+            fontSize = 14.sp,
+            lineHeight = 20.sp
         )
         BrutalistPrimaryButton(
             text = stringResource(R.string.banner_app_off_cta),
@@ -358,13 +358,13 @@ private fun NotOwnerConflictCard(
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
+            fontSize = 15.sp
         )
         Text(
             text = stringResource(R.string.banner_conflict_body),
             color = EinkBlack,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
+            fontSize = 14.sp,
+            lineHeight = 20.sp
         )
         BrutalistPrimaryButton(
             text = stringResource(R.string.banner_conflict_cta),
@@ -414,13 +414,13 @@ private fun BookNoticeCard(
             color = EinkBlack,
             fontFamily = AtkinsonHyperlegible,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
+            fontSize = 15.sp
         )
         Text(
             text = message,
             color = EinkBlack,
-            fontSize = 13.sp,
-            lineHeight = 18.sp
+            fontSize = 14.sp,
+            lineHeight = 20.sp
         )
         BrutalistActionButton(
             text = if (isRefreshing) {
