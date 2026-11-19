@@ -1534,7 +1534,7 @@ private fun SettingsLanguageModal(
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(2.dp, EinkBlack, RectangleShape)
-                            .background(if (isSelected) EinkSurfaceTint else EinkWhite)
+                            .background(EinkWhite)
                             .clickable { onSelectLanguage(lang.code) }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2227,7 +2227,7 @@ private fun SettingsModalFrame(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(EinkSurfaceTint)
+                    .background(EinkWhite)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically

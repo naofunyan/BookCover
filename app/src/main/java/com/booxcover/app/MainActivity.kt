@@ -90,7 +90,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_UI = "extra_open_ui"
         const val ACTION_OPEN_SETTINGS = "com.booxcover.app.action.OPEN_SETTINGS"
-        private const val KEY_EXPOSED_TO_RECENTS = "exposed_to_recents"
     }
 
     private enum class LaunchRoute { QUICK_SYNC, SETTINGS, NORMAL }
@@ -100,7 +99,6 @@ class MainActivity : ComponentActivity() {
 
     private val refreshTrigger = mutableIntStateOf(0)
     private val openSettingsDirectly = mutableStateOf(false)
-    private var hasBeenExposedToRecents: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,10 +120,7 @@ class MainActivity : ComponentActivity() {
         storageAccessor = StorageAccessorFactory.create(this)
         neoReaderRepository = NeoReaderRepository(this)
         enableOpaqueUiWindow()
-        val initialAppEnabled = SyncPreferences(this).isAppEnabled
-        hasBeenExposedToRecents =
-            savedInstanceState?.getBoolean(KEY_EXPOSED_TO_RECENTS) == true || !initialAppEnabled
-        updateRecentsExclusion(initialAppEnabled)
+        updateRecentsExclusion(SyncPreferences(this).isAppEnabled)
 
         setContent {
             var appUiScale by remember { mutableFloatStateOf(SyncPreferences(this).appUiScale) }
@@ -140,12 +135,8 @@ class MainActivity : ComponentActivity() {
                         appUiScale = newScale
                     },
                     onSettingsRouteConsumed = { openSettingsDirectly.value = false },
-                    onAppEnabledChanged = { enabled, isSettingsTab ->
-                        updateRecentsExclusion(
-                            excludeFromRecents = enabled,
-                            recreateIfExposed = enabled,
-                            openSettings = isSettingsTab
-                        )
+                    onAppEnabledChanged = { enabled, _ ->
+                        updateRecentsExclusion(enabled)
                     },
                     onRequestGithubPermissions = { requestGithubStoragePermission() },
                     onOpenLegacyUi = {
@@ -195,50 +186,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun updateRecentsExclusion(
-        excludeFromRecents: Boolean,
-        recreateIfExposed: Boolean = false,
-        openSettings: Boolean = false
-    ) {
+    private fun updateRecentsExclusion(excludeFromRecents: Boolean) {
         val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return
-        if (!excludeFromRecents) {
-            hasBeenExposedToRecents = true
-            am.appTasks.forEach { task ->
-                task.setExcludeFromRecents(false)
-            }
-            return
-        }
         am.appTasks.forEach { task ->
-            task.setExcludeFromRecents(true)
-        }
-        // Once a task has been exposed to Recents (isExcluded = false), Android 13's
-        // RecentTasks and OnyxRecentsActivity keep that taskId in the visible Recents list
-        // even after setExcludeFromRecents(true). Synchronously removing the exposed task
-        // and launching a fresh excluded task evicts it immediately upon toggling ON.
-        if (recreateIfExposed && hasBeenExposedToRecents) {
-            hasBeenExposedToRecents = false
-            val restartIntent = Intent(this, MainActivity::class.java).apply {
-                if (openSettings) {
-                    action = ACTION_OPEN_SETTINGS
-                } else {
-                    action = Intent.ACTION_MAIN
-                    addCategory(Intent.CATEGORY_LAUNCHER)
-                }
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
-                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or
-                        Intent.FLAG_ACTIVITY_NO_ANIMATION
-                )
-            }
-            am.appTasks.forEach { task ->
-                try {
-                    task.finishAndRemoveTask()
-                } catch (_: Exception) {}
-            }
-            startActivity(restartIntent)
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+            task.setExcludeFromRecents(excludeFromRecents)
         }
     }
 
@@ -252,11 +203,6 @@ class MainActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
         finish()
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(KEY_EXPOSED_TO_RECENTS, hasBeenExposedToRecents)
     }
 
     override fun onResume() {
@@ -550,6 +496,14 @@ fun BooxCoverApp(
         }
     }
 
+    var activeToggleToast by remember { mutableStateOf<Toast?>(null) }
+    val showToggleToast: (String) -> Unit = { message ->
+        activeToggleToast?.cancel()
+        activeToggleToast = Toast.makeText(localizedContext, message, Toast.LENGTH_SHORT).also {
+            it.show()
+        }
+    }
+
     val onToggleAppEnabled: (Boolean) -> Unit = { enable ->
         syncPrefs.isAppEnabled = enable
         isAppEnabled = enable
@@ -557,18 +511,10 @@ fun BooxCoverApp(
             if (isAutoSyncEnabled && autoSyncController.isSupported && !autoSyncController.isRunning) {
                 autoSyncController.start()
             }
-            Toast.makeText(
-                localizedContext,
-                localizedContext.getString(R.string.toast_app_enabled),
-                Toast.LENGTH_SHORT
-            ).show()
+            showToggleToast(localizedContext.getString(R.string.toast_app_enabled))
         } else {
             autoSyncController.pause()
-            Toast.makeText(
-                localizedContext,
-                localizedContext.getString(R.string.toast_app_disabled),
-                Toast.LENGTH_SHORT
-            ).show()
+            showToggleToast(localizedContext.getString(R.string.toast_app_disabled))
         }
         onAppEnabledChanged(enable, selectedTab == BooxCoverTab.SETTINGS)
     }
@@ -586,16 +532,12 @@ fun BooxCoverApp(
                 val msg = localizedContext.getString(
                     if (isAppEnabled) R.string.toast_autosync_enabled else R.string.toast_autosync_enabled_paused
                 )
-                Toast.makeText(localizedContext, msg, Toast.LENGTH_SHORT).show()
+                showToggleToast(msg)
             }
         } else {
             autoSyncController.stop()
             isAutoSyncEnabled = false
-            Toast.makeText(
-                localizedContext,
-                localizedContext.getString(R.string.toast_autosync_disabled),
-                Toast.LENGTH_SHORT
-            ).show()
+            showToggleToast(localizedContext.getString(R.string.toast_autosync_disabled))
         }
     }
 

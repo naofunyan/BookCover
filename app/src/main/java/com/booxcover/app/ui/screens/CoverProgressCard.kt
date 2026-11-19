@@ -60,6 +60,7 @@ import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.BrutalistActionButton
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkDarkGray
 import com.booxcover.app.ui.theme.EinkWhite
@@ -347,7 +348,7 @@ private fun ProgressStylePickerDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(EinkBlack)
+                        .background(EinkWhite)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -355,36 +356,48 @@ private fun ProgressStylePickerDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.progress_style_label),
-                            color = EinkWhite,
+                            color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            fontSize = 15.sp,
                             letterSpacing = 0.6.sp
                         )
                         Text(
                             text = stringResource(R.string.progress_style_modal_subtitle),
-                            color = EinkWhite,
+                            color = EinkDarkGray,
                             fontFamily = AtkinsonHyperlegible,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             letterSpacing = 0.3.sp
                         )
                     }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
-                            .border(1.5.dp, EinkWhite, RectangleShape)
+                            .size(32.dp)
+                            .background(EinkWhite, RectangleShape)
+                            .border(2.dp, EinkBlack, RectangleShape)
                             .clickable(onClick = onDismiss),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "×",
-                            color = EinkWhite,
-                            fontFamily = AtkinsonHyperlegible,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
+                        Canvas(modifier = Modifier.size(12.dp)) {
+                            val strokePx = 2.dp.toPx()
+                            drawLine(
+                                color = EinkBlack,
+                                start = Offset(0f, 0f),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = strokePx
+                            )
+                            drawLine(
+                                color = EinkBlack,
+                                start = Offset(size.width, 0f),
+                                end = Offset(0f, size.height),
+                                strokeWidth = strokePx
+                            )
+                        }
                     }
                 }
+
+                HorizontalDivider(thickness = 2.dp, color = EinkBlack)
 
                 val rows = ProgressOverlayStyle.entries.chunked(2)
                 Column(
@@ -405,60 +418,83 @@ private fun ProgressStylePickerDialog(
                             rowItems.forEach { style ->
                                 val idx = ProgressOverlayStyle.entries.indexOf(style)
                                 val isActive = style == selectedStyle
-                                val cardBg = if (isActive) EinkBlack else EinkWhite
-                                val cardFg = if (isActive) EinkWhite else EinkBlack
-                                val subFg = if (isActive) EinkWhite else EinkBlack
-                                val tag = if (isActive) {
-                                    stringResource(R.string.progress_style_active_badge)
-                                } else {
-                                    stringResource(R.string.progress_style_index_badge, idx + 1)
-                                }
+                                val cardBg = EinkWhite
 
-                                Column(
+                                Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
-                                        .border(2.dp, EinkBlack, RectangleShape)
-                                        .background(cardBg)
-                                        .clickable { onSelectStyle(style) }
-                                        .padding(11.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        .padding(end = 2.dp, bottom = 2.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.Top
+                                    Box(
+                                        modifier = Modifier
+                                            .matchParentSize()
+                                            .offset(x = 2.dp, y = 2.dp)
+                                            .background(EinkBlack, RectangleShape)
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .fillMaxHeight()
+                                            .border(2.dp, EinkBlack, RectangleShape)
+                                            .background(cardBg)
+                                            .clickable { onSelectStyle(style) }
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        ProgressStyleWireframeIcon(
-                                            style = style,
-                                            tint = cardFg,
-                                            modifier = Modifier.size(width = 20.dp, height = 24.dp)
-                                        )
-                                        Text(
-                                            text = tag,
-                                            color = subFg,
-                                            fontFamily = AtkinsonHyperlegible,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp,
-                                            letterSpacing = 0.4.sp
-                                        )
-                                    }
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = stringResource(style.displayNameRes),
-                                            color = cardFg,
-                                            fontFamily = AtkinsonHyperlegible,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            letterSpacing = 0.4.sp
-                                        )
-                                        Text(
-                                            text = stringResource(style.descriptionRes),
-                                            color = subFg,
-                                            fontFamily = AtkinsonHyperlegible,
-                                            fontSize = 11.sp,
-                                            lineHeight = 14.sp
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            ProgressStyleWireframeIcon(
+                                                style = style,
+                                                tint = EinkBlack,
+                                                modifier = Modifier.size(width = 20.dp, height = 24.dp)
+                                            )
+                                            if (isActive) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .background(EinkBlack, RectangleShape)
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.progress_style_active_badge),
+                                                        color = EinkWhite,
+                                                        fontFamily = AtkinsonHyperlegible,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 11.sp,
+                                                        letterSpacing = 0.4.sp
+                                                    )
+                                                }
+                                            } else {
+                                                Text(
+                                                    text = stringResource(R.string.progress_style_index_badge, idx + 1),
+                                                    color = EinkDarkGray,
+                                                    fontFamily = AtkinsonHyperlegible,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp,
+                                                    letterSpacing = 0.4.sp
+                                                )
+                                            }
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                text = stringResource(style.displayNameRes),
+                                                color = EinkBlack,
+                                                fontFamily = AtkinsonHyperlegible,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp,
+                                                letterSpacing = 0.4.sp
+                                            )
+                                            Text(
+                                                text = stringResource(style.descriptionRes),
+                                                color = EinkBlack,
+                                                fontFamily = AtkinsonHyperlegible,
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -483,25 +519,16 @@ private fun ProgressStylePickerDialog(
                         text = stringResource(R.string.progress_style_modal_hint),
                         color = EinkBlack,
                         fontFamily = AtkinsonHyperlegible,
-                        fontSize = 11.sp,
-                        letterSpacing = 0.3.sp
+                        fontSize = 12.sp,
+                        letterSpacing = 0.3.sp,
+                        modifier = Modifier.weight(1f)
                     )
-                    Box(
-                        modifier = Modifier
-                            .border(2.dp, EinkBlack, RectangleShape)
-                            .background(EinkWhite)
-                            .clickable(onClick = onDismiss)
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.common_close),
-                            color = EinkBlack,
-                            fontFamily = AtkinsonHyperlegible,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.4.sp
-                        )
-                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    BrutalistActionButton(
+                        text = stringResource(R.string.common_close),
+                        isInverted = false,
+                        onClick = onDismiss
+                    )
                 }
             }
         }
