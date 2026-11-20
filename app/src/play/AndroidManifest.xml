@@ -1,16 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Anonymous crash reporting via Sentry (optional, user-toggleable in Settings) -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application>
+        <!-- Controlled manually via BooxCoverApplication & Settings Crash Reporting toggle -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
         <!-- Play-compliant background NeoReader observer via OS JobScheduler TriggerContentUri -->
+        <!--suppress AndroidDomInspection -->
         <service
             android:name=".service.ContentTriggerSyncJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 
         <!-- Re-arms TriggerContentUri JobScheduler job after reboot or app update (no FGS started) -->
+        <!--suppress AndroidDomInspection -->
         <receiver
             android:name=".service.BootCompletedReceiver"
             android:exported="true">

@@ -121,6 +121,8 @@ jobs:
           retention-days: 7
 
       - name: Build Release Binaries (APKs & Play AAB)
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: ./gradlew assembleGithubRelease assemblePlayRelease bundlePlayRelease
 
       - name: Package & Stage Release Artifacts

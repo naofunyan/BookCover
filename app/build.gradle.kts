@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -11,8 +13,20 @@ android {
         applicationId = "com.booxcover.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.7.0-alpha"
+        versionCode = 8
+        versionName = "0.8.0-alpha"
+
+        val localProps = Properties().apply {
+            val f = rootProject.file("local.properties")
+            if (f.exists()) f.inputStream().use { load(it) }
+        }
+        val sentryDsn = (
+            System.getenv("SENTRY_DSN")
+                ?: (project.findProperty("SENTRY_DSN") as? String)
+                ?: localProps.getProperty("SENTRY_DSN")
+                ?: ""
+        ).trim().replace("\"", "\\\"")
+        buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
     }
 
     flavorDimensions += "distribution"
@@ -33,6 +47,14 @@ android {
     }
 
     sourceSets {
+        named("github") {
+            java.directories.add("src/sentry/java")
+            kotlin.directories.add("src/sentry/java")
+        }
+        named("play") {
+            java.directories.add("src/sentry/java")
+            kotlin.directories.add("src/sentry/java")
+        }
         named("fdroid") {
             java.directories.add("src/github/java")
             kotlin.directories.add("src/github/java")
@@ -105,6 +127,9 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.documentfile)
     implementation(libs.kotlinx.coroutines.android)
+
+    "githubImplementation"(libs.sentry.android)
+    "playImplementation"(libs.sentry.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

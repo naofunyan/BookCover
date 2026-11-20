@@ -127,6 +127,14 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 DISCLAIMER
 THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED."""
 
+private const val MIT_LICENSE_TEXT = """MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT."""
+
 private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
     OpenSourceLibraryEntry(
         name = "Activity Compose",
@@ -140,15 +148,26 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
         licenseText = APACHE_2_0_LICENSE_TEXT
     ),
     OpenSourceLibraryEntry(
-        name = "Atkinson Hyperlegible",
-        version = "1.0",
-        author = "Braille Institute",
+        name = "Google Sans Flex",
+        version = "Variable",
+        author = "Google LLC",
         license = "SIL Open Font License 1.1",
-        summaryRes = R.string.settings_license_summary_atkinson,
-        sourceUrl = "https://github.com/googlefonts/atkinson-hyperlegible",
-        websiteUrl = "https://brailleinstitute.org/freefont",
+        summaryRes = R.string.settings_license_summary_google_sans_flex,
+        sourceUrl = "https://github.com/google/fonts/tree/main/ofl/googlesansflex",
+        websiteUrl = "https://fonts.google.com/specimen/Google+Sans+Flex",
         licenseUrl = "https://openfontlicense.org/",
         licenseText = SIL_OFL_1_1_LICENSE_TEXT
+    ),
+    OpenSourceLibraryEntry(
+        name = "Sentry Android SDK",
+        version = "8.65.0",
+        author = "Functional Software, Inc. (Sentry)",
+        license = "MIT License",
+        summaryRes = R.string.settings_license_summary_sentry,
+        sourceUrl = "https://github.com/getsentry/sentry-java",
+        websiteUrl = "https://sentry.io/",
+        licenseUrl = "https://opensource.org/license/mit",
+        licenseText = MIT_LICENSE_TEXT
     ),
     OpenSourceLibraryEntry(
         name = "Core KTX",
@@ -1213,6 +1232,27 @@ private fun HelpUpdatesAndAboutCategory(
         }
 
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+
+        if (state.isCrashReportingSupported) {
+            SettingsActionRow(
+                title = stringResource(R.string.settings_crash_reporting_title),
+                description = stringResource(
+                    if (state.isCrashReportingEnabled) {
+                        R.string.settings_crash_reporting_desc_on
+                    } else {
+                        R.string.settings_crash_reporting_desc_off
+                    }
+                ),
+                buttonText = stringResource(
+                    if (state.isCrashReportingEnabled) R.string.common_on else R.string.common_off
+                ),
+                buttonInverted = state.isCrashReportingEnabled,
+                onButtonClick = {
+                    callbacks.onToggleCrashReporting(!state.isCrashReportingEnabled)
+                }
+            )
+            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+        }
 
         // 2x2 Documentation & Legal Grid
         val openActionLabel = stringResource(R.string.common_open)

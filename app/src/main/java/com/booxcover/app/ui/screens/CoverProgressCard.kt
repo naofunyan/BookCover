@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -327,7 +330,13 @@ private fun ProgressStylePickerDialog(
     onSelectStyle: (ProgressOverlayStyle) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val localizedContext = LocalContext.current
+    val localizedConfig = LocalConfiguration.current
     Dialog(onDismissRequest = onDismiss) {
+        CompositionLocalProvider(
+            LocalContext provides localizedContext,
+            LocalConfiguration provides localizedConfig
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -532,6 +541,7 @@ private fun ProgressStylePickerDialog(
                 }
             }
         }
+        }
     }
 }
 
@@ -727,6 +737,7 @@ private fun ProgressPositionDropdownSection(
 
             if (showMenu) {
                 val menuWidthDp = with(density) { triggerWidthPx.toDp() }
+                val optionLabels = options.map { stringResource(it.displayNameRes) }
                 Popup(
                     popupPositionProvider = upwardProvider,
                     onDismissRequest = { showMenu = false },
@@ -785,7 +796,7 @@ private fun ProgressPositionDropdownSection(
                                             modifier = Modifier.size(width = 16.dp, height = 20.dp)
                                         )
                                         Text(
-                                            text = stringResource(opt.displayNameRes),
+                                            text = optionLabels[idx],
                                             color = rowFg,
                                             fontFamily = AtkinsonHyperlegible,
                                             fontWeight = FontWeight.Bold,
@@ -833,12 +844,21 @@ private fun ProgressPositionWireframeIcon(
         )
         when (style) {
             ProgressOverlayStyle.EDGE_BAR -> {
-                val y = if (position == ProgressOverlayPosition.TOP) size.height * 0.12f else size.height * 0.77f
-                drawRect(
-                    color = tint,
-                    topLeft = Offset(size.width * 0.15f, y),
-                    size = Size(size.width * 0.70f, size.height * 0.11f)
-                )
+                if (position == ProgressOverlayPosition.LEFT || position == ProgressOverlayPosition.RIGHT) {
+                    val x = if (position == ProgressOverlayPosition.LEFT) size.width * 0.12f else size.width * 0.77f
+                    drawRect(
+                        color = tint,
+                        topLeft = Offset(x, size.height * 0.15f),
+                        size = Size(size.width * 0.11f, size.height * 0.70f)
+                    )
+                } else {
+                    val y = if (position == ProgressOverlayPosition.TOP) size.height * 0.12f else size.height * 0.77f
+                    drawRect(
+                        color = tint,
+                        topLeft = Offset(size.width * 0.15f, y),
+                        size = Size(size.width * 0.70f, size.height * 0.11f)
+                    )
+                }
             }
             ProgressOverlayStyle.FOOTER -> {
                 val y = if (position == ProgressOverlayPosition.TOP) half else size.height * 0.72f

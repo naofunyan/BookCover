@@ -15,11 +15,12 @@ BooxCover queries the on-device Onyx NeoReader ContentProvider (`com.onyx.conten
 All cover extraction (EPUB, PDF, CBZ), E-Ink canvas scaling, dithering, and reading progress overlays are processed 100% locally in device memory. Your books, reading logs, and custom fallback wallpapers are never uploaded or transmitted externally.
 
 ## 4. Network Access by Distribution
-- **Google Play & F-Droid distributions:** Do not request the `android.permission.INTERNET` permission and are technically incapable of making network connections.
-- **GitHub distribution:** Requests `android.permission.INTERNET` exclusively for the manual **CHECK UPDATE** action in Settings. Tapping this button queries the public GitHub Releases API (`api.github.com/repos/naofunyan/BooxCover/releases`). While BooxCover collects no data from this request, standard network metadata (such as your IP address and User-Agent) is transmitted directly to GitHub, Inc. and is governed by the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **F-Droid distribution:** Does not request the `android.permission.INTERNET` permission and is technically incapable of making network connections.
+- **Google Play & GitHub distributions:** Request `android.permission.INTERNET` for anonymous crash reporting via Sentry (enabled by default; can be turned off anytime in **Settings → Crash Reporting**).
+- **GitHub distribution (updates):** Also uses `INTERNET` for the manual **CHECK UPDATE** action in Settings, querying the public GitHub Releases API (`api.github.com/repos/naofunyan/BooxCover/releases`). Standard network metadata (such as your IP address and User-Agent) is transmitted directly to GitHub, Inc. under the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
-## 5. Zero Third-Party Tracking or Analytics
-BooxCover contains no advertising SDKs, no telemetry services, no crash-reporting trackers, and no user profiling identifiers.
+## 5. Crash Reporting & Zero Analytics
+BooxCover contains no advertising SDKs, no usage analytics, and no user profiling identifiers. When Crash Reporting is enabled on Google Play or GitHub builds, only unexpected crash stack traces and basic device/app version metadata are sent to Sentry; performance tracing (`tracesSampleRate = 0.0`), PII defaults (`sendDefaultPii = false`), screenshots, and local book file paths/titles are disabled or scrubbed before sending.
 
 ## 6. Data Retention & Deletion
 - **Internal App Data:** App settings, granted SAF URI permissions, per-book crop offsets, and cached cover previews are stored solely in local Android `SharedPreferences` and app-private cache storage. Clearing app data or uninstalling BooxCover permanently deletes these records.

@@ -47,7 +47,9 @@ data class BooxCoverUiState(
     val grantedBookFolders: List<SafGrantedFolder> = emptyList(),
     val selectedLanguageCode: String = "EN",
     val appUiScale: Float = 1.0f,
-    val updateCheckState: UpdateCheckState = UpdateCheckState.Idle
+    val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
+    val isCrashReportingSupported: Boolean = false,
+    val isCrashReportingEnabled: Boolean = true
 )
 
 data class BooxCoverCallbacks(
@@ -81,5 +83,6 @@ data class BooxCoverCallbacks(
     val onAppUiScaleChange: (Float) -> Unit = {},
     val onCheckUpdate: () -> Unit = {},
     val onOpenReleaseUrl: (String) -> Unit = {},
+    val onToggleCrashReporting: (Boolean) -> Unit = {},
     val onVersionBadgeTap: () -> Unit
 )

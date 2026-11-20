@@ -152,6 +152,8 @@
     <string name="progress_style_bookmark_desc">Thẻ tiến độ nằm dọc sát mép màn hình</string>
     <string name="progress_pos_top">TRÊN</string>
     <string name="progress_pos_bottom">DƯỚI</string>
+    <string name="progress_pos_left">TRÁI</string>
+    <string name="progress_pos_right">PHẢI</string>
     <string name="progress_pos_top_left">TRÊN TRÁI</string>
     <string name="progress_pos_top_right">TRÊN PHẢI</string>
     <string name="progress_pos_mid_left">GIỮA TRÁI</string>
@@ -305,6 +307,9 @@
     <string name="settings_updates_github_available">CÓ BẢN CẬP NHẬT MỚI - %1$s</string>
     <string name="settings_updates_github_error">KIỂM TRA THẤT BẠI - %1$s</string>
     <string name="settings_btn_check_update">KIỂM TRA CẬP NHẬT</string>
+    <string name="settings_crash_reporting_title">CHIA SẺ NHẬT KÝ SỰ CỐ</string>
+    <string name="settings_crash_reporting_desc_on">Gửi nhật ký sự cố ẩn danh để nhà phát triển khắc phục lỗi. Không thu thập bất kỳ thông tin cá nhân nào.</string>
+    <string name="settings_crash_reporting_desc_off">Đã tắt. Không gửi dữ liệu lỗi ra ngoài.</string>
     <string name="settings_doc_setup_guide">HƯỚNG DẪN THIẾT LẬP</string>
     <string name="settings_doc_faq">HỎI ĐÁP &amp; KHẮC PHỤC LỖI</string>
     <string name="settings_doc_licenses">GIẤY PHÉP MÃ NGUỒN MỞ</string>
@@ -318,7 +323,7 @@
     <string name="settings_license_view">Xem giấy phép</string>
     <string name="settings_license_author_version">%1$s - %2$s</string>
     <string name="settings_license_summary_activity_compose">Tích hợp Jetpack Compose cho Activity trên Android, điều hướng quay lại và trình nhận kết quả.</string>
-    <string name="settings_license_summary_atkinson">Phông chữ dễ đọc thiết kế cho người thị lực kém, rất phù hợp với màn hình E-Ink độ tương phản cao.</string>
+    <string name="settings_license_summary_google_sans_flex">Phông chữ sans-serif biến thiên của Google dùng cho giao diện E-Ink và ảnh bìa kết xuất của BooxCover.</string>
     <string name="settings_license_summary_core_ktx">Các tiện ích mở rộng Kotlin cho API lõi của Android, SharedPreferences và xử lý URI.</string>
     <string name="settings_license_summary_documentfile">Tiện ích Storage Access Framework hỗ trợ duyệt thư mục sách trên bản Play Store.</string>
     <string name="settings_license_summary_compose_bom">Danh mục quản lý (BOM) giúp đồng bộ phiên bản giữa các thư viện Jetpack Compose.</string>
@@ -327,6 +332,7 @@
     <string name="settings_license_summary_kotlin_stdlib">Môi trường chạy Kotlin và bộ API chuẩn cho tập hợp dữ liệu và chuỗi ký tự.</string>
     <string name="settings_license_summary_coroutines">Xử lý bất đồng bộ có cấu trúc và tác vụ đọc/ghi nền phục vụ việc trích xuất, đồng bộ bìa sách.</string>
     <string name="settings_license_summary_lifecycle">Quản lý phạm vi coroutine theo vòng đời ứng dụng và tích hợp trạng thái Compose.</string>
+    <string name="settings_license_summary_sentry">Trình báo cáo lỗi ẩn danh dùng trên bản GitHub và Google Play khi bật Báo cáo lỗi ứng dụng.</string>
 
     <!-- Privacy Policy -->
     <string name="settings_privacy_screen_title">Chính sách quyền riêng tư</string>
@@ -339,9 +345,9 @@
     <string name="privacy_q3">3. XỬ LÝ HÌNH ẢNH TRỰC TIẾP TRÊN THIẾT BỊ</string>
     <string name="privacy_a3" formatted="false">Toàn bộ quá trình trích xuất bìa sách (EPUB, PDF, CBZ), căn chỉnh tỷ lệ khung hình E-Ink, phối điểm ảnh (dithering) và ghép lớp hiển thị tiến độ đọc đều được xử lý 100% cục bộ trong bộ nhớ máy. Sách, nhật ký đọc và ảnh nền thay thế tùy chỉnh của bạn không bao giờ bị tải lên hay gửi ra bên ngoài.</string>
     <string name="privacy_q4">4. QUYỀN TRUY CẬP MẠNG THEO TỪNG BẢN PHÁT HÀNH</string>
-    <string name="privacy_a4">Bản Google Play và F-Droid không yêu cầu quyền android.permission.INTERNET nên về mặt kỹ thuật không thể kết nối mạng. Bản GitHub chỉ yêu cầu quyền android.permission.INTERNET cho duy nhất thao tác KIỂM TRA CẬP NHẬT thủ công trong phần Cài đặt. Khi bạn nhấn nút này, ứng dụng sẽ gửi yêu cầu tới GitHub Releases API công khai (api.github.com/repos/naofunyan/BooxCover/releases). Dù BooxCover không thu thập dữ liệu từ yêu cầu này, các thông tin kết nối tiêu chuẩn (như địa chỉ IP và User-Agent) vẫn được gửi trực tiếp tới GitHub, Inc. theo Chính sách quyền riêng tư của GitHub.</string>
-    <string name="privacy_q5">5. KHÔNG THEO DÕI HAY PHÂN TÍCH TỪ BÊN THỨ BA</string>
-    <string name="privacy_a5">BooxCover không tích hợp SDK quảng cáo, không dùng dịch vụ thu thập dữ liệu từ xa (telemetry), không gắn trình báo lỗi tự động (crash-reporting) và không sử dụng mã định danh để lập hồ sơ người dùng.</string>
+    <string name="privacy_a4">Bản F-Droid không yêu cầu quyền android.permission.INTERNET nên về mặt kỹ thuật không thể kết nối mạng. Bản Google Play và GitHub yêu cầu quyền android.permission.INTERNET để gửi báo cáo lỗi ẩn danh qua Sentry (bật mặc định; có thể tắt bất cứ lúc nào trong Cài đặt → Báo cáo lỗi ứng dụng). Bản GitHub cũng sử dụng quyền này cho thao tác KIỂM TRA CẬP NHẬT thủ công tới GitHub Releases API công khai (api.github.com/repos/naofunyan/BooxCover/releases).</string>
+    <string name="privacy_q5">5. BÁO CÁO LỖI &amp; KHÔNG PHÂN TÍCH NGƯỜI DÙNG</string>
+    <string name="privacy_a5">BooxCover không tích hợp SDK quảng cáo, không theo dõi hành vi sử dụng và không dùng mã định danh lập hồ sơ người dùng. Khi bật Báo cáo lỗi trên bản Google Play hoặc GitHub, ứng dụng chỉ gửi dấu vết ngăn xếp (stack trace) khi gặp sự cố kèm thông tin cơ bản về thiết bị/phiên bản ứng dụng tới Sentry; tính năng theo dõi hiệu năng, dữ liệu PII mặc định, ảnh chụp màn hình và đường dẫn/tiêu đề sách cục bộ đều được tắt hoặc lọc bỏ trước khi gửi.</string>
     <string name="privacy_q6">6. LƯU TRỮ &amp; XÓA DỮ LIỆU</string>
     <string name="privacy_a6">Dữ liệu nội bộ ứng dụng: Các cài đặt, quyền URI SAF đã cấp, vị trí căn cắt của từng cuốn sách và ảnh bìa xem trước lưu tạm chỉ được giữ cục bộ trong Android SharedPreferences và bộ nhớ đệm riêng của ứng dụng. Khi bạn xóa dữ liệu ứng dụng hoặc gỡ cài đặt BooxCover, toàn bộ các bản ghi này sẽ bị xóa vĩnh viễn.\n\nẢnh màn hình chờ đã xuất: Tệp Pictures/cover.png được lưu vào bộ nhớ dùng chung của thiết bị để màn hình chờ hệ thống Onyx có thể đọc được. Tệp này sẽ vẫn nằm trong thư mục Pictures sau khi bạn gỡ cài đặt ứng dụng cho đến khi bạn tự xóa hoặc ghi đè.</string>
     <string name="privacy_q7">7. QUYỀN RIÊNG TƯ CỦA TRẺ EM</string>
@@ -385,6 +391,8 @@
     <string name="toast_app_enabled">Đã bật BooxCover</string>
     <string name="toast_app_disabled">Đã tắt BooxCover</string>
     <string name="toast_autosync_disabled">Đã tắt tự động đồng bộ nền</string>
+    <string name="toast_crash_reporting_enabled">Đã bật chia sẻ nhật ký sự cố</string>
+    <string name="toast_crash_reporting_disabled">Đã tắt chia sẻ nhật ký sự cố</string>
     <string name="sync_toast_mode_fit">Hiện trọn bìa</string>
     <string name="sync_toast_mode_fill">Tràn màn hình</string>
     <string name="sync_toast_pos_top">Trên</string>

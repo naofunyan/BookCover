@@ -64,6 +64,7 @@ import com.booxcover.app.storage.SafStorageAccessor
 import com.booxcover.app.storage.StorageAccessor
 import com.booxcover.app.storage.StorageAccessorFactory
 import com.booxcover.app.telemetry.BatterySessionMonitor
+import com.booxcover.app.telemetry.CrashReporter
 import com.booxcover.app.ui.components.BooxCoverBottomBar
 import com.booxcover.app.ui.components.BooxCoverTab
 import com.booxcover.app.ui.components.BooxCoverTopBar
@@ -341,6 +342,7 @@ fun BooxCoverApp(
         mutableStateOf(syncPrefs.isNaviBallQuickSyncEnabled)
     }
     var isQuickTileAdded by remember { mutableStateOf(syncPrefs.isQuickTileAdded) }
+    var isCrashReportingEnabled by remember { mutableStateOf(syncPrefs.isCrashReportingEnabled) }
     var updateCheckState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
     var starterThumbnail by remember { mutableStateOf<Bitmap?>(null) }
     var wallpaperSignalState by rememberSaveable { mutableStateOf(WallpaperSignalState.IDLE) }
@@ -1050,7 +1052,9 @@ fun BooxCoverApp(
         grantedBookFolders = grantedBookFolders,
         selectedLanguageCode = selectedLanguageCode,
         appUiScale = appUiScale,
-        updateCheckState = updateCheckState
+        updateCheckState = updateCheckState,
+        isCrashReportingSupported = CrashReporter.isSupported,
+        isCrashReportingEnabled = isCrashReportingEnabled
     )
 
     val callbacks = BooxCoverCallbacks(
@@ -1179,6 +1183,17 @@ fun BooxCoverApp(
         },
         onToggleAppEnabled = onToggleAppEnabled,
         onToggleAutoSync = onToggleAutoSync,
+        onToggleCrashReporting = { enable ->
+            syncPrefs.isCrashReportingEnabled = enable
+            isCrashReportingEnabled = enable
+            CrashReporter.syncEnabledState(baseContext, enable)
+            showToggleToast(
+                localizedContext.getString(
+                    if (enable) R.string.toast_crash_reporting_enabled
+                    else R.string.toast_crash_reporting_disabled
+                )
+            )
+        },
         onAddQuickTile = {
             BooxOptimizationLauncher.requestAddQuickSettingsTile(localizedContext) { success, msg ->
                 if (success) {

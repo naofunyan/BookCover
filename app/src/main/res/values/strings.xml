@@ -152,6 +152,8 @@
     <string name="progress_style_bookmark_desc">Vertical progress ribbon pinned to the edge</string>
     <string name="progress_pos_top">TOP</string>
     <string name="progress_pos_bottom">BOTTOM</string>
+    <string name="progress_pos_left">LEFT</string>
+    <string name="progress_pos_right">RIGHT</string>
     <string name="progress_pos_top_left">TOP LEFT</string>
     <string name="progress_pos_top_right">TOP RIGHT</string>
     <string name="progress_pos_mid_left">MID LEFT</string>
@@ -305,6 +307,9 @@
     <string name="settings_updates_github_available">UPDATE AVAILABLE - %1$s</string>
     <string name="settings_updates_github_error">CHECK FAILED - %1$s</string>
     <string name="settings_btn_check_update">CHECK FOR UPDATES</string>
+    <string name="settings_crash_reporting_title">SHARE CRASH LOGS</string>
+    <string name="settings_crash_reporting_desc_on">Shares anonymous crash logs with the developer to help fix bugs. Never includes your personal data.</string>
+    <string name="settings_crash_reporting_desc_off">Off. No crash logs leave your device.</string>
     <string name="settings_doc_setup_guide">SETUP GUIDE</string>
     <string name="settings_doc_faq">FAQ &amp; TROUBLESHOOTING</string>
     <string name="settings_doc_licenses">OPEN-SOURCE LICENSE</string>
@@ -318,7 +323,7 @@
     <string name="settings_license_view">View license</string>
     <string name="settings_license_author_version">%1$s - %2$s</string>
     <string name="settings_license_summary_activity_compose">Jetpack Compose integration for Android activities, back navigation, and result launchers.</string>
-    <string name="settings_license_summary_atkinson">High-legibility typeface designed for low-vision readers, ideal for high-contrast E-Ink screens.</string>
+    <string name="settings_license_summary_google_sans_flex">Variable geometric sans-serif typeface by Google used across BooxCover\'s E-Ink UI and rendered covers.</string>
     <string name="settings_license_summary_core_ktx">Kotlin extensions for core Android APIs, SharedPreferences, and URI utilities.</string>
     <string name="settings_license_summary_documentfile">Storage Access Framework utilities for browsing book folders in the Play Store build.</string>
     <string name="settings_license_summary_compose_bom">Bill of Materials (BOM) that keeps Jetpack Compose library versions aligned</string>
@@ -327,6 +332,7 @@
     <string name="settings_license_summary_kotlin_stdlib">Kotlin language runtime and standard APIs for collections and strings.</string>
     <string name="settings_license_summary_coroutines">Structured concurrency and background I/O for cover extraction and syncing.</string>
     <string name="settings_license_summary_lifecycle">Lifecycle-aware coroutine scopes and Compose state integration.</string>
+    <string name="settings_license_summary_sentry">Anonymous crash reporting client used on GitHub and Play builds when Crash Reporting is enabled.</string>
 
     <!-- Privacy Policy -->
     <string name="settings_privacy_screen_title">Privacy policy</string>
@@ -339,9 +345,9 @@
     <string name="privacy_q3">3. ON-DEVICE IMAGE PROCESSING</string>
     <string name="privacy_a3" formatted="false">All cover extraction (EPUB, PDF, CBZ), E-Ink canvas scaling, dithering, and reading progress overlays are processed 100% locally in device memory. Your books, reading logs, and custom fallback wallpapers are never uploaded or transmitted externally.</string>
     <string name="privacy_q4">4. NETWORK ACCESS BY DISTRIBUTION</string>
-    <string name="privacy_a4">Google Play and F-Droid distributions do not request the android.permission.INTERNET permission and are technically incapable of making network connections. The GitHub distribution requests android.permission.INTERNET exclusively for the manual CHECK UPDATE action in Settings. Tapping this button queries the public GitHub Releases API (api.github.com/repos/naofunyan/BooxCover/releases). While BooxCover collects no data from this request, standard network metadata (such as your IP address and User-Agent) is transmitted directly to GitHub, Inc. under the GitHub Privacy Statement.</string>
-    <string name="privacy_q5">5. ZERO THIRD-PARTY TRACKING OR ANALYTICS</string>
-    <string name="privacy_a5">BooxCover contains no advertising SDKs, no telemetry services, no crash-reporting trackers, and no user profiling identifiers.</string>
+    <string name="privacy_a4">The F-Droid distribution does not request android.permission.INTERNET and is technically incapable of making network connections. Google Play and GitHub distributions request android.permission.INTERNET for anonymous crash reporting via Sentry (enabled by default; can be turned off anytime in Settings → Crash Reporting). The GitHub distribution also uses it for the manual CHECK UPDATE action in Settings, which queries the public GitHub Releases API (api.github.com/repos/naofunyan/BooxCover/releases).</string>
+    <string name="privacy_q5">5. CRASH REPORTING &amp; ZERO ANALYTICS</string>
+    <string name="privacy_a5">BooxCover contains no advertising SDKs, no usage analytics, and no user profiling identifiers. When Crash Reporting is enabled on Google Play or GitHub builds, only unexpected crash stack traces and basic device/app version metadata are sent to Sentry; performance tracing, PII defaults, screenshots, and local book file paths/titles are disabled or scrubbed before sending.</string>
     <string name="privacy_q6">6. DATA RETENTION &amp; DELETION</string>
     <string name="privacy_a6">Internal App Data: App settings, granted SAF URI permissions, per-book crop offsets, and cached cover previews are stored solely in local Android SharedPreferences and app-private cache storage. Clearing app data or uninstalling BooxCover permanently deletes these records.\n\nExported Standby Image: The generated Pictures/cover.png file is saved to your device\’s shared storage so the Onyx system standby screen can read it. This file remains in your Pictures directory after uninstallation until you manually delete or overwrite it.</string>
     <string name="privacy_q7">7. CHILDREN\’S PRIVACY</string>
@@ -385,6 +391,8 @@
     <string name="toast_app_enabled">BooxCover turned on</string>
     <string name="toast_app_disabled">BooxCover turned off</string>
     <string name="toast_autosync_disabled">Background auto-sync turned off</string>
+    <string name="toast_crash_reporting_enabled">Crash log sharing turned on</string>
+    <string name="toast_crash_reporting_disabled">Crash log sharing turned off</string>
     <string name="sync_toast_mode_fit">Fit Cover</string>
     <string name="sync_toast_mode_fill">Fill</string>
     <string name="sync_toast_pos_top">Top</string>

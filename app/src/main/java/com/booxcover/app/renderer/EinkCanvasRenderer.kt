@@ -559,23 +559,34 @@ object EinkCanvasRenderer {
 
         when (style) {
             ProgressOverlayStyle.EDGE_BAR -> {
-                val barH = (h * 0.012f).coerceAtLeast(10f)
-                val isTop = position == ProgressOverlayPosition.TOP
-                val top = if (isTop) 0f else h - barH
-                val bottom = if (isTop) barH else h
-                canvas.drawRect(0f, top, w, bottom, fillWhite)
-                canvas.drawRect(0f, top, w * fraction, bottom, fillBlack)
-                val borderY = if (isTop) bottom - stroke / 2f else top + stroke / 2f
-                canvas.drawLine(0f, borderY, w, borderY, borderBlack)
+                if (position == ProgressOverlayPosition.LEFT || position == ProgressOverlayPosition.RIGHT) {
+                    val barW = (w * 0.018f).coerceAtLeast(16f)
+                    val isLeft = position == ProgressOverlayPosition.LEFT
+                    val left = if (isLeft) 0f else w - barW
+                    val right = if (isLeft) barW else w
+                    canvas.drawRect(left, 0f, right, h, fillWhite)
+                    canvas.drawRect(left, h * (1f - fraction), right, h, fillBlack)
+                    val borderX = if (isLeft) right - stroke / 2f else left + stroke / 2f
+                    canvas.drawLine(borderX, 0f, borderX, h, borderBlack)
+                } else {
+                    val barH = (h * 0.018f).coerceAtLeast(16f)
+                    val isTop = position == ProgressOverlayPosition.TOP
+                    val top = if (isTop) 0f else h - barH
+                    val bottom = if (isTop) barH else h
+                    canvas.drawRect(0f, top, w, bottom, fillWhite)
+                    canvas.drawRect(0f, top, w * fraction, bottom, fillBlack)
+                    val borderY = if (isTop) bottom - stroke / 2f else top + stroke / 2f
+                    canvas.drawLine(0f, borderY, w, borderY, borderBlack)
+                }
             }
             ProgressOverlayStyle.CORNER_PILL -> {
                 val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.BLACK
-                    textSize = unit * 0.032f
+                    textSize = unit * 0.038f
                     typeface = typefaceMonoBold
                 }
-                val padX = unit * 0.022f
-                val padY = unit * 0.012f
+                val padX = unit * 0.028f
+                val padY = unit * 0.016f
                 val margin = unit * 0.035f
                 val textBounds = Rect()
                 textPaint.getTextBounds(label, 0, label.length, textBounds)
@@ -611,7 +622,7 @@ object EinkCanvasRenderer {
                 canvas.drawText(label, textX, textY, textPaint)
             }
             ProgressOverlayStyle.FOOTER -> {
-                val footerH = (h * 0.038f).coerceAtLeast(36f)
+                val footerH = (h * 0.046f).coerceAtLeast(44f)
                 val isTop = position == ProgressOverlayPosition.TOP
                 val top = if (isTop) 0f else h - footerH
                 val bottom = if (isTop) footerH else h
@@ -621,7 +632,7 @@ object EinkCanvasRenderer {
 
                 val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.BLACK
-                    textSize = unit * 0.028f
+                    textSize = unit * 0.033f
                     typeface = typefaceMonoBold
                 }
                 val padX = unit * 0.035f
@@ -636,7 +647,7 @@ object EinkCanvasRenderer {
                 val trackRight = textX - gap
                 val trackLeft = padX
                 if (trackRight > trackLeft + unit * 0.05f) {
-                    val trackH = (unit * 0.011f).coerceAtLeast(8f)
+                    val trackH = (unit * 0.015f).coerceAtLeast(12f)
                     val trackTop = top + (footerH - trackH) / 2f
                     val trackBottom = trackTop + trackH
                     canvas.drawRect(trackLeft, trackTop, trackRight, trackBottom, fillWhite)
@@ -653,18 +664,18 @@ object EinkCanvasRenderer {
             ProgressOverlayStyle.BOOKMARK -> {
                 val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.BLACK
-                    textSize = unit * 0.027f
+                    textSize = unit * 0.033f
                     typeface = typefaceMonoBold
                 }
                 val textBounds = Rect()
                 textPaint.getTextBounds(label, 0, label.length, textBounds)
-                val padX = unit * 0.020f
-                val padTop = unit * 0.024f
-                val padBottom = unit * 0.018f
-                val gap = unit * 0.012f
-                val miniBarH = (unit * 0.006f).coerceAtLeast(5f)
+                val padX = unit * 0.026f
+                val padTop = unit * 0.028f
+                val padBottom = unit * 0.022f
+                val gap = unit * 0.015f
+                val miniBarH = (unit * 0.008f).coerceAtLeast(6f)
                 val textWidth = textPaint.measureText(label)
-                val ribbonW = maxOf(unit * 0.088f, textWidth + padX * 2f)
+                val ribbonW = maxOf(unit * 0.108f, textWidth + padX * 2f)
                 val ribbonH = padTop + textBounds.height() + gap + miniBarH + padBottom
                 val isLeft = position == ProgressOverlayPosition.TOP_LEFT
                 val left = if (isLeft) unit * 0.055f else w - unit * 0.055f - ribbonW

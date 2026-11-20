@@ -55,6 +55,8 @@ enum class ProgressFormat {
 enum class ProgressOverlayPosition(@param:StringRes val displayNameRes: Int) {
     TOP(R.string.progress_pos_top),
     BOTTOM(R.string.progress_pos_bottom),
+    LEFT(R.string.progress_pos_left),
+    RIGHT(R.string.progress_pos_right),
     TOP_LEFT(R.string.progress_pos_top_left),
     TOP_RIGHT(R.string.progress_pos_top_right),
     MID_LEFT(R.string.progress_pos_mid_left),
@@ -64,7 +66,7 @@ enum class ProgressOverlayPosition(@param:StringRes val displayNameRes: Int) {
 
     companion object {
         fun optionsFor(style: ProgressOverlayStyle): List<ProgressOverlayPosition> = when (style) {
-            ProgressOverlayStyle.EDGE_BAR,
+            ProgressOverlayStyle.EDGE_BAR -> listOf(TOP, BOTTOM, LEFT, RIGHT)
             ProgressOverlayStyle.FOOTER -> listOf(TOP, BOTTOM)
             ProgressOverlayStyle.BOOKMARK -> listOf(TOP_LEFT, TOP_RIGHT)
             ProgressOverlayStyle.CORNER_PILL -> listOf(
@@ -156,6 +158,7 @@ class SyncPreferences(private val context: Context) {
         const val KEY_SELECTED_LANGUAGE = "selected_language"
         const val KEY_APP_UI_SCALE = "app_ui_scale"
         const val KEY_QUICK_TILE_ADDED = "quick_tile_added"
+        const val KEY_CRASH_REPORTING_ENABLED = "crash_reporting_enabled"
         const val KEY_CACHED_PANEL_WIDTH = "cached_panel_width"
         const val KEY_CACHED_PANEL_HEIGHT = "cached_panel_height"
         const val KEY_DEFAULT_CROP_X = "default_crop_x"
@@ -447,6 +450,12 @@ class SyncPreferences(private val context: Context) {
         get() = prefs.getBoolean(KEY_QUICK_TILE_ADDED, false)
         set(value) {
             prefs.edit { putBoolean(KEY_QUICK_TILE_ADDED, value) }
+        }
+
+    var isCrashReportingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CRASH_REPORTING_ENABLED, true)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_CRASH_REPORTING_ENABLED, value) }
         }
 
     fun setCachedPanelDimensions(width: Int, height: Int) {

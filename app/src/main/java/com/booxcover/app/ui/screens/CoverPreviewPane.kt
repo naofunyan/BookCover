@@ -508,13 +508,22 @@ private fun PreviewCanvasBox(
                         activeProgressPos == ProgressOverlayPosition.BOTTOM_LEFT -> 38.dp
                 state.renderConfig.showProgressOverlay &&
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
-                        activeProgressPos == ProgressOverlayPosition.BOTTOM -> 16.dp
+                        activeProgressPos == ProgressOverlayPosition.BOTTOM -> 20.dp
                 else -> 10.dp
+            }
+            val startOffset = if (
+                state.renderConfig.showProgressOverlay &&
+                state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
+                activeProgressPos == ProgressOverlayPosition.LEFT
+            ) {
+                20.dp
+            } else {
+                10.dp
             }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 10.dp, bottom = bottomOffset)
+                    .padding(start = startOffset, bottom = bottomOffset)
                     .padding(end = 2.dp, bottom = 2.dp)
             ) {
                 Box(
@@ -525,7 +534,7 @@ private fun PreviewCanvasBox(
                 )
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(40.dp)
                         .border(2.dp, EinkBlack, RectangleShape)
                         .background(EinkWhite)
                         .clickable(onClick = onOpenFullscreen),
@@ -535,7 +544,7 @@ private fun PreviewCanvasBox(
                         painter = painterResource(id = R.drawable.ic_fullscreen),
                         contentDescription = stringResource(R.string.preview_fullscreen_cd),
                         tint = EinkBlack,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -754,25 +763,51 @@ private fun ReadingProgressPreviewOverlay(
     Box(modifier = modifier) {
         when (style) {
             ProgressOverlayStyle.EDGE_BAR -> {
-                val isTop = position == ProgressOverlayPosition.TOP
-                Box(
-                    modifier = Modifier
-                        .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .background(EinkWhite)
-                ) {
+                if (position == ProgressOverlayPosition.LEFT || position == ProgressOverlayPosition.RIGHT) {
+                    val isLeft = position == ProgressOverlayPosition.LEFT
                     Box(
                         modifier = Modifier
+                            .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
                             .fillMaxHeight()
-                            .fillMaxWidth(fraction)
-                            .background(EinkBlack)
-                    )
-                    HorizontalDivider(
-                        thickness = 2.dp,
-                        color = EinkBlack,
-                        modifier = Modifier.align(if (isTop) Alignment.BottomCenter else Alignment.TopCenter)
-                    )
+                            .width(12.dp)
+                            .background(EinkWhite)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .fillMaxHeight(fraction)
+                                .background(EinkBlack)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(if (isLeft) Alignment.CenterEnd else Alignment.CenterStart)
+                                .fillMaxHeight()
+                                .width(2.dp)
+                                .background(EinkBlack)
+                        )
+                    }
+                } else {
+                    val isTop = position == ProgressOverlayPosition.TOP
+                    Box(
+                        modifier = Modifier
+                            .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(12.dp)
+                            .background(EinkWhite)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .background(EinkBlack)
+                        )
+                        HorizontalDivider(
+                            thickness = 2.dp,
+                            color = EinkBlack,
+                            modifier = Modifier.align(if (isTop) Alignment.BottomCenter else Alignment.TopCenter)
+                        )
+                    }
                 }
             }
             ProgressOverlayStyle.CORNER_PILL -> {
@@ -799,14 +834,14 @@ private fun ReadingProgressPreviewOverlay(
                         modifier = Modifier
                             .border(2.dp, EinkBlack, RectangleShape)
                             .background(EinkWhite)
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = label,
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             maxLines = 1
                         )
                     }
@@ -826,14 +861,14 @@ private fun ReadingProgressPreviewOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(6.dp)
+                                .height(9.dp)
                                 .border(1.5.dp, EinkBlack, RectangleShape)
                                 .background(EinkWhite)
                         ) {
@@ -849,7 +884,7 @@ private fun ReadingProgressPreviewOverlay(
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1
                         )
                     }
@@ -873,25 +908,25 @@ private fun ReadingProgressPreviewOverlay(
                     )
                     Column(
                         modifier = Modifier
-                            .widthIn(min = 38.dp)
+                            .widthIn(min = 48.dp)
                             .background(EinkWhite)
                             .border(2.dp, EinkBlack, RectangleShape)
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                            .padding(horizontal = 9.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             text = label,
                             color = EinkBlack,
                             fontFamily = AtkinsonHyperlegible,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             maxLines = 1
                         )
                         Box(
                             modifier = Modifier
-                                .width(24.dp)
-                                .height(4.dp)
+                                .width(32.dp)
+                                .height(5.dp)
                                 .border(1.dp, EinkBlack, RectangleShape)
                                 .background(EinkWhite)
                         ) {

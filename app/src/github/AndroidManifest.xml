@@ -33,6 +33,11 @@
         android:requestLegacyExternalStorage="true"
         tools:ignore="MissingApplicationIcon">
 
+        <!-- Controlled manually via BooxCoverApplication & Settings Crash Reporting toggle -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
+
         <!-- Background Auto-Sync Foreground Service (Isolated process so swiping the UI card does not kill the service) -->
         <service
             android:name=".service.CoverSyncService"
