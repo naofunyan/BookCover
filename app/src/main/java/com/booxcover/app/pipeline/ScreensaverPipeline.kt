@@ -47,15 +47,26 @@ data class RenderedScreensaverResult(
     val sourcePreviewBitmap: Bitmap? = null,
     val sourceFileLastModified: Long = 0L,
     val sourceFileSize: Long = 0L,
-    val sourceWallpaperModified: Long = 0L,
     val cropOffsetX: Float = 0.5f,
     val cropOffsetY: Float = 0.5f
+)
+
+data class RenderedCoverMetadata(
+    val sourceFormat: String,
+    val strategyDescription: String,
+    val originalWidth: Int,
+    val originalHeight: Int,
+    val sampleSize: Int,
+    val extractedAuthor: String?,
+    val isFallback: Boolean,
+    val cacheKey: String,
+    val elapsedMs: Long
 )
 
 sealed class ScreensaverSyncOutcome {
     data class Success(
         val book: ActiveBook,
-        val renderedResult: RenderedScreensaverResult,
+        val renderedMetadata: RenderedCoverMetadata,
         val writeResult: ScreensaverWriteResult.Success,
         val isSkipped: Boolean = false
     ) : ScreensaverSyncOutcome()
@@ -72,7 +83,8 @@ sealed class HeadlessSyncResult {
         val book: ActiveBook,
         val elapsedMs: Long,
         val isSkipped: Boolean,
-        val filePath: String
+        val filePath: String,
+        val progressSignature: String? = null
     ) : HeadlessSyncResult()
 
     data class UnchangedUuid(val book: ActiveBook) : HeadlessSyncResult()
@@ -270,7 +282,6 @@ class ScreensaverPipeline(
                     sourcePreviewBitmap = cached.sourcePreviewBitmap,
                     sourceFileLastModified = fileMtime,
                     sourceFileSize = fileLength,
-                    sourceWallpaperModified = wallpaperMtime,
                     cropOffsetX = effectiveCropX,
                     cropOffsetY = effectiveCropY
                 )
@@ -320,7 +331,8 @@ class ScreensaverPipeline(
         forceFallback: Boolean = false,
         cropOffsetX: Float? = null,
         cropOffsetY: Float? = null,
-        includeOverlay: Boolean = true
+        includeOverlay: Boolean = true,
+        includePreviews: Boolean = true
     ): RenderedScreensaverResult = withContext(Dispatchers.IO) {
         val overallStartTime = System.currentTimeMillis()
 
@@ -376,7 +388,7 @@ class ScreensaverPipeline(
 
         when (extractionResult) {
             is CoverExtractionResult.Extracted -> {
-                val sourcePreview = createPreviewBitmap(extractionResult.bitmap)
+                val sourcePreview = if (includePreviews) createPreviewBitmap(extractionResult.bitmap) else null
                 val fullBitmap = EinkCanvasRenderer.renderCover(
                     sourceBitmap = extractionResult.bitmap,
                     panelWidth = profile.panelWidth,
@@ -395,7 +407,7 @@ class ScreensaverPipeline(
                 }
 
                 maybeApplyProgressOverlay(fullBitmap, book, config, includeOverlay)
-                val preview = createPreviewBitmap(fullBitmap)
+                val preview = if (includePreviews) createPreviewBitmap(fullBitmap) else fullBitmap
 
                 RenderedScreensaverResult(
                     fullBitmap = fullBitmap,
@@ -412,7 +424,6 @@ class ScreensaverPipeline(
                     sourcePreviewBitmap = sourcePreview,
                     sourceFileLastModified = fileMtime,
                     sourceFileSize = fileLength,
-                    sourceWallpaperModified = wallpaperMtime,
                     cropOffsetX = effectiveCropX,
                     cropOffsetY = effectiveCropY
                 )
@@ -453,7 +464,7 @@ class ScreensaverPipeline(
                                 progressSignature = progressSignature
                             )
 
-                            val sourcePreview = createPreviewBitmap(decodedWallpaper.bitmap)
+                            val sourcePreview = if (includePreviews) createPreviewBitmap(decodedWallpaper.bitmap) else null
                             val fullBitmap = EinkCanvasRenderer.renderCover(
                                 sourceBitmap = decodedWallpaper.bitmap,
                                 panelWidth = profile.panelWidth,
@@ -469,7 +480,7 @@ class ScreensaverPipeline(
                                 } catch (_: Exception) {}
                             }
                             maybeApplyProgressOverlay(fullBitmap, book, config, includeOverlay)
-                            val preview = createPreviewBitmap(fullBitmap)
+                            val preview = if (includePreviews) createPreviewBitmap(fullBitmap) else fullBitmap
 
                             return@withContext RenderedScreensaverResult(
                                 fullBitmap = fullBitmap,
@@ -486,7 +497,6 @@ class ScreensaverPipeline(
                                 sourcePreviewBitmap = sourcePreview,
                                 sourceFileLastModified = fileMtime,
                                 sourceFileSize = fileLength,
-                                sourceWallpaperModified = wallpaperMtime,
                                 cropOffsetX = wallpaperCropX,
                                 cropOffsetY = wallpaperCropY
                             )
@@ -514,7 +524,7 @@ class ScreensaverPipeline(
                     footerLabel = localized.getString(R.string.renderer_typo_footer)
                 )
                 maybeApplyProgressOverlay(fullBitmap, book, config, includeOverlay, boldTf)
-                val preview = createPreviewBitmap(fullBitmap)
+                val preview = if (includePreviews) createPreviewBitmap(fullBitmap) else fullBitmap
 
                 RenderedScreensaverResult(
                     fullBitmap = fullBitmap,
@@ -530,7 +540,6 @@ class ScreensaverPipeline(
                     elapsedMs = System.currentTimeMillis() - overallStartTime,
                     sourceFileLastModified = fileMtime,
                     sourceFileSize = fileLength,
-                    sourceWallpaperModified = wallpaperMtime,
                     cropOffsetX = effectiveCropX,
                     cropOffsetY = effectiveCropY
                 )
@@ -562,7 +571,7 @@ class ScreensaverPipeline(
      * Executes the complete end-to-end sync workflow:
      * 1. Renders the real screensaver cover (forceFallback = false).
      * 2. Checks if skip is requested and already in sync on disk.
-     * 3. Writes output to Pictures/Screensaver/cover.png via ScreensaverWriter.
+     * 3. Writes output to Pictures/cover.png via ScreensaverWriter.
      * 4. Updates SyncPreferences with the new sync record.
      */
     suspend fun syncActiveBook(
@@ -578,7 +587,102 @@ class ScreensaverPipeline(
         val syncStartWallMs = System.currentTimeMillis()
         val syncStartCpuMs = android.os.Process.getElapsedCpuTime()
 
-        // Always render real book result (ignoring preview forceFallback)
+        // Fast pre-extraction cache-key check when skipIfAlreadyInSync is enabled
+        if (skipIfAlreadyInSync) {
+            val history = syncPreferences.loadSyncHistory()
+            val lastKey = history.lastSyncedCacheKey
+            if (!lastKey.isNullOrEmpty() && history.lastSyncedBookUuid == book.uuid) {
+                val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+                if (fileStatus.exists) {
+                    val bookFile = storageAccessor.resolveDirectFile(book.nativeAbsolutePath)
+                    val fileMtime = bookFile?.lastModified() ?: book.lastAccessMillis
+                    val fileLength = bookFile?.length() ?: 0L
+                    val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
+                    val progressSignature = computeProgressSignature(book.readingProgress, config)
+                    val (savedBookX, savedBookY) = syncPreferences.getCropOffset(book.uuid)
+                    val bookCropX = (cropOffsetX ?: savedBookX).coerceIn(0f, 1f)
+                    val bookCropY = (cropOffsetY ?: savedBookY).coerceIn(0f, 1f)
+
+                    val bookCacheKey = computeCacheKey(
+                        uuid = book.uuid,
+                        filePath = book.nativeAbsolutePath,
+                        fileLastModified = fileMtime,
+                        fileSize = fileLength,
+                        scaleMode = config.scaleMode,
+                        marginColor = config.marginColor,
+                        fallbackMode = config.fallbackMode,
+                        customWallpaperModified = wallpaperMtime,
+                        panelWidth = profile.panelWidth,
+                        panelHeight = profile.panelHeight,
+                        forceFallback = false,
+                        cropOffsetX = bookCropX,
+                        cropOffsetY = bookCropY,
+                        fallbackScaleMode = config.fallbackScaleMode,
+                        fallbackMarginColor = config.fallbackMarginColor,
+                        progressSignature = progressSignature
+                    )
+                    val wallpaperCacheKey = if (config.fallbackMode == FallbackMode.CUSTOM_WALLPAPER && config.hasCustomWallpaper) {
+                        val (savedWpX, savedWpY) = syncPreferences.getWallpaperCropOffset()
+                        val wpCropX = (cropOffsetX ?: savedWpX).coerceIn(0f, 1f)
+                        val wpCropY = (cropOffsetY ?: savedWpY).coerceIn(0f, 1f)
+                        computeCacheKey(
+                            uuid = book.uuid,
+                            filePath = book.nativeAbsolutePath,
+                            fileLastModified = fileMtime,
+                            fileSize = fileLength,
+                            scaleMode = config.scaleMode,
+                            marginColor = config.marginColor,
+                            fallbackMode = config.fallbackMode,
+                            customWallpaperModified = wallpaperMtime,
+                            panelWidth = profile.panelWidth,
+                            panelHeight = profile.panelHeight,
+                            forceFallback = false,
+                            cropOffsetX = wpCropX,
+                            cropOffsetY = wpCropY,
+                            fallbackScaleMode = config.fallbackScaleMode,
+                            fallbackMarginColor = config.fallbackMarginColor,
+                            progressSignature = progressSignature
+                        )
+                    } else {
+                        null
+                    }
+
+                    if (lastKey == bookCacheKey || (wallpaperCacheKey != null && lastKey == wallpaperCacheKey)) {
+                        BatterySessionMonitor.recordSyncExecution(
+                            context = context,
+                            elapsedMs = 0L,
+                            cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
+                            isSkipped = true
+                        )
+                        return@withContext ScreensaverSyncOutcome.Success(
+                            book = book,
+                            renderedMetadata = RenderedCoverMetadata(
+                                sourceFormat = "CACHED",
+                                strategyDescription = "Pre-extraction CacheMatch (Skipped)",
+                                originalWidth = profile.panelWidth,
+                                originalHeight = profile.panelHeight,
+                                sampleSize = 1,
+                                extractedAuthor = book.authors.ifBlank { null },
+                                isFallback = wallpaperCacheKey != null && lastKey == wallpaperCacheKey,
+                                cacheKey = lastKey,
+                                elapsedMs = 0L
+                            ),
+                            writeResult = ScreensaverWriteResult.Success(
+                                filePath = fileStatus.absolutePath,
+                                fileSizeBytes = fileStatus.fileSizeBytes,
+                                writeMethod = history.lastSyncedWriteMethod ?: "CacheMatch (Skipped)",
+                                mediaStoreUri = history.lastSyncedMediaUri,
+                                scannedUri = history.lastSyncedMediaUri,
+                                elapsedMs = 0L
+                            ),
+                            isSkipped = true
+                        )
+                    }
+                }
+            }
+        }
+
+        // Always render real book result (ignoring preview forceFallback) without extra preview bitmaps
         val rendered = render(
             storageAccessor = storageAccessor,
             book = book,
@@ -586,71 +690,113 @@ class ScreensaverPipeline(
             profile = profile,
             forceFallback = false,
             cropOffsetX = cropOffsetX,
-            cropOffsetY = cropOffsetY
+            cropOffsetY = cropOffsetY,
+            includePreviews = false
+        )
+        val metadata = RenderedCoverMetadata(
+            sourceFormat = rendered.sourceFormat,
+            strategyDescription = rendered.strategyDescription,
+            originalWidth = rendered.originalWidth,
+            originalHeight = rendered.originalHeight,
+            sampleSize = rendered.sampleSize,
+            extractedAuthor = rendered.extractedAuthor,
+            isFallback = rendered.isFallback,
+            cacheKey = rendered.cacheKey,
+            elapsedMs = rendered.elapsedMs
         )
 
-        if (skipIfAlreadyInSync) {
-            val history = syncPreferences.loadSyncHistory()
-            val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
-            if (history.lastSyncedCacheKey == rendered.cacheKey && fileStatus.exists) {
-                BatterySessionMonitor.recordSyncExecution(
-                    context = context,
-                    elapsedMs = 0L,
-                    cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
-                    isSkipped = true
-                )
-                return@withContext ScreensaverSyncOutcome.Success(
-                    book = book,
-                    renderedResult = rendered,
-                    writeResult = ScreensaverWriteResult.Success(
-                        filePath = fileStatus.absolutePath,
-                        fileSizeBytes = fileStatus.fileSizeBytes,
-                        writeMethod = history.lastSyncedWriteMethod ?: "CacheMatch (Skipped)",
-                        mediaStoreUri = history.lastSyncedMediaUri,
-                        scannedUri = history.lastSyncedMediaUri,
-                        elapsedMs = 0L
-                    ),
-                    isSkipped = true
-                )
+        try {
+            if (skipIfAlreadyInSync) {
+                val history = syncPreferences.loadSyncHistory()
+                val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+                if (history.lastSyncedCacheKey == rendered.cacheKey && fileStatus.exists) {
+                    BatterySessionMonitor.recordSyncExecution(
+                        context = context,
+                        elapsedMs = 0L,
+                        cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
+                        isSkipped = true
+                    )
+                    return@withContext ScreensaverSyncOutcome.Success(
+                        book = book,
+                        renderedMetadata = metadata,
+                        writeResult = ScreensaverWriteResult.Success(
+                            filePath = fileStatus.absolutePath,
+                            fileSizeBytes = fileStatus.fileSizeBytes,
+                            writeMethod = history.lastSyncedWriteMethod ?: "CacheMatch (Skipped)",
+                            mediaStoreUri = history.lastSyncedMediaUri,
+                            scannedUri = history.lastSyncedMediaUri,
+                            elapsedMs = 0L
+                        ),
+                        isSkipped = true
+                    )
+                }
             }
-        }
 
-        val writeResForLog = screensaverWriter.write(rendered.fullBitmap)
-        when (val writeRes = writeResForLog) {
-            is ScreensaverWriteResult.Success -> {
-                // Explicitly notify Onyx Boox OS and Daydream that the screensaver has been updated
-                OnyxScreensaverNotifier.notifyScreensaverUpdated(context, writeRes.filePath, register = triggerSource.startsWith("Manual") || !(context.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true))
+            val writeResForLog = screensaverWriter.write(rendered.fullBitmap)
+            when (val writeRes = writeResForLog) {
+                is ScreensaverWriteResult.Success -> {
+                    val shouldRegister = triggerSource.startsWith("Manual") ||
+                        triggerSource == "Quick Settings Tile" ||
+                        triggerSource == "NaviBall" ||
+                        triggerSource == "Onboarding Initial" ||
+                        !(context.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true)
+                    // Explicitly notify Onyx Boox OS and Daydream that the screensaver has been updated
+                    OnyxScreensaverNotifier.notifyScreensaverUpdated(context, writeRes.filePath, register = shouldRegister)
 
-                syncPreferences.recordSuccessfulSync(
-                    uuid = book.uuid,
-                    title = book.title,
-                    cacheKey = rendered.cacheKey,
-                    timestampMillis = System.currentTimeMillis(),
-                    fileSizeBytes = writeRes.fileSizeBytes,
-                    writeMethod = writeRes.writeMethod,
-                    mediaUri = writeRes.mediaStoreUri ?: writeRes.scannedUri,
-                    triggerSource = triggerSource
-                )
-                BatterySessionMonitor.recordSyncExecution(
-                    context = context,
-                    elapsedMs = System.currentTimeMillis() - syncStartWallMs,
-                    cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
-                    isSkipped = false
-                )
-                ScreensaverSyncOutcome.Success(
-                    book = book,
-                    renderedResult = rendered,
-                    writeResult = writeRes,
-                    isSkipped = false
-                )
+                    val progressSig = if (config.showProgressOverlay) {
+                        computeProgressSignature(book.readingProgress, config)
+                    } else {
+                        null
+                    }
+                    syncPreferences.recordSuccessfulSync(
+                        uuid = book.uuid,
+                        title = book.title,
+                        cacheKey = rendered.cacheKey,
+                        timestampMillis = System.currentTimeMillis(),
+                        fileSizeBytes = writeRes.fileSizeBytes,
+                        writeMethod = writeRes.writeMethod,
+                        mediaUri = writeRes.mediaStoreUri ?: writeRes.scannedUri,
+                        triggerSource = triggerSource,
+                        progressSignature = progressSig
+                    )
+                    BatterySessionMonitor.recordSyncExecution(
+                        context = context,
+                        elapsedMs = System.currentTimeMillis() - syncStartWallMs,
+                        cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
+                        isSkipped = false
+                    )
+                    ScreensaverSyncOutcome.Success(
+                        book = book,
+                        renderedMetadata = metadata,
+                        writeResult = writeRes,
+                        isSkipped = false
+                    )
+                }
+                is ScreensaverWriteResult.Error -> {
+                    ScreensaverSyncOutcome.Error(
+                        reason = writeRes.reason,
+                        exceptionType = writeRes.exceptionType,
+                        isNotOwnerError = writeRes.isNotOwnerError
+                    )
+                }
             }
-            is ScreensaverWriteResult.Error -> {
-                ScreensaverSyncOutcome.Error(
-                    reason = writeRes.reason,
-                    exceptionType = writeRes.exceptionType,
-                    isNotOwnerError = writeRes.isNotOwnerError
-                )
-            }
+        } finally {
+            try {
+                if (!rendered.fullBitmap.isRecycled) {
+                    rendered.fullBitmap.recycle()
+                }
+            } catch (_: Exception) {}
+            try {
+                if (rendered.previewBitmap !== rendered.fullBitmap && !rendered.previewBitmap.isRecycled) {
+                    rendered.previewBitmap.recycle()
+                }
+            } catch (_: Exception) {}
+            try {
+                val srcPrev = rendered.sourcePreviewBitmap
+                if (srcPrev != null && srcPrev !== rendered.fullBitmap && srcPrev !== rendered.previewBitmap && !srcPrev.isRecycled) {
+                    srcPrev.recycle()
+                }
+            } catch (_: Exception) {}
         }
     }
 
@@ -784,7 +930,6 @@ class ScreensaverPipeline(
         }
 
         val profile = DeviceProfileResolver.resolve(context)
-        val (cropX, cropY) = syncPreferences.getCropOffset(book.uuid)
 
         val outcome = syncActiveBook(
             storageAccessor = storageAccessor,
@@ -792,27 +937,24 @@ class ScreensaverPipeline(
             config = config,
             profile = profile,
             skipIfAlreadyInSync = skipIfAlreadyInSync,
-            cropOffsetX = cropX,
-            cropOffsetY = cropY,
+            cropOffsetX = null,
+            cropOffsetY = null,
             triggerSource = triggerSource
         )
 
         when (outcome) {
             is ScreensaverSyncOutcome.Success -> {
-                try {
-                    if (!outcome.renderedResult.fullBitmap.isRecycled) {
-                        outcome.renderedResult.fullBitmap.recycle()
-                    }
-                    if (!outcome.renderedResult.previewBitmap.isRecycled) {
-                        outcome.renderedResult.previewBitmap.recycle()
-                    }
-                } catch (_: Exception) {}
-
+                val progressSig = if (config.showProgressOverlay) {
+                    computeProgressSignature(outcome.book.readingProgress, config)
+                } else {
+                    null
+                }
                 HeadlessSyncResult.Synced(
                     book = outcome.book,
                     elapsedMs = System.currentTimeMillis() - overallStartTime,
                     isSkipped = outcome.isSkipped,
-                    filePath = outcome.writeResult.filePath
+                    filePath = outcome.writeResult.filePath,
+                    progressSignature = progressSig
                 )
             }
             is ScreensaverSyncOutcome.Error -> {

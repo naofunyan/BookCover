@@ -34,10 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -62,8 +59,13 @@ import com.booxcover.app.preferences.ProgressFormat
 import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
+import com.booxcover.app.ui.components.ChevronStepIcon
+import com.booxcover.app.ui.components.ChevronUpDownIcon
+import com.booxcover.app.ui.components.Grid2x2Icon
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.BrutalistActionButton
+import com.booxcover.app.ui.theme.BrutalistCloseButton
+import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkDarkGray
 import com.booxcover.app.ui.theme.EinkWhite
@@ -380,30 +382,7 @@ private fun ProgressStylePickerDialog(
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .background(EinkWhite, RectangleShape)
-                            .border(2.dp, EinkBlack, RectangleShape)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.size(12.dp)) {
-                            val strokePx = 2.dp.toPx()
-                            drawLine(
-                                color = EinkBlack,
-                                start = Offset(0f, 0f),
-                                end = Offset(size.width, size.height),
-                                strokeWidth = strokePx
-                            )
-                            drawLine(
-                                color = EinkBlack,
-                                start = Offset(size.width, 0f),
-                                end = Offset(0f, size.height),
-                                strokeWidth = strokePx
-                            )
-                        }
-                    }
+                    BrutalistCloseButton(onClick = onDismiss)
                 }
 
                 HorizontalDivider(thickness = 2.dp, color = EinkBlack)
@@ -429,18 +408,12 @@ private fun ProgressStylePickerDialog(
                                 val isActive = style == selectedStyle
                                 val cardBg = EinkWhite
 
-                                Box(
+                                BrutalistShadowBox(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .fillMaxHeight()
-                                        .padding(end = 2.dp, bottom = 2.dp)
+                                        .fillMaxHeight(),
+                                    shadowOffset = 2.dp
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .offset(x = 2.dp, y = 2.dp)
-                                            .background(EinkBlack, RectangleShape)
-                                    )
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -551,95 +524,12 @@ private fun ProgressStyleWireframeIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val stroke = (size.width * 0.11f).coerceAtLeast(1.5f)
-        val half = stroke / 2f
-        drawRect(
-            color = tint,
-            topLeft = Offset(half, half),
-            size = Size(size.width - stroke, size.height - stroke),
-            style = Stroke(width = stroke)
-        )
-        when (style) {
-            ProgressOverlayStyle.EDGE_BAR -> {
-                drawRect(
-                    color = tint,
-                    topLeft = Offset(size.width * 0.15f, size.height * 0.75f),
-                    size = Size(size.width * 0.70f, size.height * 0.13f)
-                )
-            }
-            ProgressOverlayStyle.CORNER_PILL -> {
-                drawRect(
-                    color = tint,
-                    topLeft = Offset(size.width * 0.44f, size.height * 0.65f),
-                    size = Size(size.width * 0.38f, size.height * 0.20f)
-                )
-            }
-            ProgressOverlayStyle.FOOTER -> {
-                drawRect(
-                    color = tint,
-                    topLeft = Offset(half, size.height * 0.70f),
-                    size = Size(size.width - stroke, size.height * 0.28f)
-                )
-            }
-            ProgressOverlayStyle.BOOKMARK -> {
-                drawRect(
-                    color = tint,
-                    topLeft = Offset(size.width * 0.56f, half),
-                    size = Size(size.width * 0.25f, size.height * 0.36f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Grid2x2Icon(
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier.size(14.dp)) {
-        val cell = size.width * 0.34f
-        val leftX = size.width * 0.08f
-        val rightX = size.width - leftX - cell
-        val topY = size.height * 0.08f
-        val bottomY = size.height - topY - cell
-        val sz = Size(cell, cell)
-        drawRect(color = tint, topLeft = Offset(leftX, topY), size = sz)
-        drawRect(color = tint, topLeft = Offset(rightX, topY), size = sz)
-        drawRect(color = tint, topLeft = Offset(leftX, bottomY), size = sz)
-        drawRect(color = tint, topLeft = Offset(rightX, bottomY), size = sz)
-    }
-}
-
-@Composable
-private fun ChevronStepIcon(
-    directionLeft: Boolean,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier.size(14.dp)) {
-        val p = Path().apply {
-            if (directionLeft) {
-                moveTo(size.width * 0.68f, size.height * 0.18f)
-                lineTo(size.width * 0.32f, size.height * 0.50f)
-                lineTo(size.width * 0.68f, size.height * 0.82f)
-            } else {
-                moveTo(size.width * 0.32f, size.height * 0.18f)
-                lineTo(size.width * 0.68f, size.height * 0.50f)
-                lineTo(size.width * 0.32f, size.height * 0.82f)
-            }
-        }
-        drawPath(
-            path = p,
-            color = tint,
-            style = Stroke(
-                width = (size.width * 0.16f).coerceAtLeast(2f),
-                cap = StrokeCap.Square,
-                join = StrokeJoin.Miter
-            )
-        )
-    }
+    ProgressPositionWireframeIcon(
+        style = style,
+        position = ProgressOverlayPosition.defaultFor(style),
+        tint = tint,
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -895,35 +785,5 @@ private fun ProgressPositionWireframeIcon(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ChevronUpDownIcon(
-    pointingDown: Boolean,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier.size(14.dp)) {
-        val p = Path().apply {
-            if (pointingDown) {
-                moveTo(size.width * 0.18f, size.height * 0.34f)
-                lineTo(size.width * 0.50f, size.height * 0.66f)
-                lineTo(size.width * 0.82f, size.height * 0.34f)
-            } else {
-                moveTo(size.width * 0.18f, size.height * 0.66f)
-                lineTo(size.width * 0.50f, size.height * 0.34f)
-                lineTo(size.width * 0.82f, size.height * 0.66f)
-            }
-        }
-        drawPath(
-            path = p,
-            color = tint,
-            style = Stroke(
-                width = (size.width * 0.16f).coerceAtLeast(2f),
-                cap = StrokeCap.Square,
-                join = StrokeJoin.Miter
-            )
-        )
     }
 }

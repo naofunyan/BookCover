@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -303,13 +304,15 @@ private fun formatSyncFooterText(
     if (lastSyncMillis <= 0L) {
         return stringResource(R.string.cover_footer_last_sync_never)
     }
-    val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastSyncMillis))
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val syncDate = Date(lastSyncMillis)
     val dayStr = if (DateUtils.isToday(lastSyncMillis)) {
+        val timeStr = SimpleDateFormat("HH:mm", activeLocale).format(syncDate)
         stringResource(R.string.cover_footer_today, timeStr)
     } else {
-        SimpleDateFormat("MMM d, $timeStr", Locale.getDefault())
-            .format(Date(lastSyncMillis))
-            .uppercase(Locale.getDefault())
+        SimpleDateFormat("MMM d, HH:mm", activeLocale)
+            .format(syncDate)
+            .uppercase(activeLocale)
     }
     return when {
         !hasBook -> stringResource(R.string.cover_footer_last_sync, dayStr)

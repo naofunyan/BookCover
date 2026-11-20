@@ -3,6 +3,7 @@ package com.booxcover.app.extractor
 import android.os.ParcelFileDescriptor
 import com.booxcover.app.storage.StorageAccessor
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.util.zip.ZipEntry
@@ -80,22 +81,41 @@ class SequentialZipArchive(
 
     override fun getEntryNames(): List<String> = entryNamesList
 
+    companion object {
+        private const val MAX_SEQUENTIAL_ENTRY_BYTES = 25 * 1024 * 1024 // 25 MB safety cap
+    }
+
     override fun openEntryStream(entryName: String): InputStream? {
-        val rawIn = streamProvider() ?: return null
-        val zis = ZipInputStream(rawIn)
-        var entry: ZipEntry? = zis.nextEntry
-        while (entry != null) {
-            if (entry.name == entryName || entry.name.equals(entryName, ignoreCase = true)) {
-                // Read bytes into memory so the returned InputStream is independent and seekable
-                val bytes = zis.readBytes()
-                zis.close()
-                return ByteArrayInputStream(bytes)
+        return try {
+            streamProvider()?.use { rawIn ->
+                ZipInputStream(rawIn).use { zis ->
+                    var entry: ZipEntry? = zis.nextEntry
+                    while (entry != null) {
+                        if (entry.name == entryName || entry.name.equals(entryName, ignoreCase = true)) {
+                            // Read bounded bytes into memory so the returned InputStream is independent and seekable
+                            val out = ByteArrayOutputStream()
+                            val buf = ByteArray(16384)
+                            var total = 0
+                            while (true) {
+                                val read = zis.read(buf)
+                                if (read <= 0) break
+                                total += read
+                                if (total > MAX_SEQUENTIAL_ENTRY_BYTES) {
+                                    return null
+                                }
+                                out.write(buf, 0, read)
+                            }
+                            return ByteArrayInputStream(out.toByteArray())
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                    null
+                }
             }
-            zis.closeEntry()
-            entry = zis.nextEntry
+        } catch (_: Exception) {
+            null
         }
-        zis.close()
-        return null
     }
 
     override fun findEntryNameIgnoreCase(entryName: String): String? {

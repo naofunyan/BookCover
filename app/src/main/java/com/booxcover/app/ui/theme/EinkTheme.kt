@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -40,6 +41,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -117,6 +119,10 @@ val EinkWhite = Color(0xFFFFFFFF)
 val EinkBlack = Color(0xFF000000)
 val EinkLightGray = Color(0xFFE8E8E8)
 val EinkDarkGray = Color(0xFF333333)
+val EinkMutedText = Color(0xFF404040)
+val EinkSecondaryGray = Color(0xFF666666)
+val EinkSurfaceTint = Color(0xFFF4F4F4)
+val EinkThinDivider = Color(0xFFD4D4D4)
 
 private val EinkColorScheme = lightColorScheme(
     primary = EinkBlack,
@@ -297,6 +303,62 @@ fun BrutalistPrimaryButton(
 }
 
 /**
+ * Reusable brutalist container with a sharp solid-black offset shadow (zero elevation/blur).
+ */
+@Composable
+fun BrutalistShadowBox(
+    modifier: Modifier = Modifier,
+    shadowOffset: Dp = 3.dp,
+    propagateMinConstraints: Boolean = true,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier.padding(end = shadowOffset, bottom = shadowOffset),
+        propagateMinConstraints = propagateMinConstraints
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(x = shadowOffset, y = shadowOffset)
+                .background(EinkBlack, RectangleShape)
+        )
+        content()
+    }
+}
+
+/**
+ * Reusable brutalist square close (`×`) button for dialogs, sheets, and popovers.
+ */
+@Composable
+fun BrutalistCloseButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    buttonSize: Dp = 32.dp,
+    iconSize: Dp = 18.dp,
+    borderWidth: Dp = 2.dp,
+    inverted: Boolean = false
+) {
+    val bg = if (inverted) EinkBlack else EinkWhite
+    val fg = if (inverted) EinkWhite else EinkBlack
+    val borderColor = if (inverted) EinkWhite else EinkBlack
+    Box(
+        modifier = modifier
+            .size(buttonSize)
+            .border(borderWidth, borderColor, RectangleShape)
+            .background(bg, RectangleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(id = R.drawable.ic_close),
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+/**
  * Compact brutalist action badge/button (e.g. [ ON ], OPEN ->, CHECK ->, [+ ADD TILE]).
  */
 @Composable
@@ -310,15 +372,11 @@ fun BrutalistActionButton(
     val bg = if (isInverted) EinkBlack else EinkWhite
     val fg = if (isInverted) EinkWhite else EinkBlack
 
-    Box(
-        modifier = modifier.padding(end = 2.dp, bottom = 2.dp)
+    BrutalistShadowBox(
+        modifier = modifier,
+        shadowOffset = 2.dp,
+        propagateMinConstraints = true
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 2.dp, y = 2.dp)
-                .background(EinkBlack, RectangleShape)
-        )
         Row(
             modifier = Modifier
                 .defaultMinSize(minHeight = 46.dp)

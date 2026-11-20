@@ -13,21 +13,15 @@ class BooxUiScaleTest {
         val picco = BooxUiScale.resolveLayoutRules(rawWidthDp = 327f, rawHeightDp = 489f)
         assertEquals(BooxUiGroup.G1, picco.group)
         assertEquals(1.0f, picco.uiScale, 0.001f)
-        assertTrue(picco.isCompactHeader)
-        assertFalse(picco.step3TwoCardGrid)
 
         val palma = BooxUiScale.resolveLayoutRules(rawWidthDp = 439f, rawHeightDp = 878f)
         assertEquals(BooxUiGroup.G1, palma.group)
         assertEquals(1.0f, palma.uiScale, 0.001f)
-        assertTrue(palma.isCompactHeader)
-        assertFalse(palma.step3TwoCardGrid)
 
         // Group 2 (480–639 dp): Go 6 / Poke 5 / Darwin (572 dp)
         val go6 = BooxUiScale.resolveLayoutRules(rawWidthDp = 572f, rawHeightDp = 774f)
         assertEquals(BooxUiGroup.G2, go6.group)
         assertEquals(1.0f, go6.uiScale, 0.001f)
-        assertFalse(go6.isCompactHeader)
-        assertTrue(go6.step3TwoCardGrid)
 
         // Group 3 (640–899 dp): Go 7 / Page (674 dp), Tab Mini C 7.8" (749 dp), Note Mini C 8.52" (819 dp)
         val go7 = BooxUiScale.resolveLayoutRules(rawWidthDp = 674f, rawHeightDp = 896f)
@@ -48,7 +42,6 @@ class BooxUiScaleTest {
         val noteAir3 = BooxUiScale.resolveLayoutRules(rawWidthDp = 990f, rawHeightDp = 1320f)
         assertEquals(BooxUiGroup.G4, noteAir3.group)
         assertEquals(1.45f, noteAir3.uiScale, 0.001f)
-        assertFalse(noteAir3.isCompactHeader)
         assertEquals(610f, noteAir3.singleColMaxDp, 0.001f)
         assertEquals(630f, noteAir3.step3MaxDp, 0.001f)
 

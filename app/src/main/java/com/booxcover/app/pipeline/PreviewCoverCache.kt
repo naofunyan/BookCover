@@ -74,10 +74,12 @@ internal class PreviewCoverCache(cacheRootDir: File) {
                 props.store(out, null)
                 out.flush()
             }
-            if (targetFile.exists()) targetFile.delete()
             if (!tmp.renameTo(targetFile)) {
-                tmp.copyTo(targetFile, overwrite = true)
-                tmp.delete()
+                if (targetFile.exists()) targetFile.delete()
+                if (!tmp.renameTo(targetFile)) {
+                    tmp.copyTo(targetFile, overwrite = true)
+                    tmp.delete()
+                }
             }
         }
 
@@ -146,10 +148,12 @@ internal class PreviewCoverCache(cacheRootDir: File) {
                     return
                 }
             }
-            if (imageFile.exists()) imageFile.delete()
             if (!tmpImage.renameTo(imageFile)) {
-                tmpImage.copyTo(imageFile, overwrite = true)
-                tmpImage.delete()
+                if (imageFile.exists()) imageFile.delete()
+                if (!tmpImage.renameTo(imageFile)) {
+                    tmpImage.copyTo(imageFile, overwrite = true)
+                    tmpImage.delete()
+                }
             }
             writeMetadata(metaFile, metadata)
         } catch (_: Exception) {

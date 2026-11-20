@@ -12,7 +12,7 @@ import android.util.Log
  *    - Receiver: com.onyx.common.broadcast.ScreensaverReceiver in /system/priv-app/kcb-release
  *    - Extras:
  *      - "type" (Int): 1 = Wallpaper, 16 (0x10) = Fixed screensaver / standby picture, 17 (0x11) = Power-off image.
- *      - "file" (String): Absolute path to the screensaver file (/sdcard/Pictures/Screensaver/cover.png).
+ *      - "file" (String): Absolute path to the screensaver file (/storage/emulated/0/Pictures/cover.png).
  *      - "show_result_hint" (Boolean): false to suppress the Onyx system toast.
  *    - Effect: Updates Onyx's DreamBundle / MMKV key_carousel_images for the fixed screensaver.
  *

@@ -15,6 +15,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,7 +101,7 @@ fun EinkMonospaceBox(
     ) {
         Text(
             text = text,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = FontFamily.Monospace,
             fontSize = 12.sp,
             color = EinkBlack,
             lineHeight = 16.sp
@@ -127,36 +128,6 @@ fun EinkBadge(
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = EinkBlack
-        )
-    }
-}
-
-/**
- * Legacy toggle button retained solely for [com.booxcover.app.LegacyUiActivity].
- */
-@Composable
-fun EinkToggleOptionButton(
-    text: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Button(
-        onClick = onClick,
-        shape = RoundedCornerShape(2.dp),
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, EinkBlack),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (isSelected) EinkBlack else EinkWhite,
-            contentColor = if (isSelected) EinkWhite else EinkBlack
-        ),
-        elevation = null,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-        modifier = modifier
-    ) {
-        Text(
-            text = text,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-            fontSize = 13.sp
         )
     }
 }

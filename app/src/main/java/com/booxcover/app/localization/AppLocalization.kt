@@ -54,13 +54,13 @@ object AppLocalization {
         }
         return when (languageCode.uppercase(Locale.US)) {
             "EN" -> Locale.US
-            "VI" -> Locale("vi")
+            "VI" -> Locale.forLanguageTag("vi")
             "JA" -> Locale.JAPANESE
             "ZH", "ZH-CN" -> Locale.SIMPLIFIED_CHINESE
             "ZH-TW" -> Locale.TRADITIONAL_CHINESE
             "DE" -> Locale.GERMAN
             "FR" -> Locale.FRENCH
-            "ES" -> Locale("es")
+            "ES" -> Locale.forLanguageTag("es")
             else -> Locale.forLanguageTag(languageCode)
         }
     }

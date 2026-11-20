@@ -7,6 +7,7 @@ import android.content.UriPermission
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
@@ -26,9 +27,16 @@ data class SafGrantedFolder(
 class SafStorageAccessor(private val context: Context) : StorageAccessor {
 
     companion object {
+        private const val TAG = "SafStorageAccessor"
         const val PREFS_NAME = "booxcover_storage_prefs"
         const val KEY_SAF_TREE_URI = "saf_tree_uri"
         const val KEY_SAF_TREE_URIS = "saf_tree_uris"
+
+        private fun logWarn(msg: String) {
+            try {
+                Log.w(TAG, msg)
+            } catch (_: Throwable) {}
+        }
 
         /**
          * Formats a SAF tree document ID (e.g. "primary:Books" or "4A21-0000:Manga")
@@ -61,10 +69,12 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
          */
         @SuppressLint("SdCardPath")
         fun resolveRelativeSegments(nativePath: String, treeDocId: String): List<String>? {
-            val normalizedNative = if (nativePath.startsWith("/sdcard/")) {
-                "/storage/emulated/0/" + nativePath.removePrefix("/sdcard/")
-            } else {
-                nativePath
+            val normalizedNative = when {
+                nativePath.startsWith("/sdcard/") ->
+                    "/storage/emulated/0/" + nativePath.removePrefix("/sdcard/")
+                nativePath.startsWith("/storage/self/primary/") ->
+                    "/storage/emulated/0/" + nativePath.removePrefix("/storage/self/primary/")
+                else -> nativePath
             }
 
             val colonIdx = treeDocId.indexOf(':')
@@ -96,6 +106,20 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             }
 
             return relativePath.split('/').filter { it.isNotEmpty() }
+        }
+
+        /**
+         * Builds the expected ExternalStorageProvider child document ID directly from a granted
+         * tree document ID and relative path segments for O(1) URI resolution without directory scans.
+         */
+        internal fun buildDirectChildDocumentId(treeDocId: String, segments: List<String>): String {
+            if (segments.isEmpty()) return treeDocId
+            val joined = segments.joinToString("/")
+            return if (treeDocId.endsWith(":")) {
+                "$treeDocId$joined"
+            } else {
+                "${treeDocId.trimEnd('/')}/$joined"
+            }
         }
     }
 
@@ -131,10 +155,6 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
         return result
     }
 
-    fun saveTreeUri(uri: Uri) {
-        addTreeUri(uri)
-    }
-
     fun addTreeUri(uri: Uri) {
         val existing = getSavedTreeUris().map { it.toString() }.toMutableList()
         val uriStr = uri.toString()
@@ -155,7 +175,8 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            logWarn("Failed to release SAF URI permission: ${e.javaClass.simpleName}")
         }
     }
 
@@ -234,6 +255,18 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
         return null
     }
 
+    private fun resolveDirectCandidateUris(path: String): List<Uri> {
+        val uris = mutableListOf<Uri>()
+        for (folder in getGrantedFolders()) {
+            val segments = resolveRelativeSegments(path, folder.treeDocId) ?: continue
+            val childDocId = buildDirectChildDocumentId(folder.treeDocId, segments)
+            runCatching {
+                DocumentsContract.buildDocumentUriUsingTree(folder.uri, childDocId)
+            }.getOrNull()?.let { uris.add(it) }
+        }
+        return uris
+    }
+
     private inline fun <T> openWithCachedUri(path: String, crossinline opener: (Uri) -> T?): T? {
         resolvedUriCache[path]?.let { cachedUri ->
             try {
@@ -241,6 +274,16 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             } catch (_: Exception) {}
             resolvedUriCache.remove(path, cachedUri)
         }
+        // Fast O(1) path: construct child document URI directly from the granted tree URI
+        for (directUri in resolveDirectCandidateUris(path)) {
+            try {
+                opener(directUri)?.let {
+                    resolvedUriCache[path] = directUri
+                    return it
+                }
+            } catch (_: Exception) {}
+        }
+        // Fallback: O(N) DocumentFile directory traversal (handles case-insensitive / custom providers)
         val docFile = resolveDocumentFile(path) ?: return null
         val uri = docFile.uri
         return try {

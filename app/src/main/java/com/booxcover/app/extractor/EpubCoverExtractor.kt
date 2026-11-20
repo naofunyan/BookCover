@@ -10,8 +10,12 @@ class EpubCoverExtractor(
 
     companion object {
         const val CONTAINER_PATH = "META-INF/container.xml"
+        private const val MAX_HTML_SNIFF_BYTES = 64 * 1024
 
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+        private val WHITESPACE_REGEX = Regex("""\s+""")
+        private val SVG_IMAGE_REGEX = Regex("""<image[^>]+(?:xlink:href|href)=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        private val HTML_IMG_REGEX = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
         fun isImageEntry(path: String, mediaType: String? = null): Boolean {
             if (!mediaType.isNullOrBlank() && mediaType.lowercase(Locale.US).startsWith("image/")) {
@@ -29,7 +33,7 @@ class EpubCoverExtractor(
             // Strip fragments (#...) and queries (?...)
             val cleanHref = rawHref.substringBefore('#').substringBefore('?')
             val decodedHref = try {
-                URLDecoder.decode(cleanHref, "UTF-8")
+                URLDecoder.decode(cleanHref.replace("+", "%2B"), "UTF-8")
             } catch (_: Exception) {
                 cleanHref
             }
@@ -77,7 +81,7 @@ class EpubCoverExtractor(
         fun resolveCoverManifestItem(opfData: OpfPackageData): Pair<OpfManifestItem?, String> {
             // Strategy 1: EPUB 3 cover-image property
             val epub3Cover = opfData.manifestItems.firstOrNull { item ->
-                val props = item.properties.split("\\s+".toRegex())
+                val props = item.properties.split(WHITESPACE_REGEX)
                 props.any { it.equals("cover-image", ignoreCase = true) } && isImageEntry(item.href, item.mediaType)
             }
             if (epub3Cover != null) {
@@ -174,22 +178,50 @@ class EpubCoverExtractor(
                 val targetPath = resolveZipEntryPath(opfFullPath, declaredItem.href)
                 val exactZipEntry = zip.findEntryNameIgnoreCase(targetPath)
                 if (exactZipEntry != null) {
-                    val decoded = BitmapDecodeUtils.decodeSampledBitmap(
-                        openStream = { zip.openEntryStream(exactZipEntry) },
-                        reqWidth = reqWidth,
-                        reqHeight = reqHeight
-                    )
-                    if (decoded != null) {
-                        return CoverExtractionResult.Extracted(
-                            bitmap = decoded.bitmap,
-                            sourceFormat = "EPUB",
-                            strategyDescription = "$strategyDesc -> $exactZipEntry",
-                            originalWidth = decoded.originalWidth,
-                            originalHeight = decoded.originalHeight,
-                            sampleSize = decoded.sampleSize,
-                            extractedAuthor = opfData.dcCreator,
-                            elapsedMs = System.currentTimeMillis() - startTime
+                    if (isImageEntry(declaredItem.href, declaredItem.mediaType)) {
+                        val decoded = BitmapDecodeUtils.decodeSampledBitmap(
+                            openStream = { zip.openEntryStream(exactZipEntry) },
+                            reqWidth = reqWidth,
+                            reqHeight = reqHeight
                         )
+                        if (decoded != null) {
+                            return CoverExtractionResult.Extracted(
+                                bitmap = decoded.bitmap,
+                                sourceFormat = "EPUB",
+                                strategyDescription = "$strategyDesc -> $exactZipEntry",
+                                originalWidth = decoded.originalWidth,
+                                originalHeight = decoded.originalHeight,
+                                sampleSize = decoded.sampleSize,
+                                extractedAuthor = opfData.dcCreator,
+                                elapsedMs = System.currentTimeMillis() - startTime
+                            )
+                        }
+                    } else {
+                        // Some EPUB 2 files point <meta name="cover"> to an XHTML wrapper page
+                        val imageFromHtml = extractImageHrefFromHtml(zip, exactZipEntry)
+                        if (imageFromHtml != null) {
+                            val fullImagePath = resolveZipEntryPath(targetPath, imageFromHtml)
+                            val imageEntry = zip.findEntryNameIgnoreCase(fullImagePath)
+                            if (imageEntry != null) {
+                                val decoded = BitmapDecodeUtils.decodeSampledBitmap(
+                                    openStream = { zip.openEntryStream(imageEntry) },
+                                    reqWidth = reqWidth,
+                                    reqHeight = reqHeight
+                                )
+                                if (decoded != null) {
+                                    return CoverExtractionResult.Extracted(
+                                        bitmap = decoded.bitmap,
+                                        sourceFormat = "EPUB",
+                                        strategyDescription = "$strategyDesc (XHTML wrapper) -> $imageEntry",
+                                        originalWidth = decoded.originalWidth,
+                                        originalHeight = decoded.originalHeight,
+                                        sampleSize = decoded.sampleSize,
+                                        extractedAuthor = opfData.dcCreator,
+                                        elapsedMs = System.currentTimeMillis() - startTime
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -242,7 +274,8 @@ class EpubCoverExtractor(
                         val decoded = BitmapDecodeUtils.decodeSampledBitmap(
                             openStream = { zip.openEntryStream(candidatePath) },
                             reqWidth = reqWidth,
-                            reqHeight = reqHeight
+                            reqHeight = reqHeight,
+                            knownBounds = dims
                         )
                         if (decoded != null) {
                             return CoverExtractionResult.Extracted(
@@ -314,17 +347,26 @@ class EpubCoverExtractor(
 
     private fun extractImageHrefFromHtml(zip: ZipArchiveAccess, htmlEntryName: String): String? {
         return try {
-            val htmlContent = zip.openEntryStream(htmlEntryName)?.use { it.bufferedReader().readText() } ?: return null
+            val htmlContent = zip.openEntryStream(htmlEntryName)?.use { stream ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(4096)
+                var remaining = MAX_HTML_SNIFF_BYTES
+                while (remaining > 0) {
+                    val read = stream.read(buf, 0, minOf(buf.size, remaining))
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    remaining -= read
+                }
+                out.toString(Charsets.UTF_8.name())
+            } ?: return null
             // Check for <image ... xlink:href="..." or href="...">
-            val svgImageRegex = """<image[^>]+(?:xlink:href|href)=["']([^"']+)["']""".toRegex(RegexOption.IGNORE_CASE)
-            val svgMatch = svgImageRegex.find(htmlContent)
+            val svgMatch = SVG_IMAGE_REGEX.find(htmlContent)
             if (svgMatch != null) {
                 return svgMatch.groupValues[1]
             }
 
             // Check for <img ... src="...">
-            val imgRegex = """<img[^>]+src=["']([^"']+)["']""".toRegex(RegexOption.IGNORE_CASE)
-            val imgMatch = imgRegex.find(htmlContent)
+            val imgMatch = HTML_IMG_REGEX.find(htmlContent)
             imgMatch?.groupValues?.get(1)
         } catch (_: Exception) {
             null

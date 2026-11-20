@@ -10,6 +10,7 @@ import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import androidx.annotation.RequiresApi
 import com.booxcover.app.BuildConfig
 import com.booxcover.app.R
@@ -52,13 +53,23 @@ class ScreensaverWriter(
 ) {
 
     companion object {
+        private const val TAG = "ScreensaverWriter"
         const val SUBDIR_NAME = "Screensaver"
         const val FILE_NAME = "cover.png"
+        const val DISPLAY_RELATIVE_PATH = "Pictures/cover.png"
         const val MIME_TYPE_PNG = "image/png"
+
+        private fun logWarn(msg: String) {
+            try {
+                Log.w(TAG, msg)
+            } catch (_: Throwable) {
+                // Safe no-op in JVM unit tests
+            }
+        }
 
         /**
          * Resolves the primary Onyx system screensaver directory:
-         * /storage/emulated/0/Screensaver
+         * /storage/emulated/0/Pictures
          */
         fun getPrimaryOnyxScreensaverDirectory(): File {
             return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
@@ -66,14 +77,14 @@ class ScreensaverWriter(
 
         /**
          * Resolves the primary Onyx system screensaver file:
-         * /storage/emulated/0/Screensaver/cover.png
+         * /storage/emulated/0/Pictures/cover.png
          */
         fun getPrimaryOnyxScreensaverFile(): File {
             return File(getPrimaryOnyxScreensaverDirectory(), FILE_NAME)
         }
 
         /**
-         * Resolves the default target screensaver directory in Pictures:
+         * Resolves the legacy fallback screensaver directory in Pictures:
          * /storage/emulated/0/Pictures/Screensaver
          */
         fun getDefaultScreensaverDirectory(): File {
@@ -82,7 +93,7 @@ class ScreensaverWriter(
         }
 
         /**
-         * Resolves the target screensaver file in Pictures:
+         * Resolves the legacy fallback screensaver file in Pictures:
          * /storage/emulated/0/Pictures/Screensaver/cover.png
          */
         fun getDefaultScreensaverFile(): File {
@@ -95,7 +106,6 @@ class ScreensaverWriter(
          */
         fun cleanupRedundantScreensaverFiles(
             context: Context,
-            @Suppress("UNUSED_PARAMETER")
             isPlayFlavor: Boolean = BuildConfig.FLAVOR_DISTRIBUTION.equals("play", ignoreCase = true)
         ) {
             val legacyRootFile = File(File(Environment.getExternalStorageDirectory(), SUBDIR_NAME), FILE_NAME)
@@ -130,10 +140,15 @@ class ScreensaverWriter(
                 } catch (_: Exception) {}
             }
 
+            val mediaStoreDataTargets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                listOf(legacyRootFile)
+            } else {
+                redundantFiles
+            }
             try {
                 val resolver = context.contentResolver
-                val whereClause = redundantFiles.joinToString(" OR ") { "${MediaStore.Images.Media.DATA} = ?" }
-                val whereArgs = redundantFiles.map { it.absolutePath }.toTypedArray()
+                val whereClause = mediaStoreDataTargets.joinToString(" OR ") { "${MediaStore.Images.Media.DATA} = ?" }
+                val whereArgs = mediaStoreDataTargets.map { it.absolutePath }.toTypedArray()
                 resolver.delete(
                     MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                     whereClause,
@@ -153,11 +168,6 @@ class ScreensaverWriter(
             }
         }
 
-        @Deprecated("Replaced by single-file Screensaver/cover.png to avoid duplicate entries in picker")
-        fun mirrorToOnyxStandbyFile(@Suppress("UNUSED_PARAMETER") sourceFile: File = getDefaultScreensaverFile()) {
-            // No-op: redundant mirrors eliminated to keep picker clean
-        }
-
         /**
          * Inspects the on-disk status of a target screensaver file.
          */
@@ -172,60 +182,132 @@ class ScreensaverWriter(
         }
 
         /**
-         * Fast PNG encoder (zlib BEST_SPEED, opaque RGB). Android's Bitmap.compress(PNG) takes ~1.5s
-         * on this hardware; this is several times faster and yields a standard PNG.
+         * Streaming RGB PNG encoder (zlib BEST_SPEED, opaque RGB) processing in 64-row strips.
+         * Keeps working RAM under ~2 MB even on 13.3" panels while producing a standard multi-IDAT PNG.
          */
-        fun writeFastPng(bitmap: Bitmap, out: OutputStream): Boolean {
-            return try {
-                val w = bitmap.width
-                val h = bitmap.height
-                val pixels = IntArray(w * h)
-                bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-                val raw = ByteArray((w * 3 + 1) * h)
-                var p = 0
-                var i = 0
-                repeat(h) {
-                    raw[p++] = 0
-                    repeat(w) {
-                        val px = pixels[i++]
-                        raw[p++] = (px shr 16).toByte()
-                        raw[p++] = (px shr 8).toByte()
-                        raw[p++] = px.toByte()
+        internal fun encodeRgbStripsToPng(
+            width: Int,
+            height: Int,
+            out: OutputStream,
+            readStripPixels: (y: Int, stripHeight: Int, dest: IntArray) -> Unit
+        ): Boolean {
+            if (width <= 0 || height <= 0) return false
+            val stripRows = 64.coerceAtMost(height)
+            val pixelStrip = IntArray(width * stripRows)
+            val rawRowBytes = width * 3 + 1
+            val rawStrip = ByteArray(rawRowBytes * stripRows)
+            val compBuf = ByteArray(65536)
+            val crc = java.util.zip.CRC32()
+            val headerBuf = ByteArray(8)
+            val crcBuf = ByteArray(4)
+            val idatType = "IDAT".toByteArray(Charsets.US_ASCII)
+
+            fun writeIntBE(buf: ByteArray, offset: Int, value: Int) {
+                buf[offset] = (value ushr 24).toByte()
+                buf[offset + 1] = (value ushr 16).toByte()
+                buf[offset + 2] = (value ushr 8).toByte()
+                buf[offset + 3] = value.toByte()
+            }
+
+            fun writeChunk(typeBytes: ByteArray, data: ByteArray, length: Int) {
+                writeIntBE(headerBuf, 0, length)
+                System.arraycopy(typeBytes, 0, headerBuf, 4, 4)
+                out.write(headerBuf, 0, 8)
+                if (length > 0) {
+                    out.write(data, 0, length)
+                }
+                crc.reset()
+                crc.update(typeBytes, 0, 4)
+                if (length > 0) {
+                    crc.update(data, 0, length)
+                }
+                writeIntBE(crcBuf, 0, crc.value.toInt())
+                out.write(crcBuf, 0, 4)
+            }
+
+            val deflater = java.util.zip.Deflater(java.util.zip.Deflater.BEST_SPEED)
+            try {
+                // PNG magic signature + IHDR chunk
+                out.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+                val ihdr = java.nio.ByteBuffer.allocate(13).putInt(width).putInt(height)
+                    .put(8).put(2).put(0).put(0).put(0).array()
+                writeChunk("IHDR".toByteArray(Charsets.US_ASCII), ihdr, ihdr.size)
+
+                var y = 0
+                while (y < height) {
+                    val rows = minOf(stripRows, height - y)
+                    readStripPixels(y, rows, pixelStrip)
+                    var p = 0
+                    var i = 0
+                    repeat(rows) {
+                        rawStrip[p++] = 0 // Filter type 0 (None)
+                        repeat(width) {
+                            val px = pixelStrip[i++]
+                            rawStrip[p++] = (px shr 16).toByte()
+                            rawStrip[p++] = (px shr 8).toByte()
+                            rawStrip[p++] = px.toByte()
+                        }
+                    }
+                    deflater.setInput(rawStrip, 0, p)
+                    while (!deflater.needsInput()) {
+                        val n = deflater.deflate(compBuf)
+                        if (n > 0) {
+                            writeChunk(idatType, compBuf, n)
+                        } else {
+                            break
+                        }
+                    }
+                    y += rows
+                }
+
+                deflater.finish()
+                while (!deflater.finished()) {
+                    val n = deflater.deflate(compBuf)
+                    if (n > 0) {
+                        writeChunk(idatType, compBuf, n)
+                    } else if (deflater.needsInput()) {
+                        break
                     }
                 }
-                val deflater = java.util.zip.Deflater(java.util.zip.Deflater.BEST_SPEED)
-                deflater.setInput(raw)
-                deflater.finish()
-                val comp = java.io.ByteArrayOutputStream(raw.size / 2)
-                val buf = ByteArray(65536)
-                while (!deflater.finished()) {
-                    val n = deflater.deflate(buf)
-                    comp.write(buf, 0, n)
-                }
+
+                writeChunk("IEND".toByteArray(Charsets.US_ASCII), ByteArray(0), 0)
+                return true
+            } finally {
                 deflater.end()
+            }
+        }
 
-                fun chunk(type: String, data: ByteArray) {
-                    val len = data.size
-                    out.write(byteArrayOf((len ushr 24).toByte(), (len ushr 16).toByte(), (len ushr 8).toByte(), len.toByte()))
-                    val typeBytes = type.toByteArray(Charsets.US_ASCII)
-                    out.write(typeBytes)
-                    out.write(data)
-                    val crc = java.util.zip.CRC32()
-                    crc.update(typeBytes)
-                    crc.update(data)
-                    val v = crc.value
-                    out.write(byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte()))
+        /**
+         * Fast PNG encoder (zlib BEST_SPEED, opaque RGB). Android's Bitmap.compress(PNG) takes ~1.5s
+         * on this hardware; this streams 64-row strips to stay memory-safe while remaining several times faster.
+         */
+        fun writeFastPng(bitmap: Bitmap, out: OutputStream): Boolean {
+            var bytesWritten = false
+            val trackingOut = object : OutputStream() {
+                override fun write(b: Int) {
+                    bytesWritten = true
+                    out.write(b)
                 }
 
-                out.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
-                val ihdr = java.nio.ByteBuffer.allocate(13).putInt(w).putInt(h)
-                    .put(8).put(2).put(0).put(0).put(0).array()
-                chunk("IHDR", ihdr)
-                chunk("IDAT", comp.toByteArray())
-                chunk("IEND", ByteArray(0))
-                true
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    if (len > 0) bytesWritten = true
+                    out.write(b, off, len)
+                }
+
+                override fun flush() {
+                    out.flush()
+                }
+            }
+            return try {
+                encodeRgbStripsToPng(bitmap.width, bitmap.height, trackingOut) { y, rows, dest ->
+                    bitmap.getPixels(dest, 0, bitmap.width, 0, y, bitmap.width, rows)
+                }
             } catch (_: Exception) {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                if (!bytesWritten) {
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                } else {
+                    false
+                }
             }
         }
 
@@ -254,16 +336,23 @@ class ScreensaverWriter(
                         if (!success) {
                             throw IOException("writeContent lambda returned false")
                         }
+                        try {
+                            fos.fd.sync()
+                        } catch (_: IOException) {
+                            // Some virtual/FUSE filesystems do not support fsync
+                        }
                         writeCompleted = true
                     }
                 }
 
-                if (targetFile.exists()) {
-                    targetFile.delete()
-                }
                 if (!tmpFile.renameTo(targetFile)) {
-                    tmpFile.copyTo(targetFile, overwrite = true)
-                    tmpFile.delete()
+                    if (targetFile.exists()) {
+                        targetFile.delete()
+                    }
+                    if (!tmpFile.renameTo(targetFile)) {
+                        tmpFile.copyTo(targetFile, overwrite = true)
+                        tmpFile.delete()
+                    }
                 }
                 return targetFile
             } finally {
@@ -276,7 +365,7 @@ class ScreensaverWriter(
 
     /**
      * Inspects the default target screensaver file on disk.
-     * Checks the primary Onyx screensaver path (/sdcard/Screensaver/cover.png) first,
+     * Checks the primary Onyx screensaver path (/storage/emulated/0/Pictures/cover.png) first,
      * falling back to Pictures/Screensaver/cover.png.
      */
     fun inspectExistingScreensaverFile(): ScreensaverFileStatus {
@@ -346,8 +435,8 @@ class ScreensaverWriter(
     }
 
     /**
-     * Writes the given screensaver Bitmap to /sdcard/Screensaver/cover.png and mirrors to
-     * /sdcard/Pictures/Screensaver/cover.png and /sdcard/Pictures/cover.png.
+     * Writes the given screensaver Bitmap to /storage/emulated/0/Pictures/cover.png
+     * (via MediaStore on Play Android 10+ builds, or direct atomic write otherwise).
      */
     suspend fun write(bitmap: Bitmap): ScreensaverWriteResult = withContext(Dispatchers.IO) {
         val startTime = System.currentTimeMillis()
@@ -362,14 +451,15 @@ class ScreensaverWriter(
     private fun writeDirectAtomic(bitmap: Bitmap, startTime: Long): ScreensaverWriteResult {
         val localized = AppLocalization.localizedContext(context)
         return try {
-            // Write primarily to Onyx's root Screensaver directory (/storage/emulated/0/Screensaver)
+            // Write primarily to /storage/emulated/0/Pictures/cover.png
             val primaryDir = getPrimaryOnyxScreensaverDirectory()
             val targetFile = try {
                 writeAtomicStreamToDirectory(primaryDir, FILE_NAME) { out ->
                     writeFastPng(bitmap, out)
                 }
-            } catch (_: Exception) {
-                // Fallback to Pictures/Screensaver if root Screensaver directory cannot be written
+            } catch (e: Exception) {
+                logWarn("Primary Pictures/cover.png write failed (${e.javaClass.simpleName}); falling back to Pictures/Screensaver")
+                // Fallback to Pictures/Screensaver if Pictures/cover.png cannot be written
                 val defaultDir = getDefaultScreensaverDirectory()
                 writeAtomicStreamToDirectory(defaultDir, FILE_NAME) { out ->
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
@@ -428,6 +518,7 @@ class ScreensaverWriter(
                 put(MediaStore.Images.Media.DISPLAY_NAME, FILE_NAME)
                 put(MediaStore.Images.Media.MIME_TYPE, MIME_TYPE_PNG)
                 put(MediaStore.Images.Media.RELATIVE_PATH, relativePath)
+                put(MediaStore.Images.Media.IS_PENDING, 1)
             }
 
             val inserted = try {
@@ -479,6 +570,14 @@ class ScreensaverWriter(
             isNewInsert = true
         }
 
+        fun cleanupFailedPendingInsert() {
+            if (isNewInsert) {
+                try {
+                    context.contentResolver.delete(targetUri, null, null)
+                } catch (_: Exception) {}
+            }
+        }
+
         // Overwrite target URI in-place using "wt"
         try {
             context.contentResolver.openOutputStream(targetUri, "wt")?.use { rawOut ->
@@ -486,15 +585,27 @@ class ScreensaverWriter(
                     val encoded = writeFastPng(bitmap, out)
                     out.flush()
                     if (!encoded) {
+                        cleanupFailedPendingInsert()
                         return ScreensaverWriteResult.Error(
                             localized.getString(R.string.writer_error_compression_failed)
                         )
                     }
                 }
-            } ?: return ScreensaverWriteResult.Error(
-                localized.getString(R.string.writer_error_open_stream_failed, targetUri.toString())
-            )
+            } ?: run {
+                cleanupFailedPendingInsert()
+                return ScreensaverWriteResult.Error(
+                    localized.getString(R.string.writer_error_open_stream_failed, targetUri.toString())
+                )
+            }
+
+            if (isNewInsert) {
+                val publishValues = ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }
+                context.contentResolver.update(targetUri, publishValues, null, null)
+            }
         } catch (rse: RecoverableSecurityException) {
+            cleanupFailedPendingInsert()
             return ScreensaverWriteResult.Error(
                 reason = localized.getString(
                     R.string.writer_error_mediastore_rse,
@@ -505,6 +616,7 @@ class ScreensaverWriter(
                 isNotOwnerError = true
             )
         } catch (se: SecurityException) {
+            cleanupFailedPendingInsert()
             return ScreensaverWriteResult.Error(
                 reason = localized.getString(
                     R.string.writer_error_mediastore_sec,
@@ -515,6 +627,7 @@ class ScreensaverWriter(
                 isNotOwnerError = true
             )
         } catch (e: Exception) {
+            cleanupFailedPendingInsert()
             return ScreensaverWriteResult.Error(
                 reason = localized.getString(R.string.writer_error_mediastore_write, e.message.orEmpty()),
                 exceptionType = e.javaClass.simpleName

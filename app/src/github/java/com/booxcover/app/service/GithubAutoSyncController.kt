@@ -24,9 +24,6 @@ class GithubAutoSyncController(private val context: Context) : AutoSyncControlle
             return isServiceActive || CoverSyncService.isServiceRunning
         }
 
-    override val lastProcessedUuid: String?
-        get() = CoverSyncService.lastProcessedUuid ?: SyncPreferences(context).loadSyncHistory().lastSyncedBookUuid
-
     override fun start() {
         val syncPrefs = SyncPreferences(context)
         syncPrefs.isAutoSyncEnabled = true
@@ -45,20 +42,17 @@ class GithubAutoSyncController(private val context: Context) : AutoSyncControlle
     }
 
     override fun updateLastProcessedUuid(uuid: String, progressSignature: String?) {
+        SyncPreferences(context).recordProcessedBookState(uuid, progressSignature)
         CoverSyncService.lastProcessedUuid = uuid
         CoverSyncService.lastProcessedProgressSignature = progressSignature
+        if (isRunning) {
+            CoverSyncService.syncProcessedState(context, uuid, progressSignature)
+        }
     }
 
-    override fun getStatusSummary(): String {
-        val syncPrefs = SyncPreferences(context)
-        val enabled = syncPrefs.isAutoSyncEnabled
-        val running = isRunning
-        val lastUuid = lastProcessedUuid ?: "None"
-
-        return buildString {
-            appendLine("Auto-Sync Setting : ${if (enabled) "ENABLED" else "DISABLED"}")
-            appendLine("Foreground Service: ${if (running) "RUNNING" else "STOPPED"}")
-            append("Observer Last UUID: $lastUuid")
+    override fun syncCrashReportingState(enabled: Boolean) {
+        if (isRunning) {
+            CoverSyncService.syncCrashReporting(context, enabled)
         }
     }
 }

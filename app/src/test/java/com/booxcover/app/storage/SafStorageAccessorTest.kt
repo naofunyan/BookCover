@@ -64,4 +64,22 @@ class SafStorageAccessorTest {
         assertEquals("SD (4A21-0000) / Manga", SafStorageAccessor.formatTreeDocIdLabel("4A21-0000:Manga"))
         assertEquals("SD (4A21-0000)", SafStorageAccessor.formatTreeDocIdLabel("4A21-0000:"))
     }
+
+    @Test
+    fun testStorageSelfPrimaryAliasAndDirectChildDocId() {
+        val segments = SafStorageAccessor.resolveRelativeSegments(
+            "/storage/self/primary/Books/SciFi/Dune.epub",
+            "primary:Books"
+        )
+        assertEquals(listOf("SciFi", "Dune.epub"), segments)
+
+        assertEquals(
+            "primary:Books/SciFi/Dune.epub",
+            SafStorageAccessor.buildDirectChildDocumentId("primary:Books", listOf("SciFi", "Dune.epub"))
+        )
+        assertEquals(
+            "primary:Download/Comic.cbz",
+            SafStorageAccessor.buildDirectChildDocumentId("primary:", listOf("Download", "Comic.cbz"))
+        )
+    }
 }

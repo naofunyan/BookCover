@@ -1,0 +1,476 @@
+package com.booxcover.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.booxcover.app.R
+import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.EinkBlack
+import com.booxcover.app.ui.theme.EinkDarkGray
+import com.booxcover.app.ui.theme.EinkLightGray
+import com.booxcover.app.ui.theme.EinkWhite
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun OnboardingStageSync(
+    state: BooxCoverUiState,
+    callbacks: BooxCoverCallbacks,
+    subtextMaxWidthDp: Float = 540f,
+    onGoToStep2: () -> Unit,
+    onFinishOnboarding: () -> Unit
+) {
+    val onLabel = stringResource(R.string.common_on)
+    val offLabel = stringResource(R.string.common_off)
+    val batteryCta = stringResource(R.string.onboarding_battery_cta)
+    val openAppManagementCta = stringResource(R.string.common_open)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        val density = LocalDensity.current
+        val textMeasurer = rememberTextMeasurer()
+        val stage3ActionWidth = remember(
+            onLabel,
+            offLabel,
+            batteryCta,
+            openAppManagementCta,
+            density
+        ) {
+            val buttonTextStyle = TextStyle(
+                fontFamily = AtkinsonHyperlegible,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                letterSpacing = 0.5.sp
+            )
+            // Horizontal chrome: 2 * 14.dp padding + 2 * 2.dp border + 3.dp TactileBox shadow + 1.dp rounding slack
+            val baseChromeDp = 36.dp
+            val iconChromeDp = 21.dp // 6.dp spacer + 15.dp trailing arrow icon
+            val toggleMaxPx = maxOf(
+                textMeasurer.measure(onLabel, buttonTextStyle).size.width,
+                textMeasurer.measure(offLabel, buttonTextStyle).size.width
+            )
+            val ctaMaxPx = maxOf(
+                textMeasurer.measure(batteryCta, buttonTextStyle).size.width,
+                textMeasurer.measure(openAppManagementCta, buttonTextStyle).size.width
+            )
+            with(density) {
+                maxOf(
+                    toggleMaxPx.toDp() + baseChromeDp,
+                    ctaMaxPx.toDp() + baseChromeDp + iconChromeDp,
+                    108.dp
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_step3_eyebrow),
+                color = EinkDarkGray,
+                fontFamily = AtkinsonHyperlegible,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                letterSpacing = 1.2.sp,
+                textAlign = TextAlign.Center
+            )
+
+            Text(
+                text = stringResource(R.string.onboarding_step3_title),
+                color = EinkBlack,
+                fontFamily = AtkinsonHyperlegible,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 23.sp,
+                lineHeight = 28.sp,
+                textAlign = TextAlign.Center
+            )
+
+            Text(
+                text = stringResource(R.string.onboarding_step3_body),
+                color = EinkDarkGray,
+                fontFamily = AtkinsonHyperlegible,
+                fontSize = 16.sp,
+                lineHeight = 23.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = subtextMaxWidthDp.dp)
+            )
+        }
+
+        if (state.isAutoSyncSupported) {
+            TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(EinkWhite, RectangleShape)
+                        .border(2.dp, EinkBlack, RectangleShape)
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.onboarding_auto_sync_title),
+                            color = EinkBlack,
+                            fontFamily = AtkinsonHyperlegible,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            letterSpacing = 0.5.sp
+                        )
+                        Text(
+                            text = stringResource(R.string.onboarding_auto_sync_body),
+                            color = EinkDarkGray,
+                            fontFamily = AtkinsonHyperlegible,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp
+                        )
+                    }
+
+                    TactileActionButton(
+                        text = if (state.isAutoSyncEnabled) onLabel else offLabel,
+                        onClick = { callbacks.onToggleAutoSync(!state.isAutoSyncEnabled) },
+                        isInverted = state.isAutoSyncEnabled,
+                        modifier = Modifier.width(stage3ActionWidth)
+                    )
+                }
+            }
+        }
+
+        val batteryBodyText = stringResource(R.string.onboarding_battery_body)
+        if (state.isBatteryOptimizedWhitelisted) {
+            TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(EinkWhite, RectangleShape)
+                        .border(2.dp, EinkBlack, RectangleShape)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.onboarding_battery_title),
+                            color = EinkBlack,
+                            fontFamily = AtkinsonHyperlegible,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            letterSpacing = 0.5.sp,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Stage3Badge(
+                            text = "✓ ${stringResource(R.string.onboarding_battery_allowed_badge)}",
+                            isInverted = true
+                        )
+                    }
+                    Text(
+                        text = batteryBodyText,
+                        color = EinkDarkGray,
+                        fontFamily = AtkinsonHyperlegible,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp
+                    )
+                }
+            }
+        } else {
+            Stage3RecommendedActionCard(
+                title = stringResource(R.string.onboarding_battery_title),
+                badge = stringResource(R.string.onboarding_battery_recommended_badge),
+                body = batteryBodyText,
+                ctaText = batteryCta,
+                ctaWidth = stage3ActionWidth,
+                onClick = callbacks.onOpenBatteryWhitelist
+            )
+        }
+
+        Stage3RecommendedActionCard(
+            title = stringResource(R.string.onboarding_boox_freeze_title),
+            badge = stringResource(R.string.onboarding_battery_recommended_badge),
+            body = stringResource(R.string.onboarding_boox_freeze_body),
+            note = stringResource(R.string.onboarding_boox_freeze_note),
+            ctaText = openAppManagementCta,
+            ctaWidth = stage3ActionWidth,
+            onClick = callbacks.onOpenBooxAppManagement
+        )
+
+        TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(EinkWhite, RectangleShape)
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_naviball_title),
+                                color = EinkBlack,
+                                fontFamily = AtkinsonHyperlegible,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 0.5.sp,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                            Stage3Badge(
+                                text = stringResource(
+                                    if (state.isNaviBallSyncEnabled) {
+                                        R.string.onboarding_naviball_active_badge
+                                    } else {
+                                        R.string.onboarding_naviball_optional_badge
+                                    }
+                                ),
+                                isInverted = state.isNaviBallSyncEnabled,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.onboarding_naviball_body),
+                            color = EinkDarkGray,
+                            fontFamily = AtkinsonHyperlegible,
+                            fontSize = 15.sp,
+                            lineHeight = 21.sp
+                        )
+                    }
+
+                    TactileActionButton(
+                        text = if (state.isNaviBallSyncEnabled) onLabel else offLabel,
+                        onClick = { callbacks.onToggleNaviBallSync(!state.isNaviBallSyncEnabled) },
+                        isInverted = state.isNaviBallSyncEnabled,
+                        modifier = Modifier.width(stage3ActionWidth)
+                    )
+                }
+
+                if (state.isNaviBallSyncEnabled) {
+                    TactileActionButton(
+                        text = stringResource(R.string.onboarding_open_naviball_cta),
+                        onClick = callbacks.onOpenNaviBallSettings,
+                        isInverted = false,
+                        trailingIconRes = R.drawable.ic_arrow_forward,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(EinkWhite, RectangleShape)
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.onboarding_quick_tile_title),
+                            color = EinkBlack,
+                            fontFamily = AtkinsonHyperlegible,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            letterSpacing = 0.5.sp,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        Stage3Badge(
+                            text = stringResource(R.string.onboarding_quick_tile_badge),
+                            isInverted = false,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.onboarding_quick_tile_body),
+                        color = EinkDarkGray,
+                        fontFamily = AtkinsonHyperlegible,
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp
+                    )
+                }
+
+                TactileActionButton(
+                    text = stringResource(
+                        if (state.isQuickTileAdded) {
+                            R.string.onboarding_tile_added_cta
+                        } else {
+                            R.string.onboarding_add_tile_cta
+                        }
+                    ),
+                    onClick = callbacks.onAddQuickTile,
+                    isInverted = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TactileActionButton(
+                text = stringResource(R.string.onboarding_back_cta),
+                onClick = onGoToStep2,
+                isInverted = false,
+                modifier = Modifier
+                    .widthIn(min = stage3ActionWidth)
+                    .defaultMinSize(minHeight = 52.dp)
+            )
+            TactilePrimaryButton(
+                text = stringResource(R.string.onboarding_finish_cta),
+                onClick = onFinishOnboarding,
+                leadingIconRes = R.drawable.ic_check,
+                inverted = false,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun Stage3Badge(
+    text: String,
+    isInverted: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .background(if (isInverted) EinkBlack else EinkLightGray, RectangleShape)
+            .border(1.5.dp, EinkBlack, RectangleShape)
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = text,
+            color = if (isInverted) EinkWhite else EinkBlack,
+            fontFamily = AtkinsonHyperlegible,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.5.sp,
+            letterSpacing = 0.5.sp
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Stage3RecommendedActionCard(
+    title: String,
+    badge: String,
+    body: String,
+    ctaText: String,
+    ctaWidth: Dp,
+    note: String? = null,
+    onClick: () -> Unit
+) {
+    TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(EinkWhite, RectangleShape)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = EinkBlack,
+                        fontFamily = AtkinsonHyperlegible,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        letterSpacing = 0.5.sp,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                    Stage3Badge(
+                        text = badge,
+                        isInverted = false,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
+                Text(
+                    text = body,
+                    color = EinkDarkGray,
+                    fontFamily = AtkinsonHyperlegible,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp
+                )
+                if (!note.isNullOrBlank()) {
+                    Text(
+                        text = note,
+                        color = EinkDarkGray,
+                        fontFamily = AtkinsonHyperlegible,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+            TactileActionButton(
+                text = ctaText,
+                onClick = onClick,
+                isInverted = false,
+                trailingIconRes = R.drawable.ic_arrow_forward,
+                modifier = Modifier.width(ctaWidth)
+            )
+        }
+    }
+}

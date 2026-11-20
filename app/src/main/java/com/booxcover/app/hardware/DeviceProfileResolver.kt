@@ -19,14 +19,10 @@ import kotlin.math.min
  */
 data class DeviceProfile(
     val manufacturer: String,
-    val brand: String,
     val model: String,
     val device: String,
-    val firmwareDisplay: String,
     val sdkInt: Int,
     val androidRelease: String,
-    val rawWidth: Int,
-    val rawHeight: Int,
     val panelWidth: Int,
     val panelHeight: Int,
     val aspectRatio: String,
@@ -47,6 +43,14 @@ data class NormalizedDimensions(
 
 object DeviceProfileResolver {
 
+    @Volatile private var cachedCpuLabel: String? = null
+    @Volatile private var cachedRamLabel: String? = null
+    @Volatile private var cachedIsColorEink: Boolean? = null
+    @Volatile private var lastPersistedPanelDims: Pair<Int, Int>? = null
+
+    private val MEM_TOTAL_REGEX = Regex("""MemTotal:\s*(\d+)\s*kB""", RegexOption.IGNORE_CASE)
+    private val COLOR_NOTE_AIR_REGEX = Regex("""note\s*air\s*\d*\s*c\b""")
+
     /**
      * Resolves the hardware profile for the current running device.
      */
@@ -54,27 +58,28 @@ object DeviceProfileResolver {
         val (rawWidth, rawHeight) = extractRawDimensions(context)
         val normalized = normalizeDimensions(rawWidth, rawHeight)
 
-        // Cache the valid panel dimensions for background service fallback
-        try {
-            SyncPreferences(context).setCachedPanelDimensions(normalized.panelWidth, normalized.panelHeight)
-        } catch (_: Exception) {}
+        // Cache valid panel dimensions for background service fallback only when changed
+        val currentDims = normalized.panelWidth to normalized.panelHeight
+        if (lastPersistedPanelDims != currentDims) {
+            try {
+                SyncPreferences(context).setCachedPanelDimensions(normalized.panelWidth, normalized.panelHeight)
+                lastPersistedPanelDims = currentDims
+            } catch (_: Exception) {}
+        }
 
-        val cpuLabel = resolveCpuLabel()
-        val ramLabel = resolveRamLabel(context)
+        val cpuLabel = cachedCpuLabel ?: resolveCpuLabel().also { cachedCpuLabel = it }
+        val ramLabel = cachedRamLabel ?: resolveRamLabel(context).also { cachedRamLabel = it }
         val densityDpi = resolveDensityDpi(context)
         val densityBucket = classifyDensityBucket(densityDpi)
-        val isColorEink = detectColorEinkPanel(model = Build.MODEL, device = Build.DEVICE)
+        val isColorEink = cachedIsColorEink ?: detectColorEinkPanel(model = Build.MODEL, device = Build.DEVICE)
+            .also { cachedIsColorEink = it }
 
         return DeviceProfile(
             manufacturer = Build.MANUFACTURER,
-            brand = Build.BRAND,
             model = Build.MODEL,
             device = Build.DEVICE,
-            firmwareDisplay = Build.DISPLAY,
             sdkInt = Build.VERSION.SDK_INT,
             androidRelease = Build.VERSION.RELEASE,
-            rawWidth = rawWidth,
-            rawHeight = rawHeight,
             panelWidth = normalized.panelWidth,
             panelHeight = normalized.panelHeight,
             aspectRatio = normalized.aspectRatio,
@@ -178,7 +183,7 @@ object DeviceProfileResolver {
     }
 
     internal fun parseMemTotalKb(meminfoText: String): Long? {
-        val match = Regex("""MemTotal:\s*(\d+)\s*kB""", RegexOption.IGNORE_CASE).find(meminfoText)
+        val match = MEM_TOTAL_REGEX.find(meminfoText)
         return match?.groupValues?.getOrNull(1)?.toLongOrNull()
     }
 
@@ -222,7 +227,7 @@ object DeviceProfileResolver {
             combined.contains("tabxc") ||
             combined.contains("novaairc") ||
             combined.contains("palma2pro") ||
-            Regex("""note\s*air\s*\d*\s*c\b""").containsMatchIn(combined)
+            COLOR_NOTE_AIR_REGEX.containsMatchIn(combined)
     }
 
     @Suppress("DEPRECATION")
@@ -265,7 +270,6 @@ object DeviceProfileResolver {
             val defaultDisplay = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
             if (defaultDisplay != null) {
                 val metrics = DisplayMetrics()
-                @Suppress("DEPRECATION")
                 defaultDisplay.getRealMetrics(metrics)
                 if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
                     return metrics.widthPixels to metrics.heightPixels
@@ -306,25 +310,13 @@ object DeviceProfileResolver {
         val reducedH = panelHeight / gcdVal
 
         // Determine friendly aspect ratio name
-        val ratioRatio = panelHeight.toDouble() / panelWidth.toDouble()
+        val aspectRatio = panelHeight.toDouble() / panelWidth.toDouble()
         val ratioString = when {
             reducedW == 1 && reducedH == 2 -> "1:2 (9:18)"
             reducedW == 9 && reducedH == 16 -> "9:16"
             reducedW == 3 && reducedH == 4 -> "3:4"
-            // Kaleido 3 / Carta 1264x1680 (79:105 ≈ 1.329, near 3:4)
-            panelWidth == 1264 && panelHeight == 1680 -> "3:4 ($reducedW:$reducedH)"
-            // Go 6 / Poke 5 1072x1448 (134:181 ≈ 1.35, near 3:4)
-            panelWidth == 1072 && panelHeight == 1448 -> "3:4 ($reducedW:$reducedH)"
-            // Tab Mini C / Nova 1404x1872 (117:156 = 3:4)
-            panelWidth == 1404 && panelHeight == 1872 -> "3:4"
-            // Note Air / Go 10.3 1860x2480 (93:124 = 3:4)
-            panelWidth == 1860 && panelHeight == 2480 -> "3:4"
-            // Max Lumi / Tab X 2400x3200 (3:4)
-            panelWidth == 2400 && panelHeight == 3200 -> "3:4"
-            panelWidth == 1650 && panelHeight == 2200 -> "3:4"
-            panelWidth == 758 && panelHeight == 1024 -> "3:4 ($reducedW:$reducedH)"
-            ratioRatio in 1.30..1.36 -> "3:4 ($reducedW:$reducedH)"
-            ratioRatio in 1.95..2.05 -> "1:2 ($reducedW:$reducedH)"
+            aspectRatio in 1.30..1.36 -> "3:4 ($reducedW:$reducedH)"
+            aspectRatio in 1.95..2.05 -> "1:2 ($reducedW:$reducedH)"
             else -> "$reducedW:$reducedH"
         }
 

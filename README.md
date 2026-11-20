@@ -8,12 +8,13 @@ BooxCover automatically detects the active book inside NeoReader (`com.onyx.krea
 
 ## Architecture & Flavors
 
-BooxCover uses a dual-flavor architecture:
+BooxCover uses a three-flavor distribution architecture:
 
-| Flavor | Storage Strategy | Target Use Case | Permissions |
-|---|---|---|---|
-| **`github`** (Default) | Direct file path access | Sideloaded APKs, GitHub Releases, F-Droid | `MANAGE_EXTERNAL_STORAGE` (Android 11+) |
-| **`play`** | Storage Access Framework (SAF) | Google Play Store compliant | `ACTION_OPEN_DOCUMENT_TREE` |
+| Flavor | Storage Strategy | Background Auto-Sync | Network / Telemetry | Target Use Case |
+|---|---|---|---|---|
+| **`github`** (Default) | Direct file path (`MANAGE_EXTERNAL_STORAGE`) | Foreground Service (`CoverSyncService`) | GitHub Releases check + opt-out Sentry crashes | Sideloaded APKs, GitHub Releases |
+| **`fdroid`** | Direct file path (`MANAGE_EXTERNAL_STORAGE`) | Foreground Service (`CoverSyncService`) | 100% offline (no `INTERNET`, no Sentry) | F-Droid reproducible builds |
+| **`play`** | Storage Access Framework (`ACTION_OPEN_DOCUMENT_TREE`) | `JobScheduler` (`TriggerContentUri`) | Opt-out Sentry crashes | Google Play Store compliant |
 
 ---
 
@@ -25,11 +26,11 @@ The repository includes an automated GitHub Actions release pipeline located in 
 * **Quality Gate**:
   * Gradle Wrapper checksum verification (`wrapper-validation`).
   * JDK 17 (Temurin) setup with official Gradle caching.
-  * Android Lint analysis across release variants (`lintGithubRelease`, `lintPlayRelease`).
-  * Release unit test suite execution (`testGithubReleaseUnitTest`, `testPlayReleaseUnitTest`).
+  * Android Lint analysis across all variants (`./gradlew lint`).
+  * Unit test suite execution across all variants (`./gradlew test`).
   * Archives quality reports (Lint HTML and unit tests) as workflow artifacts.
 * **Release Binaries**:
-  * `BooxCover-<tag>-github.apk` (Direct storage access via `MANAGE_EXTERNAL_STORAGE` for sideloading / F-Droid).
+  * `BooxCover-<tag>-github.apk` (Direct storage access via `MANAGE_EXTERNAL_STORAGE` for sideloading).
   * `BooxCover-<tag>-play.apk` (SAF compliant).
   * `BooxCover-<tag>-play.aab` (Google Play App Bundle).
 * **Signing & Publishing**:

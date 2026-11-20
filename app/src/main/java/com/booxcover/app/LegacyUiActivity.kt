@@ -12,7 +12,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,7 +25,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -56,7 +57,9 @@ import com.booxcover.app.storage.SafStorageAccessor
 import com.booxcover.app.storage.StorageAccessor
 import com.booxcover.app.storage.StorageAccessorFactory
 import com.booxcover.app.telemetry.BatteryCycleReport
+import com.booxcover.app.telemetry.BatteryMonitorState
 import com.booxcover.app.telemetry.BatterySessionMonitor
+import com.booxcover.app.telemetry.LiveResourceSnapshot
 import com.booxcover.app.ui.theme.EinkBadge
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkButton
@@ -91,7 +94,7 @@ class LegacyUiActivity : ComponentActivity() {
                     storageAccessor = storageAccessor,
                     neoReaderRepository = neoReaderRepository,
                     refreshSignal = refreshTrigger.intValue,
-                    onRequestGithubPermissions = { requestGithubStoragePermission() }
+                    onRequestGithubPermissions = { BooxOptimizationLauncher.openAllFilesAccessSettings(this) }
                 )
             }
         }
@@ -100,29 +103,6 @@ class LegacyUiActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshTrigger.intValue++
-    }
-
-    private fun requestGithubStoragePermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                    "package:$packageName".toUri()
-                )
-                startActivity(intent)
-            } catch (_: Exception) {
-                try {
-                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                } catch (e: Exception) {
-                    val localized = AppLocalization.localizedContext(this)
-                    Toast.makeText(
-                        localized,
-                        localized.getString(R.string.toast_cannot_open_settings, e.message.orEmpty()),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
     }
 }
 
@@ -153,16 +133,22 @@ fun LegacyMainScreen(
     var test2Log by remember { mutableStateOf(initialTest2) }
     var test2Observation by remember { mutableStateOf(initialObservation) }
 
-    // Card 5: Resource & Battery Cycle Monitor State
-    var monitorState by remember { mutableStateOf(BatterySessionMonitor.syncPowerState(context)) }
-    var liveSnapshot by remember { mutableStateOf(BatterySessionMonitor.captureLiveResourceSnapshot(context)) }
+    // Card 5: Resource & Battery Cycle Monitor State (loaded off the Main thread)
+    var monitorState by remember { mutableStateOf(BatteryMonitorState()) }
+    var liveSnapshot by remember { mutableStateOf<LiveResourceSnapshot?>(null) }
     var selectedCompletedIndex by remember { mutableIntStateOf(0) }
 
     val refreshMonitor: () -> Unit = {
-        monitorState = BatterySessionMonitor.syncPowerState(context)
-        liveSnapshot = BatterySessionMonitor.captureLiveResourceSnapshot(context)
-        if (selectedCompletedIndex >= monitorState.completedCycles.size) {
-            selectedCompletedIndex = 0
+        coroutineScope.launch {
+            val (newMonitor, newSnapshot) = withContext(Dispatchers.IO) {
+                BatterySessionMonitor.syncPowerState(context) to
+                    BatterySessionMonitor.captureLiveResourceSnapshot(context)
+            }
+            monitorState = newMonitor
+            liveSnapshot = newSnapshot
+            if (selectedCompletedIndex >= newMonitor.completedCycles.size) {
+                selectedCompletedIndex = 0
+            }
         }
     }
 
@@ -180,12 +166,16 @@ fun LegacyMainScreen(
             try {
                 val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                 context.contentResolver.takePersistableUriPermission(treeUri, flags)
-                (storageAccessor as? SafStorageAccessor)?.saveTreeUri(treeUri)
+                (storageAccessor as? SafStorageAccessor)?.addTreeUri(treeUri)
                 hasPermission = storageAccessor.hasStoragePermission()
                 permissionSummary = storageAccessor.getPermissionSummary()
 
                 (bookResult as? BookQueryResult.Success)?.book?.let { book ->
-                    fileProbe = storageAccessor.probeFileAccess(book.nativeAbsolutePath)
+                    coroutineScope.launch {
+                        fileProbe = withContext(Dispatchers.IO) {
+                            storageAccessor.probeFileAccess(book.nativeAbsolutePath)
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 Toast.makeText(
@@ -208,7 +198,9 @@ fun LegacyMainScreen(
             val result = neoReaderRepository.queryActiveBook()
             bookResult = result
             fileProbe = if (result is BookQueryResult.Success) {
-                storageAccessor.probeFileAccess(result.book.nativeAbsolutePath)
+                withContext(Dispatchers.IO) {
+                    storageAccessor.probeFileAccess(result.book.nativeAbsolutePath)
+                }
             } else {
                 null
             }
@@ -226,6 +218,8 @@ fun LegacyMainScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(EinkWhite)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             .verticalScroll(scrollState)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -525,28 +519,33 @@ fun LegacyMainScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 4.dp)
             )
-            val currentDrawLabel = liveSnapshot.currentDrawMa?.let { "${it} mA" } ?: "N/A"
-            val syncProcLabel = if (liveSnapshot.syncServiceAlive) {
-                String.format(Locale.US, "RUNNING (%.1f MB PSS)", liveSnapshot.syncProcessPssMb ?: 0.0)
+            val snap = liveSnapshot
+            val liveText = if (snap == null) {
+                "Loading live telemetry..."
             } else {
-                "STOPPED"
-            }
-            val liveText = buildString {
-                appendLine("Power State  : ${if (liveSnapshot.isPlugged) "CHARGING / PLUGGED" else "UNPLUGGED (DISCHARGING)"} (${liveSnapshot.batteryPct}%)")
-                appendLine("Current Draw : $currentDrawLabel · PowerSave=${liveSnapshot.isPowerSaveMode} · Exempt=${liveSnapshot.isBatteryWhitelisted}")
-                appendLine(
-                    String.format(
-                        Locale.US,
-                        "UI Process   : %.1f MB PSS (Heap %.1f/%.0f MB, Native %.1f MB)",
-                        liveSnapshot.uiProcessPssMb,
-                        liveSnapshot.jvmHeapUsedMb,
-                        liveSnapshot.jvmHeapMaxMb,
-                        liveSnapshot.nativeHeapMb
+                val currentDrawLabel = snap.currentDrawMa?.let { "${it} mA" } ?: "N/A"
+                val syncProcLabel = if (snap.syncServiceAlive) {
+                    String.format(Locale.US, "RUNNING (%.1f MB PSS)", snap.syncProcessPssMb ?: 0.0)
+                } else {
+                    "STOPPED"
+                }
+                buildString {
+                    appendLine("Power State  : ${if (snap.isPlugged) "CHARGING / PLUGGED" else "UNPLUGGED (DISCHARGING)"} (${snap.batteryPct}%)")
+                    appendLine("Current Draw : $currentDrawLabel · PowerSave=${snap.isPowerSaveMode} · Exempt=${snap.isBatteryWhitelisted}")
+                    appendLine(
+                        String.format(
+                            Locale.US,
+                            "UI Process   : %.1f MB PSS (Heap %.1f/%.0f MB, Native %.1f MB)",
+                            snap.uiProcessPssMb,
+                            snap.jvmHeapUsedMb,
+                            snap.jvmHeapMaxMb,
+                            snap.nativeHeapMb
+                        )
                     )
-                )
-                appendLine(":sync Process: $syncProcLabel")
-                appendLine("UI CPU Clock : ${liveSnapshot.processCpuMs} ms since process start")
-                append("App Storage  : Cache ${liveSnapshot.cacheSizeKb} KB · Files ${liveSnapshot.filesSizeKb} KB")
+                    appendLine(":sync Process: $syncProcLabel")
+                    appendLine("UI CPU Clock : ${snap.processCpuMs} ms since process start")
+                    append("App Storage  : Cache ${snap.cacheSizeKb} KB · Files ${snap.filesSizeKb} KB")
+                }
             }
             EinkMonospaceBox(text = liveText)
 
@@ -849,13 +848,18 @@ private suspend fun writeSolidPhase0TestImage(
     width: Int,
     height: Int,
     isWhite: Boolean
-): String {
+): String = withContext(Dispatchers.IO) {
     val bmp: Bitmap = createBitmap(width.coerceAtLeast(100), height.coerceAtLeast(100))
-    val canvas = Canvas(bmp)
-    canvas.drawColor(if (isWhite) Color.WHITE else Color.BLACK)
-    val result = screensaverWriter.write(bmp)
-    bmp.recycle()
-    return when (result) {
+    val result = try {
+        val canvas = Canvas(bmp)
+        canvas.drawColor(if (isWhite) Color.WHITE else Color.BLACK)
+        screensaverWriter.write(bmp)
+    } finally {
+        if (!bmp.isRecycled) {
+            bmp.recycle()
+        }
+    }
+    when (result) {
         is ScreensaverWriteResult.Success ->
             "Wrote ${if (isWhite) "Image B (WHITE)" else "Image A (BLACK)"} -> ${result.filePath} (${result.fileSizeBytes / 1024} KB)"
         is ScreensaverWriteResult.Error ->

@@ -119,10 +119,9 @@ data class SyncHistoryRecord(
     val lastSyncedBookTitle: String? = null,
     val lastSyncedCacheKey: String? = null,
     val lastSyncedTimestampMillis: Long = 0L,
-    val lastSyncedFileSizeBytes: Long = 0L,
     val lastSyncedWriteMethod: String? = null,
     val lastSyncedMediaUri: String? = null,
-    val lastSyncedTriggerSource: String? = null
+    val lastSyncedProgressSignature: String? = null
 )
 
 class SyncPreferences(private val context: Context) {
@@ -148,6 +147,7 @@ class SyncPreferences(private val context: Context) {
         const val KEY_LAST_SYNCED_WRITE_METHOD = "last_synced_write_method"
         const val KEY_LAST_SYNCED_MEDIA_URI = "last_synced_media_uri"
         const val KEY_LAST_SYNCED_TRIGGER_SOURCE = "last_synced_trigger_source"
+        const val KEY_LAST_SYNCED_PROGRESS_SIG = "last_synced_progress_sig"
         const val KEY_APP_ENABLED = "app_enabled"
         const val KEY_AUTO_SYNC_ENABLED = "auto_sync_enabled"
         const val KEY_NAVIBALL_QUICK_SYNC = "naviball_quick_sync"
@@ -171,15 +171,20 @@ class SyncPreferences(private val context: Context) {
             APP_UI_SCALE_OPTIONS.minByOrNull { kotlin.math.abs(it - value) } ?: 1.0f
     }
 
-    private val prefs by lazy {
-        @Suppress("DEPRECATION")
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE or Context.MODE_MULTI_PROCESS)
+    @Suppress("DEPRECATION")
+    private val prefs
+        get() = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE or Context.MODE_MULTI_PROCESS)
+
+    private inline fun <reified T : Enum<T>> readEnum(key: String, default: T): T {
+        val raw = prefs.getString(key, null) ?: return default
+        return try {
+            enumValueOf<T>(raw)
+        } catch (_: IllegalArgumentException) {
+            default
+        }
     }
 
     fun loadConfig(): RenderConfig {
-        val scaleStr = prefs.getString(KEY_SCALE_MODE, ScaleMode.FIT_CENTER.name)
-        val marginStr = prefs.getString(KEY_MARGIN_COLOR, MarginColor.WHITE.name)
-        val fallbackStr = prefs.getString(KEY_FALLBACK_MODE, FallbackMode.TYPOGRAPHIC_COVER.name)
         val hasWallpaperFlag = prefs.getBoolean(KEY_HAS_CUSTOM_WALLPAPER, false)
         val wallpaperFile = getWallpaperFile()
         val hasValidWallpaper = hasWallpaperFlag && wallpaperFile.exists() && wallpaperFile.length() > 0
@@ -189,56 +194,22 @@ class SyncPreferences(private val context: Context) {
             0L
         }
 
-        val scaleMode = parseScaleMode(scaleStr, ScaleMode.FIT_CENTER)
-        val marginColor = parseMarginColor(marginStr, MarginColor.WHITE)
+        val scaleMode = readEnum(KEY_SCALE_MODE, ScaleMode.FIT_CENTER)
+        val marginColor = readEnum(KEY_MARGIN_COLOR, MarginColor.WHITE)
 
         // Default fallback framing to the existing Cover Art setting on upgrade
         // until the user explicitly sets a separate Fallback framing preference.
-        val fallbackScaleStr = prefs.getString(KEY_FALLBACK_SCALE_MODE, null)
-        val fallbackMarginStr = prefs.getString(KEY_FALLBACK_MARGIN_COLOR, null)
-        val fallbackScaleMode = if (fallbackScaleStr != null) {
-            parseScaleMode(fallbackScaleStr, scaleMode)
-        } else {
-            scaleMode
-        }
-        val fallbackMarginColor = if (fallbackMarginStr != null) {
-            parseMarginColor(fallbackMarginStr, marginColor)
-        } else {
-            marginColor
-        }
-
-        val fallbackMode = try {
-            FallbackMode.valueOf(fallbackStr ?: FallbackMode.TYPOGRAPHIC_COVER.name)
-        } catch (_: IllegalArgumentException) {
-            FallbackMode.TYPOGRAPHIC_COVER
-        }
+        val fallbackScaleMode = readEnum(KEY_FALLBACK_SCALE_MODE, scaleMode)
+        val fallbackMarginColor = readEnum(KEY_FALLBACK_MARGIN_COLOR, marginColor)
+        val fallbackMode = readEnum(KEY_FALLBACK_MODE, FallbackMode.TYPOGRAPHIC_COVER)
 
         val showProgressOverlay = prefs.getBoolean(KEY_SHOW_PROGRESS_OVERLAY, false)
-        val progressOverlayStyle = try {
-            ProgressOverlayStyle.valueOf(
-                prefs.getString(KEY_PROGRESS_OVERLAY_STYLE, ProgressOverlayStyle.EDGE_BAR.name)
-                    ?: ProgressOverlayStyle.EDGE_BAR.name
-            )
-        } catch (_: IllegalArgumentException) {
-            ProgressOverlayStyle.EDGE_BAR
-        }
-        val progressFormat = try {
-            ProgressFormat.valueOf(
-                prefs.getString(KEY_PROGRESS_FORMAT, ProgressFormat.PERCENT.name)
-                    ?: ProgressFormat.PERCENT.name
-            )
-        } catch (_: IllegalArgumentException) {
-            ProgressFormat.PERCENT
-        }
+        val progressOverlayStyle = readEnum(KEY_PROGRESS_OVERLAY_STYLE, ProgressOverlayStyle.EDGE_BAR)
+        val progressFormat = readEnum(KEY_PROGRESS_FORMAT, ProgressFormat.PERCENT)
 
         val progressPositions = ProgressOverlayStyle.entries.associateWith { style ->
             val defaultPos = ProgressOverlayPosition.defaultFor(style)
-            val raw = prefs.getString("$KEY_PROGRESS_POS_PREFIX${style.name}", defaultPos.name)
-            val parsed = try {
-                ProgressOverlayPosition.valueOf(raw ?: defaultPos.name)
-            } catch (_: IllegalArgumentException) {
-                defaultPos
-            }
+            val parsed = readEnum("$KEY_PROGRESS_POS_PREFIX${style.name}", defaultPos)
             if (parsed in ProgressOverlayPosition.optionsFor(style)) parsed else defaultPos
         }
 
@@ -257,48 +228,36 @@ class SyncPreferences(private val context: Context) {
         )
     }
 
-    private fun parseScaleMode(raw: String?, default: ScaleMode): ScaleMode = try {
-        ScaleMode.valueOf(raw ?: default.name)
-    } catch (_: IllegalArgumentException) {
-        default
-    }
-
-    private fun parseMarginColor(raw: String?, default: MarginColor): MarginColor = try {
-        MarginColor.valueOf(raw ?: default.name)
-    } catch (_: IllegalArgumentException) {
-        default
-    }
-
     fun setScaleMode(mode: ScaleMode) {
-        prefs.edit { putString(KEY_SCALE_MODE, mode.name) }
+        prefs.edit(commit = true) { putString(KEY_SCALE_MODE, mode.name) }
     }
 
     fun setMarginColor(color: MarginColor) {
-        prefs.edit { putString(KEY_MARGIN_COLOR, color.name) }
+        prefs.edit(commit = true) { putString(KEY_MARGIN_COLOR, color.name) }
     }
 
     fun setFallbackScaleMode(mode: ScaleMode) {
-        prefs.edit { putString(KEY_FALLBACK_SCALE_MODE, mode.name) }
+        prefs.edit(commit = true) { putString(KEY_FALLBACK_SCALE_MODE, mode.name) }
     }
 
     fun setFallbackMarginColor(color: MarginColor) {
-        prefs.edit { putString(KEY_FALLBACK_MARGIN_COLOR, color.name) }
+        prefs.edit(commit = true) { putString(KEY_FALLBACK_MARGIN_COLOR, color.name) }
     }
 
     fun setFallbackMode(mode: FallbackMode) {
-        prefs.edit { putString(KEY_FALLBACK_MODE, mode.name) }
+        prefs.edit(commit = true) { putString(KEY_FALLBACK_MODE, mode.name) }
     }
 
     fun setShowProgressOverlay(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_SHOW_PROGRESS_OVERLAY, enabled) }
+        prefs.edit(commit = true) { putBoolean(KEY_SHOW_PROGRESS_OVERLAY, enabled) }
     }
 
     fun setProgressOverlayStyle(style: ProgressOverlayStyle) {
-        prefs.edit { putString(KEY_PROGRESS_OVERLAY_STYLE, style.name) }
+        prefs.edit(commit = true) { putString(KEY_PROGRESS_OVERLAY_STYLE, style.name) }
     }
 
     fun setProgressFormat(format: ProgressFormat) {
-        prefs.edit { putString(KEY_PROGRESS_FORMAT, format.name) }
+        prefs.edit(commit = true) { putString(KEY_PROGRESS_FORMAT, format.name) }
     }
 
     fun setProgressOverlayPosition(style: ProgressOverlayStyle, position: ProgressOverlayPosition) {
@@ -377,7 +336,7 @@ class SyncPreferences(private val context: Context) {
     var isAutoSyncEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_SYNC_ENABLED, false)
         set(value) {
-            prefs.edit { putBoolean(KEY_AUTO_SYNC_ENABLED, value) }
+            prefs.edit(commit = true) { putBoolean(KEY_AUTO_SYNC_ENABLED, value) }
         }
 
     var isNaviBallQuickSyncEnabled: Boolean
@@ -392,19 +351,11 @@ class SyncPreferences(private val context: Context) {
             prefs.edit(commit = true) { putBoolean(KEY_HAS_COMPLETED_ONBOARDING, value) }
         }
 
-    var onboardingStage: String?
+    val onboardingStage: String?
         get() = prefs.getString(KEY_ONBOARDING_STAGE, null)
-        set(value) {
-            prefs.edit(commit = true) {
-                if (value == null) remove(KEY_ONBOARDING_STAGE) else putString(KEY_ONBOARDING_STAGE, value)
-            }
-        }
 
-    var onboardingLinkConfirmed: Boolean
+    val onboardingLinkConfirmed: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_LINK_CONFIRMED, false)
-        set(value) {
-            prefs.edit(commit = true) { putBoolean(KEY_ONBOARDING_LINK_CONFIRMED, value) }
-        }
 
     fun saveOnboardingProgress(stageName: String, linkConfirmed: Boolean) {
         prefs.edit(commit = true) {
@@ -437,7 +388,7 @@ class SyncPreferences(private val context: Context) {
     var selectedLanguageCode: String
         get() = prefs.getString(KEY_SELECTED_LANGUAGE, "EN") ?: "EN"
         set(value) {
-            prefs.edit { putString(KEY_SELECTED_LANGUAGE, value) }
+            prefs.edit(commit = true) { putString(KEY_SELECTED_LANGUAGE, value) }
         }
 
     var appUiScale: Float
@@ -449,7 +400,7 @@ class SyncPreferences(private val context: Context) {
     var isQuickTileAdded: Boolean
         get() = prefs.getBoolean(KEY_QUICK_TILE_ADDED, false)
         set(value) {
-            prefs.edit { putBoolean(KEY_QUICK_TILE_ADDED, value) }
+            prefs.edit(commit = true) { putBoolean(KEY_QUICK_TILE_ADDED, value) }
         }
 
     var isCrashReportingEnabled: Boolean
@@ -460,7 +411,7 @@ class SyncPreferences(private val context: Context) {
 
     fun setCachedPanelDimensions(width: Int, height: Int) {
         if (width > 0 && height > 0) {
-            prefs.edit {
+            prefs.edit(commit = true) {
                 putInt(KEY_CACHED_PANEL_WIDTH, width)
                 putInt(KEY_CACHED_PANEL_HEIGHT, height)
             }
@@ -473,12 +424,16 @@ class SyncPreferences(private val context: Context) {
         return if (w > 0 && h > 0) w to h else null
     }
 
-    @Suppress("unused")
-    var lastSyncedBookUuid: String?
-        get() = prefs.getString(KEY_LAST_SYNCED_UUID, null)
-        set(value) {
-            prefs.edit { putString(KEY_LAST_SYNCED_UUID, value) }
+    fun recordProcessedBookState(uuid: String, progressSignature: String?) {
+        prefs.edit(commit = true) {
+            putString(KEY_LAST_SYNCED_UUID, uuid)
+            if (progressSignature != null) {
+                putString(KEY_LAST_SYNCED_PROGRESS_SIG, progressSignature)
+            } else {
+                remove(KEY_LAST_SYNCED_PROGRESS_SIG)
+            }
         }
+    }
 
     fun recordSuccessfulSync(
         uuid: String,
@@ -488,9 +443,10 @@ class SyncPreferences(private val context: Context) {
         fileSizeBytes: Long,
         writeMethod: String,
         mediaUri: String?,
-        triggerSource: String = "Manual In-App"
+        triggerSource: String = "Manual In-App",
+        progressSignature: String? = null
     ) {
-        prefs.edit {
+        prefs.edit(commit = true) {
             putString(KEY_LAST_SYNCED_UUID, uuid)
             putString(KEY_LAST_SYNCED_TITLE, title)
             putString(KEY_LAST_SYNCED_CACHE_KEY, cacheKey)
@@ -499,6 +455,11 @@ class SyncPreferences(private val context: Context) {
             putString(KEY_LAST_SYNCED_WRITE_METHOD, writeMethod)
             putString(KEY_LAST_SYNCED_MEDIA_URI, mediaUri)
             putString(KEY_LAST_SYNCED_TRIGGER_SOURCE, triggerSource)
+            if (progressSignature != null) {
+                putString(KEY_LAST_SYNCED_PROGRESS_SIG, progressSignature)
+            } else {
+                remove(KEY_LAST_SYNCED_PROGRESS_SIG)
+            }
         }
     }
 
@@ -508,10 +469,9 @@ class SyncPreferences(private val context: Context) {
             lastSyncedBookTitle = prefs.getString(KEY_LAST_SYNCED_TITLE, null),
             lastSyncedCacheKey = prefs.getString(KEY_LAST_SYNCED_CACHE_KEY, null),
             lastSyncedTimestampMillis = prefs.getLong(KEY_LAST_SYNCED_TIMESTAMP, 0L),
-            lastSyncedFileSizeBytes = prefs.getLong(KEY_LAST_SYNCED_SIZE_BYTES, 0L),
             lastSyncedWriteMethod = prefs.getString(KEY_LAST_SYNCED_WRITE_METHOD, null),
             lastSyncedMediaUri = prefs.getString(KEY_LAST_SYNCED_MEDIA_URI, null),
-            lastSyncedTriggerSource = prefs.getString(KEY_LAST_SYNCED_TRIGGER_SOURCE, null)
+            lastSyncedProgressSignature = prefs.getString(KEY_LAST_SYNCED_PROGRESS_SIG, null)
         )
     }
 
@@ -535,13 +495,15 @@ class SyncPreferences(private val context: Context) {
                 }
             }
             if (tempFile.exists() && tempFile.length() > 0) {
-                if (targetFile.exists()) {
-                    targetFile.delete()
+                val renamed = tempFile.renameTo(targetFile) || run {
+                    if (targetFile.exists()) {
+                        targetFile.delete()
+                    }
+                    tempFile.renameTo(targetFile)
                 }
-                val renamed = tempFile.renameTo(targetFile)
                 if (renamed) {
                     val nextRevision = prefs.getLong(KEY_CUSTOM_WALLPAPER_REVISION, 0L) + 1L
-                    prefs.edit {
+                    prefs.edit(commit = true) {
                         putBoolean(KEY_HAS_CUSTOM_WALLPAPER, true)
                         putLong(KEY_CUSTOM_WALLPAPER_REVISION, nextRevision)
                         putFloat("crop_x_wallpaper", 0.5f)
@@ -567,7 +529,7 @@ class SyncPreferences(private val context: Context) {
             if (targetFile.exists()) {
                 targetFile.delete()
             }
-            prefs.edit { putBoolean(KEY_HAS_CUSTOM_WALLPAPER, false) }
+            prefs.edit(commit = true) { putBoolean(KEY_HAS_CUSTOM_WALLPAPER, false) }
             true
         } catch (_: Exception) {
             false

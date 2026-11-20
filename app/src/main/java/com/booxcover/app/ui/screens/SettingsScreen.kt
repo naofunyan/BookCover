@@ -1,16 +1,10 @@
 package com.booxcover.app.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,8 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,7 +38,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -64,204 +55,25 @@ import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.BrutalistActionButton
 import com.booxcover.app.ui.theme.BrutalistSectionCard
+import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
+import com.booxcover.app.ui.theme.EinkMutedText
+import com.booxcover.app.ui.theme.EinkSurfaceTint
+import com.booxcover.app.ui.theme.EinkThinDivider
 import com.booxcover.app.ui.theme.EinkWhite
 import com.booxcover.app.updates.UpdateCheckState
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private data class OpenSourceLibraryEntry(
-    val name: String,
-    val version: String,
-    val author: String,
-    val license: String,
-    @param:StringRes val summaryRes: Int,
-    val sourceUrl: String,
-    val websiteUrl: String,
-    val licenseUrl: String,
-    val licenseText: String
-)
-
-private const val APACHE_2_0_LICENSE_TEXT = """Apache License
-Version 2.0, January 2004
-http://www.apache.org/licenses/
-
-TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-1. Definitions.
-
-"License" shall mean the terms and conditions for use, reproduction, and distribution as defined by Sections 1 through 9 of this document.
-
-"Licensor" shall mean the copyright owner or entity authorized by the copyright owner that is granting the License.
-
-"Legal Entity" shall mean the union of the acting entity and all other entities that control, are controlled by, or are under common control with that entity.
-
-"You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
-
-2. Grant of Copyright License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to reproduce, prepare Derivative Works of, publicly display, publicly perform, sublicense, and distribute the Work and such Derivative Works in Source or Object form.
-
-3. Grant of Patent License. Subject to the terms and conditions of this License, each Contributor hereby grants to You a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work.
-
-4. Redistribution. You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You give any other recipients of the Work or Derivative Works a copy of this License, retain all copyright/patent/trademark notices, and state any prominent changes made to the files.
-
-7. Disclaimer of Warranty. Unless required by applicable law or agreed to in writing, Licensor provides the Work on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-
-8. Limitation of Liability. In no event and under no legal theory shall any Contributor be liable to You for damages, including any direct, indirect, special, incidental, or consequential damages arising out of this License or out of the use or inability to use the Work."""
-
-private const val SIL_OFL_1_1_LICENSE_TEXT = """SIL OPEN FONT LICENSE
-Version 1.1 - 26 February 2007
-https://openfontlicense.org/
-
-PREAMBLE
-The goals of the Open Font License (OFL) are to stimulate worldwide development of collaborative font projects, to support the font creation efforts of academic and linguistic communities, and to provide a free and open framework in which fonts may be shared and improved in partnership with others.
-
-PERMISSION & CONDITIONS
-Permission is hereby granted, free of charge, to any person obtaining a copy of the Font Software, to use, study, copy, merge, embed, modify, redistribute, and sell modified and unmodified copies of the Font Software, subject to the following conditions:
-
-1) Neither the Font Software nor any of its individual components, in Original or Modified Versions, may be sold by itself.
-2) Original or Modified Versions of the Font Software may be bundled, redistributed and/or sold with any software, provided that each copy contains the above copyright notice and this license.
-3) No Modified Version of the Font Software may use the Reserved Font Name(s) unless explicit written permission is granted by the corresponding Copyright Holder.
-4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font Software shall not be used to promote, endorse or advertise any Modified Version, except to acknowledge the contribution(s).
-
-DISCLAIMER
-THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED."""
-
-private const val MIT_LICENSE_TEXT = """MIT License
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT."""
-
-private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
-    OpenSourceLibraryEntry(
-        name = "Activity Compose",
-        version = "1.9.3",
-        author = "The Android Open Source Project",
-        license = "Apache License 2.0",
-        summaryRes = R.string.settings_license_summary_activity_compose,
-        sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:activity/",
-        websiteUrl = "https://developer.android.com/jetpack/androidx/releases/activity",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        licenseText = APACHE_2_0_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "Google Sans Flex",
-        version = "Variable",
-        author = "Google LLC",
-        license = "SIL Open Font License 1.1",
-        summaryRes = R.string.settings_license_summary_google_sans_flex,
-        sourceUrl = "https://github.com/google/fonts/tree/main/ofl/googlesansflex",
-        websiteUrl = "https://fonts.google.com/specimen/Google+Sans+Flex",
-        licenseUrl = "https://openfontlicense.org/",
-        licenseText = SIL_OFL_1_1_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "Sentry Android SDK",
-        version = "8.65.0",
-        author = "Functional Software, Inc. (Sentry)",
-        license = "MIT License",
-        summaryRes = R.string.settings_license_summary_sentry,
-        sourceUrl = "https://github.com/getsentry/sentry-java",
-        websiteUrl = "https://sentry.io/",
-        licenseUrl = "https://opensource.org/license/mit",
-        licenseText = MIT_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "Core KTX",
-        version = "1.15.0",
-        author = "The Android Open Source Project",
-        license = "Apache License 2.0",
-        summaryRes = R.string.settings_license_summary_core_ktx,
-        sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:core/",
-        websiteUrl = "https://developer.android.com/jetpack/androidx/releases/core",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        licenseText = APACHE_2_0_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "DocumentFile",
-        version = "1.0.1",
-        author = "The Android Open Source Project",
-        license = "Apache License 2.0",
-        summaryRes = R.string.settings_license_summary_documentfile,
-        sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:documentfile/",
-        websiteUrl = "https://developer.android.com/jetpack/androidx/releases/documentfile",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        licenseText = APACHE_2_0_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "Jetpack Compose BOM",
-        version = "2024.10.01",
-        author = "The Android Open Source Project",
-        license = "Apache License 2.0",
-        summaryRes = R.string.settings_license_summary_compose_bom,
-        sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/",
-        websiteUrl = "https://developer.android.com/jetpack/compose",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        licenseText = APACHE_2_0_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "Jetpack Compose Material 3",
-        version = "2024.10.01",
-        author = "The Android Open Source Project",
-        license = "Apache License 2.0",
-        summaryRes = R.string.settings_license_summary_compose_material3,
-        sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/material3/",
-        websiteUrl = "https://developer.android.com/jetpack/androidx/releases/compose-material3",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        licenseText = APACHE_2_0_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "Jetpack Compose UI & Graphics",
-        version = "2024.10.01",
-        author = "The Android Open Source Project",
-        license = "Apache License 2.0",
-        summaryRes = R.string.settings_license_summary_compose_ui,
-        sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:compose/ui/",
-        websiteUrl = "https://developer.android.com/jetpack/androidx/releases/compose-ui",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        licenseText = APACHE_2_0_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "Kotlin Standard Library",
-        version = "2.2.10",
-        author = "JetBrains s.r.o.",
-        license = "Apache License 2.0",
-        summaryRes = R.string.settings_license_summary_kotlin_stdlib,
-        sourceUrl = "https://github.com/JetBrains/kotlin",
-        websiteUrl = "https://kotlinlang.org/",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        licenseText = APACHE_2_0_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "Kotlinx Coroutines Android",
-        version = "1.9.0",
-        author = "JetBrains s.r.o.",
-        license = "Apache License 2.0",
-        summaryRes = R.string.settings_license_summary_coroutines,
-        sourceUrl = "https://github.com/Kotlin/kotlinx.coroutines",
-        websiteUrl = "https://kotlinlang.org/docs/coroutines-overview.html",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        licenseText = APACHE_2_0_LICENSE_TEXT
-    ),
-    OpenSourceLibraryEntry(
-        name = "Lifecycle Runtime & Compose",
-        version = "2.8.7",
-        author = "The Android Open Source Project",
-        license = "Apache License 2.0",
-        summaryRes = R.string.settings_license_summary_lifecycle,
-        sourceUrl = "https://cs.android.com/androidx/platform/frameworks/support/+/androidx-main:lifecycle/",
-        websiteUrl = "https://developer.android.com/jetpack/androidx/releases/lifecycle",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        licenseText = APACHE_2_0_LICENSE_TEXT
-    )
-)
-
-private val EinkMutedText = Color(0xFF404040)
-private val EinkSurfaceTint = Color(0xFFF4F4F4)
-private val EinkThinDivider = Color(0xFFD4D4D4)
+private sealed interface SettingsOverlay {
+    data object None : SettingsOverlay
+    data object Language : SettingsOverlay
+    data object Faq : SettingsOverlay
+    data object Feedback : SettingsOverlay
+    data object Licenses : SettingsOverlay
+    data object Privacy : SettingsOverlay
+}
 
 @Composable
 fun SettingsScreen(
@@ -270,18 +82,10 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
-    var showLanguageModal by remember { mutableStateOf(false) }
-    var showFaqModal by remember { mutableStateOf(false) }
-    var showFeedbackModal by remember { mutableStateOf(false) }
-    var showLicensesScreen by remember { mutableStateOf(false) }
-    var showPrivacyScreen by remember { mutableStateOf(false) }
+    var activeOverlay by remember { mutableStateOf<SettingsOverlay>(SettingsOverlay.None) }
 
-    BackHandler(enabled = showLanguageModal || showFaqModal || showFeedbackModal || showLicensesScreen || showPrivacyScreen) {
-        showLanguageModal = false
-        showFaqModal = false
-        showFeedbackModal = false
-        showLicensesScreen = false
-        showPrivacyScreen = false
+    BackHandler(enabled = activeOverlay != SettingsOverlay.None) {
+        activeOverlay = SettingsOverlay.None
     }
 
     Box(
@@ -317,7 +121,7 @@ fun SettingsScreen(
                     state = state,
                     isWideGrid = isWideGrid,
                     callbacks = callbacks,
-                    onOpenLanguageModal = { showLanguageModal = true }
+                    onOpenLanguageModal = { activeOverlay = SettingsOverlay.Language }
                 )
 
                 // Category 4: Help, Updates & About
@@ -325,49 +129,39 @@ fun SettingsScreen(
                     state = state,
                     isTwoColDocs = isTwoColDocs,
                     callbacks = callbacks,
-                    onOpenFaq = { showFaqModal = true },
-                    onOpenLicenses = { showLicensesScreen = true },
-                    onOpenPrivacy = { showPrivacyScreen = true },
-                    onOpenFeedback = { showFeedbackModal = true }
+                    onOpenFaq = { activeOverlay = SettingsOverlay.Faq },
+                    onOpenLicenses = { activeOverlay = SettingsOverlay.Licenses },
+                    onOpenPrivacy = { activeOverlay = SettingsOverlay.Privacy },
+                    onOpenFeedback = { activeOverlay = SettingsOverlay.Feedback }
                 )
             }
         }
 
-        if (showLanguageModal) {
-            SettingsLanguageModal(
+        when (activeOverlay) {
+            SettingsOverlay.None -> Unit
+            SettingsOverlay.Language -> SettingsLanguageModal(
                 selectedLanguageCode = state.selectedLanguageCode,
                 onSelectLanguage = { code ->
                     callbacks.onSelectLanguage(code)
-                    showLanguageModal = false
+                    activeOverlay = SettingsOverlay.None
                 },
-                onDismiss = { showLanguageModal = false }
+                onDismiss = { activeOverlay = SettingsOverlay.None }
             )
-        }
-
-        if (showFaqModal) {
-            SettingsFaqModal(
-                onDismiss = { showFaqModal = false }
+            SettingsOverlay.Faq -> SettingsFaqModal(
+                onDismiss = { activeOverlay = SettingsOverlay.None }
             )
-        }
-
-        if (showFeedbackModal) {
-            SettingsFeedbackModal(
+            SettingsOverlay.Feedback -> SettingsFeedbackModal(
                 state = state,
                 onOpenUrl = callbacks.onOpenReleaseUrl,
-                onDismiss = { showFeedbackModal = false }
+                onDismiss = { activeOverlay = SettingsOverlay.None }
             )
-        }
-
-        if (showLicensesScreen) {
-            OpenSourceLicensesView(
+            SettingsOverlay.Licenses -> OpenSourceLicensesView(
+                includeSentry = state.isCrashReportingSupported,
                 onOpenUrl = callbacks.onOpenReleaseUrl,
-                onBack = { showLicensesScreen = false }
+                onBack = { activeOverlay = SettingsOverlay.None }
             )
-        }
-
-        if (showPrivacyScreen) {
-            PrivacyPolicyView(
-                onBack = { showPrivacyScreen = false }
+            SettingsOverlay.Privacy -> PrivacyPolicyView(
+                onBack = { activeOverlay = SettingsOverlay.None }
             )
         }
     }
@@ -386,26 +180,18 @@ private fun AutoSyncAndPowerCategory(
         SettingsActionRow(
             title = stringResource(R.string.settings_autosync_title),
             description = stringResource(
-                if (state.isAutoSyncSupported && state.isAutoSyncEnabled) {
+                if (state.isAutoSyncEnabled) {
                     R.string.settings_autosync_desc_on
                 } else {
                     R.string.settings_autosync_desc_off
                 }
             ),
             buttonText = stringResource(
-                when {
-                    !state.isAutoSyncSupported -> R.string.settings_autosync_btn_tile
-                    state.isAutoSyncEnabled -> R.string.common_on
-                    else -> R.string.common_off
-                }
+                if (state.isAutoSyncEnabled) R.string.common_on else R.string.common_off
             ),
-            buttonInverted = state.isAutoSyncSupported && state.isAutoSyncEnabled,
+            buttonInverted = state.isAutoSyncEnabled,
             onButtonClick = {
-                if (state.isAutoSyncSupported) {
-                    callbacks.onToggleAutoSync(!state.isAutoSyncEnabled)
-                } else {
-                    callbacks.onAddQuickTile()
-                }
+                callbacks.onToggleAutoSync(!state.isAutoSyncEnabled)
             }
         )
 
@@ -798,39 +584,19 @@ private fun DisplayAndDeviceCategory(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .border(2.dp, EinkBlack, RectangleShape)
-            ) {
+            BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
                 SyncPreferences.APP_UI_SCALE_OPTIONS.forEachIndexed { index, scaleOption ->
+                    if (index > 0) {
+                        BrutalistTrackDivider()
+                    }
                     val optionPct = (scaleOption * 100f).roundToInt()
                     val isSelected = abs(state.appUiScale - scaleOption) < 0.01f
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(if (isSelected) EinkBlack else EinkWhite)
-                            .clickable { callbacks.onAppUiScaleChange(scaleOption) }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_ui_scale_percent, optionPct),
-                            color = if (isSelected) EinkWhite else EinkBlack,
-                            fontFamily = AtkinsonHyperlegible,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                    }
-                    if (index < SyncPreferences.APP_UI_SCALE_OPTIONS.lastIndex) {
-                        VerticalDivider(
-                            thickness = 2.dp,
-                            color = EinkBlack,
-                            modifier = Modifier.fillMaxHeight()
-                        )
-                    }
+                    BrutalistSegmentItem(
+                        text = stringResource(R.string.settings_ui_scale_percent, optionPct),
+                        isSelected = isSelected,
+                        onClick = { callbacks.onAppUiScaleChange(scaleOption) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -1351,6 +1117,7 @@ private fun SettingsActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onButtonClick)
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1382,7 +1149,7 @@ private fun SettingsActionRow(
 }
 
 @Composable
-private fun SettingsActionLabel(
+internal fun SettingsActionLabel(
     text: String,
     color: Color,
     showArrow: Boolean = false
@@ -1403,36 +1170,18 @@ private fun SettingsActionLabel(
         )
         if (showArrow) {
             Spacer(modifier = Modifier.width(6.dp))
-            Canvas(modifier = Modifier.size(width = 12.dp, height = 10.dp)) {
-                val strokePx = 1.8.dp.toPx()
-                val midY = size.height / 2f
-                val tipX = size.width
-                val headSize = size.height * 0.42f
-                drawLine(
-                    color = color,
-                    start = Offset(0f, midY),
-                    end = Offset(tipX - strokePx * 0.4f, midY),
-                    strokeWidth = strokePx
-                )
-                drawLine(
-                    color = color,
-                    start = Offset(tipX - headSize, midY - headSize),
-                    end = Offset(tipX, midY),
-                    strokeWidth = strokePx
-                )
-                drawLine(
-                    color = color,
-                    start = Offset(tipX - headSize, midY + headSize),
-                    end = Offset(tipX, midY),
-                    strokeWidth = strokePx
-                )
-            }
+            Icon(
+                painter = painterResource(id = R.drawable.ic_arrow_forward),
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(14.dp)
+            )
         }
     }
 }
 
 @Composable
-private fun SettingsRowFixedButton(
+internal fun SettingsRowFixedButton(
     text: String,
     isInverted: Boolean,
     showArrow: Boolean = false,
@@ -1440,15 +1189,7 @@ private fun SettingsRowFixedButton(
 ) {
     val bg = if (isInverted) EinkBlack else EinkWhite
     val fg = if (isInverted) EinkWhite else EinkBlack
-    Box(
-        modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 2.dp, y = 2.dp)
-                .background(EinkBlack, RectangleShape)
-        )
+    BrutalistShadowBox(shadowOffset = 2.dp) {
         Box(
             modifier = Modifier
                 .width(116.dp)
@@ -1469,22 +1210,14 @@ private fun SettingsRowFixedButton(
 }
 
 @Composable
-private fun DocGridButton(
+internal fun DocGridButton(
     title: String,
     actionLabel: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showArrow: Boolean = false
 ) {
-    Box(
-        modifier = modifier.padding(end = 2.dp, bottom = 2.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 2.dp, y = 2.dp)
-                .background(EinkBlack, RectangleShape)
-        )
+    BrutalistShadowBox(modifier = modifier, shadowOffset = 2.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1533,810 +1266,3 @@ private fun DashedDivider() {
     }
 }
 
-@Composable
-private fun SettingsLanguageModal(
-    selectedLanguageCode: String,
-    onSelectLanguage: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val activeCode = AppLocalization.optionForCode(selectedLanguageCode).code
-
-    SettingsModalFrame(
-        title = stringResource(R.string.settings_language_title),
-        subtitle = "",
-        onDismiss = onDismiss,
-        maxWidthDp = 420
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 360.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AppLocalization.languages.forEach { lang ->
-                val isSelected = lang.code.equals(activeCode, ignoreCase = true)
-                val langName = lang.nameRes?.let { stringResource(it) } ?: lang.fallbackName
-                val nativeLabel = lang.nativeLabelRes?.let { stringResource(it) } ?: lang.fallbackNativeLabel
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 2.dp, bottom = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .offset(x = 2.dp, y = 2.dp)
-                            .background(EinkBlack, RectangleShape)
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(2.dp, EinkBlack, RectangleShape)
-                            .background(EinkWhite)
-                            .clickable { onSelectLanguage(lang.code) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = langName,
-                                color = EinkBlack,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                            Text(
-                                text = nativeLabel,
-                                color = EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
-                                fontSize = 13.sp
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        if (isSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .background(EinkBlack, RectangleShape)
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.common_selected),
-                                    color = EinkWhite,
-                                    fontFamily = AtkinsonHyperlegible,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.5.sp
-                                )
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .border(2.dp, EinkBlack, RectangleShape)
-                                    .background(EinkWhite, RectangleShape)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsSubScreenHeader(
-    title: String,
-    onBack: () -> Unit
-) {
-    // Full bar clickable for easy E-Ink tapping
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .background(EinkWhite)
-            .clickable(onClick = onBack)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier.size(48.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_arrow_back),
-                contentDescription = stringResource(R.string.common_back),
-                tint = EinkBlack,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = title,
-            color = EinkBlack,
-            fontWeight = FontWeight.Bold,
-            fontSize = 19.sp
-        )
-    }
-    HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-}
-
-@Composable
-private fun OpenSourceLicensesView(
-    onOpenUrl: (String) -> Unit,
-    onBack: () -> Unit
-) {
-    var selectedLibrary by remember { mutableStateOf<OpenSourceLibraryEntry?>(null) }
-
-    BackHandler(enabled = selectedLibrary != null) {
-        selectedLibrary = null
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(EinkWhite)
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            SettingsSubScreenHeader(
-                title = stringResource(R.string.settings_licenses_screen_title),
-                onBack = onBack
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 860.dp)
-                        .fillMaxWidth()
-                ) {
-                    OPEN_SOURCE_LIBRARIES.forEachIndexed { index, lib ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedLibrary = lib }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = lib.name,
-                                    color = EinkBlack,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = lib.version,
-                                    color = EinkMutedText,
-                                    fontFamily = AtkinsonHyperlegible,
-                                    fontSize = 13.sp
-                                )
-                            }
-                            Text(
-                                text = lib.author,
-                                color = EinkMutedText,
-                                fontFamily = AtkinsonHyperlegible,
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Box(
-                                modifier = Modifier
-                                    .border(1.5.dp, EinkBlack, RectangleShape)
-                                    .background(EinkSurfaceTint)
-                                    .padding(horizontal = 10.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = lib.license,
-                                    color = EinkBlack,
-                                    fontFamily = AtkinsonHyperlegible,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
-                                )
-                            }
-                        }
-                        if (index < OPEN_SOURCE_LIBRARIES.lastIndex) {
-                            HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
-                        }
-                    }
-                }
-            }
-        }
-
-        selectedLibrary?.let { lib ->
-            OpenSourceLicenseDetailModal(
-                library = lib,
-                onOpenUrl = onOpenUrl,
-                onDismiss = { selectedLibrary = null }
-            )
-        }
-    }
-}
-
-@Suppress("UnusedBoxWithConstraintsScope")
-@Composable
-private fun OpenSourceLicenseDetailModal(
-    library: OpenSourceLibraryEntry,
-    onOpenUrl: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(EinkBlack.copy(alpha = 0.35f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            )
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        val maxCardHeight = (maxHeight * 0.85f).coerceAtLeast(360.dp)
-
-        Column(
-            modifier = Modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .heightIn(max = maxCardHeight)
-                .background(EinkWhite)
-                .border(2.dp, EinkBlack, RectangleShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Text(
-                    text = library.name,
-                    color = EinkBlack,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Box(
-                    modifier = Modifier
-                        .border(1.5.dp, EinkBlack, RectangleShape)
-                        .background(EinkWhite)
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "×",
-                        color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.settings_license_author_version, library.author, library.version),
-                color = EinkMutedText,
-                fontFamily = AtkinsonHyperlegible,
-                fontSize = 13.sp
-            )
-            Text(
-                text = stringResource(library.summaryRes),
-                color = EinkBlack,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
-            )
-
-            // Source / Website / View license buttons
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LicenseLinkButton(
-                    text = stringResource(R.string.settings_license_source),
-                    isInverted = false,
-                    onClick = { onOpenUrl(library.sourceUrl) }
-                )
-                LicenseLinkButton(
-                    text = stringResource(R.string.settings_license_website),
-                    isInverted = false,
-                    onClick = { onOpenUrl(library.websiteUrl) }
-                )
-                LicenseLinkButton(
-                    text = stringResource(R.string.settings_license_view),
-                    isInverted = true,
-                    onClick = { onOpenUrl(library.licenseUrl) }
-                )
-            }
-
-            // Scrollable license body card
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .border(2.dp, EinkBlack, RectangleShape)
-                    .background(EinkSurfaceTint)
-                    .verticalScroll(rememberScrollState())
-                    .padding(14.dp)
-            ) {
-                Text(
-                    text = library.licenseText,
-                    color = EinkBlack,
-                    fontFamily = AtkinsonHyperlegible,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LicenseLinkButton(
-    text: String,
-    isInverted: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier.padding(end = 2.dp, bottom = 2.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .offset(x = 2.dp, y = 2.dp)
-                .background(EinkBlack, RectangleShape)
-        )
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 38.dp)
-                .border(2.dp, EinkBlack, RectangleShape)
-                .background(if (isInverted) EinkBlack else EinkWhite)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            SettingsActionLabel(
-                text = text,
-                color = if (isInverted) EinkWhite else EinkBlack
-            )
-        }
-    }
-}
-
-@Composable
-private fun PrivacyPolicyView(
-    onBack: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(EinkWhite)
-    ) {
-        SettingsSubScreenHeader(
-            title = stringResource(R.string.settings_privacy_screen_title),
-            onBack = onBack
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 860.dp)
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(2.dp, EinkBlack, RectangleShape)
-                        .background(EinkSurfaceTint)
-                        .padding(14.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = stringResource(R.string.privacy_effective_date),
-                            color = EinkMutedText,
-                            fontFamily = AtkinsonHyperlegible,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.5.sp
-                        )
-                        Text(
-                            text = stringResource(R.string.privacy_intro),
-                            color = EinkBlack,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
-                        )
-                    }
-                }
-
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q1),
-                    answer = stringResource(R.string.privacy_a1)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q2),
-                    answer = stringResource(R.string.privacy_a2)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q3),
-                    answer = stringResource(R.string.privacy_a3)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q4),
-                    answer = stringResource(R.string.privacy_a4)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q5),
-                    answer = stringResource(R.string.privacy_a5)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q6),
-                    answer = stringResource(R.string.privacy_a6)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q7),
-                    answer = stringResource(R.string.privacy_a7)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q8),
-                    answer = stringResource(R.string.privacy_a8)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsFaqModal(
-    onDismiss: () -> Unit
-) {
-    SettingsModalFrame(
-        title = stringResource(R.string.settings_doc_faq),
-        subtitle = stringResource(R.string.faq_modal_subtitle),
-        onDismiss = onDismiss,
-        maxWidthDp = 480
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 380.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            InfoFaqBlock(
-                question = stringResource(R.string.faq_q1),
-                answer = stringResource(R.string.faq_a1)
-            )
-            HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-            InfoFaqBlock(
-                question = stringResource(R.string.faq_q2),
-                answer = stringResource(R.string.faq_a2)
-            )
-            HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-            InfoFaqBlock(
-                question = stringResource(R.string.faq_q3),
-                answer = stringResource(R.string.faq_a3)
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsFeedbackModal(
-    state: BooxCoverUiState,
-    onOpenUrl: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    val resolvedLocale = FeedbackLinks.resolveLocaleKey(state.selectedLanguageCode)
-    val googleFormUrl = FeedbackLinks.resolveGoogleFormUrl(state.selectedLanguageCode)
-    val diagnosticsText = remember(state.profile, state.selectedLanguageCode) {
-        FeedbackLinks.buildClipboardDiagnosticsText(context, state.profile)
-    }
-    val clipboardLabel = stringResource(R.string.feedback_clipboard_label)
-    val copiedForFormMsg = stringResource(R.string.feedback_toast_copied_for_form)
-    val copiedClipboardMsg = stringResource(R.string.feedback_toast_copied_clipboard)
-    val formMissingMsg = stringResource(R.string.feedback_toast_form_missing, resolvedLocale)
-
-    fun copyDiagnosticsToClipboard(toastMessage: String) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText(clipboardLabel, diagnosticsText))
-        Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show()
-    }
-
-    SettingsModalFrame(
-        title = stringResource(R.string.settings_doc_feedback),
-        subtitle = "",
-        onDismiss = onDismiss,
-        maxWidthDp = 460
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Unified Google Form section (Open button + Copyable Device Info)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(2.dp, EinkBlack, RectangleShape)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 46.dp)
-                        .background(EinkWhite)
-                        .clickable {
-                            if (googleFormUrl != null) {
-                                copyDiagnosticsToClipboard(copiedForFormMsg)
-                                onDismiss()
-                                onOpenUrl(googleFormUrl)
-                            } else {
-                                Toast.makeText(
-                                    context,
-                                    formMissingMsg,
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.feedback_google_form),
-                        color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                    SettingsActionLabel(
-                        text = stringResource(R.string.common_open),
-                        color = EinkBlack,
-                        showArrow = true
-                    )
-                }
-
-                HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(EinkSurfaceTint)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.feedback_device_info_header),
-                            color = EinkMutedText,
-                            fontFamily = AtkinsonHyperlegible,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .border(1.5.dp, EinkBlack, RectangleShape)
-                                .background(EinkWhite)
-                                .clickable {
-                                    copyDiagnosticsToClipboard(copiedClipboardMsg)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.common_copy),
-                                color = EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                    Text(
-                        text = diagnosticsText,
-                        color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp
-                    )
-                }
-            }
-
-            DocGridButton(
-                title = stringResource(R.string.feedback_github_issues),
-                actionLabel = stringResource(R.string.common_open),
-                showArrow = true,
-                onClick = {
-                    onDismiss()
-                    onOpenUrl(FeedbackLinks.buildGithubIssueUrl(context, state.profile))
-                }
-            )
-            DocGridButton(
-                title = stringResource(R.string.feedback_email),
-                actionLabel = stringResource(R.string.common_send),
-                showArrow = true,
-                onClick = {
-                    onDismiss()
-                    onOpenUrl(FeedbackLinks.buildSupportMailtoUrl(context, state.profile))
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun InfoFaqBlock(
-    question: String,
-    answer: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = question,
-            color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
-        )
-        Text(
-            text = answer,
-            color = EinkMutedText,
-            fontSize = 12.sp,
-            lineHeight = 17.sp
-        )
-    }
-}
-
-@Composable
-private fun SettingsModalFrame(
-    title: String,
-    subtitle: String,
-    onDismiss: () -> Unit,
-    maxWidthDp: Int,
-    content: @Composable () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(EinkBlack.copy(alpha = 0.35f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss
-            )
-            .padding(20.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = maxWidthDp.dp)
-                .fillMaxWidth()
-                .background(EinkWhite)
-                .border(2.dp, EinkBlack, RectangleShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(EinkWhite)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        letterSpacing = 0.8.sp
-                    )
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            color = EinkMutedText,
-                            fontFamily = AtkinsonHyperlegible,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .background(EinkWhite, RectangleShape)
-                        .border(2.dp, EinkBlack, RectangleShape)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.size(12.dp)) {
-                        val strokePx = 2.dp.toPx()
-                        drawLine(
-                            color = EinkBlack,
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width, size.height),
-                            strokeWidth = strokePx
-                        )
-                        drawLine(
-                            color = EinkBlack,
-                            start = Offset(size.width, 0f),
-                            end = Offset(0f, size.height),
-                            strokeWidth = strokePx
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-
-            content()
-
-            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(EinkSurfaceTint)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                BrutalistActionButton(
-                    text = stringResource(R.string.common_done),
-                    isInverted = false,
-                    onClick = onDismiss
-                )
-            }
-        }
-    }
-}

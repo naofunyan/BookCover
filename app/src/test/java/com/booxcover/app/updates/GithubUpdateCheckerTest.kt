@@ -31,4 +31,63 @@ class GithubUpdateCheckerTest {
             parsed
         )
     }
+
+    @Test
+    fun `ignores nested author html_url and draft tokens inside release body`() {
+        val sampleJson = """
+            [
+              {
+                "author": {
+                  "login": "naofunyan",
+                  "html_url": "https://github.com/naofunyan"
+                },
+                "body": "Fixes \"draft\": true handling and adds assets.",
+                "draft": false,
+                "prerelease": false,
+                "tag_name": "v0.9.0",
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v0.9.0",
+                "assets": [
+                  { "html_url": "https://github.com/naofunyan/BooxCover/releases/download/v0.9.0/app.apk" }
+                ]
+              }
+            ]
+        """.trimIndent()
+        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = false)
+        assertEquals(
+            "v0.9.0" to "https://github.com/naofunyan/BooxCover/releases/tag/v0.9.0",
+            parsed
+        )
+    }
+
+    @Test
+    fun `skips prereleases for stable builds but includes them for prerelease builds`() {
+        val sampleJson = """
+            [
+              {
+                "tag_name": "v1.1.0-beta.1",
+                "draft": false,
+                "prerelease": true,
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0-beta.1"
+              },
+              {
+                "tag_name": "v1.0.2",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.0.2"
+              }
+            ]
+        """.trimIndent()
+
+        val stableParsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = false)
+        assertEquals(
+            "v1.0.2" to "https://github.com/naofunyan/BooxCover/releases/tag/v1.0.2",
+            stableParsed
+        )
+
+        val betaParsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = true)
+        assertEquals(
+            "v1.1.0-beta.1" to "https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0-beta.1",
+            betaParsed
+        )
+    }
 }

@@ -1,9 +1,13 @@
 package com.booxcover.app.extractor
 
 import org.w3c.dom.Element
+import org.xml.sax.InputSource
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.InputStream
+import java.io.StringReader
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilder
 import javax.xml.parsers.DocumentBuilderFactory
 
 data class OpfManifestItem(
@@ -131,7 +135,11 @@ class AndroidXmlPullParser : OpfXmlParser {
                                     "property" -> property = parser.getAttributeValue(i)
                                 }
                             }
-                            val text = parser.nextText()
+                            val text = try {
+                                parser.nextText()
+                            } catch (_: Exception) {
+                                null
+                            }
                             metaTags.add(
                                 OpfMetaTag(
                                     name = name?.trim(),
@@ -174,15 +182,23 @@ class AndroidXmlPullParser : OpfXmlParser {
                                 spineItemrefs.add(idref.trim())
                             }
                         }
-                        tagName.endsWith("title") -> {
+                        tagName == "title" || tagName == "dc:title" -> {
                             if (dcTitle == null) {
-                                val t = parser.nextText()
+                                val t = try {
+                                    parser.nextText()
+                                } catch (_: Exception) {
+                                    null
+                                }
                                 if (!t.isNullOrBlank()) dcTitle = t.trim()
                             }
                         }
-                        tagName.endsWith("creator") -> {
+                        tagName == "creator" || tagName == "dc:creator" -> {
                             if (dcCreator == null) {
-                                val c = parser.nextText()
+                                val c = try {
+                                    parser.nextText()
+                                } catch (_: Exception) {
+                                    null
+                                }
                                 if (!c.isNullOrBlank()) dcCreator = c.trim()
                             }
                         }
@@ -209,12 +225,24 @@ class AndroidXmlPullParser : OpfXmlParser {
  */
 class DomOpfXmlParser : OpfXmlParser {
 
+    private fun createSafeDocumentBuilder(): DocumentBuilder {
+        val factory = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            isExpandEntityReferences = false
+            runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+            runCatching { isXIncludeAware = false }
+        }
+        return factory.newDocumentBuilder().apply {
+            setEntityResolver { _, _ -> InputSource(StringReader("")) }
+        }
+    }
+
     override fun parseContainerXml(inputStream: InputStream): String? {
         return try {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = true
-            }
-            val builder = factory.newDocumentBuilder()
+            val builder = createSafeDocumentBuilder()
             val doc = builder.parse(inputStream)
             val rootfiles = doc.getElementsByTagName("rootfile")
             for (i in 0 until rootfiles.length) {
@@ -241,10 +269,7 @@ class DomOpfXmlParser : OpfXmlParser {
         var dcCreator: String? = null
 
         try {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = true
-            }
-            val builder = factory.newDocumentBuilder()
+            val builder = createSafeDocumentBuilder()
             val doc = builder.parse(inputStream)
 
             // Manifest

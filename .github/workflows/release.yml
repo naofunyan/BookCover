@@ -58,8 +58,8 @@ jobs:
           if [ -z "$TAG" ]; then
             TAG="${{ github.ref_name }}"
           fi
-          # Fallback if triggered on non-tag without input
-          if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then
+          # Fallback if triggered on any non-tag branch (e.g. main, beta) without input
+          if [ -z "$TAG" ] || [[ "$TAG" != v* ]]; then
             VERSION=$(grep 'versionName =' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
             TAG="v${VERSION}"
           fi
@@ -136,7 +136,7 @@ jobs:
             SUFFIX="-unsigned"
           fi
 
-          # GitHub Flavor (Direct storage / Sideload / F-Droid compatible)
+          # GitHub Flavor (Direct storage / Sideload with optional Sentry crash reporting)
           GITHUB_SRC=$(ls app/build/outputs/apk/github/release/*.apk | head -n 1)
           cp "$GITHUB_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-github${SUFFIX}.apk"
 

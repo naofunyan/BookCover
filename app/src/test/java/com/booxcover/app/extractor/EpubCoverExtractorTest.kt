@@ -157,6 +157,35 @@ class EpubCoverExtractorTest {
             rawHref = "cover.jpg#cover-page"
         )
         assertEquals("cover.jpg", path4)
+
+        // Literal '+' signs in filenames must not be converted to spaces
+        val path5 = EpubCoverExtractor.resolveZipEntryPath(
+            opfFullPath = "OEBPS/content.opf",
+            rawHref = "Images/C++%20Cover+v1.jpg"
+        )
+        assertEquals("OEBPS/Images/C++ Cover+v1.jpg", path5)
+    }
+
+    @Test
+    fun testDomParserBlocksExternalEntityExpansion() {
+        val maliciousOpf = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE package [
+              <!ENTITY xxe SYSTEM "file:///etc/passwd">
+            ]>
+            <package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+                <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>&xxe;Safe Title</dc:title>
+                </metadata>
+                <manifest>
+                    <item id="cover" href="cover.jpg" media-type="image/jpeg"/>
+                </manifest>
+            </package>
+        """.trimIndent()
+
+        val opfData = xmlParser.parseOpf(ByteArrayInputStream(maliciousOpf.toByteArray()))
+        // Must never expand external file contents into dcTitle
+        assertTrue(opfData.dcTitle == null || !opfData.dcTitle.contains("root:"))
     }
 
     @Test

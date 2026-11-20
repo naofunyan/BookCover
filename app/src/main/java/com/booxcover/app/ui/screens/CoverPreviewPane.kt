@@ -233,26 +233,15 @@ internal fun FullscreenPreviewOverlay(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_fullscreen),
-                        contentDescription = null,
-                        tint = EinkBlack,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.preview_fullscreen_title),
-                        color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        letterSpacing = 0.8.sp,
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.preview_fullscreen_title),
+                    color = EinkBlack,
+                    fontFamily = AtkinsonHyperlegible,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1
+                )
 
                 // Compact brutalist DONE button with tactile offset shadow
                 Box(
@@ -452,8 +441,11 @@ private fun PreviewCanvasBox(
                         )
                     }
                 } else {
+                    val previewImageBitmap = remember(rendered.previewBitmap) {
+                        rendered.previewBitmap.asImageBitmap()
+                    }
                     Image(
-                        bitmap = rendered.previewBitmap.asImageBitmap(),
+                        bitmap = previewImageBitmap,
                         contentDescription = stringResource(R.string.preview_image_cd),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier

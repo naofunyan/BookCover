@@ -16,12 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +27,8 @@ import com.booxcover.app.R
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ScaleMode
+import com.booxcover.app.ui.components.rememberReplaceImageIcon
+import com.booxcover.app.ui.components.rememberTrashRemoveIcon
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkWhite
@@ -188,8 +186,9 @@ private fun CustomWallpaperInlinePanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (thumbnail != null) {
+                    val thumbnailImage = remember(thumbnail) { thumbnail.asImageBitmap() }
                     Image(
-                        bitmap = thumbnail.asImageBitmap(),
+                        bitmap = thumbnailImage,
                         contentDescription = stringResource(R.string.framing_custom_thumbnail_desc),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -253,83 +252,4 @@ private fun CustomWallpaperInlinePanel(
             )
         }
     }
-}
-
-@Composable
-private fun rememberReplaceImageIcon(): ImageVector = remember {
-    ImageVector.Builder(
-        name = "ReplaceImage",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).apply {
-        path(fill = SolidColor(Color.Black)) {
-            moveTo(20f, 6f)
-            horizontalLineToRelative(-8f)
-            lineToRelative(-2f, -2f)
-            horizontalLineTo(4f)
-            curveTo(2.9f, 4f, 2f, 4.9f, 2f, 6f)
-            verticalLineToRelative(12f)
-            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
-            horizontalLineToRelative(16f)
-            curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
-            verticalLineTo(8f)
-            curveToRelative(0f, -1.1f, -0.9f, -2f, -2f, -2f)
-            close()
-            moveTo(20f, 18f)
-            horizontalLineTo(4f)
-            verticalLineTo(6f)
-            horizontalLineToRelative(5.17f)
-            lineToRelative(2f, 2f)
-            horizontalLineTo(20f)
-            verticalLineToRelative(10f)
-            close()
-            moveTo(14.5f, 11f)
-            lineTo(11f, 15.51f)
-            lineTo(8.5f, 12.5f)
-            lineTo(5f, 17f)
-            horizontalLineToRelative(14f)
-            lineToRelative(-4.5f, -6f)
-            close()
-        }
-    }.build()
-}
-
-@Composable
-private fun rememberTrashRemoveIcon(): ImageVector = remember {
-    ImageVector.Builder(
-        name = "TrashRemove",
-        defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f
-    ).apply {
-        path(fill = SolidColor(Color.Black)) {
-            moveTo(6f, 19f)
-            curveToRelative(0f, 1.1f, 0.9f, 2f, 2f, 2f)
-            horizontalLineToRelative(8f)
-            curveToRelative(1.1f, 0f, 2f, -0.9f, 2f, -2f)
-            verticalLineTo(7f)
-            horizontalLineTo(6f)
-            verticalLineToRelative(12f)
-            close()
-            moveTo(8f, 9f)
-            horizontalLineToRelative(8f)
-            verticalLineToRelative(10f)
-            horizontalLineTo(8f)
-            verticalLineTo(9f)
-            close()
-            moveTo(15.5f, 4f)
-            lineToRelative(-1f, -1f)
-            horizontalLineToRelative(-5f)
-            lineToRelative(-1f, 1f)
-            horizontalLineTo(5f)
-            verticalLineToRelative(2f)
-            horizontalLineToRelative(14f)
-            verticalLineTo(4f)
-            horizontalLineToRelative(-3.5f)
-            close()
-        }
-    }.build()
 }

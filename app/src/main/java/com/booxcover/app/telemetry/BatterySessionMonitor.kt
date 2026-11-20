@@ -8,7 +8,9 @@ import android.os.BatteryManager
 import android.os.Debug
 import android.os.PowerManager
 import android.os.Process
+import android.util.Log
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.Locale
 import kotlin.math.abs
 
@@ -77,9 +79,16 @@ data class LiveResourceSnapshot(
 
 object BatterySessionMonitor {
 
+    private const val TAG = "BatterySessionMonitor"
     private const val STATE_FILE_NAME = "battery_monitor_state.txt"
     private const val MAX_COMPLETED_CYCLES = 5
     private val fileLock = Any()
+
+    private fun logWarn(msg: String) {
+        try {
+            Log.w(TAG, msg)
+        } catch (_: Throwable) {}
+    }
 
     // In-process baseline for delta CPU accounting across long-lived processes
     private var lastProcessCpuSampleMs: Long? = null
@@ -90,7 +99,44 @@ object BatterySessionMonitor {
         0L
     }
 
-    fun loadState(context: Context): BatteryMonitorState = synchronized(fileLock) {
+    private fun safeMyPid(): Int = try {
+        Process.myPid()
+    } catch (_: Throwable) {
+        0
+    }
+
+    private inline fun <T> withCrossProcessLock(context: Context, block: () -> T): T = synchronized(fileLock) {
+        val lockFile = try {
+            File(context.filesDir, "$STATE_FILE_NAME.lock")
+        } catch (_: Exception) {
+            null
+        }
+        val raf = try {
+            lockFile?.let {
+                it.parentFile?.mkdirs()
+                RandomAccessFile(it, "rw")
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val channelLock = try {
+            raf?.channel?.lock()
+        } catch (_: Exception) {
+            null
+        }
+        try {
+            block()
+        } finally {
+            try {
+                channelLock?.release()
+            } catch (_: Exception) {}
+            try {
+                raf?.close()
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun readStateFileUnlocked(context: Context): BatteryMonitorState {
         val file = File(context.filesDir, STATE_FILE_NAME)
         if (!file.exists()) return BatteryMonitorState()
         return try {
@@ -100,7 +146,7 @@ object BatterySessionMonitor {
         }
     }
 
-    fun resetAll(context: Context) = synchronized(fileLock) {
+    fun resetAll(context: Context) = withCrossProcessLock(context) {
         val file = File(context.filesDir, STATE_FILE_NAME)
         if (file.exists()) {
             file.delete()
@@ -140,7 +186,7 @@ object BatterySessionMonitor {
     ) {
         val (isPlugged, batteryPct) = readBatteryStatus(context)
         val now = System.currentTimeMillis()
-        val pssKb = readCurrentProcessPssKb(context)
+        val pssKb = if (!isPlugged) readCurrentProcessPssKb(context) else null
         // Consume process CPU clock baseline so later idle delta doesn't double-count this sync
         lastProcessCpuSampleMs = safeProcessCpuMs()
 
@@ -360,19 +406,22 @@ object BatterySessionMonitor {
     private fun updateState(
         context: Context,
         transform: (BatteryMonitorState) -> BatteryMonitorState
-    ): BatteryMonitorState = synchronized(fileLock) {
-        val current = loadState(context)
+    ): BatteryMonitorState = withCrossProcessLock(context) {
+        val current = readStateFileUnlocked(context)
         val next = transform(current)
         if (next != current) {
             try {
                 val target = File(context.filesDir, STATE_FILE_NAME)
-                val tmp = File(context.filesDir, "$STATE_FILE_NAME.tmp")
-                tmp.writeText(serializeState(next))
+                val tmp = File(context.filesDir, "$STATE_FILE_NAME.${safeMyPid()}.tmp")
+                val serialized = serializeState(next)
+                tmp.writeText(serialized)
                 if (!tmp.renameTo(target)) {
-                    target.writeText(serializeState(next))
+                    target.writeText(serialized)
                     tmp.delete()
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                logWarn("Failed to persist battery monitor state: ${e.javaClass.simpleName}")
+            }
         }
         next
     }
@@ -393,7 +442,7 @@ object BatterySessionMonitor {
         } catch (_: Exception) {
             -1
         }
-        val pct = (if (pctFromManager in 0..100) pctFromManager else pctFromIntent).coerceIn(0, 100)
+        val pct = (if (pctFromManager in 1..100) pctFromManager else pctFromIntent).coerceIn(0, 100)
         return plugged to pct
     }
 

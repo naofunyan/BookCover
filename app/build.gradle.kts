@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "com.booxcover.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.booxcover.app"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 8
-        versionName = "0.8.0-alpha"
+        targetSdk = 36
+        versionCode = 9
+        versionName = "1.0.0-beta1"
 
         val localProps = Properties().apply {
             val f = rootProject.file("local.properties")
@@ -39,6 +39,7 @@ android {
         create("fdroid") {
             dimension = "distribution"
             buildConfigField("String", "FLAVOR_DISTRIBUTION", "\"fdroid\"")
+            buildConfigField("String", "SENTRY_DSN", "\"\"")
         }
         create("play") {
             dimension = "distribution"
@@ -87,7 +88,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             val keystorePath = System.getenv("KEYSTORE_FILE") ?: (project.findProperty("KEYSTORE_FILE") as? String)
             if (!keystorePath.isNullOrEmpty() && file(keystorePath).exists()) {
                 signingConfig = signingConfigs.getByName("release")
@@ -107,11 +113,7 @@ android {
         disable += setOf(
             "GradleDependency",
             "AndroidGradlePluginVersion",
-            "NewerVersionAvailable",
-            "OldTargetApi",
-            "ScopedStorage",
-            "ForegroundServicePermission",
-            "MissingApplicationIcon"
+            "NewerVersionAvailable"
         )
     }
 }

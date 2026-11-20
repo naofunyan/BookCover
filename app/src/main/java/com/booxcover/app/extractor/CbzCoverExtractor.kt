@@ -7,6 +7,7 @@ class CbzCoverExtractor {
 
     companion object {
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+        private const val MAX_DECODE_ATTEMPTS = 10
 
         /**
          * Pure function to determine if a ZIP entry is a plausible comic book page image,
@@ -23,9 +24,6 @@ class CbzCoverExtractor {
                 if (segment.equals("__MACOSX", ignoreCase = true)) return false
                 if (segment.startsWith("._")) return false
                 if (segment.startsWith(".") && segment != ".") return false
-                if (segment.equals("Thumbs.db", ignoreCase = true)) return false
-                if (segment.equals("desktop.ini", ignoreCase = true)) return false
-                if (segment.equals("ComicInfo.xml", ignoreCase = true)) return false
             }
 
             val filename = segments.last()
@@ -113,7 +111,10 @@ class CbzCoverExtractor {
             }
 
             // Iterate candidate entries in natural sort order to find the first decodable cover page
+            var attempts = 0
             for (entryName in candidateEntries) {
+                if (attempts >= MAX_DECODE_ATTEMPTS) break
+                attempts++
                 val decoded = BitmapDecodeUtils.decodeSampledBitmap(
                     openStream = { zip.openEntryStream(entryName) },
                     reqWidth = reqWidth,

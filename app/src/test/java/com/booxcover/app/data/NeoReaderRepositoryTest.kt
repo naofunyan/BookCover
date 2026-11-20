@@ -48,6 +48,16 @@ class NeoReaderRepositoryTest {
     }
 
     @Test
+    fun testTitleExtractionPreservesLiteralPlusSigns() {
+        val title = NeoReaderRepository.extractTitle(
+            rawTitle = null,
+            rawName = null,
+            path = "/storage/emulated/0/Books/C++%20Primer%205th.epub"
+        )
+        assertEquals("C++ Primer 5th", title)
+    }
+
+    @Test
     fun testAuthorsExtraction() {
         assertEquals(
             "Hajime Kamoshida",

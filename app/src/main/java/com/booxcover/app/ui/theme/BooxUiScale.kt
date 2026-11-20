@@ -30,12 +30,10 @@ data class BooxUiLayoutRules(
     val effectiveWidthDp: Float,
     val effectiveHeightDp: Float,
     val isLandscape: Boolean,
-    val isCompactHeader: Boolean,
     val singleColMaxDp: Float,
     val step1TwoColMaxDp: Float,
     val step3MaxDp: Float,
-    val step3SubtextMaxDp: Float,
-    val step3TwoCardGrid: Boolean
+    val step3SubtextMaxDp: Float
 ) {
     fun isStep1TwoColumn(isPlayFlavor: Boolean): Boolean =
         isPlayFlavor && isLandscape && effectiveWidthDp >= 720f
@@ -109,7 +107,6 @@ object BooxUiScale {
         val safeW = effectiveWidthDp.coerceAtLeast(1f)
         val safeH = effectiveHeightDp.coerceAtLeast(1f)
         val isLandscape = safeW > safeH
-        val isCompactHeader = safeW < 480f
 
         val singleColMaxDp = when (group) {
             BooxUiGroup.G1 -> if (isLandscape) 500f else 420f
@@ -142,7 +139,6 @@ object BooxUiScale {
         }
 
         val step3SubtextMaxDp = if (step3MaxDp >= 700f) 640f else 540f
-        val step3TwoCardGrid = safeW >= 460f
 
         return BooxUiLayoutRules(
             group = group,
@@ -151,12 +147,10 @@ object BooxUiScale {
             effectiveWidthDp = safeW,
             effectiveHeightDp = safeH,
             isLandscape = isLandscape,
-            isCompactHeader = isCompactHeader,
             singleColMaxDp = singleColMaxDp,
             step1TwoColMaxDp = step1TwoColMaxDp,
             step3MaxDp = step3MaxDp,
-            step3SubtextMaxDp = step3SubtextMaxDp,
-            step3TwoCardGrid = step3TwoCardGrid
+            step3SubtextMaxDp = step3SubtextMaxDp
         )
     }
 }

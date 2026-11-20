@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -37,14 +36,15 @@ import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.EinkBlack
+import com.booxcover.app.ui.theme.EinkSecondaryGray
 import com.booxcover.app.ui.theme.EinkWhite
 
 enum class BooxCoverTab(
     @param:StringRes val labelRes: Int,
     @param:DrawableRes val iconRes: Int
 ) {
-    COVER(R.string.tab_cover, R.drawable.ic_auto_stories),
-    SETTINGS(R.string.tab_settings, R.drawable.ic_tune)
+    COVER(R.string.tab_cover, R.drawable.nav_cover),
+    SETTINGS(R.string.tab_settings, R.drawable.nav_settings)
 }
 
 @Composable
@@ -67,22 +67,13 @@ fun BooxCoverTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_auto_stories),
-                    contentDescription = null,
-                    tint = EinkBlack,
-                    modifier = Modifier.size(28.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = stringResource(R.string.app_name),
-                    color = EinkBlack,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 25.sp,
-                    letterSpacing = 0.3.sp
-                )
-            }
+            Text(
+                text = stringResource(R.string.app_name),
+                color = EinkBlack,
+                fontWeight = FontWeight.Bold,
+                fontSize = 25.sp,
+                letterSpacing = 0.3.sp
+            )
 
             BooxCoverPowerSwitch(
                 isAppEnabled = isAppEnabled,
@@ -195,7 +186,7 @@ fun BooxCoverBottomBar(
         ) {
             BooxCoverTab.entries.forEach { tab ->
                 val isSelected = tab == selectedTab
-                val fg = if (isSelected) EinkBlack else Color(0xFF666666)
+                val fg = if (isSelected) EinkBlack else EinkSecondaryGray
 
                 Box(
                     modifier = Modifier
@@ -219,7 +210,7 @@ fun BooxCoverBottomBar(
                         val tabLabel = stringResource(tab.labelRes)
                         Icon(
                             painter = painterResource(id = tab.iconRes),
-                            contentDescription = tabLabel,
+                            contentDescription = null,
                             tint = fg,
                             modifier = Modifier.size(18.dp)
                         )

@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
-    tools:ignore="ScopedStorage,ForegroundServicePermission,MissingApplicationIcon">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- Manual release update check against GitHub Releases API (GitHub flavor only) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Direct file access permissions for the github / fdroid flavor -->
-    <uses-permission
-        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
-        tools:ignore="ScopedStorage" />
+    <!-- Direct file access permissions for the github flavor -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
@@ -19,19 +15,14 @@
 
     <!-- Background Auto-Sync permissions (github / fdroid flavor only) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <uses-permission
-        android:name="android.permission.FOREGROUND_SERVICE"
-        tools:ignore="ForegroundServicePermission" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:icon="@drawable/ic_launcher"
-        android:requestLegacyExternalStorage="true"
-        tools:ignore="MissingApplicationIcon">
+        android:requestLegacyExternalStorage="true">
 
         <!-- Controlled manually via BooxCoverApplication & Settings Crash Reporting toggle -->
         <meta-data

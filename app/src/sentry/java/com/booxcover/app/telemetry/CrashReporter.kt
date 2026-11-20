@@ -3,6 +3,7 @@ package com.booxcover.app.telemetry
 import android.content.Context
 import android.util.Log
 import com.booxcover.app.BuildConfig
+import io.sentry.KeyValueCollectionBehavior
 import io.sentry.Sentry
 import io.sentry.SentryEvent
 import io.sentry.android.core.SentryAndroid
@@ -14,6 +15,10 @@ import io.sentry.android.core.SentryAndroid
  */
 object CrashReporter {
     private const val TAG = "CrashReporter"
+    private val FILE_PATH_WITH_EXT_REGEX = Regex(
+        """(/(?:storage|sdcard|mnt|data)/[^\r\n"'\[\],;]+?\.(?:epub|pdf|cbz|cbr|zip|mobi|azw3?|txt|fb2|djvu|png|jpe?g|webp|gif|bmp|img|db|sqlite|xml|opf))""",
+        RegexOption.IGNORE_CASE
+    )
     private val FILE_PATH_REGEX = Regex("""(/(?:storage|sdcard|mnt|data)/[^\s"')\]]+)""")
     private val CONTENT_URI_REGEX = Regex("""(content://[^\s"')\]]+|file://[^\s"')\]]+)""")
 
@@ -37,6 +42,18 @@ object CrashReporter {
                 options.environment = BuildConfig.FLAVOR_DISTRIBUTION
                 options.release = "com.booxcover.app@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
                 options.isDebug = BuildConfig.DEBUG
+                options.dataCollection.apply {
+                    userInfo = false
+                    filePaths = false
+                    databaseQueryData = false
+                    cookies = KeyValueCollectionBehavior.off()
+                    urlQueryParams = KeyValueCollectionBehavior.off()
+                    httpBodies = emptySet()
+                    httpHeaders.request = KeyValueCollectionBehavior.off()
+                    httpHeaders.response = KeyValueCollectionBehavior.off()
+                    graphql.document = false
+                    graphql.variables = false
+                }
                 options.tracesSampleRate = 0.0
                 options.isEnableAutoSessionTracking = false
                 options.isAttachScreenshot = false
@@ -53,9 +70,11 @@ object CrashReporter {
         if (raw.isNullOrBlank()) return raw
         return raw
             .replace(CONTENT_URI_REGEX, "<redacted-uri>")
+            .replace(FILE_PATH_WITH_EXT_REGEX, "<redacted-path>")
             .replace(FILE_PATH_REGEX, "<redacted-path>")
     }
 
+    @Suppress("UnstableApiUsage")
     private fun scrubPrivacyData(event: SentryEvent): SentryEvent {
         event.user = null
         event.message?.let { msg ->
@@ -67,6 +86,22 @@ object CrashReporter {
         }
         event.breadcrumbs?.forEach { crumb ->
             crumb.message = scrubText(crumb.message)
+            crumb.data.entries.toList().forEach { (key, value) ->
+                if (value is String) {
+                    crumb.setData(key, scrubText(value).orEmpty())
+                }
+            }
+        }
+        event.extras?.entries?.toList()?.forEach { (key, value) ->
+            if (value is String) {
+                event.setExtra(key, scrubText(value).orEmpty())
+            }
+        }
+        event.tags?.entries?.toList()?.forEach { (key, value) ->
+            val scrubbed = scrubText(value)
+            if (scrubbed != null && scrubbed != value) {
+                event.setTag(key, scrubbed)
+            }
         }
         return event
     }

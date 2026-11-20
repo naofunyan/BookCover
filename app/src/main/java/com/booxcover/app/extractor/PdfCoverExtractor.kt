@@ -45,37 +45,59 @@ class PdfCoverExtractor {
                 )
             }
 
-            // Scale page proportionally to fit within panel dimensions
-            val scale = minOf(
+            // Scale page proportionally so both FIT_CENTER and CENTER_CROP stay crisp
+            // while enforcing a strict 2x max panel ceiling to prevent OOM on blueprint PDFs.
+            val maxTargetDim = maxOf(reqWidth, reqHeight).coerceAtLeast(1) * 2
+            val desiredScale = maxOf(
                 reqWidth.toFloat() / pageWidth.toFloat(),
                 reqHeight.toFloat() / pageHeight.toFloat()
-            ).coerceAtLeast(0.1f)
-
-            val targetW = (pageWidth * scale).toInt().coerceAtLeast(1)
-            val targetH = (pageHeight * scale).toInt().coerceAtLeast(1)
-
-            val bitmap = createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-
-            // CRITICAL for E-Ink: Fill background with pure white (#FFFFFF)
-            // because PdfRenderer defaults to transparent (#00000000), which turns black on E-Ink
-            val canvas = Canvas(bitmap)
-            canvas.drawColor(Color.WHITE)
-
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-
-            CoverExtractionResult.Extracted(
-                bitmap = bitmap,
-                sourceFormat = "PDF",
-                strategyDescription = "PdfRenderer Page 0 (${pageWidth}x${pageHeight} pt -> ${targetW}x${targetH} px)",
-                originalWidth = pageWidth,
-                originalHeight = pageHeight,
-                sampleSize = 1,
-                extractedAuthor = null,
-                elapsedMs = System.currentTimeMillis() - startTime
             )
+            val ceilingScale = minOf(
+                maxTargetDim.toFloat() / pageWidth.toFloat(),
+                maxTargetDim.toFloat() / pageHeight.toFloat()
+            )
+            val scale = minOf(desiredScale, ceilingScale).coerceAtMost(4f)
+
+            val targetW = (pageWidth * scale).toInt().coerceIn(1, maxTargetDim)
+            val targetH = (pageHeight * scale).toInt().coerceIn(1, maxTargetDim)
+
+            var bitmap: Bitmap? = null
+            try {
+                bitmap = createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+
+                // CRITICAL for E-Ink: Fill background with pure white (#FFFFFF)
+                // because PdfRenderer defaults to transparent (#00000000), which turns black on E-Ink
+                val canvas = Canvas(bitmap)
+                canvas.drawColor(Color.WHITE)
+
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                CoverExtractionResult.Extracted(
+                    bitmap = bitmap,
+                    sourceFormat = "PDF",
+                    strategyDescription = "PdfRenderer Page 0 (${pageWidth}x${pageHeight} pt -> ${targetW}x${targetH} px)",
+                    originalWidth = pageWidth,
+                    originalHeight = pageHeight,
+                    sampleSize = 1,
+                    extractedAuthor = null,
+                    elapsedMs = System.currentTimeMillis() - startTime
+                )
+            } catch (t: Throwable) {
+                try {
+                    if (bitmap != null && !bitmap.isRecycled) {
+                        bitmap.recycle()
+                    }
+                } catch (_: Exception) {}
+                throw t
+            }
         } catch (se: SecurityException) {
             CoverExtractionResult.NoCoverFound(
                 reason = "PDF is password-protected or encrypted: ${se.message}",
+                elapsedMs = System.currentTimeMillis() - startTime
+            )
+        } catch (_: OutOfMemoryError) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "PDF page too large to render within available memory",
                 elapsedMs = System.currentTimeMillis() - startTime
             )
         } catch (e: Exception) {

@@ -238,9 +238,6 @@
     <string name="onboarding_quick_tile_body">Thêm nút Đồng bộ bìa vào Trung tâm điều khiển để làm mới nhanh bằng 1 chạm.</string>
     <string name="onboarding_add_tile_cta">THÊM LỐI TẮT ĐỒNG BỘ</string>
     <string name="onboarding_tile_added_cta">ĐÃ THÊM LỐI TẮT</string>
-    <string name="onboarding_finish_blocked_title">HÃY HOÀN TẤT CÁC BƯỚC TRƯỚC</string>
-    <string name="onboarding_step_status_done">XONG</string>
-    <string name="onboarding_step_status_missing">CHẠM ĐỂ MỞ</string>
     <string name="onboarding_back_cta">QUAY LẠI</string>
     <string name="onboarding_finish_cta">HOÀN TẤT THIẾT LẬP</string>
 
@@ -249,7 +246,6 @@
     <string name="settings_autosync_title">TỰ ĐỘNG ĐỒNG BỘ NỀN</string>
     <string name="settings_autosync_desc_on">Tự động cập nhật màn hình chờ khi bạn mở hoặc đóng sách trong NeoReader.</string>
     <string name="settings_autosync_desc_off">Đã tắt tự động đồng bộ. Hãy đồng bộ thủ công qua mục Bìa, Trung tâm điều khiển hoặc NaviBall.</string>
-    <string name="settings_autosync_btn_tile">LỐI TẮT</string>
     <string name="settings_battery_title">TỐI ƯU HÓA PIN</string>
     <string name="settings_battery_desc_allowed">Đã tắt tối ưu hóa pin. Android sẽ không chặn đồng bộ nền.</string>
     <string name="settings_battery_desc_restricted">Đang bật tối ưu hóa pin. Hãy đặt mức dùng pin thành Không hạn chế để Android không tạm dừng đồng bộ nền.</string>
@@ -413,6 +409,7 @@
     <string name="toast_update_available">Có bản cập nhật mới: %1$s</string>
     <string name="toast_update_check_failed">Không thể kiểm tra cập nhật: %1$s</string>
     <string name="toast_cannot_open_browser">Không thể mở trình duyệt: %1$s</string>
+    <string name="toast_cannot_open_email">Chưa cài đặt ứng dụng email trên thiết bị này</string>
     <plurals name="toast_legacy_ui_tap_remaining">
         <item quantity="other">Chạm thêm %1$d lần nữa để mở Chế độ Phát triển</item>
     </plurals>

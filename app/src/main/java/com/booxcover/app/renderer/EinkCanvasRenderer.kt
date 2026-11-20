@@ -12,6 +12,7 @@ import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.TextUtils
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withTranslation
@@ -123,13 +124,19 @@ object EinkCanvasRenderer {
         return targetBitmap
     }
 
+    @Volatile
+    private var cachedTypographicTypefaces: Triple<Typeface?, Typeface?, Typeface?>? = null
+
     /**
      * Loads the bundled Google Sans Flex font family for typographic cover rendering.
+     * Cached once per process to avoid reloading the 3.9 MB variable font on every render.
      * Returns (regular, bold, italic) and gracefully falls back to nulls in headless JVM tests.
      */
     fun loadTypographicTypefaces(context: Context): Triple<Typeface?, Typeface?, Typeface?> {
+        cachedTypographicTypefaces?.let { return it }
         return try {
-            val regular = ResourcesCompat.getFont(context, R.font.google_sans_flex)
+            val appCtx = context.applicationContext ?: context
+            val regular = ResourcesCompat.getFont(appCtx, R.font.google_sans_flex)
             val bold = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && regular != null) {
                 Typeface.create(regular, 700, false)
             } else {
@@ -140,7 +147,11 @@ object EinkCanvasRenderer {
             } else {
                 regular?.let { Typeface.create(it, Typeface.ITALIC) }
             }
-            Triple(regular, bold, italic)
+            Triple(regular, bold, italic).also { loaded ->
+                if (regular != null) {
+                    cachedTypographicTypefaces = loaded
+                }
+            }
         } catch (_: Exception) {
             Triple(null, null, null)
         }
@@ -250,7 +261,7 @@ object EinkCanvasRenderer {
             typeface = boldTypeface ?: Typeface.create(Typeface.SERIF, Typeface.BOLD)
         }
 
-        val titleLayout = createStaticLayout(cleanTitle, titlePaint, contentWidth)
+        val titleLayout = createStaticLayout(cleanTitle, titlePaint, contentWidth, maxLines = 6)
 
         // Center title vertically in upper-middle half
         val titleTop = innerMargin + panelHeight * 0.20f
@@ -279,7 +290,7 @@ object EinkCanvasRenderer {
                 textSize = panelWidth * 0.034f
                 typeface = italicTypeface ?: Typeface.create(Typeface.SERIF, Typeface.ITALIC)
             }
-            val authorLayout = createStaticLayout(cleanAuthor, authorPaint, contentWidth)
+            val authorLayout = createStaticLayout(cleanAuthor, authorPaint, contentWidth, maxLines = 3)
             val authorTop = dividerY + panelHeight * 0.04f
             canvas.withTranslation(contentLeft, authorTop) {
                 authorLayout.draw(canvas)
@@ -512,12 +523,21 @@ object EinkCanvasRenderer {
         return targetBitmap
     }
 
-    private fun createStaticLayout(text: CharSequence, paint: TextPaint, width: Int): StaticLayout {
-        return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+    private fun createStaticLayout(
+        text: CharSequence,
+        paint: TextPaint,
+        width: Int,
+        maxLines: Int = Int.MAX_VALUE
+    ): StaticLayout {
+        val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setLineSpacing(0f, 1.15f)
             .setIncludePad(false)
-            .build()
+        if (maxLines < Int.MAX_VALUE) {
+            builder.setMaxLines(maxLines)
+            builder.setEllipsize(TextUtils.TruncateAt.END)
+        }
+        return builder.build()
     }
 
     /**
@@ -531,6 +551,7 @@ object EinkCanvasRenderer {
         position: ProgressOverlayPosition = ProgressOverlayPosition.defaultFor(style),
         boldTypeface: Typeface? = null
     ) {
+        if (!bitmap.isMutable) return
         val w = bitmap.width.toFloat()
         val h = bitmap.height.toFloat()
         if (w <= 0f || h <= 0f) return

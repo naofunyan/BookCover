@@ -16,10 +16,6 @@ class PlayJobAutoSyncController(private val context: Context) : AutoSyncControll
     override val isRunning: Boolean
         get() = ContentTriggerSyncJobService.isScheduled(context) || ContentTriggerSyncJobService.isJobRunning
 
-    override val lastProcessedUuid: String?
-        get() = ContentTriggerSyncJobService.lastProcessedUuid
-            ?: SyncPreferences(context).loadSyncHistory().lastSyncedBookUuid
-
     override fun start() {
         val syncPrefs = SyncPreferences(context)
         syncPrefs.isAutoSyncEnabled = true
@@ -38,20 +34,8 @@ class PlayJobAutoSyncController(private val context: Context) : AutoSyncControll
     }
 
     override fun updateLastProcessedUuid(uuid: String, progressSignature: String?) {
+        SyncPreferences(context).recordProcessedBookState(uuid, progressSignature)
         ContentTriggerSyncJobService.lastProcessedUuid = uuid
         ContentTriggerSyncJobService.lastProcessedProgressSignature = progressSignature
-    }
-
-    override fun getStatusSummary(): String {
-        val syncPrefs = SyncPreferences(context)
-        val enabled = syncPrefs.isAutoSyncEnabled
-        val scheduled = isRunning
-        val lastUuid = lastProcessedUuid ?: "None"
-
-        return buildString {
-            appendLine("Auto-Sync Setting  : ${if (enabled) "ENABLED" else "DISABLED"}")
-            appendLine("JobScheduler Watch : ${if (scheduled) "ARMED" else "STOPPED"}")
-            append("Observer Last UUID : $lastUuid")
-        }
     }
 }

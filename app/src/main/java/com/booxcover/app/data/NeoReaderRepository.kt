@@ -87,7 +87,7 @@ class NeoReaderRepository(private val context: Context) {
         fun fallbackTitleFromPath(path: String?, untitledFallback: String = "Untitled Book"): String {
             if (path.isNullOrBlank()) return untitledFallback
             return try {
-                val decoded = URLDecoder.decode(path, "UTF-8")
+                val decoded = URLDecoder.decode(path.replace("+", "%2B"), "UTF-8")
                 val filename = File(decoded).name
                 val dotIndex = filename.lastIndexOf('.')
                 if (dotIndex > 0) filename.substring(0, dotIndex) else filename
@@ -207,20 +207,6 @@ class NeoReaderRepository(private val context: Context) {
     }
 
     suspend fun queryActiveBook(): BookQueryResult = withContext(Dispatchers.IO) {
-        val pm = context.packageManager
-        val isNeoReaderInstalled = try {
-            pm.getPackageInfo(NEO_READER_PACKAGE, 0)
-            true
-        } catch (_: Exception) {
-            false
-        }
-
-        val providerInfo = try {
-            pm.resolveContentProvider(ONYX_AUTHORITY, 0)
-        } catch (_: Exception) {
-            null
-        }
-        val isProviderResolved = providerInfo != null
         val contentResolver = context.contentResolver
 
         // Strategy 1: Instant detection via OnyxStatisticsModel (recorded right when NeoReader opens any book)
@@ -228,13 +214,27 @@ class NeoReaderRepository(private val context: Context) {
             val statsUri = STATS_URI_STRING.toUri()
             val statsProjection = arrayOf("id", "type", "docId", "path", "title", "name", "author", "eventTime")
             val statsSelection = "type = 0 AND (path IS NOT NULL OR docId IS NOT NULL)"
-            contentResolver.query(
-                statsUri,
-                statsProjection,
-                statsSelection,
-                null,
-                "id DESC LIMIT 1"
-            )?.use { cursor ->
+            val statsCursor = try {
+                contentResolver.query(
+                    statsUri,
+                    statsProjection,
+                    statsSelection,
+                    null,
+                    "id DESC LIMIT 1"
+                )
+            } catch (se: SecurityException) {
+                throw se
+            } catch (_: Exception) {
+                // Retry without inline LIMIT for stricter ContentProviders
+                contentResolver.query(
+                    statsUri,
+                    statsProjection,
+                    statsSelection,
+                    null,
+                    "id DESC"
+                )
+            }
+            statsCursor?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     val docIdCol = cursor.getColumnIndex("docId")
                     val docId = if (docIdCol >= 0 && !cursor.isNull(docIdCol)) cursor.getString(docIdCol) else null
@@ -262,7 +262,6 @@ class NeoReaderRepository(private val context: Context) {
         val metadataUri = METADATA_URI_STRING.toUri()
         val selection = "lastAccess IS NOT NULL AND nativeAbsolutePath IS NOT NULL"
 
-        val localized = AppLocalization.localizedContext(context)
         // Strategy 2: Primary query sorted by lastAccess DESC with LIMIT 1
         try {
             contentResolver.query(
@@ -280,6 +279,7 @@ class NeoReaderRepository(private val context: Context) {
                 }
             }
         } catch (se: SecurityException) {
+            val localized = AppLocalization.localizedContext(context)
             return@withContext BookQueryResult.Error(
                 reason = localized.getString(R.string.neoreader_error_security, se.message.orEmpty()),
                 exceptionType = se.javaClass.simpleName
@@ -305,11 +305,13 @@ class NeoReaderRepository(private val context: Context) {
                 }
             }
         } catch (se: SecurityException) {
+            val localized = AppLocalization.localizedContext(context)
             return@withContext BookQueryResult.Error(
                 reason = localized.getString(R.string.neoreader_error_security, se.message.orEmpty()),
                 exceptionType = se.javaClass.simpleName
             )
         } catch (e: Exception) {
+            val localized = AppLocalization.localizedContext(context)
             return@withContext BookQueryResult.Error(
                 reason = localized.getString(R.string.neoreader_error_query, e.message.orEmpty()),
                 exceptionType = e.javaClass.simpleName
@@ -329,6 +331,19 @@ class NeoReaderRepository(private val context: Context) {
         } catch (_: Exception) {
         }
 
+        val pm = context.packageManager
+        val isNeoReaderInstalled = try {
+            pm.getPackageInfo(NEO_READER_PACKAGE, 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        val isProviderResolved = try {
+            pm.resolveContentProvider(ONYX_AUTHORITY, 0) != null
+        } catch (_: Exception) {
+            false
+        }
+        val localized = AppLocalization.localizedContext(context)
         BookQueryResult.EmptyLibrary(
             providerResolved = isProviderResolved,
             neoReaderInstalled = isNeoReaderInstalled,
@@ -336,39 +351,21 @@ class NeoReaderRepository(private val context: Context) {
         )
     }
 
-    /**
-     * Resolves an ActiveBook record by explicit file path or document UUID.
-     * Used when NeoReader broadcasts an event or when resolving an entry from OnyxStatisticsModel.
-     */
-    @Suppress("unused")
-    suspend fun queryBookByPathOrUuid(path: String? = null, uuid: String? = null): BookQueryResult = withContext(Dispatchers.IO) {
-        if (path.isNullOrBlank() && uuid.isNullOrBlank()) {
-            return@withContext queryActiveBook()
-        }
-
-        val directMatch = queryBookByPathOrUuidInternal(path, uuid)
-        if (directMatch != null) {
-            return@withContext BookQueryResult.Success(directMatch, 1)
-        }
-
-        // Fallback to queryActiveBook() if direct lookup fails
-        queryActiveBook()
-    }
-
-    fun queryBookByPathOrUuidInternal(path: String?, uuid: String?): ActiveBook? {
-        if (path.isNullOrBlank() && uuid.isNullOrBlank()) return null
+    private fun queryBookByPathOrUuidInternal(path: String?, uuid: String?): ActiveBook? {
+        val validPath = path?.takeIf { it.isNotBlank() }
+        val validUuid = uuid?.takeIf { it.isNotBlank() }
+        if (validPath == null && validUuid == null) return null
         val metadataUri = METADATA_URI_STRING.toUri()
-        val selection: String
-        val selectionArgs: Array<String>
-        if (!path.isNullOrBlank() && !uuid.isNullOrBlank()) {
-            selection = "nativeAbsolutePath = ? OR location = ? OR nocasePath = ? OR uuid = ?"
-            selectionArgs = arrayOf(path, path, path, uuid)
-        } else if (!path.isNullOrBlank()) {
-            selection = "nativeAbsolutePath = ? OR location = ? OR nocasePath = ?"
-            selectionArgs = arrayOf(path, path, path)
-        } else {
-            selection = "uuid = ?"
-            selectionArgs = arrayOf(uuid!!)
+        val (selection, selectionArgs) = when {
+            validPath != null && validUuid != null ->
+                "nativeAbsolutePath = ? OR location = ? OR nocasePath = ? OR uuid = ?" to
+                    arrayOf(validPath, validPath, validPath, validUuid)
+            validPath != null ->
+                "nativeAbsolutePath = ? OR location = ? OR nocasePath = ?" to
+                    arrayOf(validPath, validPath, validPath)
+            validUuid != null ->
+                "uuid = ?" to arrayOf(validUuid)
+            else -> return null
         }
 
         return try {
@@ -430,8 +427,14 @@ class NeoReaderRepository(private val context: Context) {
         val rawEventTime = getLongSafe("eventTime") ?: 0L
         val lastAccess = maxOf(rawLastAccess, rawUpdatedAt, rawEventTime).let { if (it > 0L) it else rawLastModified }
 
-        val untitled = AppLocalization.localizedContext(context).getString(R.string.book_untitled)
-        val resolvedTitle = extractTitle(rawTitle, rawName, path, untitled)
+        val resolvedTitle = if (!rawTitle.isNullOrBlank()) {
+            rawTitle.trim()
+        } else if (!rawName.isNullOrBlank()) {
+            rawName.trim()
+        } else {
+            val untitled = AppLocalization.localizedContext(context).getString(R.string.book_untitled)
+            fallbackTitleFromPath(path, untitled)
+        }
         val resolvedAuthors = extractAuthors(rawAuthors, rawAuthor)
         val ext = extractExtension(path)
         val (effectiveCurrPage, effectiveStatsPct) = if (statsCurrPage == null && uuid.isNotBlank()) {
@@ -461,16 +464,32 @@ class NeoReaderRepository(private val context: Context) {
     private fun queryLatestStatsFields(docUuid: String): Pair<Int?, Double?> {
         return try {
             val statsUri = STATS_URI_STRING.toUri()
-            context.contentResolver.query(
-                statsUri,
-                arrayOf("currPage", "readingProgress"),
-                "docId = ? AND (currPage >= 0 OR readingProgress > 0)",
-                arrayOf(docUuid),
-                "id DESC LIMIT 5"
-            )?.use { cursor ->
+            val projection = arrayOf("currPage", "readingProgress")
+            val selection = "docId = ? AND (currPage >= 0 OR readingProgress > 0)"
+            val selectionArgs = arrayOf(docUuid)
+            val statsCursor = try {
+                context.contentResolver.query(
+                    statsUri,
+                    projection,
+                    selection,
+                    selectionArgs,
+                    "id DESC LIMIT 5"
+                )
+            } catch (_: Exception) {
+                context.contentResolver.query(
+                    statsUri,
+                    projection,
+                    selection,
+                    selectionArgs,
+                    "id DESC"
+                )
+            }
+            statsCursor?.use { cursor ->
                 var foundCurrPage: Int? = null
                 var foundPct: Double? = null
-                while (cursor.moveToNext()) {
+                var rowsScanned = 0
+                while (cursor.moveToNext() && rowsScanned < 5) {
+                    rowsScanned++
                     val currPageIdx = cursor.getColumnIndex("currPage")
                     val rowPage = if (currPageIdx >= 0 && !cursor.isNull(currPageIdx)) {
                         cursor.getInt(currPageIdx).takeIf { it >= 0 }

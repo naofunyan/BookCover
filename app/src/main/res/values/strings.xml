@@ -238,9 +238,6 @@
     <string name="onboarding_quick_tile_body">Add Sync Cover to your Control Center for 1-tap refreshes.</string>
     <string name="onboarding_add_tile_cta">ADD SYNC TILE</string>
     <string name="onboarding_tile_added_cta">TILE ADDED</string>
-    <string name="onboarding_finish_blocked_title">FINISH EARLIER STEPS FIRST</string>
-    <string name="onboarding_step_status_done">DONE</string>
-    <string name="onboarding_step_status_missing">TAP TO OPEN</string>
     <string name="onboarding_back_cta">BACK</string>
     <string name="onboarding_finish_cta">FINISH SETUP</string>
 
@@ -249,7 +246,6 @@
     <string name="settings_autosync_title">BACKGROUND AUTO-SYNC</string>
     <string name="settings_autosync_desc_on">Automatically update your screensaver when you open or close a book in NeoReader.</string>
     <string name="settings_autosync_desc_off">Auto-sync is off. Sync manually from the Cover tab, Control Center tile, or NaviBall.</string>
-    <string name="settings_autosync_btn_tile">TILE</string>
     <string name="settings_battery_title">BATTERY OPTIMIZATION</string>
     <string name="settings_battery_desc_allowed">Battery optimization is off. Android won\'t pause background sync.</string>
     <string name="settings_battery_desc_restricted">Battery optimization is on. Set battery usage to Unrestricted so Android doesn\'t pause background sync.</string>
@@ -413,6 +409,7 @@
     <string name="toast_update_available">Update available: %1$s</string>
     <string name="toast_update_check_failed">Couldn\'t check for updates: %1$s</string>
     <string name="toast_cannot_open_browser">Couldn\'t open browser: %1$s</string>
+    <string name="toast_cannot_open_email">No email app installed on this device</string>
     <plurals name="toast_legacy_ui_tap_remaining">
         <item quantity="one">Tap %1$d more time for Diagnostics</item>
         <item quantity="other">Tap %1$d more times for Diagnostics</item>

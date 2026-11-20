@@ -25,11 +25,11 @@ class FeedbackLinksTest {
         )
         assertEquals(
             "https://forms.gle/vietnamese",
-            FeedbackLinks.resolveGoogleFormUrl("SYSTEM", sampleForms, Locale("vi", "VN"))
+            FeedbackLinks.resolveGoogleFormUrl("SYSTEM", sampleForms, Locale.forLanguageTag("vi-VN"))
         )
         assertEquals(
             "https://forms.gle/zh-tw",
-            FeedbackLinks.resolveGoogleFormUrl("SYSTEM", sampleForms, Locale("zh", "TW"))
+            FeedbackLinks.resolveGoogleFormUrl("SYSTEM", sampleForms, Locale.forLanguageTag("zh-TW"))
         )
         assertNull(FeedbackLinks.resolveGoogleFormUrl("EN", mapOf("EN" to "")))
     }

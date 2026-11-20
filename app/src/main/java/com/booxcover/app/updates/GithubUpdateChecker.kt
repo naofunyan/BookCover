@@ -18,7 +18,7 @@ sealed class UpdateCheckState {
 object GithubUpdateChecker {
 
     private const val RELEASES_API_URL =
-        "https://api.github.com/repos/naofunyan/BooxCover/releases?per_page=5"
+        "https://api.github.com/repos/naofunyan/BooxCover/releases?per_page=10"
     private const val RELEASES_PAGE_URL =
         "https://github.com/naofunyan/BooxCover/releases"
 
@@ -45,7 +45,8 @@ object GithubUpdateChecker {
             }
 
             val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val latest = parseLatestReleaseFromJson(body)
+            val includePreReleases = currentVersion.substringBefore('+').contains('-')
+            val latest = parseLatestReleaseFromJson(body, includePreReleases = includePreReleases)
                 ?: return@withContext UpdateCheckState.UpToDate(currentVersion)
 
             val (latestTag, releaseUrl) = latest
@@ -65,13 +66,18 @@ object GithubUpdateChecker {
         }
     }
 
-    internal fun parseLatestReleaseFromJson(jsonText: String): Pair<String, String>? {
+    internal fun parseLatestReleaseFromJson(
+        jsonText: String,
+        includePreReleases: Boolean = true
+    ): Pair<String, String>? {
         val objects = splitTopLevelJsonObjects(jsonText)
         for (obj in objects) {
-            if (isDraftRelease(obj)) continue
-            val tag = extractJsonStringField(obj, "tag_name")?.trim().orEmpty()
+            val fields = parseTopLevelFields(obj)
+            if (fields["draft"]?.equals("true", ignoreCase = true) == true) continue
+            if (!includePreReleases && fields["prerelease"]?.equals("true", ignoreCase = true) == true) continue
+            val tag = fields["tag_name"]?.trim().orEmpty()
             if (tag.isNotEmpty()) {
-                val url = extractJsonStringField(obj, "html_url")?.trim().orEmpty()
+                val url = fields["html_url"]?.trim().orEmpty()
                 return tag to url.ifBlank { RELEASES_PAGE_URL }
             }
         }
@@ -121,15 +127,122 @@ object GithubUpdateChecker {
         return objects
     }
 
-    private fun extractJsonStringField(jsonObj: String, fieldName: String): String? {
-        val pattern = Regex(""""${Regex.escape(fieldName)}"\s*:\s*"((?:\\.|[^"\\])*)"""")
-        val raw = pattern.find(jsonObj)?.groupValues?.getOrNull(1) ?: return null
-        return raw.replace("\\/", "/").replace("\\\"", "\"")
-    }
+    /**
+     * Parses only top-level string and primitive fields of a single JSON object `{...}`,
+     * skipping nested objects (such as `author`) and arrays (such as `assets`) so nested
+     * `html_url` / `draft` tokens or text inside `body` can never shadow top-level fields.
+     */
+    private fun parseTopLevelFields(jsonObj: String): Map<String, String> {
+        val result = mutableMapOf<String, String>()
+        val len = jsonObj.length
+        var i = 0
 
-    private fun isDraftRelease(jsonObj: String): Boolean {
-        val pattern = Regex(""""draft"\s*:\s*(true|false)""")
-        return pattern.find(jsonObj)?.groupValues?.getOrNull(1)?.toBooleanStrictOrNull() == true
+        fun skipWhitespace() {
+            while (i < len && jsonObj[i].isWhitespace()) i++
+        }
+
+        fun readJsonString(): String? {
+            if (i >= len || jsonObj[i] != '"') return null
+            i++ // skip opening quote
+            val sb = StringBuilder()
+            while (i < len) {
+                val ch = jsonObj[i++]
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (i >= len) return sb.toString()
+                        when (val esc = jsonObj[i++]) {
+                            '"' -> sb.append('"')
+                            '\\' -> sb.append('\\')
+                            '/' -> sb.append('/')
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                if (i + 4 <= len) {
+                                    val hex = jsonObj.substring(i, i + 4)
+                                    val codePoint = hex.toIntOrNull(16)
+                                    if (codePoint != null) {
+                                        sb.append(codePoint.toChar())
+                                        i += 4
+                                    }
+                                }
+                            }
+                            else -> sb.append(esc)
+                        }
+                    }
+                    else -> sb.append(ch)
+                }
+            }
+            return null
+        }
+
+        fun skipNestedComposite() {
+            var depth = 0
+            var inStr = false
+            var esc = false
+            while (i < len) {
+                val ch = jsonObj[i++]
+                if (inStr) {
+                    if (esc) {
+                        esc = false
+                    } else if (ch == '\\') {
+                        esc = true
+                    } else if (ch == '"') {
+                        inStr = false
+                    }
+                } else {
+                    when (ch) {
+                        '"' -> inStr = true
+                        '{', '[' -> depth++
+                        '}', ']' -> {
+                            depth--
+                            if (depth <= 0) return
+                        }
+                    }
+                }
+            }
+        }
+
+        skipWhitespace()
+        if (i >= len || jsonObj[i] != '{') return emptyMap()
+        i++ // skip '{'
+
+        while (i < len) {
+            skipWhitespace()
+            if (i >= len || jsonObj[i] == '}') break
+            if (jsonObj[i] == ',') {
+                i++
+                continue
+            }
+            val key = readJsonString() ?: break
+            skipWhitespace()
+            if (i >= len || jsonObj[i] != ':') break
+            i++ // skip ':'
+            skipWhitespace()
+            if (i >= len) break
+
+            when (jsonObj[i]) {
+                '"' -> {
+                    val strVal = readJsonString() ?: break
+                    result[key] = strVal
+                }
+                '{', '[' -> skipNestedComposite()
+                else -> {
+                    val start = i
+                    while (i < len && jsonObj[i] != ',' && jsonObj[i] != '}' && !jsonObj[i].isWhitespace()) {
+                        i++
+                    }
+                    val token = jsonObj.substring(start, i)
+                    if (token != "null") {
+                        result[key] = token
+                    }
+                }
+            }
+        }
+        return result
     }
 
     /**

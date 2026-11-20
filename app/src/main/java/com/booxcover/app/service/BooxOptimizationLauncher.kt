@@ -6,6 +6,7 @@ import android.app.Activity
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
@@ -13,7 +14,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.booxcover.app.R
 import com.booxcover.app.localization.AppLocalization
 import java.util.concurrent.Executor
@@ -36,9 +39,8 @@ object BooxOptimizationLauncher {
         return try {
             val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                 data = Uri.fromParts("package", context.packageName, null)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(intent)
+            startActivitySafe(context, intent)
             true
         } catch (_: Exception) {
             false
@@ -46,22 +48,31 @@ object BooxOptimizationLauncher {
     }
 
     /**
-     * Opens the native Onyx Boox System Settings screen if available on Onyx firmware.
+     * Opens the Android 11+ All Files Access settings screen for BooxCover (GitHub / F-Droid builds),
+     * falling back to the global All Files Access list or showing a localized error toast.
      */
-    @Suppress("unused")
-    fun openBooxSettings(context: Context): Boolean {
-        return try {
-            val componentIntent = Intent().apply {
-                component = ComponentName("com.onyx", "com.onyx.common.setting.ui.SettingsActivity")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (context.packageManager.resolveActivity(componentIntent, 0) != null) {
-                context.startActivity(componentIntent)
-                return true
-            }
-            false
+    fun openAllFilesAccessSettings(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                "package:${context.packageName}".toUri()
+            )
+            startActivitySafe(context, intent)
+            return true
         } catch (_: Exception) {
-            false
+            return try {
+                startActivitySafe(context, Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                true
+            } catch (e: Exception) {
+                val localized = AppLocalization.localizedContext(context)
+                Toast.makeText(
+                    localized,
+                    localized.getString(R.string.toast_cannot_open_settings, e.message.orEmpty()),
+                    Toast.LENGTH_SHORT
+                ).show()
+                false
+            }
         }
     }
 
@@ -81,10 +92,9 @@ object BooxOptimizationLauncher {
         if (hasDirectPermission && !isIgnoringBatteryOptimizations(context)) {
             val directIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.fromParts("package", context.packageName, null)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             try {
-                context.startActivity(directIntent)
+                startActivitySafe(context, directIntent)
                 return true
             } catch (_: Exception) {
                 // Fall through to App Info / legacy list below
@@ -96,10 +106,8 @@ object BooxOptimizationLauncher {
         }
 
         return try {
-            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
+            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            startActivitySafe(context, intent)
             true
         } catch (_: Exception) {
             openAppDetails(context)
@@ -205,13 +213,29 @@ object BooxOptimizationLauncher {
         return false
     }
 
+    private fun findActivity(context: Context): Activity? {
+        var current: Context? = context
+        while (current is ContextWrapper) {
+            if (current is Activity) return current
+            current = current.baseContext
+        }
+        return null
+    }
+
+    private fun startActivitySafe(context: Context, intent: Intent) {
+        val activity = findActivity(context)
+        if (activity != null) {
+            activity.startActivity(intent)
+        } else {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+
     private fun tryStartActivity(context: Context, intent: Intent): Boolean {
         return try {
-            if (context !is Activity) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
             if (intent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(intent)
+                startActivitySafe(context, intent)
                 true
             } else {
                 false

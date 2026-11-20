@@ -2,6 +2,8 @@ package com.booxcover.app.extractor
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import java.io.InputStream
 
 data class DecodedCoverBitmap(
@@ -73,16 +75,73 @@ object BitmapDecodeUtils {
         }
     }
 
+    private fun readExifOrientation(openStream: () -> InputStream?): Int {
+        return try {
+            openStream()?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        } catch (_: Throwable) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+    }
+
+    private fun isSwappedDimensionsOrientation(orientation: Int): Boolean {
+        return orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+            orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+            orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+            orientation == ExifInterface.ORIENTATION_TRANSVERSE
+    }
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+        return try {
+            val transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (transformed !== bitmap) {
+                try {
+                    bitmap.recycle()
+                } catch (_: Exception) {}
+            }
+            transformed
+        } catch (_: Throwable) {
+            bitmap
+        }
+    }
+
     /**
      * Two-pass safe bitmap decoder using an InputStream supplier.
+     * Applies EXIF orientation when present (e.g., portrait photos chosen as custom wallpapers).
      */
     fun decodeSampledBitmap(
         openStream: () -> InputStream?,
         reqWidth: Int,
-        reqHeight: Int
+        reqHeight: Int,
+        knownBounds: ImageDimensions? = null
     ): DecodedCoverBitmap? {
-        val dims = decodeBounds(openStream) ?: return null
-        val sampleSize = calculateInSampleSize(dims.width, dims.height, reqWidth, reqHeight)
+        val dims = knownBounds ?: decodeBounds(openStream) ?: return null
+        val orientation = readExifOrientation(openStream)
+        val swapped = isSwappedDimensionsOrientation(orientation)
+        val orientedWidth = if (swapped) dims.height else dims.width
+        val orientedHeight = if (swapped) dims.width else dims.height
+        val sampleSize = calculateInSampleSize(orientedWidth, orientedHeight, reqWidth, reqHeight)
 
         val stream = openStream() ?: return null
         return try {
@@ -90,14 +149,15 @@ object BitmapDecodeUtils {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val bitmap = stream.use {
+            val rawBitmap = stream.use {
                 BitmapFactory.decodeStream(it, null, options)
             } ?: return null
+            val bitmap = applyExifOrientation(rawBitmap, orientation)
 
             DecodedCoverBitmap(
                 bitmap = bitmap,
-                originalWidth = dims.width,
-                originalHeight = dims.height,
+                originalWidth = orientedWidth,
+                originalHeight = orientedHeight,
                 sampleSize = sampleSize
             )
         } catch (_: OutOfMemoryError) {
@@ -108,14 +168,15 @@ object BitmapDecodeUtils {
                     inSampleSize = sampleSize * 2
                     inPreferredConfig = Bitmap.Config.RGB_565
                 }
-                val bitmap = fallbackStream.use {
+                val rawBitmap = fallbackStream.use {
                     BitmapFactory.decodeStream(it, null, fallbackOptions)
                 } ?: return null
+                val bitmap = applyExifOrientation(rawBitmap, orientation)
 
                 DecodedCoverBitmap(
                     bitmap = bitmap,
-                    originalWidth = dims.width,
-                    originalHeight = dims.height,
+                    originalWidth = orientedWidth,
+                    originalHeight = orientedHeight,
                     sampleSize = sampleSize * 2
                 )
             } catch (_: Throwable) {

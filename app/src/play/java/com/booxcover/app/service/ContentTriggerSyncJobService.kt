@@ -6,7 +6,6 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
-import android.os.PowerManager
 import android.util.Log
 import androidx.core.net.toUri
 import com.booxcover.app.data.BookQueryResult
@@ -14,7 +13,6 @@ import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.pipeline.HeadlessSyncResult
 import com.booxcover.app.pipeline.ScreensaverPipeline
 import com.booxcover.app.preferences.SyncPreferences
-import com.booxcover.app.writer.OnyxScreensaverNotifier
 import com.booxcover.app.writer.ScreensaverWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +20,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Google Play-compliant background auto-sync worker powered by Android JobScheduler
@@ -92,7 +92,10 @@ class ContentTriggerSyncJobService : JobService() {
     }
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val syncMutex = Mutex()
     private var activeJob: Job? = null
+    @Volatile
+    private var stoppedBySystem: Boolean = false
 
     override fun onStartJob(params: JobParameters?): Boolean {
         val syncPrefs = SyncPreferences(applicationContext)
@@ -101,26 +104,34 @@ class ContentTriggerSyncJobService : JobService() {
             return false
         }
 
+        stoppedBySystem = false
         isJobRunning = true
         activeJob?.cancel()
         activeJob = serviceScope.launch {
             try {
-                evaluateAndSync()
+                syncMutex.withLock {
+                    evaluateAndSync()
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Play JobScheduler auto-sync failed: ${e.message}", e)
             } finally {
                 isJobRunning = false
-                val latestPrefs = SyncPreferences(applicationContext)
-                if (latestPrefs.isAppEnabled && latestPrefs.isAutoSyncEnabled) {
-                    schedule(applicationContext)
-                }
+                // Finish the current job BEFORE re-arming with the same JOB_ID so JobScheduler
+                // does not treat schedule() as cancelling an in-flight job.
                 jobFinished(params, false)
+                if (!stoppedBySystem) {
+                    val latestPrefs = SyncPreferences(applicationContext)
+                    if (latestPrefs.isAppEnabled && latestPrefs.isAutoSyncEnabled) {
+                        schedule(applicationContext)
+                    }
+                }
             }
         }
         return true
     }
 
     override fun onStopJob(params: JobParameters?): Boolean {
+        stoppedBySystem = true
         activeJob?.cancel()
         isJobRunning = false
         val syncPrefs = SyncPreferences(applicationContext)
@@ -148,7 +159,9 @@ class ContentTriggerSyncJobService : JobService() {
         val bookResult = neoReaderRepository.queryActiveBook()
         val book = (bookResult as? BookQueryResult.Success)?.book ?: return
 
-        val effectiveLastUuid = lastProcessedUuid ?: syncPrefs.loadSyncHistory().lastSyncedBookUuid
+        val history = syncPrefs.loadSyncHistory()
+        val effectiveLastUuid = lastProcessedUuid ?: history.lastSyncedBookUuid
+        val effectiveLastProgressSig = lastProcessedProgressSignature ?: history.lastSyncedProgressSignature
         val config = syncPrefs.loadConfig()
         val progressSigForBook = if (config.showProgressOverlay) {
             ScreensaverPipeline.computeProgressSignature(book.readingProgress, config)
@@ -162,7 +175,7 @@ class ContentTriggerSyncJobService : JobService() {
             lastProcessedUuid = effectiveLastUuid,
             targetFileExists = fileStatus.exists,
             currentProgressSignature = progressSigForBook,
-            lastProcessedProgressSignature = lastProcessedProgressSignature
+            lastProcessedProgressSignature = effectiveLastProgressSig
         )
 
         Log.d(
@@ -190,13 +203,7 @@ class ContentTriggerSyncJobService : JobService() {
             is HeadlessSyncResult.Synced -> {
                 Log.i(TAG, "Play JobScheduler synced screensaver: ${result.book.title}")
                 lastProcessedUuid = result.book.uuid
-                lastProcessedProgressSignature = progressSigForBook
-                val isInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
-                OnyxScreensaverNotifier.notifyScreensaverUpdated(
-                    applicationContext,
-                    result.filePath,
-                    register = !isInteractive
-                )
+                lastProcessedProgressSignature = result.progressSignature ?: progressSigForBook
             }
             is HeadlessSyncResult.UnchangedUuid -> {
                 lastProcessedUuid = result.book.uuid
