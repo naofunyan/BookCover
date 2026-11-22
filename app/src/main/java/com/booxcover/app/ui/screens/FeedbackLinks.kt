@@ -17,8 +17,8 @@ internal object FeedbackLinks {
      * Per-language Google Form URLs.
      */
     private val GOOGLE_FORM_URLS: Map<String, String> = mapOf(
-        "EN" to "",
-        "VI" to "",
+        "EN" to "https://forms.gle/KePMfxMTD1xXHkwM6",
+        "VI" to "https://forms.gle/fzgXcTsg6gskzFNx9",
         "JA" to "",
         "ZH-CN" to "",
         "ZH-TW" to "",

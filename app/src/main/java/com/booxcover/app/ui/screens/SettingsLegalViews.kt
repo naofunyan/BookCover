@@ -589,45 +589,29 @@ internal fun PrivacyPolicyView(
                     }
                 }
 
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q1),
-                    answer = stringResource(R.string.privacy_a1)
+                val sections = listOf(
+                    R.string.privacy_q1 to R.string.privacy_a1,
+                    R.string.privacy_q2 to R.string.privacy_a2,
+                    R.string.privacy_q3 to R.string.privacy_a3,
+                    R.string.privacy_q4 to R.string.privacy_a4,
+                    R.string.privacy_q5 to R.string.privacy_a5,
+                    R.string.privacy_q6 to R.string.privacy_a6,
+                    R.string.privacy_q7 to R.string.privacy_a7,
+                    R.string.privacy_q8 to R.string.privacy_a8,
+                    R.string.privacy_q9 to R.string.privacy_a9,
+                    R.string.privacy_q10 to R.string.privacy_a10,
+                    R.string.privacy_q11 to R.string.privacy_a11,
+                    R.string.privacy_q12 to R.string.privacy_a12
                 )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q2),
-                    answer = stringResource(R.string.privacy_a2)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q3),
-                    answer = stringResource(R.string.privacy_a3)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q4),
-                    answer = stringResource(R.string.privacy_a4)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q5),
-                    answer = stringResource(R.string.privacy_a5)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q6),
-                    answer = stringResource(R.string.privacy_a6)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q7),
-                    answer = stringResource(R.string.privacy_a7)
-                )
-                HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-                InfoFaqBlock(
-                    question = stringResource(R.string.privacy_q8),
-                    answer = stringResource(R.string.privacy_a8)
-                )
+                sections.forEachIndexed { index, (qRes, aRes) ->
+                    InfoFaqBlock(
+                        question = stringResource(qRes),
+                        answer = stringResource(aRes)
+                    )
+                    if (index < sections.lastIndex) {
+                        HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
+                    }
+                }
             }
         }
     }
