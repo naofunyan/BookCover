@@ -234,7 +234,8 @@ object BooxOptimizationLauncher {
 
     private fun tryStartActivity(context: Context, intent: Intent): Boolean {
         return try {
-            if (intent.resolveActivity(context.packageManager) != null) {
+            val flags = if (intent.component != null) 0 else PackageManager.MATCH_DEFAULT_ONLY
+            if (context.packageManager.resolveActivity(intent, flags) != null) {
                 startActivitySafe(context, intent)
                 true
             } else {

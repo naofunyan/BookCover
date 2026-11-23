@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -99,8 +100,11 @@ internal fun rememberTrashRemoveIcon(): ImageVector = remember {
 
 @Composable
 internal fun GlobeVectorIcon(tint: Color, size: Dp) {
+    val density = LocalDensity.current
+    val stroke = remember(density) {
+        Stroke(width = with(density) { 1.6.dp.toPx() }, cap = StrokeCap.Square)
+    }
     Canvas(modifier = Modifier.size(size)) {
-        val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Square)
         val r = (this.size.minDimension / 2f) - 1.dp.toPx()
         val c = Offset(this.size.width / 2f, this.size.height / 2f)
         drawCircle(color = tint, radius = r, center = c, style = stroke)
@@ -144,26 +148,30 @@ internal fun ChevronStepIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val path = remember { Path() }
+    val stroke = remember(density) {
+        Stroke(
+            width = (with(density) { 14.dp.toPx() } * 0.16f).coerceAtLeast(2f),
+            cap = StrokeCap.Square,
+            join = StrokeJoin.Miter
+        )
+    }
     Canvas(modifier = modifier.size(14.dp)) {
-        val p = Path().apply {
-            if (directionLeft) {
-                moveTo(size.width * 0.68f, size.height * 0.18f)
-                lineTo(size.width * 0.32f, size.height * 0.50f)
-                lineTo(size.width * 0.68f, size.height * 0.82f)
-            } else {
-                moveTo(size.width * 0.32f, size.height * 0.18f)
-                lineTo(size.width * 0.68f, size.height * 0.50f)
-                lineTo(size.width * 0.32f, size.height * 0.82f)
-            }
+        path.reset()
+        if (directionLeft) {
+            path.moveTo(size.width * 0.68f, size.height * 0.18f)
+            path.lineTo(size.width * 0.32f, size.height * 0.50f)
+            path.lineTo(size.width * 0.68f, size.height * 0.82f)
+        } else {
+            path.moveTo(size.width * 0.32f, size.height * 0.18f)
+            path.lineTo(size.width * 0.68f, size.height * 0.50f)
+            path.lineTo(size.width * 0.32f, size.height * 0.82f)
         }
         drawPath(
-            path = p,
+            path = path,
             color = tint,
-            style = Stroke(
-                width = (size.width * 0.16f).coerceAtLeast(2f),
-                cap = StrokeCap.Square,
-                join = StrokeJoin.Miter
-            )
+            style = stroke
         )
     }
 }
@@ -175,26 +183,30 @@ internal fun ChevronUpDownIcon(
     modifier: Modifier = Modifier,
     size: Dp = 14.dp
 ) {
+    val density = LocalDensity.current
+    val path = remember { Path() }
+    val stroke = remember(density, size) {
+        Stroke(
+            width = (with(density) { size.toPx() } * 0.16f).coerceAtLeast(2f),
+            cap = StrokeCap.Square,
+            join = StrokeJoin.Miter
+        )
+    }
     Canvas(modifier = modifier.size(size)) {
-        val p = Path().apply {
-            if (pointingDown) {
-                moveTo(this@Canvas.size.width * 0.18f, this@Canvas.size.height * 0.34f)
-                lineTo(this@Canvas.size.width * 0.50f, this@Canvas.size.height * 0.66f)
-                lineTo(this@Canvas.size.width * 0.82f, this@Canvas.size.height * 0.34f)
-            } else {
-                moveTo(this@Canvas.size.width * 0.18f, this@Canvas.size.height * 0.66f)
-                lineTo(this@Canvas.size.width * 0.50f, this@Canvas.size.height * 0.34f)
-                lineTo(this@Canvas.size.width * 0.82f, this@Canvas.size.height * 0.66f)
-            }
+        path.reset()
+        if (pointingDown) {
+            path.moveTo(this@Canvas.size.width * 0.18f, this@Canvas.size.height * 0.34f)
+            path.lineTo(this@Canvas.size.width * 0.50f, this@Canvas.size.height * 0.66f)
+            path.lineTo(this@Canvas.size.width * 0.82f, this@Canvas.size.height * 0.34f)
+        } else {
+            path.moveTo(this@Canvas.size.width * 0.18f, this@Canvas.size.height * 0.66f)
+            path.lineTo(this@Canvas.size.width * 0.50f, this@Canvas.size.height * 0.34f)
+            path.lineTo(this@Canvas.size.width * 0.82f, this@Canvas.size.height * 0.66f)
         }
         drawPath(
-            path = p,
+            path = path,
             color = tint,
-            style = Stroke(
-                width = (this.size.width * 0.16f).coerceAtLeast(2f),
-                cap = StrokeCap.Square,
-                join = StrokeJoin.Miter
-            )
+            style = stroke
         )
     }
 }

@@ -65,4 +65,18 @@ class BitmapDecodeUtilsTest {
         // Must downsample significantly to protect RAM
         assertTrue(sampleSize >= 8)
     }
+
+    @Test
+    fun testTotalPixelCeilingProtectsHighResSquareImageOnLargePanel() {
+        // 6000x6000 square image on 13.3" Note Max (2400x3200): 36M px would take 144 MB ARGB_8888 (288 MB on EXIF rotate)
+        val sampleSize = BitmapDecodeUtils.calculateInSampleSize(
+            srcWidth = 6000,
+            srcHeight = 6000,
+            reqWidth = 2400,
+            reqHeight = 3200
+        )
+        assertTrue("Expected sampleSize >= 2 to keep decoded pixels <= 16M, got $sampleSize", sampleSize >= 2)
+        val decodedPixels = (6000L / sampleSize) * (6000L / sampleSize)
+        assertTrue("Decoded pixel count $decodedPixels must be <= 16M", decodedPixels <= 16_000_000L)
+    }
 }

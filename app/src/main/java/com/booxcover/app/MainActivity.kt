@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_OPEN_SETTINGS = "com.booxcover.app.action.OPEN_SETTINGS"
     }
 
-    private enum class LaunchRoute { QUICK_SYNC, SETTINGS, NORMAL }
+    internal enum class LaunchRoute { QUICK_SYNC, SETTINGS, NORMAL }
 
     private lateinit var storageAccessor: StorageAccessor
     private lateinit var neoReaderRepository: NeoReaderRepository
@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity() {
             intent?.getBooleanExtra(EXTRA_OPEN_UI, false) == true
     }
 
-    private fun resolveLaunchRoute(intent: Intent?): LaunchRoute {
+    internal fun resolveLaunchRoute(intent: Intent?): LaunchRoute {
         if (isSettingsIntent(intent)) return LaunchRoute.SETTINGS
         // Boox NaviBall "Open App" starts MainActivity directly with no action and no category,
         // whereas the App Drawer sends ACTION_MAIN + CATEGORY_LAUNCHER.

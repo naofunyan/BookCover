@@ -7,6 +7,8 @@ import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
+import com.booxcover.app.R
+import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.preferences.SyncPreferences
 import java.io.File
 import java.util.Locale
@@ -43,8 +45,10 @@ data class NormalizedDimensions(
 
 object DeviceProfileResolver {
 
-    @Volatile private var cachedCpuLabel: String? = null
-    @Volatile private var cachedRamLabel: String? = null
+    @Volatile private var cpuInfoLoaded = false
+    @Volatile private var cachedDetectedCpuLabel: String? = null
+    @Volatile private var ramInfoLoaded = false
+    @Volatile private var cachedDetectedRamKb: Long? = null
     @Volatile private var cachedIsColorEink: Boolean? = null
     @Volatile private var lastPersistedPanelDims: Pair<Int, Int>? = null
 
@@ -52,23 +56,40 @@ object DeviceProfileResolver {
     private val COLOR_NOTE_AIR_REGEX = Regex("""note\s*air\s*\d*\s*c\b""")
 
     /**
-     * Resolves the hardware profile for the current running device.
+     * Lightweight main-thread-safe profile snapshot that avoids `/proc` reads and preference writes.
+     * Used for the initial Compose frame while [resolve] completes on `Dispatchers.IO`.
      */
-    fun resolve(context: Context): DeviceProfile {
-        val (rawWidth, rawHeight) = extractRawDimensions(context)
+    fun resolveQuick(context: Context): DeviceProfile {
+        val (rawWidth, rawHeight) = extractRawDimensions(context, allowCachedPrefsLookup = false)
         val normalized = normalizeDimensions(rawWidth, rawHeight)
-
-        // Cache valid panel dimensions for background service fallback only when changed
-        val currentDims = normalized.panelWidth to normalized.panelHeight
-        if (lastPersistedPanelDims != currentDims) {
-            try {
-                SyncPreferences(context).setCachedPanelDimensions(normalized.panelWidth, normalized.panelHeight)
-                lastPersistedPanelDims = currentDims
-            } catch (_: Exception) {}
+        val localized = try {
+            AppLocalization.localizedContext(context)
+        } catch (_: Throwable) {
+            context
         }
-
-        val cpuLabel = cachedCpuLabel ?: resolveCpuLabel().also { cachedCpuLabel = it }
-        val ramLabel = cachedRamLabel ?: resolveRamLabel(context).also { cachedRamLabel = it }
+        val unknownSoc = try {
+            localized.getString(R.string.hardware_unknown_soc)
+        } catch (_: Throwable) {
+            "Unknown SoC"
+        }
+        val unknownRam = try {
+            localized.getString(R.string.settings_diag_ram_unknown)
+        } catch (_: Throwable) {
+            "— RAM"
+        }
+        val cpuLabel = cachedDetectedCpuLabel ?: formatCpuLabel(
+            socManufacturer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER else null,
+            socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null,
+            cpuinfoText = null,
+            hardware = Build.HARDWARE,
+            board = Build.BOARD,
+            unknownSocLabel = unknownSoc
+        )
+        val ramLabel = if (ramInfoLoaded) {
+            formatRamLabel(cachedDetectedRamKb, unknownRam)
+        } else {
+            unknownRam
+        }
         val densityDpi = resolveDensityDpi(context)
         val densityBucket = classifyDensityBucket(densityDpi)
         val isColorEink = cachedIsColorEink ?: detectColorEinkPanel(model = Build.MODEL, device = Build.DEVICE)
@@ -92,47 +113,117 @@ object DeviceProfileResolver {
         )
     }
 
-    private fun resolveCpuLabel(): String {
-        val socMfg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER else null
-        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null
-        val cpuinfoText = try {
-            val f = File("/proc/cpuinfo")
-            if (f.canRead()) f.readText() else null
-        } catch (_: Exception) {
-            null
+    /**
+     * Resolves the hardware profile for the current running device.
+     * Call from a background thread (`Dispatchers.IO`) so `/proc` reads and cached-dimension
+     * preference writes never block the UI looper.
+     */
+    fun resolve(context: Context): DeviceProfile {
+        val (rawWidth, rawHeight) = extractRawDimensions(context)
+        val normalized = normalizeDimensions(rawWidth, rawHeight)
+
+        // Cache valid panel dimensions for background service fallback only when changed
+        val currentDims = normalized.panelWidth to normalized.panelHeight
+        if (lastPersistedPanelDims != currentDims) {
+            try {
+                SyncPreferences(context).setCachedPanelDimensions(normalized.panelWidth, normalized.panelHeight)
+                lastPersistedPanelDims = currentDims
+            } catch (_: Exception) {}
         }
-        return formatCpuLabel(
-            socManufacturer = socMfg,
-            socModel = socModel,
-            cpuinfoText = cpuinfoText,
-            hardware = Build.HARDWARE,
-            board = Build.BOARD
+
+        val localized = try {
+            AppLocalization.localizedContext(context)
+        } catch (_: Throwable) {
+            context
+        }
+        val unknownSoc = try {
+            localized.getString(R.string.hardware_unknown_soc)
+        } catch (_: Throwable) {
+            "Unknown SoC"
+        }
+        val unknownRam = try {
+            localized.getString(R.string.settings_diag_ram_unknown)
+        } catch (_: Throwable) {
+            "— RAM"
+        }
+
+        val cpuLabel = resolveCpuLabel(unknownSoc)
+        val ramLabel = resolveRamLabel(context, unknownRam)
+        val densityDpi = resolveDensityDpi(context)
+        val densityBucket = classifyDensityBucket(densityDpi)
+        val isColorEink = cachedIsColorEink ?: detectColorEinkPanel(model = Build.MODEL, device = Build.DEVICE)
+            .also { cachedIsColorEink = it }
+
+        return DeviceProfile(
+            manufacturer = Build.MANUFACTURER,
+            model = Build.MODEL,
+            device = Build.DEVICE,
+            sdkInt = Build.VERSION.SDK_INT,
+            androidRelease = Build.VERSION.RELEASE,
+            panelWidth = normalized.panelWidth,
+            panelHeight = normalized.panelHeight,
+            aspectRatio = normalized.aspectRatio,
+            formFactorLabel = normalized.formFactorLabel,
+            cpuLabel = cpuLabel,
+            ramLabel = ramLabel,
+            densityDpi = densityDpi,
+            densityBucket = densityBucket,
+            isColorEink = isColorEink
         )
     }
 
-    private fun resolveRamLabel(context: Context): String {
-        val meminfoKb = try {
-            val f = File("/proc/meminfo")
-            if (f.canRead()) parseMemTotalKb(f.readText()) else null
-        } catch (_: Exception) {
-            null
-        }
-        if (meminfoKb != null && meminfoKb > 0L) {
-            return formatRamLabel(meminfoKb)
-        }
-        val amKb = try {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            if (am != null) {
-                val info = ActivityManager.MemoryInfo()
-                am.getMemoryInfo(info)
-                if (info.totalMem > 0L) info.totalMem / 1024L else null
-            } else {
+    private fun resolveCpuLabel(unknownSocLabel: String): String {
+        if (!cpuInfoLoaded) {
+            val socMfg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER else null
+            val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null
+            val cpuinfoText = try {
+                val f = File("/proc/cpuinfo")
+                if (f.canRead()) f.readText() else null
+            } catch (_: Exception) {
                 null
             }
-        } catch (_: Exception) {
-            null
+            val detected = formatCpuLabel(
+                socManufacturer = socMfg,
+                socModel = socModel,
+                cpuinfoText = cpuinfoText,
+                hardware = Build.HARDWARE,
+                board = Build.BOARD,
+                unknownSocLabel = ""
+            )
+            cachedDetectedCpuLabel = detected.ifBlank { null }
+            cpuInfoLoaded = true
         }
-        return formatRamLabel(amKb)
+        return cachedDetectedCpuLabel ?: unknownSocLabel
+    }
+
+    private fun resolveRamLabel(context: Context, unknownRamLabel: String): String {
+        if (!ramInfoLoaded) {
+            val meminfoKb = try {
+                val f = File("/proc/meminfo")
+                if (f.canRead()) parseMemTotalKb(f.readText()) else null
+            } catch (_: Exception) {
+                null
+            }
+            val resolvedKb = if (meminfoKb != null && meminfoKb > 0L) {
+                meminfoKb
+            } else {
+                try {
+                    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                    if (am != null) {
+                        val info = ActivityManager.MemoryInfo()
+                        am.getMemoryInfo(info)
+                        if (info.totalMem > 0L) info.totalMem / 1024L else null
+                    } else {
+                        null
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            cachedDetectedRamKb = resolvedKb
+            ramInfoLoaded = true
+        }
+        return formatRamLabel(cachedDetectedRamKb, unknownRamLabel)
     }
 
     private fun resolveDensityDpi(context: Context): Int {
@@ -149,7 +240,8 @@ object DeviceProfileResolver {
         socModel: String?,
         cpuinfoText: String?,
         hardware: String?,
-        board: String?
+        board: String?,
+        unknownSocLabel: String = "Unknown SoC"
     ): String {
         fun cleanField(raw: String?): String? {
             val trimmed = raw?.trim().orEmpty()
@@ -179,7 +271,7 @@ object DeviceProfileResolver {
             if (parsed != null) return parsed
         }
 
-        return cleanField(hardware) ?: cleanField(board) ?: "Unknown SoC"
+        return cleanField(hardware) ?: cleanField(board) ?: unknownSocLabel
     }
 
     internal fun parseMemTotalKb(meminfoText: String): Long? {
@@ -187,8 +279,11 @@ object DeviceProfileResolver {
         return match?.groupValues?.getOrNull(1)?.toLongOrNull()
     }
 
-    internal fun formatRamLabel(memTotalKb: Long?): String {
-        if (memTotalKb == null || memTotalKb <= 0L) return "— RAM"
+    internal fun formatRamLabel(
+        memTotalKb: Long?,
+        unknownRamLabel: String = "— RAM"
+    ): String {
+        if (memTotalKb == null || memTotalKb <= 0L) return unknownRamLabel
         val gb = memTotalKb / (1024.0 * 1024.0)
         val roundedTier = when {
             gb in 1.45..2.05 -> 2
@@ -231,7 +326,10 @@ object DeviceProfileResolver {
     }
 
     @Suppress("DEPRECATION")
-    internal fun extractRawDimensions(context: Context): Pair<Int, Int> {
+    internal fun extractRawDimensions(
+        context: Context,
+        allowCachedPrefsLookup: Boolean = true
+    ): Pair<Int, Int> {
         val windowManager = try {
             context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
         } catch (_: Exception) {
@@ -277,19 +375,23 @@ object DeviceProfileResolver {
             }
         } catch (_: Exception) {}
 
+        // Fallback: Cached physical panel dimensions in SyncPreferences (preferred over
+        // resources.displayMetrics in headless Service/JobService contexts, where displayMetrics
+        // may reflect inset window bounds rather than the full physical E-Ink panel).
+        if (allowCachedPrefsLookup) {
+            try {
+                val cached = SyncPreferences(context).getCachedPanelDimensions()
+                if (cached != null) {
+                    return cached
+                }
+            } catch (_: Exception) {}
+        }
+
         // Fallback: Resources DisplayMetrics
         try {
             val resMetrics = context.resources.displayMetrics
             if (resMetrics.widthPixels > 0 && resMetrics.heightPixels > 0) {
                 return resMetrics.widthPixels to resMetrics.heightPixels
-            }
-        } catch (_: Exception) {}
-
-        // Fallback: Cached dimensions in SyncPreferences
-        try {
-            val cached = SyncPreferences(context).getCachedPanelDimensions()
-            if (cached != null) {
-                return cached
             }
         } catch (_: Exception) {}
 

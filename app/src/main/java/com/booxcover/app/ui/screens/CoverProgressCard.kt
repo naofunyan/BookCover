@@ -40,7 +40,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -59,6 +64,7 @@ import com.booxcover.app.preferences.ProgressFormat
 import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
+import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.ChevronStepIcon
 import com.booxcover.app.ui.components.ChevronUpDownIcon
 import com.booxcover.app.ui.components.Grid2x2Icon
@@ -116,13 +122,15 @@ internal fun ReadingProgressControlsCard(
                 ProgressToggleChip(
                     text = stringResource(R.string.common_off),
                     isSelected = !renderConfig.showProgressOverlay,
-                    onClick = { onToggleOverlay(false) }
+                    onClick = { onToggleOverlay(false) },
+                    modifier = Modifier.testTag(UiTestTags.COVER_PROGRESS_OFF)
                 )
                 BrutalistTrackDivider()
                 ProgressToggleChip(
                     text = stringResource(R.string.common_on),
                     isSelected = renderConfig.showProgressOverlay,
-                    onClick = { onToggleOverlay(true) }
+                    onClick = { onToggleOverlay(true) },
+                    modifier = Modifier.testTag(UiTestTags.COVER_PROGRESS_ON)
                 )
             }
         }
@@ -160,12 +168,18 @@ internal fun ReadingProgressControlsCard(
                     )
                 }
 
+                val prevStyleDesc = stringResource(R.string.a11y_previous_style)
+                val nextStyleDesc = stringResource(R.string.a11y_next_style)
                 BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .background(EinkWhite)
-                            .clickable {
+                            .semantics {
+                                contentDescription = prevStyleDesc
+                                role = Role.Button
+                            }
+                            .clickable(role = Role.Button) {
                                 val prevIdx = (activeIdx - 1 + styles.size) % styles.size
                                 onStyleChange(styles[prevIdx])
                             }
@@ -215,7 +229,11 @@ internal fun ReadingProgressControlsCard(
                         modifier = Modifier
                             .fillMaxHeight()
                             .background(EinkWhite)
-                            .clickable {
+                            .semantics {
+                                contentDescription = nextStyleDesc
+                                role = Role.Button
+                            }
+                            .clickable(role = Role.Button) {
                                 val nextIdx = (activeIdx + 1) % styles.size
                                 onStyleChange(styles[nextIdx])
                             }
@@ -267,7 +285,9 @@ internal fun ReadingProgressControlsCard(
                         isSelected = renderConfig.progressFormat == ProgressFormat.PERCENT,
                         enabled = showsText,
                         onClick = { onFormatChange(ProgressFormat.PERCENT) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(UiTestTags.COVER_PROGRESS_FORMAT_PERCENT)
                     )
                     BrutalistTrackDivider()
                     BrutalistSegmentItem(
@@ -275,7 +295,9 @@ internal fun ReadingProgressControlsCard(
                         isSelected = renderConfig.progressFormat == ProgressFormat.PAGE,
                         enabled = showsText,
                         onClick = { onFormatChange(ProgressFormat.PAGE) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(UiTestTags.COVER_PROGRESS_FORMAT_PAGE)
                     )
                 }
             }
@@ -304,10 +326,11 @@ internal fun ReadingProgressControlsCard(
 private fun ProgressToggleChip(
     text: String,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxHeight()
             .background(if (isSelected) EinkBlack else EinkWhite)
             .clickable(onClick = onClick)
@@ -544,7 +567,7 @@ private fun ProgressPositionDropdownSection(
     var triggerWidthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val gapPx = with(density) { 4.dp.roundToPx() }
-    val upwardProvider = remember(gapPx) {
+    val dropdownPositionProvider = remember(gapPx) {
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect,
@@ -552,9 +575,19 @@ private fun ProgressPositionDropdownSection(
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize
             ): IntOffset {
-                val x = anchorBounds.left
+                val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+                val x = anchorBounds.left.coerceIn(0, maxX)
                 val aboveY = anchorBounds.top - popupContentSize.height - gapPx
-                val y = aboveY.coerceAtLeast(gapPx)
+                val belowY = anchorBounds.bottom + gapPx
+                val spaceAbove = anchorBounds.top - gapPx
+                val spaceBelow = windowSize.height - anchorBounds.bottom - gapPx
+                val preferredY = if (aboveY >= gapPx || spaceAbove >= spaceBelow) {
+                    aboveY
+                } else {
+                    belowY
+                }
+                val maxY = (windowSize.height - popupContentSize.height - gapPx).coerceAtLeast(gapPx)
+                val y = preferredY.coerceIn(gapPx, maxY)
                 return IntOffset(x, y)
             }
         }
@@ -588,6 +621,7 @@ private fun ProgressPositionDropdownSection(
         Box(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
+                    .testTag(UiTestTags.COVER_PROGRESS_POSITION_TRIGGER)
                     .fillMaxWidth()
                     .onGloballyPositioned { coords ->
                         triggerWidthPx = coords.size.width
@@ -629,7 +663,7 @@ private fun ProgressPositionDropdownSection(
                 val menuWidthDp = with(density) { triggerWidthPx.toDp() }
                 val optionLabels = options.map { stringResource(it.displayNameRes) }
                 Popup(
-                    popupPositionProvider = upwardProvider,
+                    popupPositionProvider = dropdownPositionProvider,
                     onDismissRequest = { showMenu = false },
                     properties = PopupProperties(focusable = true)
                 ) {
@@ -664,6 +698,7 @@ private fun ProgressPositionDropdownSection(
                                 val rowFg = if (isSelected) EinkWhite else EinkBlack
                                 Row(
                                     modifier = Modifier
+                                        .testTag(UiTestTags.coverProgressPositionOption(opt.name))
                                         .fillMaxWidth()
                                         .background(rowBg)
                                         .clickable {
@@ -723,14 +758,17 @@ private fun ProgressPositionWireframeIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
+    val density = LocalDensity.current
+    val strokeWidthPx = remember(density) { (with(density) { 16.dp.toPx() } * 0.11f).coerceAtLeast(1.5f) }
+    val borderStroke = remember(strokeWidthPx) { Stroke(width = strokeWidthPx) }
     Canvas(modifier = modifier) {
-        val stroke = (size.width * 0.11f).coerceAtLeast(1.5f)
+        val stroke = strokeWidthPx
         val half = stroke / 2f
         drawRect(
             color = tint,
             topLeft = Offset(half, half),
             size = Size(size.width - stroke, size.height - stroke),
-            style = Stroke(width = stroke)
+            style = borderStroke
         )
         when (style) {
             ProgressOverlayStyle.EDGE_BAR -> {

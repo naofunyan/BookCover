@@ -368,20 +368,38 @@ class NeoReaderRepository(private val context: Context) {
             else -> return null
         }
 
-        return try {
-            context.contentResolver.query(
+        fun runMetadataQuery(sel: String, args: Array<String>): ActiveBook? {
+            return context.contentResolver.query(
                 metadataUri,
                 null,
-                selection,
-                selectionArgs,
+                sel,
+                args,
                 null
             )?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     parseActiveBook(cursor, "Metadata (Direct Match: path=$path, uuid=$uuid)")
                 } else null
             }
+        }
+
+        return try {
+            runMetadataQuery(selection, selectionArgs)
         } catch (e: Exception) {
-            Log.d(TAG, "queryBookByPathOrUuidInternal failed: ${e.message}")
+            // Some Boox firmware schemas omit optional location / nocasePath columns; retry minimal columns
+            if (validPath != null) {
+                val (fallbackSel, fallbackArgs) = if (validUuid != null) {
+                    "nativeAbsolutePath = ? OR uuid = ?" to arrayOf(validPath, validUuid)
+                } else {
+                    "nativeAbsolutePath = ?" to arrayOf(validPath)
+                }
+                try {
+                    return runMetadataQuery(fallbackSel, fallbackArgs)
+                } catch (fallbackEx: Exception) {
+                    Log.d(TAG, "queryBookByPathOrUuidInternal fallback failed: ${fallbackEx.message}")
+                }
+            } else {
+                Log.d(TAG, "queryBookByPathOrUuidInternal failed: ${e.message}")
+            }
             null
         }
     }

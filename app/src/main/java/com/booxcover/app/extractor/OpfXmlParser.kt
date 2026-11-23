@@ -6,6 +6,7 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.InputStream
 import java.io.StringReader
+import java.util.Locale
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilder
 import javax.xml.parsers.DocumentBuilderFactory
@@ -55,7 +56,7 @@ class AndroidXmlPullParser : OpfXmlParser {
                 isNamespaceAware = true
             }
             val parser = factory.newPullParser()
-            parser.setInput(inputStream, "UTF-8")
+            parser.setInput(inputStream, null)
 
             var eventType = parser.eventType
             while (eventType != XmlPullParser.END_DOCUMENT) {
@@ -91,12 +92,12 @@ class AndroidXmlPullParser : OpfXmlParser {
                 isNamespaceAware = true
             }
             val parser = factory.newPullParser()
-            parser.setInput(inputStream, "UTF-8")
+            parser.setInput(inputStream, null)
 
             var eventType = parser.eventType
             while (eventType != XmlPullParser.END_DOCUMENT) {
                 if (eventType == XmlPullParser.START_TAG) {
-                    val tagName = parser.name.lowercase()
+                    val tagName = parser.name.lowercase(Locale.ROOT)
                     when {
                         tagName == "item" -> {
                             var id: String? = null
@@ -105,7 +106,7 @@ class AndroidXmlPullParser : OpfXmlParser {
                             var properties: String? = null
 
                             for (i in 0 until parser.attributeCount) {
-                                when (parser.getAttributeName(i).lowercase()) {
+                                when (parser.getAttributeName(i).lowercase(Locale.ROOT)) {
                                     "id" -> id = parser.getAttributeValue(i)
                                     "href" -> href = parser.getAttributeValue(i)
                                     "media-type" -> mediaType = parser.getAttributeValue(i)
@@ -129,7 +130,7 @@ class AndroidXmlPullParser : OpfXmlParser {
                             var property: String? = null
 
                             for (i in 0 until parser.attributeCount) {
-                                when (parser.getAttributeName(i).lowercase()) {
+                                when (parser.getAttributeName(i).lowercase(Locale.ROOT)) {
                                     "name" -> name = parser.getAttributeValue(i)
                                     "content" -> content = parser.getAttributeValue(i)
                                     "property" -> property = parser.getAttributeValue(i)
@@ -155,7 +156,7 @@ class AndroidXmlPullParser : OpfXmlParser {
                             var title: String? = null
 
                             for (i in 0 until parser.attributeCount) {
-                                when (parser.getAttributeName(i).lowercase()) {
+                                when (parser.getAttributeName(i).lowercase(Locale.ROOT)) {
                                     "type" -> type = parser.getAttributeValue(i)
                                     "href" -> href = parser.getAttributeValue(i)
                                     "title" -> title = parser.getAttributeValue(i)
@@ -244,7 +245,7 @@ class DomOpfXmlParser : OpfXmlParser {
         return try {
             val builder = createSafeDocumentBuilder()
             val doc = builder.parse(inputStream)
-            val rootfiles = doc.getElementsByTagName("rootfile")
+            val rootfiles = doc.getElementsByTagNameNS("*", "rootfile")
             for (i in 0 until rootfiles.length) {
                 val node = rootfiles.item(i)
                 if (node is Element) {
@@ -273,7 +274,7 @@ class DomOpfXmlParser : OpfXmlParser {
             val doc = builder.parse(inputStream)
 
             // Manifest
-            val itemNodes = doc.getElementsByTagName("item")
+            val itemNodes = doc.getElementsByTagNameNS("*", "item")
             for (i in 0 until itemNodes.length) {
                 val el = itemNodes.item(i) as? Element ?: continue
                 val id = el.getAttribute("id")
@@ -293,7 +294,7 @@ class DomOpfXmlParser : OpfXmlParser {
             }
 
             // Meta tags
-            val metaNodes = doc.getElementsByTagName("meta")
+            val metaNodes = doc.getElementsByTagNameNS("*", "meta")
             for (i in 0 until metaNodes.length) {
                 val el = metaNodes.item(i) as? Element ?: continue
                 val name = el.getAttribute("name").ifBlank { null }
@@ -311,7 +312,7 @@ class DomOpfXmlParser : OpfXmlParser {
             }
 
             // Guide
-            val refNodes = doc.getElementsByTagName("reference")
+            val refNodes = doc.getElementsByTagNameNS("*", "reference")
             for (i in 0 until refNodes.length) {
                 val el = refNodes.item(i) as? Element ?: continue
                 val type = el.getAttribute("type")
@@ -329,7 +330,7 @@ class DomOpfXmlParser : OpfXmlParser {
             }
 
             // Spine
-            val itemrefNodes = doc.getElementsByTagName("itemref")
+            val itemrefNodes = doc.getElementsByTagNameNS("*", "itemref")
             for (i in 0 until itemrefNodes.length) {
                 val el = itemrefNodes.item(i) as? Element ?: continue
                 val idref = el.getAttribute("idref")

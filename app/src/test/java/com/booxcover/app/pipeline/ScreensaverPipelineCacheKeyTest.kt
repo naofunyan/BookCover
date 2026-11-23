@@ -277,4 +277,37 @@ class ScreensaverPipelineCacheKeyTest {
         assertEquals(ProgressOverlayPosition.BOTTOM, invalidConfig.effectiveProgressPosition())
         assertEquals(6, ProgressOverlayPosition.optionsFor(ProgressOverlayStyle.CORNER_PILL).size)
     }
+
+    @Test
+    fun testCacheKeySensitivityToCustomWallpaperRevision() {
+        val rev1 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-wp",
+            filePath = "/storage/emulated/0/Books/no_cover.epub",
+            fileLastModified = 0L,
+            fileSize = 0L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+            customWallpaperModified = 1700000000000L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            customWallpaperRevision = 1L
+        )
+        val rev2 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-wp",
+            filePath = "/storage/emulated/0/Books/no_cover.epub",
+            fileLastModified = 0L,
+            fileSize = 0L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+            customWallpaperModified = 1700000000000L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            customWallpaperRevision = 2L
+        )
+        assertNotEquals("Replacing custom wallpaper with identical mtime must bust cache via revision", rev1, rev2)
+    }
 }

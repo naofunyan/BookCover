@@ -194,7 +194,7 @@ internal fun OnboardingStageSync(
                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
                         Stage3Badge(
-                            text = "✓ ${stringResource(R.string.onboarding_battery_allowed_badge)}",
+                            text = stringResource(R.string.onboarding_battery_allowed_badge),
                             isInverted = true
                         )
                     }
@@ -372,7 +372,6 @@ internal fun OnboardingStageSync(
             TactilePrimaryButton(
                 text = stringResource(R.string.onboarding_finish_cta),
                 onClick = onFinishOnboarding,
-                leadingIconRes = R.drawable.ic_check,
                 inverted = false,
                 modifier = Modifier.weight(1f)
             )

@@ -14,28 +14,41 @@ class PlayJobAutoSyncController(private val context: Context) : AutoSyncControll
     override val requiresNotificationPermission: Boolean = false
 
     override val isRunning: Boolean
-        get() = ContentTriggerSyncJobService.isScheduled(context) || ContentTriggerSyncJobService.isJobRunning
+        get() = (ContentTriggerSyncJobService.isScheduled(context) || ContentTriggerSyncJobService.isJobRunning) &&
+            PlayLiveAutoSyncObserver.isActive
+
+    override fun onAppProcessCreated() {
+        val syncPrefs = SyncPreferences(context)
+        if (syncPrefs.isAppEnabled && syncPrefs.isAutoSyncEnabled) {
+            if (!ContentTriggerSyncJobService.isScheduled(context)) {
+                ContentTriggerSyncJobService.schedule(context)
+            }
+            PlayLiveAutoSyncObserver.ensureRunning(context)
+        }
+    }
 
     override fun start() {
         val syncPrefs = SyncPreferences(context)
         syncPrefs.isAutoSyncEnabled = true
         if (syncPrefs.isAppEnabled) {
             ContentTriggerSyncJobService.schedule(context)
+            PlayLiveAutoSyncObserver.ensureRunning(context, triggerImmediateCheck = true)
         }
     }
 
     override fun stop() {
         SyncPreferences(context).isAutoSyncEnabled = false
         ContentTriggerSyncJobService.cancel(context)
+        PlayLiveAutoSyncObserver.stop(context)
     }
 
     override fun pause() {
         ContentTriggerSyncJobService.cancel(context)
+        PlayLiveAutoSyncObserver.stop(context)
     }
 
     override fun updateLastProcessedUuid(uuid: String, progressSignature: String?) {
         SyncPreferences(context).recordProcessedBookState(uuid, progressSignature)
-        ContentTriggerSyncJobService.lastProcessedUuid = uuid
-        ContentTriggerSyncJobService.lastProcessedProgressSignature = progressSignature
+        PlayLiveAutoSyncObserver.updateProcessedState(uuid, progressSignature)
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import com.booxcover.app.R
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ScaleMode
+import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.rememberReplaceImageIcon
 import com.booxcover.app.ui.components.rememberTrashRemoveIcon
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
@@ -58,13 +60,7 @@ internal fun FramingPositionContent(
             state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER
     if (!isTypoFallback) {
         FramingSectionLabel(
-            text = stringResource(
-                if (isFallbackFraming) {
-                    R.string.framing_scale_label_fallback
-                } else {
-                    R.string.framing_scale_label_cover
-                }
-            )
+            text = stringResource(R.string.framing_scale_label)
         )
         BrutalistConnectedTrack(
             modifier = Modifier
@@ -75,14 +71,18 @@ internal fun FramingPositionContent(
                 text = stringResource(R.string.framing_scale_fit),
                 isSelected = activeScaleMode == ScaleMode.FIT_CENTER,
                 onClick = { callbacks.onScaleModeChange(ScaleMode.FIT_CENTER, isFallbackFraming) },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(UiTestTags.COVER_FIT_MODE)
             )
             BrutalistTrackDivider()
             BrutalistSegmentItem(
                 text = stringResource(R.string.framing_scale_fill),
                 isSelected = activeScaleMode == ScaleMode.CENTER_CROP,
                 onClick = { callbacks.onScaleModeChange(ScaleMode.CENTER_CROP, isFallbackFraming) },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(UiTestTags.COVER_FILL_MODE)
             )
         }
     }

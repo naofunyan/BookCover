@@ -1,11 +1,23 @@
 package com.booxcover.app.extractor
 
+import android.os.ParcelFileDescriptor
+import com.booxcover.app.storage.FileProbeResult
+import com.booxcover.app.storage.StorageAccessor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 class EpubCoverExtractorTest {
 
@@ -195,5 +207,159 @@ class EpubCoverExtractorTest {
         assertEquals("c", EpubCoverExtractor.normalizePath("a/b/../../c"))
         assertEquals("a/b", EpubCoverExtractor.normalizePath("./a/b/."))
         assertEquals("images/cover.png", EpubCoverExtractor.normalizePath("OEBPS/Text/../../images/cover.png"))
+    }
+
+    @Test
+    fun testCorruptArchiveAndThrowingStreamDoNotCrashEpubExtractorOrBitmapDecodeUtils() {
+        val truncatedZip = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00)
+        val corruptAccessor = object : StorageAccessor {
+            override val flavorName: String = "test"
+            override fun hasStoragePermission(): Boolean = true
+            override fun getPermissionSummary(): String = "test"
+            override fun openInputStream(path: String): InputStream = ByteArrayInputStream(truncatedZip)
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? = null
+            override fun resolveDirectFile(path: String): File? = null
+            override fun probeFileAccess(path: String): FileProbeResult =
+                FileProbeResult(true, truncatedZip.size.toLong(), false, "test")
+        }
+
+        val result = EpubCoverExtractor(xmlParser).extractCover(corruptAccessor, "/Books/corrupt.epub", 400, 600)
+        assertTrue("Expected NoCoverFound for truncated EPUB, got $result", result is CoverExtractionResult.NoCoverFound)
+
+        assertNull(BitmapDecodeUtils.decodeBounds { throw IOException("stream failure") })
+        assertNull(
+            BitmapDecodeUtils.decodeSampledBitmap(
+                openStream = { throw IOException("stream failure") },
+                reqWidth = 400,
+                reqHeight = 600,
+                knownBounds = ImageDimensions(400, 600)
+            )
+        )
+    }
+
+    @Test
+    fun testRandomAccessZipArchiveEnforcesEntryCapAndClosesAttachedCloseables() {
+        val tempZip = File.createTempFile("booxcover_zip_cap_", ".zip")
+        try {
+            ZipOutputStream(FileOutputStream(tempZip)).use { zos ->
+                zos.putNextEntry(ZipEntry("small.txt"))
+                zos.write("hello".toByteArray())
+                zos.closeEntry()
+
+                // Highly compressible 26 MB entry (zeros compress to ~26 KB on disk, exceeds 25 MB cap)
+                zos.putNextEntry(ZipEntry("bomb.bin"))
+                val zeros = ByteArray(64 * 1024)
+                repeat((26 * 1024 * 1024) / zeros.size) {
+                    zos.write(zeros)
+                }
+                zos.closeEntry()
+            }
+
+            var closedExtra1 = false
+            var closedExtra2 = false
+            val archive = RandomAccessZipArchive(
+                zipFile = ZipFile(tempZip),
+                closeables = listOf(
+                    AutoCloseable { closedExtra1 = true },
+                    AutoCloseable { closedExtra2 = true }
+                )
+            )
+            archive.use { zip ->
+                val small = zip.openEntryStream("small.txt")?.bufferedReader()?.use { it.readText() }
+                assertEquals("hello", small)
+                assertNull(
+                    "Entries larger than 25 MB must be rejected by RandomAccessZipArchive",
+                    zip.openEntryStream("bomb.bin")
+                )
+            }
+            assertTrue("Expected all attached closeables to be closed (1)", closedExtra1)
+            assertTrue("Expected all attached closeables to be closed (2)", closedExtra2)
+        } finally {
+            tempZip.delete()
+        }
+    }
+
+    @Test
+    fun testSvgExcludedFromRasterImageClassificationAndTurkishLocaleSafe() {
+        assertFalse(
+            "image/svg+xml must not be classified as a raster image entry",
+            EpubCoverExtractor.isImageEntry("OEBPS/cover.svg", "image/svg+xml")
+        )
+        assertTrue(
+            "SVG cover wrapper must be recognized by isSvgEntry",
+            EpubCoverExtractor.isSvgEntry("OEBPS/cover.svg", "image/svg+xml")
+        )
+        assertTrue(
+            "JPEG cover must remain classified as a raster image entry",
+            EpubCoverExtractor.isImageEntry("OEBPS/COVER.JPG", "IMAGE/JPEG")
+        )
+
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            val opfXml = """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                    <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                        <dc:title>Istanbul Cover</dc:title>
+                    </metadata>
+                    <manifest>
+                        <item id="COVER_IMG" href="Images/COVER.JPG" media-type="IMAGE/JPEG" properties="COVER-IMAGE"/>
+                    </manifest>
+                    <spine/>
+                </package>
+            """.trimIndent()
+            val parsed = xmlParser.parseOpf(ByteArrayInputStream(opfXml.toByteArray()))
+            val (resolved, _) = EpubCoverExtractor.resolveCoverManifestItem(parsed)
+            assertNotNull(resolved)
+            assertEquals("Images/COVER.JPG", resolved!!.href)
+            assertTrue(EpubCoverExtractor.isImageEntry(resolved.href, resolved.mediaType))
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    fun testDomParserHandlesNamespacePrefixedOpfElements() {
+        val prefixedContainer = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <c:container version="1.0" xmlns:c="urn:oasis:names:tc:opendocument:xmlns:container">
+                <c:rootfiles>
+                    <c:rootfile full-path="OPS/package.opf" media-type="application/oebps-package+xml"/>
+                </c:rootfiles>
+            </c:container>
+        """.trimIndent()
+        assertEquals("OPS/package.opf", xmlParser.parseContainerXml(ByteArrayInputStream(prefixedContainer.toByteArray())))
+
+        val prefixedOpf = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <opf:package xmlns:opf="http://www.idpf.org/2007/opf" version="3.0">
+                <opf:metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>Prefixed Book</dc:title>
+                    <opf:meta name="cover" content="cover-id"/>
+                </opf:metadata>
+                <opf:manifest>
+                    <opf:item id="cover-id" href="images/cover.png" media-type="image/png" properties="cover-image"/>
+                </opf:manifest>
+                <opf:spine>
+                    <opf:itemref idref="ch1"/>
+                </opf:spine>
+            </opf:package>
+        """.trimIndent()
+        val parsed = xmlParser.parseOpf(ByteArrayInputStream(prefixedOpf.toByteArray()))
+        assertEquals("Prefixed Book", parsed.dcTitle)
+        assertEquals(1, parsed.manifestItems.size)
+        assertEquals("images/cover.png", parsed.manifestItems.first().href)
+        assertEquals(listOf("ch1"), parsed.spineItemrefs)
+
+        // Root-relative manifest hrefs (starting with '/') must resolve from ZIP root, not opfDir
+        assertEquals(
+            "OEBPS/images/cover.jpg",
+            EpubCoverExtractor.resolveZipEntryPath("OEBPS/content.opf", "/OEBPS/images/cover.jpg")
+        )
+        assertEquals(
+            "images/cover.jpg",
+            EpubCoverExtractor.resolveZipEntryPath("OEBPS/content.opf", "/images/cover.jpg")
+        )
     }
 }

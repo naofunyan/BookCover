@@ -1,9 +1,16 @@
 package com.booxcover.app.extractor
 
+import android.os.ParcelFileDescriptor
+import com.booxcover.app.storage.FileProbeResult
+import com.booxcover.app.storage.StorageAccessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 class CbzCoverExtractorTest {
 
@@ -63,5 +70,69 @@ class CbzCoverExtractorTest {
             listOf("1.jpg", "01.jpg", "02.jpg"),
             zeroPrefixed.sortedWith(CbzCoverExtractor.naturalOrderComparator)
         )
+    }
+
+    @Test
+    fun testNaturalOrderComparatorMaintainsTransitivityWithUnicodeFullwidthDigits() {
+        // Verify strict weak ordering across ASCII digits, Latin letters, and fullwidth Japanese digits
+        val cmp = CbzCoverExtractor.naturalOrderComparator
+        val a = "10.jpg"
+        val b = "a.jpg"
+        val c = "\uFF11.jpg" // fullwidth '１'
+        assertTrue(cmp.compare(a, b) < 0)
+        assertTrue(cmp.compare(b, c) < 0)
+        assertTrue(cmp.compare(a, c) < 0)
+
+        // >= 32 items triggers TimSort merge checks that throw IllegalArgumentException on contract violations
+        val mixedMangaPages = buildList {
+            for (i in 1..15) {
+                add("${16 - i}.jpg")
+                add("cover_${('a' + (i % 10))}.jpg")
+                add("\uFF10\uFF11_${i}.jpg")
+                add("\uFF11.jpg")
+            }
+        }
+        val sorted = mixedMangaPages.sortedWith(cmp)
+        assertEquals(mixedMangaPages.size, sorted.size)
+    }
+
+    @Test
+    fun testCorruptOrMalformedArchiveReturnsNoCoverFoundWithoutThrowing() {
+        // Raw ZIP local file header with invalid UTF-8 bytes in filename (simulates Shift-JIS/CP932 CBZ)
+        val badUtf8Zip = byteArrayOf(
+            0x50, 0x4B, 0x03, 0x04, // local file header sig
+            0x14, 0x00,             // version
+            0x00, 0x00,             // flags
+            0x00, 0x00,             // stored
+            0x00, 0x00, 0x00, 0x00, // mod time/date
+            0x00, 0x00, 0x00, 0x00, // crc32
+            0x00, 0x00, 0x00, 0x00, // comp size
+            0x00, 0x00, 0x00, 0x00, // uncomp size
+            0x04, 0x00,             // filename len = 4
+            0x00, 0x00,             // extra len = 0
+            0x82.toByte(), 0xA0.toByte(), 0x82.toByte(), 0xA2.toByte() // invalid UTF-8 (Shift-JIS)
+        )
+        val streamOnlyAccessor = object : StorageAccessor {
+            override val flavorName: String = "test"
+            override fun hasStoragePermission(): Boolean = true
+            override fun getPermissionSummary(): String = "test"
+            override fun openInputStream(path: String): InputStream = ByteArrayInputStream(badUtf8Zip)
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? = null
+            override fun resolveDirectFile(path: String): File? = null
+            override fun probeFileAccess(path: String): FileProbeResult =
+                FileProbeResult(true, badUtf8Zip.size.toLong(), false, "test")
+        }
+
+        val result = CbzCoverExtractor().extractCover(streamOnlyAccessor, "/Books/manga.cbz", 400, 600)
+        assertTrue("Expected NoCoverFound, got $result", result is CoverExtractionResult.NoCoverFound)
+
+        // Throwing stream provider must also return NoCoverFound rather than crashing
+        val throwingAccessor = object : StorageAccessor by streamOnlyAccessor {
+            override fun openInputStream(path: String): InputStream {
+                throw IOException("Simulated FUSE read error")
+            }
+        }
+        val errResult = CbzCoverExtractor().extractCover(throwingAccessor, "/Books/broken.cbz", 400, 600)
+        assertTrue("Expected NoCoverFound on IOException, got $errResult", errResult is CoverExtractionResult.NoCoverFound)
     }
 }

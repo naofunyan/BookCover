@@ -9,6 +9,7 @@ import android.os.Debug
 import android.os.PowerManager
 import android.os.Process
 import android.util.Log
+import com.booxcover.app.preferences.SyncPreferences
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.Locale
@@ -74,7 +75,9 @@ data class LiveResourceSnapshot(
     val nativeHeapMb: Double,
     val processCpuMs: Long,
     val cacheSizeKb: Long,
-    val filesSizeKb: Long
+    val filesSizeKb: Long,
+    val thermalStatus: Int = -1,
+    val thermalStatusLabel: String = "N/A"
 )
 
 object BatterySessionMonitor {
@@ -146,6 +149,12 @@ object BatterySessionMonitor {
         }
     }
 
+    fun isEnabled(context: Context): Boolean = try {
+        SyncPreferences(context.applicationContext ?: context).isBatteryMonitorEnabled
+    } catch (_: Throwable) {
+        false
+    }
+
     fun resetAll(context: Context) = withCrossProcessLock(context) {
         val file = File(context.filesDir, STATE_FILE_NAME)
         if (file.exists()) {
@@ -158,6 +167,8 @@ object BatterySessionMonitor {
         explicitPlugged: Boolean? = null,
         includeProcessSample: Boolean = true
     ): BatteryMonitorState {
+        if (!isEnabled(context)) return BatteryMonitorState()
+
         val batteryStatus = readBatteryStatus(context)
         val isPlugged = explicitPlugged ?: batteryStatus.first
         val batteryPct = batteryStatus.second
@@ -184,6 +195,8 @@ object BatterySessionMonitor {
         cpuDeltaMs: Long,
         isSkipped: Boolean
     ) {
+        if (!isEnabled(context)) return
+
         val (isPlugged, batteryPct) = readBatteryStatus(context)
         val now = System.currentTimeMillis()
         val pssKb = if (!isPlugged) readCurrentProcessPssKb(context) else null
@@ -229,6 +242,25 @@ object BatterySessionMonitor {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val isPowerSave = pm?.isPowerSaveMode == true
         val isWhitelisted = pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+        val thermalStatus = if (pm != null) {
+            try {
+                pm.currentThermalStatus
+            } catch (_: Exception) {
+                -1
+            }
+        } else {
+            -1
+        }
+        val thermalLabel = when (thermalStatus) {
+            PowerManager.THERMAL_STATUS_NONE -> "NONE (0)"
+            PowerManager.THERMAL_STATUS_LIGHT -> "LIGHT (1)"
+            PowerManager.THERMAL_STATUS_MODERATE -> "MODERATE (2)"
+            PowerManager.THERMAL_STATUS_SEVERE -> "SEVERE (3) [OS pauses JobScheduler]"
+            PowerManager.THERMAL_STATUS_CRITICAL -> "CRITICAL (4) [OS pauses JobScheduler]"
+            PowerManager.THERMAL_STATUS_EMERGENCY -> "EMERGENCY (5)"
+            PowerManager.THERMAL_STATUS_SHUTDOWN -> "SHUTDOWN (6)"
+            else -> "N/A"
+        }
 
         var uiPssMb = 0.0
         var syncAlive = false
@@ -276,7 +308,9 @@ object BatterySessionMonitor {
             nativeHeapMb = nativeHeapMb,
             processCpuMs = processCpuMs,
             cacheSizeKb = cacheKb,
-            filesSizeKb = filesKb
+            filesSizeKb = filesKb,
+            thermalStatus = thermalStatus,
+            thermalStatusLabel = thermalLabel
         )
     }
 

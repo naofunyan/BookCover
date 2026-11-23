@@ -43,6 +43,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         }
 
         val scheduled = ContentTriggerSyncJobService.schedule(appContext)
+        PlayLiveAutoSyncObserver.ensureRunning(appContext)
         Log.i(TAG, "Boot action $action received; re-armed Play TriggerContentUri job: scheduled=$scheduled")
 
         // Best-effort refresh of Onyx standby registration if storage is already mounted.
@@ -62,7 +63,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
             } catch (e: Exception) {
                 Log.w(TAG, "Post-boot screensaver restore skipped: ${e.message}")
             } finally {
-                pendingResult.finish()
+                try {
+                    pendingResult?.finish()
+                } catch (_: Exception) {}
             }
         }
     }

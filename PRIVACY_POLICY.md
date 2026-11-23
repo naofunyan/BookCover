@@ -1,6 +1,6 @@
 # Privacy Policy for BooxCover
 
-**Effective Date:** November 21, 2026
+**Effective Date:** November 30, 2026
 
 BooxCover is provided by naofunyan. This Privacy Policy explains how we collect, use, and share information when you use the app.
 
@@ -9,8 +9,8 @@ BooxCover is provided by naofunyan. This Privacy Policy explains how we collect,
 BooxCover is built with a local-first architecture. It does **not** require user accounts, collect directly identifiable personal information (such as your name or email address), or track your reading habits. Depending on your distribution (`play`, `github`, or `fdroid`) and settings, BooxCover processes the following information:
 
 - **On-Device Reading & Book Metadata (Processed Locally Only):** BooxCover queries Onyx NeoReader’s on-device `ContentProvider`s solely to read your currently active book's file path, title, author, and reading progress. This data and your local book files remain strictly on your device and are never transmitted off-device.
-- **Crash Reports (Optional — Google Play & GitHub builds only):** When **Crash Reporting** is enabled in Settings, BooxCover sends crash stack traces and basic technical metadata (device model, Android OS version, app version, and build distribution) to Sentry. Personal identifiers, local file paths, URIs, and book titles are scrubbed on-device before transmission.
-- **Manual Update Checks (GitHub build only):** When you manually tap **Check Update** in Settings, your device makes a request to the public GitHub Releases API, transmitting standard network metadata—specifically your IP address and the app's `User-Agent` (`BooxCover/<version>`).
+- **Crash Reports (Optional, Enabled by Default — Google Play & GitHub builds only):** **Share Crash Logs** is enabled by default on Google Play and GitHub builds and can be turned off anytime in **Settings → Share Crash Logs**. While enabled, BooxCover sends crash stack traces and basic technical metadata (device model, Android OS version, app version, and build distribution) to Sentry. BooxCover does not attach book titles, authors, or reading content to crash reports, and automated on-device scrubbers strip local file paths and `content://` / `file://` URIs before transmission.
+- **Manual Update Checks (GitHub build only):** When you manually tap **Check for Updates** in Settings, your device makes a request to the public GitHub Releases API, transmitting standard network metadata—specifically your IP address and the app's `User-Agent` (`BooxCover/<version>`).
 - **User-Initiated Support & Feedback (Optional — All builds):** If you voluntarily submit a bug report or feedback via our Google Form, email, or GitHub Issues, we receive only the information you choose to submit (such as your message, optional email address, and any pre-filled device/display diagnostics you review before sending).
 - **No Automatic Data Collection (F-Droid build):** The `fdroid` distribution does not request the Android `INTERNET` permission and cannot collect or transmit any data off your device on its own.
 
@@ -19,8 +19,8 @@ BooxCover is built with a local-first architecture. It does **not** require user
 BooxCover requests only the permissions required for its core functionality, scoped by distribution build:
 
 - **Files & Storage (`MANAGE_EXTERNAL_STORAGE`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` on GitHub/F-Droid; Storage Access Framework & `MediaStore` on Google Play):** Used strictly on-device to read your active book file (e.g., EPUB, PDF, CBZ), extract its cover image, cache cover previews locally, and save the rendered standby image to `Pictures/cover.png`. Local files are never uploaded or transmitted off your device.
-- **Package Visibility (`<queries>` for Onyx NeoReader packages & providers — All builds):** Used on Android 11+ solely to detect the currently open book and reading progress from Onyx NeoReader. BooxCover does not query, collect, or inventory your other installed apps.
-- **Internet (`INTERNET` — Google Play & GitHub builds only):** Used exclusively to send optional crash reports to Sentry (when enabled in Settings) and, on GitHub builds, to perform manual update checks against GitHub Releases. The F-Droid build omits this permission entirely.
+- **Package Visibility (`<queries>` for Onyx Boox system packages & NeoReader providers — All builds):** Used on Android 11+ solely to detect the currently open book and reading progress in NeoReader and to open Onyx Boox system screens (Screensaver, App Freeze/Management, and NaviBall settings). BooxCover does not query, collect, or inventory your other installed apps.
+- **Internet (`INTERNET` — Google Play & GitHub builds only):** Used exclusively to send optional crash reports to Sentry (when **Share Crash Logs** is enabled in Settings) and, on GitHub builds, to perform manual update checks against GitHub Releases. The F-Droid build omits this permission entirely.
 - **Background Sync & Foreground Service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `WAKE_LOCK`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` — GitHub & F-Droid builds only):** Used to run the background NeoReader observer (`CoverSyncService`) and briefly prevent sleep while `Pictures/cover.png` finishes rendering before the E-Ink display enters standby.
 - **Notifications (`POST_NOTIFICATIONS` — GitHub & F-Droid builds only):** Used solely on Android 13+ to display the Android-required foreground service status notification while background auto-sync is active. BooxCover does not send push or marketing notifications.
 - **Boot Completed (`RECEIVE_BOOT_COMPLETED` — All builds):** Used to automatically restore background cover synchronization (`JobScheduler` on Google Play; `CoverSyncService` on GitHub/F-Droid) after a device reboot.
@@ -30,8 +30,8 @@ BooxCover requests only the permissions required for its core functionality, sco
 BooxCover uses information strictly for the following purposes:
 
 - **Provide Core App Functionality (All builds):** Process on-device book metadata and files entirely locally to extract book covers, render E-Ink-optimized standby screensavers (including scaling, dithering, and optional reading progress overlays), and update `Pictures/cover.png`.
-- **Diagnose Crashes and Improve Stability (Google Play & GitHub builds only):** Analyze scrubbed crash reports and basic technical metadata when **Crash Reporting** is enabled in Settings to identify and fix bugs across Onyx Boox devices and firmware versions.
-- **Check for App Updates (GitHub build only):** Compare your installed app version against the latest public release on GitHub Releases when you manually tap **Check Update** in Settings.
+- **Diagnose Crashes and Improve Stability (Google Play & GitHub builds only):** Analyze scrubbed crash reports and basic technical metadata while **Share Crash Logs** is enabled in Settings to identify and fix bugs across Onyx Boox devices and firmware versions.
+- **Check for App Updates (GitHub build only):** Compare your installed app version against the latest public release on GitHub Releases when you manually tap **Check for Updates** in Settings.
 - **Respond to Support & Feedback (Optional — All builds):** Review bug reports, device profile requests, and inquiries you voluntarily submit via email, Google Forms, or GitHub Issues.
 
 BooxCover does **not** use any information for advertising, analytics, user profiling, or cross-app tracking.
@@ -40,8 +40,8 @@ BooxCover does **not** use any information for advertising, analytics, user prof
 
 We do **not** sell, rent, or trade your data, nor do we share it for advertising or cross-context behavioral tracking. Information is transmitted externally only in the following limited circumstances:
 
-- **Crash Reporting Provider (Google Play & GitHub builds only):** Functional Software, Inc. (Sentry) receives scrubbed crash reports and basic technical metadata when **Crash Reporting** is enabled (you can disable this anytime in **Settings → Crash Reporting**). Processing is governed by the [Sentry Privacy Policy](https://sentry.io/privacy/).
-- **Update Hosting Provider (GitHub build only):** GitHub, Inc. receives your IP address and standard HTTP request headers (including `User-Agent`) when you manually tap **Check Update** in Settings, governed by the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Crash Reporting Provider (Google Play & GitHub builds only):** Functional Software, Inc. (Sentry) receives scrubbed crash reports and basic technical metadata while **Share Crash Logs** is enabled (**Share Crash Logs** is enabled by default on Google Play and GitHub builds and can be turned off anytime in **Settings → Share Crash Logs**). Processing is governed by the [Sentry Privacy Policy](https://sentry.io/privacy/).
+- **Update Hosting Provider (GitHub build only):** GitHub, Inc. receives your IP address and standard HTTP request headers (including `User-Agent`) when you manually tap **Check for Updates** in Settings, governed by the [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 - **User-Initiated Feedback (Optional — All builds):** If you choose to contact support via email, submit our Google Form, or open a GitHub Issue from within the app, basic device and display diagnostics (app version, device model, Android version, and screen resolution/DPI) may be pre-filled for you to review and edit. Nothing is transmitted until you explicitly submit the form, send the email, or post the issue. Google Form submissions are processed by Google LLC under the [Google Privacy Policy](https://policies.google.com/privacy). *(Note: GitHub Issues are publicly visible and governed by the GitHub Privacy Statement.)*
 - **Legal Requirements:** To the limited extent we hold any information, we may disclose it if required by applicable law or valid legal process, or to protect legal rights and security.
 
@@ -62,7 +62,7 @@ We implement technical and architectural safeguards designed to protect your dat
 
 - **Local-First Processing (All builds):** Book files and reading metadata are processed strictly on your device and are never uploaded to external servers. Local app preferences and cover caches are kept within Android's sandboxed app-private storage.
 - **Encryption in Transit (Google Play & GitHub builds only):** All optional outbound network requests—Sentry crash reports and manual GitHub update checks—are encrypted in transit using HTTPS/TLS.
-- **Minimized & Scrubbed Crash Reports (Google Play & GitHub builds only):** Sentry is configured to disable default PII collection (`sendDefaultPii = false`), performance tracing (`tracesSampleRate = 0.0`), screenshots, and view hierarchies. Before any crash report leaves your device, automated scrubbers strip local file paths, `content://` URIs, and book titles.
+- **Minimized & Scrubbed Crash Reports (Google Play & GitHub builds only):** Sentry is configured to disable default PII and data collection (`options.dataCollection`), performance tracing (`tracesSampleRate = 0.0`), automatic session tracking, screenshots, and view hierarchies. BooxCover does not attach book titles, authors, or reading content to crash reports, and automated on-device scrubbers strip local file paths and `content://` / `file://` URIs before transmission.
 - **OS-Level Network Isolation (F-Droid build):** The F-Droid distribution omits the Android `INTERNET` permission entirely, preventing external network transmission at the operating-system level.
 
 While we apply these safeguards, no method of electronic transmission or device storage is 100% secure, and we cannot guarantee absolute security.
@@ -77,7 +77,7 @@ If you are a parent or guardian and believe a child has provided personal inform
 
 You remain in control of your data and can exercise the following choices at any time:
 
-- **Disable Crash Reporting (Google Play & GitHub builds only):** You can turn off crash reporting at any time in **Settings → Crash Reporting**, which immediately shuts down the Sentry client and prevents further crash reports from being sent.
+- **Disable Share Crash Logs (Google Play & GitHub builds only):** **Share Crash Logs** is enabled by default on Google Play and GitHub builds. You can turn it off at any time in **Settings → Share Crash Logs**, which immediately shuts down the Sentry client and prevents further crash reports from being sent.
 - **Use the Offline-Only Build (F-Droid):** You may install the F-Droid distribution of BooxCover, which excludes the Sentry SDK and omits the Android `INTERNET` permission entirely.
 - **Revoke Permissions & Delete Local Data (All builds):** You can revoke storage, folder (SAF), or notification permissions, clear local app data, or uninstall BooxCover at any time through Android System Settings. *(To also remove the exported `Pictures/cover.png` file, delete it manually from your device's `Pictures` folder.)*
 - **Statutory Privacy Rights (EEA, UK, Switzerland, California, and other jurisdictions):** Depending on your location, you may have the right to request access to, correction of, deletion of, or restriction of personal data we hold about you, object to certain processing, withdraw consent, or lodge a complaint with your local data protection authority. California and applicable U.S. state residents also have the right not to be discriminated against for exercising these rights.
@@ -88,7 +88,7 @@ Because BooxCover does not use user accounts and scrubs identifying information 
 
 All book files, cover images, and reading metadata remain strictly on your device and are never transferred internationally. However, optional network features and voluntary communications may involve cross-border processing:
 
-- **Crash Reports & Update Checks (Google Play & GitHub builds only):** If you enable **Crash Reporting** or manually tap **Check Update** (GitHub build only), scrubbed crash reports or update check requests may be processed on servers operated by Functional Software, Inc. (Sentry) or GitHub, Inc. outside your country of residence, including in the United States.
+- **Crash Reports & Update Checks (Google Play & GitHub builds only):** While **Share Crash Logs** is enabled or when you manually tap **Check for Updates** (GitHub build only), scrubbed crash reports or update check requests may be processed on servers operated by Functional Software, Inc. (Sentry) or GitHub, Inc. outside your country of residence, including in the United States.
 - **User-Initiated Support & Feedback (Optional — All builds):** If you contact us via email, submit our Google Form (operated by Google LLC), or open a public GitHub Issue, your submission may be transmitted to and stored on servers located outside your country of residence, including in the United States.
 - **Offline-Only Build (F-Droid):** The F-Droid distribution omits the Android `INTERNET` permission and performs no international data transfers on its own.
 
@@ -98,8 +98,8 @@ Where data is transferred from the EEA, United Kingdom, or Switzerland to countr
 
 Depending on your build distribution and optional choices, BooxCover integrates or links to the following third-party services:
 
-- **Crash Reporting (Google Play & GitHub builds only):** Sentry Android SDK (`io.sentry:sentry-android`), operated by Functional Software, Inc. (d/b/a Sentry), active only when **Crash Reporting** is enabled in Settings — [Sentry Privacy Policy](https://sentry.io/privacy/).
-- **Release Update Checks (GitHub build only):** GitHub Releases REST API, operated by GitHub, Inc., contacted only when you manually tap **Check Update** in Settings — [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Crash Reporting (Google Play & GitHub builds only):** Sentry Android SDK (`io.sentry:sentry-android`), operated by Functional Software, Inc. (d/b/a Sentry), enabled by default and controllable anytime in **Settings → Share Crash Logs** — [Sentry Privacy Policy](https://sentry.io/privacy/).
+- **Release Update Checks (GitHub build only):** GitHub Releases REST API, operated by GitHub, Inc., contacted only when you manually tap **Check for Updates** in Settings — [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 - **Support & Feedback Form (Optional — External Browser, All builds):** Google Forms, operated by Google LLC, opened only in your external browser when you choose to submit support or feedback — [Google Privacy Policy](https://policies.google.com/privacy).
 - **No Embedded Third-Party Services (F-Droid build):** The F-Droid distribution excludes the Sentry SDK and makes no external network connections on its own (optional support links open only in your separate browser or email app if you choose to tap them).
 
@@ -115,7 +115,7 @@ If you have questions about this Privacy Policy, our privacy practices, or wish 
 
 - **Developer:** naofunyan
 - **Email (Privacy & Support):** [naofunyan@gmail.com](mailto:naofunyan@gmail.com)
-- **Support & Feedback Form:** Available in-app under Settings → Feedback
+- **Support & Feedback Form:** Available in-app under **Settings → Bug Report & Feedback**
 - **Website / Repository:** [https://github.com/naofunyan/BooxCover](https://github.com/naofunyan/BooxCover)
 - **Issue Tracker (Bug Reports Only):** [https://github.com/naofunyan/BooxCover/issues](https://github.com/naofunyan/BooxCover/issues) *(GitHub Issues are public—please send privacy inquiries or deletion requests via email instead.)*
 

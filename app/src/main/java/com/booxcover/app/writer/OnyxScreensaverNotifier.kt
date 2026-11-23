@@ -32,7 +32,7 @@ object OnyxScreensaverNotifier {
 
     fun notifyScreensaverUpdated(context: Context, filePath: String, register: Boolean = false) {
         try {
-            if (register) ScreensaverWriter.cleanupRedundantScreensaverFiles(context)
+            if (register) ScreensaverWriter.cleanupRedundantScreensaverFiles(context, keepFilePath = filePath)
 
             if (!register) {
                 // Onyx reads Pictures/cover.png directly at sleep; re-registering on every book open

@@ -54,7 +54,7 @@ class DirectFileStorageAccessor(
     override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? {
         val file = File(path)
         return try {
-            if (file.exists() && file.canRead()) {
+            if (file.exists() && file.isFile && file.canRead()) {
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             } else {
                 null
@@ -67,7 +67,7 @@ class DirectFileStorageAccessor(
     override fun openInputStream(path: String): InputStream? {
         val file = File(path)
         return try {
-            if (file.exists() && file.canRead()) {
+            if (file.exists() && file.isFile && file.canRead()) {
                 FileInputStream(file)
             } else {
                 null
@@ -79,7 +79,7 @@ class DirectFileStorageAccessor(
 
     override fun resolveDirectFile(path: String): File? {
         val file = File(path)
-        return if (file.exists() && file.canRead()) file else null
+        return if (file.exists() && file.isFile && file.canRead()) file else null
     }
 
     override fun probeFileAccess(path: String): FileProbeResult {
@@ -94,7 +94,7 @@ class DirectFileStorageAccessor(
         }
 
         val file = File(path)
-        if (!file.exists()) {
+        if (!file.exists() || !file.isFile) {
             return FileProbeResult(
                 isReadable = false,
                 fileSizeBytes = -1L,

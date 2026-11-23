@@ -55,29 +55,41 @@ internal class PreviewCoverCache(cacheRootDir: File) {
             return true
         }
 
-        internal fun writeMetadata(targetFile: File, metadata: CachedPreviewMetadata) {
-            val props = Properties().apply {
-                setProperty("uuid", metadata.uuid)
-                setProperty("filePath", metadata.filePath)
-                setProperty("sourceFormat", metadata.sourceFormat)
-                setProperty("strategyDescription", metadata.strategyDescription)
-                setProperty("originalWidth", metadata.originalWidth.toString())
-                setProperty("originalHeight", metadata.originalHeight.toString())
-                setProperty("sampleSize", metadata.sampleSize.toString())
-                setProperty("extractedAuthor", metadata.extractedAuthor.orEmpty())
-                setProperty("hasExtractedAuthor", (metadata.extractedAuthor != null).toString())
-                setProperty("fileLastModified", metadata.fileLastModified.toString())
-                setProperty("fileSize", metadata.fileSize.toString())
-            }
-            val tmp = File(targetFile.parentFile, "${targetFile.name}.tmp")
-            FileOutputStream(tmp).use { out ->
-                props.store(out, null)
-                out.flush()
-            }
-            if (!tmp.renameTo(targetFile)) {
+        private fun replaceAtomically(tmpFile: File, targetFile: File) {
+            if (!tmpFile.renameTo(targetFile)) {
                 if (targetFile.exists()) targetFile.delete()
-                if (!tmp.renameTo(targetFile)) {
-                    tmp.copyTo(targetFile, overwrite = true)
+                if (!tmpFile.renameTo(targetFile)) {
+                    tmpFile.copyTo(targetFile, overwrite = true)
+                    tmpFile.delete()
+                }
+            }
+        }
+
+        private fun buildMetadataProperties(metadata: CachedPreviewMetadata): Properties = Properties().apply {
+            setProperty("uuid", metadata.uuid)
+            setProperty("filePath", metadata.filePath)
+            setProperty("sourceFormat", metadata.sourceFormat)
+            setProperty("strategyDescription", metadata.strategyDescription)
+            setProperty("originalWidth", metadata.originalWidth.toString())
+            setProperty("originalHeight", metadata.originalHeight.toString())
+            setProperty("sampleSize", metadata.sampleSize.toString())
+            setProperty("extractedAuthor", metadata.extractedAuthor.orEmpty())
+            setProperty("hasExtractedAuthor", (metadata.extractedAuthor != null).toString())
+            setProperty("fileLastModified", metadata.fileLastModified.toString())
+            setProperty("fileSize", metadata.fileSize.toString())
+        }
+
+        internal fun writeMetadata(targetFile: File, metadata: CachedPreviewMetadata) {
+            val props = buildMetadataProperties(metadata)
+            val tmp = File(targetFile.parentFile, "${targetFile.name}.tmp")
+            try {
+                FileOutputStream(tmp).use { out ->
+                    props.store(out, null)
+                    out.flush()
+                }
+                replaceAtomically(tmp, targetFile)
+            } finally {
+                if (tmp.exists()) {
                     tmp.delete()
                 }
             }
@@ -137,27 +149,32 @@ internal class PreviewCoverCache(cacheRootDir: File) {
     @Synchronized
     fun save(metadata: CachedPreviewMetadata, sourcePreviewBitmap: Bitmap) {
         if (sourcePreviewBitmap.isRecycled) return
+        val tmpImage = File(dir, "${imageFile.name}.tmp")
+        val tmpMeta = File(dir, "${metaFile.name}.tmp")
         try {
             if (!dir.exists() && !dir.mkdirs()) return
-            val tmpImage = File(dir, "${imageFile.name}.tmp")
             FileOutputStream(tmpImage).use { out ->
                 val ok = sourcePreviewBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                 out.flush()
-                if (!ok) {
-                    tmpImage.delete()
-                    return
-                }
+                if (!ok) return
             }
-            if (!tmpImage.renameTo(imageFile)) {
-                if (imageFile.exists()) imageFile.delete()
-                if (!tmpImage.renameTo(imageFile)) {
-                    tmpImage.copyTo(imageFile, overwrite = true)
-                    tmpImage.delete()
-                }
+            val props = buildMetadataProperties(metadata)
+            FileOutputStream(tmpMeta).use { out ->
+                props.store(out, null)
+                out.flush()
             }
-            writeMetadata(metaFile, metadata)
+            // Invalidate old metadata before swapping image so a partial failure can never pair
+            // old metadata with a new book's artwork.
+            if (metaFile.exists()) {
+                metaFile.delete()
+            }
+            replaceAtomically(tmpImage, imageFile)
+            replaceAtomically(tmpMeta, metaFile)
         } catch (_: Exception) {
             // Best-effort cache; failure must never block rendering
+        } finally {
+            if (tmpImage.exists()) tmpImage.delete()
+            if (tmpMeta.exists()) tmpMeta.delete()
         }
     }
 

@@ -129,6 +129,8 @@ class CoverSyncService : Service() {
     private var statisticsObserver: ContentObserver? = null
     private var screenEventReceiver: BroadcastReceiver? = null
     private var lastSleepTriggerElapsedMs: Long = 0L
+    @Volatile
+    private var lastDreamRefreshedSyncTimestamp: Long = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -150,7 +152,10 @@ class CoverSyncService : Service() {
         if (lastProcessedProgressSignature == null) {
             lastProcessedProgressSignature = history.lastSyncedProgressSignature
         }
-        BatterySessionMonitor.syncPowerState(applicationContext)
+        lastDreamRefreshedSyncTimestamp = history.lastSyncedTimestampMillis
+        serviceScope.launch {
+            BatterySessionMonitor.syncPowerState(applicationContext)
+        }
 
         // 150ms rapid debounce so cover is written to disk right when user opens the book
         debouncedTrigger = DebouncedSyncTrigger(
@@ -372,6 +377,13 @@ class CoverSyncService : Service() {
                     "com.onyx.kreader.action.FORWARD_INTENT_TO_SERVICE_RESULT" -> {
                         Log.i(TAG, "NeoReader book event received (${intent.action}). Synchronizing active book...")
                         debouncedTrigger.trigger()
+                        followUpJob?.cancel()
+                        followUpJob = serviceScope.launch {
+                            delay(650.milliseconds)
+                            evaluateAndSync(triggerSource = "Auto-Sync (Broadcast Follow-up)")
+                            delay(750.milliseconds)
+                            evaluateAndSync(triggerSource = "Auto-Sync (Broadcast Follow-up)")
+                        }
                     }
                     Intent.ACTION_SCREEN_OFF, "com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP" -> {
                         val nowElapsed = SystemClock.elapsedRealtime()
@@ -393,15 +405,21 @@ class CoverSyncService : Service() {
 
                         serviceScope.launch {
                             try {
-                                evaluateAndSync(
+                                val didSync = evaluateAndSync(
                                     triggerSource = "Auto-Sync (Screen Off)",
                                     allowProgressRefreshOnSameBook = true
                                 )
 
-                                // If OnyxDaydreamService launched concurrently, give it 150ms to register
-                                // its dynamic receiver and re-pulse onyx_dream_refresh so the E-ink buffer redraws
-                                delay(150.milliseconds)
-                                sendBroadcast(Intent("onyx_dream_refresh"))
+                                val latestSyncTs = SyncPreferences(this@CoverSyncService)
+                                    .loadSyncHistory()
+                                    .lastSyncedTimestampMillis
+                                if (didSync || (latestSyncTs > 0L && latestSyncTs != lastDreamRefreshedSyncTimestamp)) {
+                                    lastDreamRefreshedSyncTimestamp = latestSyncTs
+                                    // If OnyxDaydreamService launched concurrently, give it 150ms to register
+                                    // its dynamic receiver and re-pulse onyx_dream_refresh so the E-ink buffer redraws
+                                    delay(150.milliseconds)
+                                    sendBroadcast(Intent("onyx_dream_refresh"))
+                                }
                             } catch (e: Exception) {
                                 Log.e(TAG, "Error in screen off sync: ${e.message}", e)
                             } finally {
@@ -416,7 +434,9 @@ class CoverSyncService : Service() {
                     }
                     Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                         Log.i(TAG, "Device wake received (${intent.action}). Refreshing notification state...")
-                        BatterySessionMonitor.syncPowerState(applicationContext)
+                        serviceScope.launch {
+                            BatterySessionMonitor.syncPowerState(applicationContext)
+                        }
                         val history = SyncPreferences(this@CoverSyncService).loadSyncHistory()
                         if (!history.lastSyncedBookTitle.isNullOrBlank()) {
                             updateNotificationContent(history.lastSyncedBookTitle)
@@ -425,10 +445,14 @@ class CoverSyncService : Service() {
                         debouncedTrigger.trigger()
                     }
                     Intent.ACTION_POWER_DISCONNECTED -> {
-                        BatterySessionMonitor.syncPowerState(applicationContext, explicitPlugged = false)
+                        serviceScope.launch {
+                            BatterySessionMonitor.syncPowerState(applicationContext, explicitPlugged = false)
+                        }
                     }
                     Intent.ACTION_POWER_CONNECTED -> {
-                        BatterySessionMonitor.syncPowerState(applicationContext, explicitPlugged = true)
+                        serviceScope.launch {
+                            BatterySessionMonitor.syncPowerState(applicationContext, explicitPlugged = true)
+                        }
                     }
                 }
             }
@@ -458,12 +482,12 @@ class CoverSyncService : Service() {
     private suspend fun evaluateAndSync(
         triggerSource: String,
         allowProgressRefreshOnSameBook: Boolean = false
-    ) {
-        syncMutex.withLock {
+    ): Boolean {
+        return syncMutex.withLock {
             // Always resolve from the latest NeoReader "open document" event. Broadcast-supplied
             // path/uuid are NOT used: close/save events carry the previous book (caused 1-behind).
             val bookResult = neoReaderRepository.queryActiveBook()
-            val book = (bookResult as? BookQueryResult.Success)?.book ?: return
+            val book = (bookResult as? BookQueryResult.Success)?.book ?: return@withLock false
 
             // Immediately reflect active book in notification so it never lags behind
             updateNotificationContent(book.title)
@@ -485,7 +509,7 @@ class CoverSyncService : Service() {
             val shouldProcess = AutoSyncDeduplicator.shouldProcessBook(
                 currentUuid = book.uuid,
                 lastProcessedUuid = effectiveLastUuid,
-                targetFileExists = fileStatus.exists,
+                targetFileExists = fileStatus.exists && fileStatus.fileSizeBytes > 0L,
                 currentProgressSignature = effectiveCurrentSig,
                 lastProcessedProgressSignature = effectiveLastProgressSig
             )
@@ -496,7 +520,7 @@ class CoverSyncService : Service() {
             )
 
             if (!shouldProcess) {
-                return
+                return@withLock false
             }
 
             val result = syncPipeline.executeHeadlessSync(
@@ -513,24 +537,30 @@ class CoverSyncService : Service() {
                     lastProcessedUuid = result.book.uuid
                     lastProcessedProgressSignature = result.progressSignature ?: progressSigForBook
                     updateNotificationContent(result.book.title)
+                    true
                 }
                 is HeadlessSyncResult.UnchangedUuid -> {
                     Log.d(TAG, "Auto-sync detected unchanged UUID: ${result.book.title}")
                     lastProcessedUuid = result.book.uuid
                     lastProcessedProgressSignature = progressSigForBook
                     updateNotificationContent(result.book.title)
+                    false
                 }
                 is HeadlessSyncResult.Failure -> {
                     Log.w(TAG, "Auto-sync failed: ${result.reason}")
+                    false
                 }
                 is HeadlessSyncResult.PermissionMissing -> {
                     Log.w(TAG, "Auto-sync permission missing: ${result.summary}")
+                    false
                 }
                 is HeadlessSyncResult.NoActiveBook -> {
                     Log.d(TAG, "Auto-sync no active book: ${result.note}")
+                    false
                 }
                 is HeadlessSyncResult.AppDisabled -> {
                     Log.i(TAG, "BooxCover is turned OFF; ignoring auto-sync trigger.")
+                    false
                 }
             }
         }
@@ -556,6 +586,8 @@ class CoverSyncService : Service() {
 
     private fun buildNotification(bookTitle: String?): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pendingIntent = PendingIntent.getActivity(

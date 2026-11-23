@@ -8,7 +8,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.os.Build
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -23,6 +22,7 @@ import com.booxcover.app.preferences.ProgressFormat
 import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.ScaleMode
+import java.util.Locale
 
 data class PlacementRect(
     val left: Float,
@@ -134,26 +134,21 @@ object EinkCanvasRenderer {
      */
     fun loadTypographicTypefaces(context: Context): Triple<Typeface?, Typeface?, Typeface?> {
         cachedTypographicTypefaces?.let { return it }
-        return try {
-            val appCtx = context.applicationContext ?: context
-            val regular = ResourcesCompat.getFont(appCtx, R.font.google_sans_flex)
-            val bold = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && regular != null) {
-                Typeface.create(regular, 700, false)
-            } else {
-                regular?.let { Typeface.create(it, Typeface.BOLD) }
-            }
-            val italic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && regular != null) {
-                Typeface.create(regular, 400, true)
-            } else {
-                regular?.let { Typeface.create(it, Typeface.ITALIC) }
-            }
-            Triple(regular, bold, italic).also { loaded ->
-                if (regular != null) {
-                    cachedTypographicTypefaces = loaded
+        return synchronized(this) {
+            cachedTypographicTypefaces?.let { return@synchronized it }
+            try {
+                val appCtx = context.applicationContext ?: context
+                val regular = ResourcesCompat.getFont(appCtx, R.font.google_sans_flex)
+                val bold = regular?.let { Typeface.create(it, 700, false) }
+                val italic = regular?.let { Typeface.create(it, 400, true) }
+                Triple(regular, bold, italic).also { loaded ->
+                    if (regular != null) {
+                        cachedTypographicTypefaces = loaded
+                    }
                 }
+            } catch (_: Exception) {
+                Triple(null, null, null)
             }
-        } catch (_: Exception) {
-            Triple(null, null, null)
         }
     }
 
@@ -231,7 +226,7 @@ object EinkCanvasRenderer {
         }
         val badgeText = String.format(
             badgeFormatPattern,
-            formatBadge.uppercase().trim().ifEmpty { standbyFallbackLabel }
+            formatBadge.uppercase(Locale.ROOT).trim().ifEmpty { standbyFallbackLabel }
         )
         val badgeY = innerMargin + panelHeight * 0.08f
         canvas.drawText(badgeText, panelWidth / 2f, badgeY, badgePaint)

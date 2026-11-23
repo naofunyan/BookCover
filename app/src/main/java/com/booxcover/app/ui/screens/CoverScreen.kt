@@ -19,16 +19,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
+import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.BrutalistPrimaryButton
 import com.booxcover.app.ui.theme.EinkBlack
@@ -46,6 +49,7 @@ fun CoverScreen(
     onOpenFullscreen: () -> Unit = {}
 ) {
     val portraitScrollState = rememberScrollState()
+    val leftPaneScrollState = rememberScrollState()
     val rightPaneScrollState = rememberScrollState()
     val activeBook = (state.bookResult as? BookQueryResult.Success)?.book
     val isInSync = state.isInSync
@@ -78,6 +82,7 @@ fun CoverScreen(
                 // Wide Tablet / Landscape: Locked Left Column (Preview + Quick Alignment) & Independently Scrollable Right Column
                 Column(
                     modifier = Modifier
+                        .testTag(UiTestTags.COVER_LAYOUT_WIDE)
                         .widthIn(max = containerMaxWidth)
                         .fillMaxSize()
                         .padding(start = 16.dp, end = 16.dp, top = 16.dp),
@@ -100,11 +105,12 @@ fun CoverScreen(
                         ) {
                             val adaptiveMaxPreviewHeight = min(
                                 500.dp,
-                                (maxHeight - 210.dp).coerceAtLeast(160.dp)
+                                (maxHeight - 244.dp).coerceAtLeast(140.dp)
                             )
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .verticalScroll(leftPaneScrollState)
                                     .padding(bottom = 16.dp)
                                     .background(EinkWhite)
                                     .border(2.dp, EinkBlack, RectangleShape)
@@ -174,6 +180,7 @@ fun CoverScreen(
                 // Compact / Portrait Layout: Whole Page Scrollable (Preview + Framing Card + Reading Progress + Bottom CTA)
                 Column(
                     modifier = Modifier
+                        .testTag(UiTestTags.COVER_LAYOUT_COMPACT)
                         .fillMaxSize()
                         .verticalScroll(portraitScrollState),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -270,6 +277,7 @@ private fun PrimarySyncCtaBlock(
                 showAppliedState -> stringResource(R.string.cover_cta_applied)
                 else -> stringResource(R.string.cover_cta_save_apply)
             },
+            modifier = Modifier.testTag(UiTestTags.COVER_SYNC_CTA),
             iconRes = if (showAppliedState) R.drawable.ic_check else null,
             inverted = showAppliedState,
             enabled = isAppEnabled && !isSyncing && canSync,
@@ -305,14 +313,16 @@ private fun formatSyncFooterText(
         return stringResource(R.string.cover_footer_last_sync_never)
     }
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
-    val syncDate = Date(lastSyncMillis)
-    val dayStr = if (DateUtils.isToday(lastSyncMillis)) {
-        val timeStr = SimpleDateFormat("HH:mm", activeLocale).format(syncDate)
-        stringResource(R.string.cover_footer_today, timeStr)
+    val isToday = DateUtils.isToday(lastSyncMillis)
+    val formattedTimestamp = remember(lastSyncMillis, activeLocale, isToday) {
+        val pattern = if (isToday) "HH:mm" else "MMM d, HH:mm"
+        val formatted = SimpleDateFormat(pattern, activeLocale).format(Date(lastSyncMillis))
+        if (isToday) formatted else formatted.uppercase(activeLocale)
+    }
+    val dayStr = if (isToday) {
+        stringResource(R.string.cover_footer_today, formattedTimestamp)
     } else {
-        SimpleDateFormat("MMM d, HH:mm", activeLocale)
-            .format(syncDate)
-            .uppercase(activeLocale)
+        formattedTimestamp
     }
     return when {
         !hasBook -> stringResource(R.string.cover_footer_last_sync, dayStr)

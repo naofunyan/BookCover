@@ -42,14 +42,19 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
          * Formats a SAF tree document ID (e.g. "primary:Books" or "4A21-0000:Manga")
          * into a clean user-facing path label.
          */
-        fun formatTreeDocIdLabel(treeDocId: String): String {
+        fun formatTreeDocIdLabel(
+            treeDocId: String,
+            internalShortLabel: String = "Internal",
+            internalFullLabel: String = "Internal Storage",
+            sdCardFormatter: (String) -> String = { "SD ($it)" }
+        ): String {
             val colonIdx = treeDocId.indexOf(':')
             val volume = if (colonIdx >= 0) treeDocId.substring(0, colonIdx) else treeDocId
             val subPath = if (colonIdx >= 0) treeDocId.substring(colonIdx + 1).trim('/') else ""
             val volumeLabel = if (volume.equals("primary", ignoreCase = true)) {
-                if (subPath.isNotEmpty()) "Internal" else "Internal Storage"
+                if (subPath.isNotEmpty()) internalShortLabel else internalFullLabel
             } else {
-                "SD ($volume)"
+                sdCardFormatter(volume)
             }
             return if (subPath.isNotEmpty()) {
                 "$volumeLabel / $subPath"
@@ -201,6 +206,9 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
         val persistedList: List<UriPermission> = context.contentResolver.persistedUriPermissions
         val activeUris = persistedList.filter { it.isReadPermission }.map { it.uri }.toSet()
 
+        val localized = AppLocalization.localizedContext(context)
+        val internalShort = localized.getString(R.string.storage_internal_short)
+        val internalFull = localized.getString(R.string.storage_internal_full)
         return saved.mapNotNull { uri ->
             if (uri !in activeUris) return@mapNotNull null
             val treeDocId = try {
@@ -211,7 +219,12 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             SafGrantedFolder(
                 uri = uri,
                 treeDocId = treeDocId,
-                displayLabel = formatTreeDocIdLabel(treeDocId)
+                displayLabel = formatTreeDocIdLabel(
+                    treeDocId = treeDocId,
+                    internalShortLabel = internalShort,
+                    internalFullLabel = internalFull,
+                    sdCardFormatter = { vol -> localized.getString(R.string.storage_sd_card, vol) }
+                )
             )
         }
     }

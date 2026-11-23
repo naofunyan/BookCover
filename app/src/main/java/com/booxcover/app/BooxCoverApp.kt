@@ -69,6 +69,8 @@ import com.booxcover.app.updates.UpdateCheckState
 import com.booxcover.app.writer.BooxScreensaverLauncher
 import com.booxcover.app.writer.ScreensaverFileStatus
 import com.booxcover.app.writer.ScreensaverWriter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -131,7 +133,7 @@ fun BooxCoverApp(
     var devTapCount by remember { mutableIntStateOf(0) }
     var lastDevTapMillis by remember { mutableLongStateOf(0L) }
 
-    var profile by remember { mutableStateOf(DeviceProfileResolver.resolve(baseContext)) }
+    var profile by remember { mutableStateOf(DeviceProfileResolver.resolveQuick(baseContext)) }
     var hasPermission by remember { mutableStateOf(storageAccessor.hasStoragePermission()) }
     var permissionSummary by remember { mutableStateOf(storageAccessor.getPermissionSummary()) }
     var grantedBookFolders by remember {
@@ -160,7 +162,10 @@ fun BooxCoverApp(
     val initialDefaultCrop = remember { syncPrefs.getDefaultCropOffset() }
     var cropOffsetX by remember { mutableFloatStateOf(initialDefaultCrop.first) }
     var cropOffsetY by remember { mutableFloatStateOf(initialDefaultCrop.second) }
-    var lastRenderedSourceKey by remember { mutableStateOf<Triple<String, Boolean, Long>?>(null) }
+    var savedBookCropOffset by remember { mutableStateOf(initialDefaultCrop) }
+    var savedWallpaperCropOffset by remember { mutableStateOf(syncPrefs.getWallpaperCropOffset()) }
+    var lastRenderedSourceKey by remember { mutableStateOf<String?>(null) }
+    var previewRequestId by remember { mutableIntStateOf(0) }
 
     var syncHistory by remember { mutableStateOf(syncPrefs.loadSyncHistory()) }
     var fileStatus by remember {
@@ -218,8 +223,8 @@ fun BooxCoverApp(
         }
     }
 
-    LaunchedEffect(fileStatus.exists, fileStatus.fileSizeBytes, starterCoverReady, starterSyncedFromBook) {
-        starterThumbnail = if (fileStatus.exists || starterCoverReady) {
+    LaunchedEffect(showOnboarding, fileStatus.exists, fileStatus.fileSizeBytes, starterCoverReady, starterSyncedFromBook) {
+        starterThumbnail = if (showOnboarding && (fileStatus.exists || starterCoverReady)) {
             withContext(Dispatchers.IO) {
                 screensaverWriter.loadThumbnailBitmap(sampleSize = 8)
             }
@@ -314,6 +319,8 @@ fun BooxCoverApp(
                             Toast.LENGTH_SHORT
                         ).show()
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Toast.makeText(
                         localizedContext,
@@ -395,19 +402,31 @@ fun BooxCoverApp(
             isSyncing = true
             coroutineScope.launch {
                 try {
-                    val (syncCropX, syncCropY) = if (isCustomWallpaperPreview) {
-                        syncPrefs.getCropOffset(book.uuid)
+                    val activeIllustration = if (cachedIllustrationKey?.startsWith("${book.uuid}|") == true) {
+                        cachedIllustrationResult
                     } else {
-                        cropOffsetX to cropOffsetY
+                        null
                     }
-                    if (!isCustomWallpaperPreview) {
-                        if (renderedResult?.isFallback == true &&
-                            renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
-                        ) {
-                            syncPrefs.setWallpaperCropOffset(syncCropX, syncCropY)
-                        } else {
-                            syncPrefs.setCropOffset(book.uuid, syncCropX, syncCropY, updateDefault = true)
+                    val isCoverlessCustomWallpaper = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+                        (activeIllustration?.isFallback == true ||
+                            (!forceFallbackPreview && renderedResult?.isFallback == true))
+                    val (syncCropX, syncCropY) = when {
+                        isCoverlessCustomWallpaper -> {
+                            if (isCustomWallpaperActive) {
+                                cropOffsetX to cropOffsetY
+                            } else {
+                                syncPrefs.getWallpaperCropOffset()
+                            }
                         }
+                        isCustomWallpaperPreview -> syncPrefs.getCropOffset(book.uuid)
+                        else -> cropOffsetX to cropOffsetY
+                    }
+                    if (isCoverlessCustomWallpaper) {
+                        syncPrefs.setWallpaperCropOffset(syncCropX, syncCropY)
+                        savedWallpaperCropOffset = syncCropX to syncCropY
+                    } else if (!isCustomWallpaperPreview) {
+                        syncPrefs.setCropOffset(book.uuid, syncCropX, syncCropY, updateDefault = true)
+                        savedBookCropOffset = syncCropX to syncCropY
                     }
                     val outcome = screensaverPipeline.syncActiveBook(
                         storageAccessor = storageAccessor,
@@ -433,6 +452,8 @@ fun BooxCoverApp(
                     )
                     when (outcome) {
                         is ScreensaverSyncOutcome.Success -> {
+                            starterCoverIsNotOwner = false
+                            starterCoverError = null
                             val effectiveScaleMode = renderConfig.effectiveScaleMode(outcome.renderedMetadata.isFallback)
                             val placement = EinkCanvasRenderer.computeDestinationRect(
                                 srcWidth = outcome.renderedMetadata.originalWidth,
@@ -490,7 +511,6 @@ fun BooxCoverApp(
     val refreshData: () -> Unit = {
         activeRefreshJob?.cancel()
         isRefreshing = true
-        profile = DeviceProfileResolver.resolve(baseContext)
         hasPermission = storageAccessor.hasStoragePermission()
         permissionSummary = storageAccessor.getPermissionSummary()
         grantedBookFolders = (storageAccessor as? SafStorageAccessor)?.getGrantedFolders().orEmpty()
@@ -499,27 +519,48 @@ fun BooxCoverApp(
         syncHistory = syncPrefs.loadSyncHistory()
         isAppEnabled = syncPrefs.isAppEnabled
         isAutoSyncEnabled = syncPrefs.isAutoSyncEnabled
-        if (isAppEnabled && isAutoSyncEnabled && !autoSyncController.isRunning) {
+        val canStartAutoSync = !autoSyncController.requiresNotificationPermission ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                baseContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        if (isAppEnabled && isAutoSyncEnabled && canStartAutoSync && !autoSyncController.isRunning) {
             autoSyncController.start()
         } else if (!isAppEnabled && autoSyncController.isRunning) {
             autoSyncController.pause()
         }
         isBatteryOptimizedWhitelisted = BooxOptimizationLauncher.isIgnoringBatteryOptimizations(baseContext)
         isNaviBallSyncEnabled = syncPrefs.isNaviBallQuickSyncEnabled
+        isQuickTileAdded = syncPrefs.isQuickTileAdded
+        isCrashReportingEnabled = syncPrefs.isCrashReportingEnabled
+        savedWallpaperCropOffset = syncPrefs.getWallpaperCropOffset()
 
         val currentHasPermission = hasPermission
-        activeRefreshJob = coroutineScope.launch {
+        val refreshJob = coroutineScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val (inspectedFile, hasConflict) = withContext(Dispatchers.IO) {
-                    screensaverWriter.inspectExistingScreensaverFile() to
+                val (resolvedProfile, inspectedFile, hasConflict) = withContext(Dispatchers.IO) {
+                    Triple(
+                        DeviceProfileResolver.resolve(baseContext),
+                        screensaverWriter.inspectExistingScreensaverFile(),
                         screensaverWriter.hasPlayOwnershipConflict()
+                    )
                 }
+                profile = resolvedProfile
                 fileStatus = inspectedFile
                 if (hasConflict) {
                     starterCoverIsNotOwner = true
                     starterCoverReady = false
                     if (starterCoverError == null) {
                         starterCoverError = localizedContext.getString(R.string.error_cover_not_owner)
+                    }
+                } else {
+                    if (starterCoverIsNotOwner) {
+                        starterCoverIsNotOwner = false
+                        starterCoverError = null
+                    }
+                    if ((lastSyncOutcome as? ScreensaverSyncOutcome.Error)?.isNotOwnerError == true) {
+                        lastSyncOutcome = null
                     }
                 }
                 bookResult = if (currentHasPermission) {
@@ -528,9 +569,13 @@ fun BooxCoverApp(
                     null
                 }
             } finally {
-                isRefreshing = false
+                if (activeRefreshJob === coroutineContext[Job]) {
+                    isRefreshing = false
+                }
             }
         }
+        activeRefreshJob = refreshJob
+        refreshJob.start()
     }
 
     LaunchedEffect(refreshSignal) {
@@ -546,6 +591,8 @@ fun BooxCoverApp(
         if (selectedLanguageCode == lastHandledLanguageCode) return@LaunchedEffect
         lastHandledLanguageCode = selectedLanguageCode
         permissionSummary = storageAccessor.getPermissionSummary()
+        grantedBookFolders = (storageAccessor as? SafStorageAccessor)?.getGrantedFolders().orEmpty()
+        profile = withContext(Dispatchers.IO) { DeviceProfileResolver.resolve(baseContext) }
         if (hasPermission && bookResult !is BookQueryResult.Success) {
             bookResult = neoReaderRepository.queryActiveBook()
         }
@@ -575,14 +622,23 @@ fun BooxCoverApp(
                         is InitialCoverResult.AlreadyExists -> {
                             starterCoverReady = true
                             starterSyncedFromBook = false
+                            if ((lastSyncOutcome as? ScreensaverSyncOutcome.Error)?.isNotOwnerError == true) {
+                                lastSyncOutcome = null
+                            }
                         }
                         is InitialCoverResult.GeneratedFromBook -> {
                             starterCoverReady = true
                             starterSyncedFromBook = true
+                            if ((lastSyncOutcome as? ScreensaverSyncOutcome.Error)?.isNotOwnerError == true) {
+                                lastSyncOutcome = null
+                            }
                         }
                         is InitialCoverResult.GeneratedStarter -> {
                             starterCoverReady = true
                             starterSyncedFromBook = false
+                            if ((lastSyncOutcome as? ScreensaverSyncOutcome.Error)?.isNotOwnerError == true) {
+                                lastSyncOutcome = null
+                            }
                         }
                         is InitialCoverResult.Error -> {
                             starterCoverError = res.reason
@@ -593,6 +649,8 @@ fun BooxCoverApp(
                         screensaverWriter.inspectExistingScreensaverFile()
                     }
                     syncHistory = syncPrefs.loadSyncHistory()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     starterCoverError = e.message ?: localizedContext.getString(R.string.starter_error_create_failed)
                 } finally {
@@ -682,8 +740,8 @@ fun BooxCoverApp(
                 starterCoverError = null
                 starterCoverAttempted = false
             }
-            // On cold launch, refreshData() already queries NeoReader; only re-query here on live permission grant
-            val queried = if (isInitialLaunch) {
+            // On cold launch or while refreshData() is already querying NeoReader, avoid firing a duplicate query
+            val queried = if (isInitialLaunch || isRefreshing) {
                 bookResult
             } else {
                 neoReaderRepository.queryActiveBook().also { bookResult = it }
@@ -769,6 +827,15 @@ fun BooxCoverApp(
         }
     }
 
+    LaunchedEffect(currentUuid, refreshSignal) {
+        savedBookCropOffset = if (currentUuid != null) {
+            syncPrefs.getCropOffset(currentUuid)
+        } else {
+            syncPrefs.getDefaultCropOffset()
+        }
+        savedWallpaperCropOffset = syncPrefs.getWallpaperCropOffset()
+    }
+
     LaunchedEffect(
         bookResult,
         renderConfig.scaleMode,
@@ -779,10 +846,12 @@ fun BooxCoverApp(
         renderConfig.hasCustomWallpaper,
         renderConfig.customWallpaperRevision,
         forceFallbackPreview,
+        selectedLanguageCode,
         hasPermission,
         profile.panelWidth,
         profile.panelHeight
     ) {
+        val requestId = ++previewRequestId
         val book = (bookResult as? BookQueryResult.Success)?.book
         if (book == null || !hasPermission) {
             lastRenderedSourceKey = null
@@ -795,29 +864,38 @@ fun BooxCoverApp(
             return@LaunchedEffect
         }
 
-        val sourceKey = Triple(book.uuid, isCustomWallpaperPreview, renderConfig.customWallpaperRevision)
+        val isShowingCustomWallpaper = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+            (forceFallbackPreview || renderedResult?.isFallback == true)
+        val sourceKey = "${book.uuid}|$forceFallbackPreview|$isShowingCustomWallpaper|${renderConfig.fallbackMode}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}"
         val isNewSource = sourceKey != lastRenderedSourceKey
 
-        val illustrationKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.lastAccessMillis}|${renderConfig.scaleMode}|${renderConfig.marginColor}|${profile.panelWidth}x${profile.panelHeight}"
-        val fallbackKey = "${book.uuid}|${book.title}|${book.lastAccessMillis}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|${profile.panelWidth}x${profile.panelHeight}"
+        val illustrationKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.lastAccessMillis}|${renderConfig.scaleMode}|${renderConfig.marginColor}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
+        val fallbackKey = "${book.uuid}|${book.title}|${book.lastAccessMillis}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
 
         if (!forceFallbackPreview && cachedIllustrationKey == illustrationKey && cachedIllustrationResult != null) {
+            val cached = cachedIllustrationResult!!
             if (isNewSource) {
-                val (savedX, savedY) = syncPrefs.getCropOffset(book.uuid)
+                val useWallpaperCrop = cached.isFallback &&
+                    renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
+                val (savedX, savedY) = if (useWallpaperCrop) {
+                    syncPrefs.getWallpaperCropOffset().also { savedWallpaperCropOffset = it }
+                } else {
+                    syncPrefs.getCropOffset(book.uuid).also { savedBookCropOffset = it }
+                }
                 cropOffsetX = savedX
                 cropOffsetY = savedY
             }
             lastRenderedSourceKey = sourceKey
-            renderedResult = cachedIllustrationResult
+            renderedResult = cached
             isRenderingPreview = false
             return@LaunchedEffect
         }
         if (forceFallbackPreview && cachedFallbackKey == fallbackKey && cachedFallbackResult != null) {
             if (isNewSource) {
                 val (savedX, savedY) = if (isCustomWallpaperPreview) {
-                    syncPrefs.getWallpaperCropOffset()
+                    syncPrefs.getWallpaperCropOffset().also { savedWallpaperCropOffset = it }
                 } else {
-                    syncPrefs.getCropOffset(book.uuid)
+                    syncPrefs.getCropOffset(book.uuid).also { savedBookCropOffset = it }
                 }
                 cropOffsetX = savedX
                 cropOffsetY = savedY
@@ -844,6 +922,11 @@ fun BooxCoverApp(
             if (isNewSource) {
                 cropOffsetX = result.cropOffsetX
                 cropOffsetY = result.cropOffsetY
+                if (result.isFallback && renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER) {
+                    savedWallpaperCropOffset = result.cropOffsetX to result.cropOffsetY
+                } else if (!forceFallbackPreview) {
+                    savedBookCropOffset = result.cropOffsetX to result.cropOffsetY
+                }
             }
             lastRenderedSourceKey = sourceKey
             renderedResult = result
@@ -854,11 +937,15 @@ fun BooxCoverApp(
                 cachedIllustrationKey = illustrationKey
                 cachedIllustrationResult = result
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             lastRenderedSourceKey = null
             renderedResult = null
         } finally {
-            isRenderingPreview = false
+            if (previewRequestId == requestId) {
+                isRenderingPreview = false
+            }
         }
     }
 
@@ -866,41 +953,71 @@ fun BooxCoverApp(
     val activeProgressSignature = activeBook?.let {
         ScreensaverPipeline.computeProgressSignature(it.readingProgress, renderConfig)
     } ?: ""
-    val syncMetaResult = if (forceFallbackPreview) {
-        cachedIllustrationResult ?: renderedResult
-    } else {
-        renderedResult
-    }
-    val targetSyncedCacheKey = if (syncMetaResult != null && activeBook != null) {
-        val (targetCropX, targetCropY) = if (isCustomWallpaperPreview) {
-            syncPrefs.getCropOffset(activeBook.uuid)
-        } else {
-            cropOffsetX to cropOffsetY
-        }
-        ScreensaverPipeline.computeCacheKey(
-            uuid = activeBook.uuid,
-            filePath = activeBook.nativeAbsolutePath,
-            fileLastModified = syncMetaResult.sourceFileLastModified,
-            fileSize = syncMetaResult.sourceFileSize,
-            scaleMode = renderConfig.scaleMode,
-            marginColor = renderConfig.marginColor,
-            fallbackMode = renderConfig.fallbackMode,
-            customWallpaperModified = currentWallpaperModified,
-            panelWidth = profile.panelWidth,
-            panelHeight = profile.panelHeight,
-            forceFallback = false,
-            cropOffsetX = targetCropX.coerceIn(0f, 1f),
-            cropOffsetY = targetCropY.coerceIn(0f, 1f),
-            fallbackScaleMode = renderConfig.fallbackScaleMode,
-            fallbackMarginColor = renderConfig.fallbackMarginColor,
-            progressSignature = activeProgressSignature
-        )
+    val activeBookIllustrationResult = if (activeBook != null && cachedIllustrationKey?.startsWith("${activeBook.uuid}|") == true) {
+        cachedIllustrationResult
     } else {
         null
     }
+    val syncMetaResult = if (forceFallbackPreview) {
+        activeBookIllustrationResult ?: renderedResult
+    } else {
+        renderedResult
+    }
+    val isCoverlessCustomWallpaperSync = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+        (activeBookIllustrationResult?.isFallback == true ||
+            (!forceFallbackPreview && renderedResult?.isFallback == true))
+    val targetSyncedCacheKey = remember(
+        activeBook,
+        syncMetaResult?.sourceFileLastModified,
+        syncMetaResult?.sourceFileSize,
+        renderConfig,
+        currentWallpaperModified,
+        profile.panelWidth,
+        profile.panelHeight,
+        activeProgressSignature,
+        isCoverlessCustomWallpaperSync,
+        isCustomWallpaperActive,
+        isCustomWallpaperPreview,
+        cropOffsetX,
+        cropOffsetY,
+        savedBookCropOffset,
+        savedWallpaperCropOffset
+    ) {
+        if (syncMetaResult != null && activeBook != null) {
+            val (targetCropX, targetCropY) = when {
+                isCoverlessCustomWallpaperSync -> {
+                    if (isCustomWallpaperActive) cropOffsetX to cropOffsetY else savedWallpaperCropOffset
+                }
+                isCustomWallpaperPreview -> savedBookCropOffset
+                else -> cropOffsetX to cropOffsetY
+            }
+            ScreensaverPipeline.computeCacheKey(
+                uuid = activeBook.uuid,
+                filePath = activeBook.nativeAbsolutePath,
+                fileLastModified = syncMetaResult.sourceFileLastModified,
+                fileSize = syncMetaResult.sourceFileSize,
+                scaleMode = renderConfig.scaleMode,
+                marginColor = renderConfig.marginColor,
+                fallbackMode = renderConfig.fallbackMode,
+                customWallpaperModified = currentWallpaperModified,
+                panelWidth = profile.panelWidth,
+                panelHeight = profile.panelHeight,
+                forceFallback = false,
+                cropOffsetX = targetCropX.coerceIn(0f, 1f),
+                cropOffsetY = targetCropY.coerceIn(0f, 1f),
+                fallbackScaleMode = renderConfig.fallbackScaleMode,
+                fallbackMarginColor = renderConfig.fallbackMarginColor,
+                progressSignature = activeProgressSignature,
+                customWallpaperRevision = renderConfig.customWallpaperRevision
+            )
+        } else {
+            null
+        }
+    }
     val computedIsInSync = targetSyncedCacheKey != null &&
         targetSyncedCacheKey == syncHistory.lastSyncedCacheKey &&
-        fileStatus.exists
+        fileStatus.exists &&
+        fileStatus.fileSizeBytes > 0L
 
     val uiState = BooxCoverUiState(
         isAppEnabled = isAppEnabled,
@@ -974,10 +1091,13 @@ fun BooxCoverApp(
             val clampedY = y.coerceIn(0f, 1f)
             if (isCustomWallpaperActive) {
                 syncPrefs.setWallpaperCropOffset(clampedX, clampedY)
+                savedWallpaperCropOffset = clampedX to clampedY
             } else if (currentUuid != null) {
                 syncPrefs.setCropOffset(currentUuid, clampedX, clampedY, updateDefault = true)
+                savedBookCropOffset = clampedX to clampedY
             } else {
                 syncPrefs.setDefaultCropOffset(clampedX, clampedY)
+                savedBookCropOffset = clampedX to clampedY
             }
             val currentRendered = renderedResult
             val book = (bookResult as? BookQueryResult.Success)?.book
@@ -1004,7 +1124,8 @@ fun BooxCoverApp(
                         progressSignature = ScreensaverPipeline.computeProgressSignature(
                             book.readingProgress,
                             renderConfig
-                        )
+                        ),
+                        customWallpaperRevision = renderConfig.customWallpaperRevision
                     )
                 )
                 renderedResult = updated
@@ -1129,6 +1250,7 @@ fun BooxCoverApp(
             starterCoverAttempted = false
             starterCoverError = null
             starterCoverIsNotOwner = false
+            lastSyncOutcome = null
             starterCoverReady = fileStatus.exists
             starterSyncedFromBook = false
             wallpaperSignalState = WallpaperSignalState.IDLE

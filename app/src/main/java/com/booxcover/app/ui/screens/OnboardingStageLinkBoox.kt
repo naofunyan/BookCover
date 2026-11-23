@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
+import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkDarkGray
@@ -171,7 +173,12 @@ private fun InitialCoverStatusStrip(
         }
 
         (isNotOwnerConflict || starterError != null) && !isCoverReady -> {
-            TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+            TactileBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(UiTestTags.ONBOARDING_CONFLICT_BANNER),
+                shadowOffset = 3.dp
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -210,7 +217,9 @@ private fun InitialCoverStatusStrip(
                             text = stringResource(R.string.onboarding_clear_conflict_cta),
                             onClick = onClearConflictingCover,
                             isInverted = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(UiTestTags.ONBOARDING_CLEAR_CONFLICT_CTA)
                         )
                     }
                     TactileActionButton(
@@ -511,6 +520,7 @@ private fun LinkBooxInstructionsContent(
                 }
             ),
             onClick = onConfirmSelected,
+            modifier = Modifier.testTag(UiTestTags.ONBOARDING_CONFIRM_STEP2),
             enabled = canOpenBooxWallpaper,
             leadingIconRes = null,
             inverted = !isSignalDetected

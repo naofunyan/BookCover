@@ -18,16 +18,28 @@ BooxCover uses a three-flavor distribution architecture:
 
 ---
 
-## CI/CD Workflow
+## CI/CD Workflows
 
-The repository includes an automated GitHub Actions release pipeline located in [`.github/workflows/release.yml`](.github/workflows/release.yml):
+The repository includes two GitHub Actions workflows:
 
-* **Trigger**: Only triggers when you push a new version tag matching `v*` (e.g. `v0.5.0-alpha`, `v1.0.0`), or manually via the GitHub Actions **Run workflow** button (`workflow_dispatch`). **Everyday git pushes to branches do NOT trigger any workflows.**
+### 1. Continuous Integration ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+* **Trigger**: Runs automatically on Pull Requests, pushes to `main`, or manually via **Run workflow** (`workflow_dispatch`).
+* **Checks**:
+  * Gradle Wrapper checksum verification (`wrapper-validation`).
+  * JDK 21 (Temurin) build/test runtime (APK bytecode target remains Java 17).
+  * Android Lint across all variants (`./gradlew lint --continue`).
+  * Unit tests across all three flavors (`./gradlew test --continue`), including EN/VI string parity and flavor manifest compliance guardrails.
+  * F-Droid release compilation check (`./gradlew assembleFdroidRelease`).
+  * Archives Lint and unit test HTML reports as workflow artifacts.
+
+### 2. Release & Publish ([`.github/workflows/release.yml`](.github/workflows/release.yml))
+* **Trigger**: Triggers when you push a new version tag matching `v*` (e.g. `v0.5.0-alpha`, `v1.0.0`), or manually via the GitHub Actions **Run workflow** button (`workflow_dispatch`).
 * **Quality Gate**:
   * Gradle Wrapper checksum verification (`wrapper-validation`).
-  * JDK 17 (Temurin) setup with official Gradle caching.
+  * JDK 21 (Temurin) setup with official Gradle caching.
   * Android Lint analysis across all variants (`./gradlew lint`).
   * Unit test suite execution across all variants (`./gradlew test`).
+  * Verifies `fdroid` release compilation (`assembleFdroidRelease`).
   * Archives quality reports (Lint HTML and unit tests) as workflow artifacts.
 * **Release Binaries**:
   * `BooxCover-<tag>-github.apk` (Direct storage access via `MANAGE_EXTERNAL_STORAGE` for sideloading).

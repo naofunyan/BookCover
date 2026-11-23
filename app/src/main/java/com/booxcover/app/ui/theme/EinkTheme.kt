@@ -40,6 +40,8 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -336,7 +338,8 @@ fun BrutalistCloseButton(
     buttonSize: Dp = 32.dp,
     iconSize: Dp = 18.dp,
     borderWidth: Dp = 2.dp,
-    inverted: Boolean = false
+    inverted: Boolean = false,
+    contentDescription: String = stringResource(R.string.common_close)
 ) {
     val bg = if (inverted) EinkBlack else EinkWhite
     val fg = if (inverted) EinkWhite else EinkBlack
@@ -346,12 +349,12 @@ fun BrutalistCloseButton(
             .size(buttonSize)
             .border(borderWidth, borderColor, RectangleShape)
             .background(bg, RectangleShape)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             painter = painterResource(id = R.drawable.ic_close),
-            contentDescription = null,
+            contentDescription = contentDescription,
             tint = fg,
             modifier = Modifier.size(iconSize)
         )

@@ -51,6 +51,7 @@ import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.hardware.DeviceProfileResolver
 import com.booxcover.app.localization.AppLocalization
+import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.service.BooxOptimizationLauncher
 import com.booxcover.app.storage.FileProbeResult
 import com.booxcover.app.storage.SafStorageAccessor
@@ -133,21 +134,29 @@ fun LegacyMainScreen(
     var test2Log by remember { mutableStateOf(initialTest2) }
     var test2Observation by remember { mutableStateOf(initialObservation) }
 
-    // Card 5: Resource & Battery Cycle Monitor State (loaded off the Main thread)
+    // Card 5: Resource & Battery Cycle Monitor State (opt-in, OFF by default for zero release overhead)
+    val syncPrefs = remember(baseContext) { SyncPreferences(baseContext) }
+    var batteryMonitorEnabled by remember { mutableStateOf(syncPrefs.isBatteryMonitorEnabled) }
     var monitorState by remember { mutableStateOf(BatteryMonitorState()) }
     var liveSnapshot by remember { mutableStateOf<LiveResourceSnapshot?>(null) }
     var selectedCompletedIndex by remember { mutableIntStateOf(0) }
 
     val refreshMonitor: () -> Unit = {
-        coroutineScope.launch {
-            val (newMonitor, newSnapshot) = withContext(Dispatchers.IO) {
-                BatterySessionMonitor.syncPowerState(context) to
-                    BatterySessionMonitor.captureLiveResourceSnapshot(context)
-            }
-            monitorState = newMonitor
-            liveSnapshot = newSnapshot
-            if (selectedCompletedIndex >= newMonitor.completedCycles.size) {
-                selectedCompletedIndex = 0
+        if (!batteryMonitorEnabled) {
+            monitorState = BatteryMonitorState()
+            liveSnapshot = null
+            selectedCompletedIndex = 0
+        } else {
+            coroutineScope.launch {
+                val (newMonitor, newSnapshot) = withContext(Dispatchers.IO) {
+                    BatterySessionMonitor.syncPowerState(context) to
+                        BatterySessionMonitor.captureLiveResourceSnapshot(context)
+                }
+                monitorState = newMonitor
+                liveSnapshot = newSnapshot
+                if (selectedCompletedIndex >= newMonitor.completedCycles.size) {
+                    selectedCompletedIndex = 0
+                }
             }
         }
     }
@@ -511,6 +520,45 @@ fun LegacyMainScreen(
                 modifier = Modifier.padding(bottom = 10.dp)
             )
 
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EinkButton(
+                    text = if (batteryMonitorEnabled) {
+                        "MONITORING: ON (TAP TO TURN OFF)"
+                    } else {
+                        "MONITORING: OFF (TAP TO TURN ON)"
+                    },
+                    onClick = {
+                        val next = !batteryMonitorEnabled
+                        syncPrefs.isBatteryMonitorEnabled = next
+                        batteryMonitorEnabled = next
+                        if (next) {
+                            coroutineScope.launch {
+                                val (newMonitor, newSnapshot) = withContext(Dispatchers.IO) {
+                                    BatterySessionMonitor.syncPowerState(context) to
+                                        BatterySessionMonitor.captureLiveResourceSnapshot(context)
+                                }
+                                monitorState = newMonitor
+                                liveSnapshot = newSnapshot
+                                if (selectedCompletedIndex >= newMonitor.completedCycles.size) {
+                                    selectedCompletedIndex = 0
+                                }
+                            }
+                        } else {
+                            monitorState = BatteryMonitorState()
+                            liveSnapshot = null
+                            selectedCompletedIndex = 0
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             // Live Snapshot
             Text(
                 text = context.getString(R.string.legacy_live_snapshot_title),
@@ -520,7 +568,9 @@ fun LegacyMainScreen(
                 modifier = Modifier.padding(bottom = 4.dp)
             )
             val snap = liveSnapshot
-            val liveText = if (snap == null) {
+            val liveText = if (!batteryMonitorEnabled) {
+                "Battery & Resource Monitor is OFF (zero background PSS/CPU/disk overhead). Tap MONITORING above to enable."
+            } else if (snap == null) {
                 "Loading live telemetry..."
             } else {
                 val currentDrawLabel = snap.currentDrawMa?.let { "${it} mA" } ?: "N/A"
@@ -532,6 +582,7 @@ fun LegacyMainScreen(
                 buildString {
                     appendLine("Power State  : ${if (snap.isPlugged) "CHARGING / PLUGGED" else "UNPLUGGED (DISCHARGING)"} (${snap.batteryPct}%)")
                     appendLine("Current Draw : $currentDrawLabel · PowerSave=${snap.isPowerSaveMode} · Exempt=${snap.isBatteryWhitelisted}")
+                    appendLine("Thermal State: ${snap.thermalStatusLabel}")
                     appendLine(
                         String.format(
                             Locale.US,
@@ -623,6 +674,7 @@ fun LegacyMainScreen(
             ) {
                 EinkButton(
                     text = context.getString(R.string.legacy_btn_refresh_monitor),
+                    enabled = batteryMonitorEnabled,
                     onClick = refreshMonitor,
                     modifier = Modifier.weight(1f)
                 )
@@ -672,14 +724,18 @@ fun LegacyMainScreen(
                 EinkButton(
                     text = context.getString(R.string.legacy_btn_reset_history),
                     onClick = {
-                        BatterySessionMonitor.resetAll(context)
-                        selectedCompletedIndex = 0
-                        refreshMonitor()
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.legacy_toast_history_reset),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        coroutineScope.launch {
+                            withContext(Dispatchers.IO) {
+                                BatterySessionMonitor.resetAll(context)
+                            }
+                            selectedCompletedIndex = 0
+                            refreshMonitor()
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.legacy_toast_history_reset),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     },
                     modifier = Modifier.weight(1f)
                 )

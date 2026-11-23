@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import androidx.core.graphics.createBitmap
+import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.storage.StorageAccessor
 
 class PdfCoverExtractor {
@@ -13,7 +14,8 @@ class PdfCoverExtractor {
         storageAccessor: StorageAccessor,
         path: String,
         reqWidth: Int,
-        reqHeight: Int
+        reqHeight: Int,
+        scaleMode: ScaleMode = ScaleMode.FIT_CENTER
     ): CoverExtractionResult {
         val startTime = System.currentTimeMillis()
         val pfd = storageAccessor.openParcelFileDescriptor(path)
@@ -45,13 +47,24 @@ class PdfCoverExtractor {
                 )
             }
 
-            // Scale page proportionally so both FIT_CENTER and CENTER_CROP stay crisp
-            // while enforcing a strict 2x max panel ceiling to prevent OOM on blueprint PDFs.
-            val maxTargetDim = maxOf(reqWidth, reqHeight).coerceAtLeast(1) * 2
-            val desiredScale = maxOf(
-                reqWidth.toFloat() / pageWidth.toFloat(),
-                reqHeight.toFloat() / pageHeight.toFloat()
-            )
+            // Scale page proportionally to match the active framing mode so FIT_CENTER doesn't
+            // waste CPU rendering 2x oversized bitmaps on heavy artbook/scanned PDFs.
+            val maxTargetDim = if (scaleMode == ScaleMode.FIT_CENTER) {
+                maxOf(reqWidth, reqHeight).coerceAtLeast(1)
+            } else {
+                (maxOf(reqWidth, reqHeight).coerceAtLeast(1) * 3) / 2
+            }
+            val desiredScale = if (scaleMode == ScaleMode.FIT_CENTER) {
+                minOf(
+                    reqWidth.toFloat() / pageWidth.toFloat(),
+                    reqHeight.toFloat() / pageHeight.toFloat()
+                )
+            } else {
+                maxOf(
+                    reqWidth.toFloat() / pageWidth.toFloat(),
+                    reqHeight.toFloat() / pageHeight.toFloat()
+                )
+            }
             val ceilingScale = minOf(
                 maxTargetDim.toFloat() / pageWidth.toFloat(),
                 maxTargetDim.toFloat() / pageHeight.toFloat()

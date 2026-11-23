@@ -221,7 +221,7 @@ class QuickSyncTileService : TileService() {
             val tile = qsTile ?: return
             tile.state = state
             tile.label = label
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && subtitle != null) {
+            if (subtitle != null) {
                 tile.subtitle = subtitle
             }
             tile.icon = Icon.createWithResource(this, R.drawable.ic_qs_sync_cover)
@@ -241,9 +241,7 @@ class QuickSyncTileService : TileService() {
             tile.icon = Icon.createWithResource(appContext, R.drawable.ic_qs_sync_cover)
             tile.state = Tile.STATE_ACTIVE
             tile.label = localized.getString(R.string.qs_tile_syncing_label)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = localized.getString(R.string.qs_tile_syncing_subtitle)
-            }
+            tile.subtitle = localized.getString(R.string.qs_tile_syncing_subtitle)
             try {
                 tile.updateTile()
             } catch (_: Exception) {}
@@ -270,16 +268,12 @@ class QuickSyncTileService : TileService() {
             if (!appEnabled) {
                 currentTile.state = Tile.STATE_INACTIVE
                 currentTile.label = localized.getString(R.string.qs_tile_off_label)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    currentTile.subtitle = localized.getString(R.string.qs_tile_off_subtitle)
-                }
+                currentTile.subtitle = localized.getString(R.string.qs_tile_off_subtitle)
             } else {
                 currentTile.state = if (fileExists) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                 currentTile.label = localized.getString(R.string.qs_tile_label)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    currentTile.subtitle = lastTitle
-                        ?: localized.getString(R.string.qs_tile_tap_to_update)
-                }
+                currentTile.subtitle = lastTitle
+                    ?: localized.getString(R.string.qs_tile_tap_to_update)
             }
             try {
                 currentTile.updateTile()

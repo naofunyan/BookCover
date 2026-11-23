@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -52,6 +53,7 @@ import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.preferences.SyncPreferences
+import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.BrutalistActionButton
 import com.booxcover.app.ui.theme.BrutalistSectionCard
@@ -190,6 +192,7 @@ private fun AutoSyncAndPowerCategory(
                 if (state.isAutoSyncEnabled) R.string.common_on else R.string.common_off
             ),
             buttonInverted = state.isAutoSyncEnabled,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_AUTOSYNC_ROW),
             onButtonClick = {
                 callbacks.onToggleAutoSync(!state.isAutoSyncEnabled)
             }
@@ -299,6 +302,7 @@ private fun BooxIntegrationCategory(
                 description = stringResource(R.string.settings_naviball_desc),
                 buttonText = stringResource(if (state.isNaviBallSyncEnabled) R.string.common_on else R.string.common_off),
                 buttonInverted = state.isNaviBallSyncEnabled,
+                modifier = Modifier.testTag(UiTestTags.SETTINGS_NAVIBALL_ROW),
                 onButtonClick = { callbacks.onToggleNaviBallSync(!state.isNaviBallSyncEnabled) }
             )
 
@@ -306,6 +310,7 @@ private fun BooxIntegrationCategory(
                 DashedDivider()
                 Row(
                     modifier = Modifier
+                        .testTag(UiTestTags.SETTINGS_NAVIBALL_GUIDE)
                         .fillMaxWidth()
                         .background(EinkSurfaceTint)
                         .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
@@ -382,7 +387,9 @@ private fun PlaySafFoldersRow(
     callbacks: BooxCoverCallbacks
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(UiTestTags.SETTINGS_SAF_SECTION)
     ) {
         Row(
             modifier = Modifier
@@ -528,6 +535,7 @@ private fun DisplayAndDeviceCategory(
             description = stringResource(R.string.settings_language_desc),
             buttonText = langButtonLabel,
             buttonInverted = false,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_LANGUAGE_ROW),
             onButtonClick = onOpenLanguageModal
         )
 
@@ -595,7 +603,9 @@ private fun DisplayAndDeviceCategory(
                         text = stringResource(R.string.settings_ui_scale_percent, optionPct),
                         isSelected = isSelected,
                         onClick = { callbacks.onAppUiScaleChange(scaleOption) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(UiTestTags.settingsUiScaleOption(optionPct))
                     )
                 }
             }
@@ -918,12 +928,12 @@ private fun HelpUpdatesAndAboutCategory(
                     modifier = Modifier.size(20.dp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    val distributionLabel = if (BuildConfig.FLAVOR_DISTRIBUTION.equals("play", ignoreCase = true)) {
-                        stringResource(R.string.settings_dist_play)
-                    } else {
-                        stringResource(
+                    val distributionLabel = when (BuildConfig.FLAVOR_DISTRIBUTION.lowercase(Locale.ROOT)) {
+                        "play" -> stringResource(R.string.settings_dist_play)
+                        "fdroid" -> stringResource(R.string.settings_dist_other, "F-DROID")
+                        else -> stringResource(
                             R.string.settings_dist_other,
-                            BuildConfig.FLAVOR_DISTRIBUTION.uppercase(Locale.US)
+                            BuildConfig.FLAVOR_DISTRIBUTION.uppercase(Locale.ROOT)
                         )
                     }
                     Text(
@@ -1013,6 +1023,7 @@ private fun HelpUpdatesAndAboutCategory(
                     if (state.isCrashReportingEnabled) R.string.common_on else R.string.common_off
                 ),
                 buttonInverted = state.isCrashReportingEnabled,
+                modifier = Modifier.testTag(UiTestTags.SETTINGS_CRASH_REPORTING_ROW),
                 onButtonClick = {
                     callbacks.onToggleCrashReporting(!state.isCrashReportingEnabled)
                 }
@@ -1046,7 +1057,9 @@ private fun HelpUpdatesAndAboutCategory(
                         actionLabel = openActionLabel,
                         showArrow = true,
                         onClick = onOpenFaq,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(UiTestTags.SETTINGS_DOC_FAQ)
                     )
                 }
                 Row(
@@ -1058,14 +1071,18 @@ private fun HelpUpdatesAndAboutCategory(
                         actionLabel = viewActionLabel,
                         showArrow = true,
                         onClick = onOpenLicenses,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(UiTestTags.SETTINGS_DOC_LICENSES)
                     )
                     DocGridButton(
                         title = stringResource(R.string.settings_doc_privacy),
                         actionLabel = viewActionLabel,
                         showArrow = true,
                         onClick = onOpenPrivacy,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(UiTestTags.SETTINGS_DOC_PRIVACY)
                     )
                 }
             } else {
@@ -1079,19 +1096,22 @@ private fun HelpUpdatesAndAboutCategory(
                     title = stringResource(R.string.settings_doc_faq),
                     actionLabel = openActionLabel,
                     showArrow = true,
-                    onClick = onOpenFaq
+                    onClick = onOpenFaq,
+                    modifier = Modifier.testTag(UiTestTags.SETTINGS_DOC_FAQ)
                 )
                 DocGridButton(
                     title = stringResource(R.string.settings_doc_licenses),
                     actionLabel = viewActionLabel,
                     showArrow = true,
-                    onClick = onOpenLicenses
+                    onClick = onOpenLicenses,
+                    modifier = Modifier.testTag(UiTestTags.SETTINGS_DOC_LICENSES)
                 )
                 DocGridButton(
                     title = stringResource(R.string.settings_doc_privacy),
                     actionLabel = viewActionLabel,
                     showArrow = true,
-                    onClick = onOpenPrivacy
+                    onClick = onOpenPrivacy,
+                    modifier = Modifier.testTag(UiTestTags.SETTINGS_DOC_PRIVACY)
                 )
             }
 
@@ -1099,7 +1119,8 @@ private fun HelpUpdatesAndAboutCategory(
                 title = stringResource(R.string.settings_doc_feedback),
                 actionLabel = openActionLabel,
                 showArrow = true,
-                onClick = onOpenFeedback
+                onClick = onOpenFeedback,
+                modifier = Modifier.testTag(UiTestTags.SETTINGS_DOC_FEEDBACK)
             )
         }
     }
@@ -1111,11 +1132,12 @@ private fun SettingsActionRow(
     description: String,
     buttonText: String,
     buttonInverted: Boolean,
+    modifier: Modifier = Modifier,
     showArrow: Boolean = false,
     onButtonClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onButtonClick)
             .padding(14.dp),
@@ -1251,6 +1273,7 @@ internal fun DocGridButton(
 
 @Composable
 private fun DashedDivider() {
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f) }
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
@@ -1261,7 +1284,7 @@ private fun DashedDivider() {
             start = Offset(0f, size.height / 2f),
             end = Offset(size.width, size.height / 2f),
             strokeWidth = size.height,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+            pathEffect = dashEffect
         )
     }
 }

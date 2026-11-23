@@ -12,17 +12,39 @@ class EpubCoverExtractor(
         const val CONTAINER_PATH = "META-INF/container.xml"
         private const val MAX_HTML_SNIFF_BYTES = 64 * 1024
 
-        private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+        private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heif", "heic", "avif")
+        private val RASTER_IMAGE_MIME_TYPES = setOf(
+            "image/jpeg",
+            "image/jpg",
+            "image/png",
+            "image/webp",
+            "image/gif",
+            "image/bmp",
+            "image/x-ms-bmp",
+            "image/heif",
+            "image/heic",
+            "image/avif"
+        )
         private val WHITESPACE_REGEX = Regex("""\s+""")
-        private val SVG_IMAGE_REGEX = Regex("""<image[^>]+(?:xlink:href|href)=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
-        private val HTML_IMG_REGEX = Regex("""<img[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        private val SVG_IMAGE_REGEX = Regex("""<image[^>]*\s(?:xlink:href|href)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        private val HTML_IMG_REGEX = Regex("""<img[^>]*\ssrc\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
 
         fun isImageEntry(path: String, mediaType: String? = null): Boolean {
-            if (!mediaType.isNullOrBlank() && mediaType.lowercase(Locale.US).startsWith("image/")) {
+            if (!mediaType.isNullOrBlank()) {
+                val normalizedMime = mediaType.substringBefore(';').trim().lowercase(Locale.ROOT)
+                if (normalizedMime.contains("svg")) return false
+                if (RASTER_IMAGE_MIME_TYPES.contains(normalizedMime)) return true
+                if (normalizedMime.startsWith("image/")) return false
+            }
+            val ext = path.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            return IMAGE_EXTENSIONS.contains(ext)
+        }
+
+        fun isSvgEntry(path: String, mediaType: String? = null): Boolean {
+            if (!mediaType.isNullOrBlank() && mediaType.lowercase(Locale.ROOT).contains("svg")) {
                 return true
             }
-            val ext = path.substringAfterLast('.', "").lowercase(Locale.US)
-            return IMAGE_EXTENSIONS.contains(ext)
+            return path.substringAfterLast('.', "").lowercase(Locale.ROOT) == "svg"
         }
 
         /**
@@ -44,10 +66,13 @@ class EpubCoverExtractor(
                 ""
             }
 
-            val combined = if (opfDir.isNotEmpty()) {
-                "$opfDir/$decodedHref"
+            val normalizedDecoded = decodedHref.replace('\\', '/')
+            val combined = if (normalizedDecoded.startsWith("/")) {
+                normalizedDecoded.trimStart('/')
+            } else if (opfDir.isNotEmpty()) {
+                "$opfDir/$normalizedDecoded"
             } else {
-                decodedHref
+                normalizedDecoded
             }
 
             return normalizePath(combined)
@@ -79,10 +104,11 @@ class EpubCoverExtractor(
          * Pure resolution of the cover manifest item from OPF package metadata.
          */
         fun resolveCoverManifestItem(opfData: OpfPackageData): Pair<OpfManifestItem?, String> {
-            // Strategy 1: EPUB 3 cover-image property
+            // Strategy 1: EPUB 3 cover-image property (supports raster images and SVG wrappers)
             val epub3Cover = opfData.manifestItems.firstOrNull { item ->
                 val props = item.properties.split(WHITESPACE_REGEX)
-                props.any { it.equals("cover-image", ignoreCase = true) } && isImageEntry(item.href, item.mediaType)
+                props.any { it.equals("cover-image", ignoreCase = true) } &&
+                    (isImageEntry(item.href, item.mediaType) || isSvgEntry(item.href, item.mediaType))
             }
             if (epub3Cover != null) {
                 return epub3Cover to "EPUB 3 (properties='cover-image')"
@@ -143,8 +169,30 @@ class EpubCoverExtractor(
                 elapsedMs = System.currentTimeMillis() - startTime
             )
 
-        archive.use { zip ->
-            // Step 1: Read container.xml
+        return try {
+            archive.use { zip ->
+                extractCoverFromArchive(zip, reqWidth, reqHeight, startTime)
+            }
+        } catch (_: OutOfMemoryError) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "Out of memory while extracting EPUB cover",
+                elapsedMs = System.currentTimeMillis() - startTime
+            )
+        } catch (e: Exception) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "EPUB extraction failed: ${e.javaClass.simpleName}: ${e.message}",
+                elapsedMs = System.currentTimeMillis() - startTime
+            )
+        }
+    }
+
+    private fun extractCoverFromArchive(
+        zip: ZipArchiveAccess,
+        reqWidth: Int,
+        reqHeight: Int,
+        startTime: Long
+    ): CoverExtractionResult {
+        // Step 1: Read container.xml
             val containerEntry = zip.findEntryNameIgnoreCase(CONTAINER_PATH)
                 ?: return CoverExtractionResult.NoCoverFound(
                     reason = "Missing META-INF/container.xml in EPUB",
@@ -298,10 +346,9 @@ class EpubCoverExtractor(
                 extractedAuthor = opfData.dcCreator,
                 elapsedMs = System.currentTimeMillis() - startTime
             )
-        }
     }
 
-    private fun findGuardedCandidateImages(
+    internal fun findGuardedCandidateImages(
         zip: ZipArchiveAccess,
         opfFullPath: String,
         opfData: OpfPackageData
@@ -345,7 +392,7 @@ class EpubCoverExtractor(
         return candidates
     }
 
-    private fun extractImageHrefFromHtml(zip: ZipArchiveAccess, htmlEntryName: String): String? {
+    internal fun extractImageHrefFromHtml(zip: ZipArchiveAccess, htmlEntryName: String): String? {
         return try {
             val htmlContent = zip.openEntryStream(htmlEntryName)?.use { stream ->
                 val out = java.io.ByteArrayOutputStream()

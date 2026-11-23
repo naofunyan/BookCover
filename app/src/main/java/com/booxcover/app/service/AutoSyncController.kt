@@ -49,4 +49,10 @@ interface AutoSyncController {
      * Propagates crash-reporting toggle changes to any running isolated background process.
      */
     fun syncCrashReportingState(enabled: Boolean) {}
+
+    /**
+     * Called from [com.booxcover.app.BooxCoverApplication.onCreate] to re-arm any lightweight
+     * in-process auto-sync observers (e.g., Play flavor hot-path observer) without launching a FGS.
+     */
+    fun onAppProcessCreated() {}
 }

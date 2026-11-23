@@ -96,8 +96,12 @@ class ScreensaverWriterTest {
         assertTrue("Original target file must still exist", targetFile.exists())
         assertEquals(originalText, targetFile.readText(Charsets.UTF_8))
 
-        // Verify partial temp file was cleaned up
+        // Verify partial temp file was cleaned up (regardless of process-unique PID suffix)
         assertFalse("Temp file must be cleaned up on failure", tmpFile.exists())
+        assertTrue(
+            "No .tmp files should linger in target directory after failure",
+            targetDir.listFiles()?.none { it.name.endsWith(".tmp") } == true
+        )
     }
 
     @Test

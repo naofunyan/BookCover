@@ -40,7 +40,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 // Hold receiver lifecycle active until CoverSyncService.onCreate() calls startForeground()
                 Handler(Looper.getMainLooper()).postDelayed({
                     try {
-                        pendingResult.finish()
+                        pendingResult?.finish()
                     } catch (_: Exception) {}
                 }, 2000L)
             }

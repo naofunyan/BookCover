@@ -91,7 +91,7 @@ enum class ProgressOverlayPosition(@param:StringRes val displayNameRes: Int) {
 data class RenderConfig(
     val scaleMode: ScaleMode = ScaleMode.FIT_CENTER,
     val marginColor: MarginColor = MarginColor.WHITE,
-    val fallbackScaleMode: ScaleMode = scaleMode,
+    val fallbackScaleMode: ScaleMode = ScaleMode.FIT_CENTER,
     val fallbackMarginColor: MarginColor = marginColor,
     val fallbackMode: FallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
     val hasCustomWallpaper: Boolean = false,
@@ -159,6 +159,7 @@ class SyncPreferences(private val context: Context) {
         const val KEY_APP_UI_SCALE = "app_ui_scale"
         const val KEY_QUICK_TILE_ADDED = "quick_tile_added"
         const val KEY_CRASH_REPORTING_ENABLED = "crash_reporting_enabled"
+        const val KEY_BATTERY_MONITOR_ENABLED = "battery_monitor_enabled"
         const val KEY_CACHED_PANEL_WIDTH = "cached_panel_width"
         const val KEY_CACHED_PANEL_HEIGHT = "cached_panel_height"
         const val KEY_DEFAULT_CROP_X = "default_crop_x"
@@ -197,9 +198,9 @@ class SyncPreferences(private val context: Context) {
         val scaleMode = readEnum(KEY_SCALE_MODE, ScaleMode.FIT_CENTER)
         val marginColor = readEnum(KEY_MARGIN_COLOR, MarginColor.WHITE)
 
-        // Default fallback framing to the existing Cover Art setting on upgrade
-        // until the user explicitly sets a separate Fallback framing preference.
-        val fallbackScaleMode = readEnum(KEY_FALLBACK_SCALE_MODE, scaleMode)
+        // Default fallback scaling to FIT_CENTER ("Fit Cover") so switching to Custom Image
+        // shows the full image without cropping unless the user explicitly chooses Fill Screen.
+        val fallbackScaleMode = readEnum(KEY_FALLBACK_SCALE_MODE, ScaleMode.FIT_CENTER)
         val fallbackMarginColor = readEnum(KEY_FALLBACK_MARGIN_COLOR, marginColor)
         val fallbackMode = readEnum(KEY_FALLBACK_MODE, FallbackMode.TYPOGRAPHIC_COVER)
 
@@ -407,6 +408,12 @@ class SyncPreferences(private val context: Context) {
         get() = prefs.getBoolean(KEY_CRASH_REPORTING_ENABLED, true)
         set(value) {
             prefs.edit(commit = true) { putBoolean(KEY_CRASH_REPORTING_ENABLED, value) }
+        }
+
+    var isBatteryMonitorEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BATTERY_MONITOR_ENABLED, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_BATTERY_MONITOR_ENABLED, value) }
         }
 
     fun setCachedPanelDimensions(width: Int, height: Int) {

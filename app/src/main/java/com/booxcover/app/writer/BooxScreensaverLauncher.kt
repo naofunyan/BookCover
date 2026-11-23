@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import android.widget.Toast
 import com.booxcover.app.R
@@ -38,7 +39,8 @@ object BooxScreensaverLauncher {
         )
         for (intent in candidateIntents) {
             try {
-                if (intent.resolveActivity(pm) != null) {
+                val flags = if (intent.component != null) 0 else PackageManager.MATCH_DEFAULT_ONLY
+                if (pm.resolveActivity(intent, flags) != null) {
                     if (activity != null) {
                         activity.startActivity(intent)
                     } else {

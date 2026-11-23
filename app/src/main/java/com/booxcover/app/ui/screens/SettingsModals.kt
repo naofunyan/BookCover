@@ -32,12 +32,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.localization.AppLocalization
+import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.BrutalistActionButton
 import com.booxcover.app.ui.theme.BrutalistCloseButton
@@ -362,6 +364,7 @@ private fun SettingsModalFrame(
 ) {
     Box(
         modifier = Modifier
+            .testTag(UiTestTags.SETTINGS_MODAL_FRAME)
             .fillMaxSize()
             .background(EinkBlack.copy(alpha = 0.35f))
             .clickable(
@@ -431,7 +434,8 @@ private fun SettingsModalFrame(
                 BrutalistActionButton(
                     text = stringResource(R.string.common_done),
                     isInverted = false,
-                    onClick = onDismiss
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag(UiTestTags.SETTINGS_MODAL_DONE)
                 )
             }
         }

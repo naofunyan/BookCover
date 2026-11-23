@@ -45,8 +45,17 @@ object BitmapDecodeUtils {
         }
 
         // Ceiling protection for 4000px+ images: ensure neither dimension exceeds 2x max panel target
-        val maxTargetDim = maxOf(targetW, targetH) * 2
-        while ((srcWidth / inSampleSize) > maxTargetDim || (srcHeight / inSampleSize) > maxTargetDim) {
+        val maxTargetDim = maxOf(targetW.toLong(), targetH.toLong()) * 2L
+        while ((srcWidth.toLong() / inSampleSize) > maxTargetDim ||
+            (srcHeight.toLong() / inSampleSize) > maxTargetDim
+        ) {
+            inSampleSize *= 2
+        }
+
+        // Total-pixel ceiling protects 2GB/3GB Boox RAM from square ultra-high-res images
+        // (e.g. 6000x6000 = 144 MB ARGB_8888, doubling to 288 MB during EXIF rotation).
+        val maxPixels = (targetW.toLong() * targetH.toLong() * 3L).coerceIn(4_000_000L, 16_000_000L)
+        while ((srcWidth.toLong() / inSampleSize) * (srcHeight.toLong() / inSampleSize) > maxPixels) {
             inSampleSize *= 2
         }
 
@@ -57,8 +66,8 @@ object BitmapDecodeUtils {
      * Pass 1 helper: decodes bounds only without allocating pixel memory.
      */
     fun decodeBounds(openStream: () -> InputStream?): ImageDimensions? {
-        val stream = openStream() ?: return null
         return try {
+            val stream = openStream() ?: return null
             val options = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
             }
@@ -143,8 +152,8 @@ object BitmapDecodeUtils {
         val orientedHeight = if (swapped) dims.width else dims.height
         val sampleSize = calculateInSampleSize(orientedWidth, orientedHeight, reqWidth, reqHeight)
 
-        val stream = openStream() ?: return null
         return try {
+            val stream = openStream() ?: return null
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888

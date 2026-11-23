@@ -11,10 +11,13 @@ android {
 
     defaultConfig {
         applicationId = "com.booxcover.app"
-        minSdk = 26
+        minSdk = 29
+        // Intentionally pinned to Android 16 (API 36) to meet Google Play's August 2026 targetSdk requirement
+        //noinspection OldTargetApi
         targetSdk = 36
         versionCode = 9
         versionName = "1.0.0-beta1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         val localProps = Properties().apply {
             val f = rootProject.file("local.properties")
@@ -59,6 +62,20 @@ android {
         named("fdroid") {
             java.directories.add("src/github/java")
             kotlin.directories.add("src/github/java")
+        }
+        named("testGithub") {
+            java.directories.add("src/testSentry/java")
+            kotlin.directories.add("src/testSentry/java")
+            java.directories.add("src/testDirectSync/java")
+            kotlin.directories.add("src/testDirectSync/java")
+        }
+        named("testFdroid") {
+            java.directories.add("src/testDirectSync/java")
+            kotlin.directories.add("src/testDirectSync/java")
+        }
+        named("testPlay") {
+            java.directories.add("src/testSentry/java")
+            kotlin.directories.add("src/testSentry/java")
         }
     }
 
@@ -106,6 +123,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
     lint {
         abortOnError = true
         checkReleaseBuilds = false
@@ -133,6 +156,22 @@ dependencies {
     "githubImplementation"(libs.sentry.android)
     "playImplementation"(libs.sentry.android)
 
+    debugImplementation(platform(libs.androidx.compose.bom))
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core.ktx)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 }

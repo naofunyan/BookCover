@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 sealed class UpdateCheckState {
     data object Idle : UpdateCheckState()
@@ -291,7 +292,7 @@ object GithubUpdateChecker {
                 an != null && bn != null -> an.compareTo(bn)
                 an != null -> -1
                 bn != null -> 1
-                else -> asSeg.lowercase().compareTo(bsSeg.lowercase())
+                else -> asSeg.lowercase(Locale.ROOT).compareTo(bsSeg.lowercase(Locale.ROOT))
             }
             if (cmp != 0) return cmp
         }

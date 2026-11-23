@@ -39,6 +39,8 @@ class CbzCoverExtractor {
             compareNatural(s1, s2)
         }
 
+        private fun Char.isAsciiDigit(): Boolean = this in '0'..'9'
+
         fun compareNatural(s1: String, s2: String): Int {
             var i1 = 0
             var i2 = 0
@@ -49,14 +51,14 @@ class CbzCoverExtractor {
                 val c1 = s1[i1]
                 val c2 = s2[i2]
 
-                if (c1.isDigit() && c2.isDigit()) {
+                if (c1.isAsciiDigit() && c2.isAsciiDigit()) {
                     // Extract full numeric run
                     val start1 = i1
-                    while (i1 < len1 && s1[i1].isDigit()) i1++
+                    while (i1 < len1 && s1[i1].isAsciiDigit()) i1++
                     val numStr1 = s1.substring(start1, i1)
 
                     val start2 = i2
-                    while (i2 < len2 && s2[i2].isDigit()) i2++
+                    while (i2 < len2 && s2[i2].isAsciiDigit()) i2++
                     val numStr2 = s2.substring(start2, i2)
 
                     // Compare numbers numerically
@@ -97,45 +99,57 @@ class CbzCoverExtractor {
                 elapsedMs = System.currentTimeMillis() - startTime
             )
 
-        archive.use { zip ->
-            val allEntries = zip.getEntryNames()
-            val candidateEntries = allEntries
-                .filter { isCandidateImageEntry(it) }
-                .sortedWith(naturalOrderComparator)
+        return try {
+            archive.use { zip ->
+                val allEntries = zip.getEntryNames()
+                val candidateEntries = allEntries
+                    .filter { isCandidateImageEntry(it) }
+                    .sortedWith(naturalOrderComparator)
 
-            if (candidateEntries.isEmpty()) {
-                return CoverExtractionResult.NoCoverFound(
-                    reason = "No valid comic page images found in CBZ archive",
-                    elapsedMs = System.currentTimeMillis() - startTime
-                )
-            }
-
-            // Iterate candidate entries in natural sort order to find the first decodable cover page
-            var attempts = 0
-            for (entryName in candidateEntries) {
-                if (attempts >= MAX_DECODE_ATTEMPTS) break
-                attempts++
-                val decoded = BitmapDecodeUtils.decodeSampledBitmap(
-                    openStream = { zip.openEntryStream(entryName) },
-                    reqWidth = reqWidth,
-                    reqHeight = reqHeight
-                )
-                if (decoded != null) {
-                    return CoverExtractionResult.Extracted(
-                        bitmap = decoded.bitmap,
-                        sourceFormat = "CBZ",
-                        strategyDescription = "First Natural Sort Entry ($entryName)",
-                        originalWidth = decoded.originalWidth,
-                        originalHeight = decoded.originalHeight,
-                        sampleSize = decoded.sampleSize,
-                        extractedAuthor = null,
+                if (candidateEntries.isEmpty()) {
+                    return CoverExtractionResult.NoCoverFound(
+                        reason = "No valid comic page images found in CBZ archive",
                         elapsedMs = System.currentTimeMillis() - startTime
                     )
                 }
-            }
 
-            return CoverExtractionResult.NoCoverFound(
-                reason = "Candidate images in CBZ could not be decoded as bitmaps",
+                // Iterate candidate entries in natural sort order to find the first decodable cover page
+                var attempts = 0
+                for (entryName in candidateEntries) {
+                    if (attempts >= MAX_DECODE_ATTEMPTS) break
+                    attempts++
+                    val decoded = BitmapDecodeUtils.decodeSampledBitmap(
+                        openStream = { zip.openEntryStream(entryName) },
+                        reqWidth = reqWidth,
+                        reqHeight = reqHeight
+                    )
+                    if (decoded != null) {
+                        return CoverExtractionResult.Extracted(
+                            bitmap = decoded.bitmap,
+                            sourceFormat = "CBZ",
+                            strategyDescription = "First Natural Sort Entry ($entryName)",
+                            originalWidth = decoded.originalWidth,
+                            originalHeight = decoded.originalHeight,
+                            sampleSize = decoded.sampleSize,
+                            extractedAuthor = null,
+                            elapsedMs = System.currentTimeMillis() - startTime
+                        )
+                    }
+                }
+
+                CoverExtractionResult.NoCoverFound(
+                    reason = "Candidate images in CBZ could not be decoded as bitmaps",
+                    elapsedMs = System.currentTimeMillis() - startTime
+                )
+            }
+        } catch (_: OutOfMemoryError) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "Out of memory while extracting CBZ cover",
+                elapsedMs = System.currentTimeMillis() - startTime
+            )
+        } catch (e: Exception) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "CBZ extraction failed: ${e.javaClass.simpleName}: ${e.message}",
                 elapsedMs = System.currentTimeMillis() - startTime
             )
         }

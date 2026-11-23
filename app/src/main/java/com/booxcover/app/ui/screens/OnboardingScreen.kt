@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.localization.AppLocalization
+import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.ChevronUpDownIcon
 import com.booxcover.app.ui.components.GlobeVectorIcon
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
@@ -167,10 +169,22 @@ fun OnboardingScreen(
 
     val isAccessStageComplete = state.hasPermission
 
-    LaunchedEffect(currentStage, canAttemptCreateCover, isCoverReady, isGeneratingStarter, starterError) {
+    LaunchedEffect(
+        currentStage,
+        canAttemptCreateCover,
+        isCoverReady,
+        state.isNotOwnerConflict,
+        state.isRefreshing,
+        state.bookResult,
+        isGeneratingStarter,
+        starterError
+    ) {
         if (currentStage == OnboardingStage.LINK_BOOX &&
             canAttemptCreateCover &&
             !isCoverReady &&
+            !state.isNotOwnerConflict &&
+            !state.isRefreshing &&
+            state.bookResult != null &&
             !isGeneratingStarter &&
             starterError == null
         ) {
@@ -491,6 +505,7 @@ private fun OnboardingHeader(
                 TactileBox(shadowOffset = 2.dp) {
                     Row(
                         modifier = Modifier
+                            .testTag(UiTestTags.ONBOARDING_LANG_CHIP)
                             .defaultMinSize(minHeight = 36.dp)
                             .background(langBg, RectangleShape)
                             .border(1.5.dp, EinkBlack, RectangleShape)
@@ -520,6 +535,7 @@ private fun OnboardingHeader(
                 TactileBox(shadowOffset = 2.dp) {
                     Box(
                         modifier = Modifier
+                            .testTag(UiTestTags.ONBOARDING_SKIP)
                             .defaultMinSize(minHeight = 36.dp)
                             .background(EinkWhite, RectangleShape)
                             .border(1.5.dp, EinkBlack, RectangleShape)
@@ -622,6 +638,7 @@ private fun OnboardingLanguageOverlay(
 ) {
     Box(
         modifier = Modifier
+            .testTag(UiTestTags.ONBOARDING_LANG_OVERLAY)
             .fillMaxSize()
             .statusBarsPadding()
             .clickable(
@@ -690,6 +707,7 @@ private fun OnboardingLanguageOverlay(
                             ?: lang.fallbackNativeLabel
                         Row(
                             modifier = Modifier
+                                .testTag(UiTestTags.onboardingLangOption(lang.code))
                                 .fillMaxWidth()
                                 .background(if (isSelected) EinkBlack else EinkWhite, RectangleShape)
                                 .clickable { onSelectLanguage(lang.code) }
@@ -796,8 +814,15 @@ private fun OnboardingStepperBar(
                 else -> EinkDarkGray
             }
 
+            val stepTag = when (stage) {
+                OnboardingStage.ACCESS -> UiTestTags.ONBOARDING_STEP_ACCESS
+                OnboardingStage.LINK_BOOX -> UiTestTags.ONBOARDING_STEP_LINK
+                OnboardingStage.SYNC -> UiTestTags.ONBOARDING_STEP_SYNC
+            }
+
             Row(
                 modifier = Modifier
+                    .testTag(stepTag)
                     .weight(1f)
                     .fillMaxHeight()
                     .background(bg, RectangleShape)

@@ -30,8 +30,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -42,6 +45,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -360,6 +365,9 @@ private fun PreviewCanvasBox(
                 val latestSrcHeight by rememberUpdatedState(rendered.originalHeight)
                 val latestOnCropChange by rememberUpdatedState(callbacks.onCropOffsetChange)
                 val latestOnCropCommit by rememberUpdatedState(callbacks.onCropOffsetCommit)
+                var isDragging by remember(isAlignAdjustable) { mutableStateOf(false) }
+                var localDragX by remember(isAlignAdjustable) { mutableFloatStateOf(state.cropOffsetX) }
+                var localDragY by remember(isAlignAdjustable) { mutableFloatStateOf(state.cropOffsetY) }
 
                 val dragModifier = Modifier.pointerInput(isAlignAdjustable) {
                     if (!isAlignAdjustable) return@pointerInput
@@ -369,11 +377,18 @@ private fun PreviewCanvasBox(
                         onDragStart = {
                             curX = latestCropX
                             curY = latestCropY
+                            localDragX = curX
+                            localDragY = curY
+                            isDragging = true
                         },
                         onDragEnd = {
+                            isDragging = false
+                            latestOnCropChange(curX, curY)
                             latestOnCropCommit(curX, curY)
                         },
                         onDragCancel = {
+                            isDragging = false
+                            latestOnCropChange(curX, curY)
                             latestOnCropCommit(curX, curY)
                         }
                     ) { change, dragAmount ->
@@ -396,7 +411,8 @@ private fun PreviewCanvasBox(
                             val denomX = if (slackX >= 0f) maxOf(slackX, 24f) else minOf(slackX, -24f)
                             curX = (curX + dragAmount.x / denomX).coerceIn(0f, 1f)
                         }
-                        latestOnCropChange(curX, curY)
+                        localDragX = curX
+                        localDragY = curY
                     }
                 }
 
@@ -411,21 +427,25 @@ private fun PreviewCanvasBox(
                     } else {
                         EinkBlack
                     }
+                    val previewContentDesc = stringResource(R.string.preview_image_cd)
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(canvasBgColor)
                             .clipToBounds()
+                            .semantics { contentDescription = previewContentDesc }
                             .then(dragModifier)
                     ) {
+                        val drawCropX = if (isDragging) localDragX else state.cropOffsetX
+                        val drawCropY = if (isDragging) localDragY else state.cropOffsetY
                         val placement = EinkCanvasRenderer.computeDestinationRect(
                             srcWidth = sourceImageBitmap.width,
                             srcHeight = sourceImageBitmap.height,
                             dstWidth = size.width.roundToInt().coerceAtLeast(1),
                             dstHeight = size.height.roundToInt().coerceAtLeast(1),
                             scaleMode = effectiveScaleMode,
-                            cropOffsetX = state.cropOffsetX,
-                            cropOffsetY = state.cropOffsetY
+                            cropOffsetX = drawCropX,
+                            cropOffsetY = drawCropY
                         )
                         drawImage(
                             image = sourceImageBitmap,

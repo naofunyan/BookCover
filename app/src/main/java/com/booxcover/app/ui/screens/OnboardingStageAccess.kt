@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.storage.SafGrantedFolder
+import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.theme.AtkinsonHyperlegible
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkDarkGray
@@ -96,7 +98,7 @@ private fun BookToLockscreenDiagram() {
         ) {
             Image(
                 painter = painterResource(id = R.drawable.onboarding_book_diagram),
-                contentDescription = "${stringResource(R.string.onboarding_step1_tab)} ($ScreensaverWriter.DISPLAY_RELATIVE_PATH)",
+                contentDescription = "${stringResource(R.string.onboarding_step1_tab)} (${ScreensaverWriter.DISPLAY_RELATIVE_PATH})",
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -167,6 +169,7 @@ private fun AccessActionColumn(
                 TactilePrimaryButton(
                     text = stringResource(R.string.onboarding_continue_step2_cta),
                     onClick = onContinueStep2,
+                    modifier = Modifier.testTag(UiTestTags.ONBOARDING_CONTINUE_STEP2),
                     trailingIconRes = R.drawable.ic_arrow_forward,
                     inverted = false
                 )
@@ -174,6 +177,7 @@ private fun AccessActionColumn(
                 TactilePrimaryButton(
                     text = stringResource(R.string.onboarding_step1_github_cta),
                     onClick = onRequestPermission,
+                    modifier = Modifier.testTag(UiTestTags.ONBOARDING_GITHUB_PERMISSION_CTA),
                     trailingIconRes = R.drawable.ic_arrow_forward,
                     inverted = false
                 )
@@ -220,7 +224,12 @@ private fun PlayAccessActionColumn(
         )
 
         if (grantedFolders.isNotEmpty()) {
-            TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+            TactileBox(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(UiTestTags.ONBOARDING_PLAY_FOLDERS_CARD),
+                shadowOffset = 3.dp
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -284,6 +293,7 @@ private fun PlayAccessActionColumn(
                             }
                             Box(
                                 modifier = Modifier
+                                    .testTag(UiTestTags.onboardingPlayRemoveFolder(folder.treeDocId))
                                     .border(1.dp, EinkBlack, RectangleShape)
                                     .background(EinkWhite, RectangleShape)
                                     .clickable { onRemoveFolder(folder) }
@@ -314,6 +324,7 @@ private fun PlayAccessActionColumn(
             TactilePrimaryButton(
                 text = stringResource(R.string.onboarding_continue_step2_cta),
                 onClick = onContinueStep2,
+                modifier = Modifier.testTag(UiTestTags.ONBOARDING_CONTINUE_STEP2),
                 trailingIconRes = R.drawable.ic_arrow_forward,
                 inverted = false
             )
@@ -422,6 +433,7 @@ private fun PlayAccessActionColumn(
             TactilePrimaryButton(
                 text = stringResource(R.string.onboarding_select_book_folder_cta),
                 onClick = onRequestPermission,
+                modifier = Modifier.testTag(UiTestTags.ONBOARDING_PLAY_SELECT_FOLDER_CTA),
                 trailingIconRes = R.drawable.ic_arrow_forward,
                 inverted = false
             )

@@ -5,6 +5,7 @@ import android.os.ParcelFileDescriptor
 import com.booxcover.app.BuildConfig
 import java.io.File
 import java.io.InputStream
+import java.util.Locale
 
 /**
  * Result of probing file accessibility via a StorageAccessor implementation.
@@ -66,7 +67,7 @@ object StorageAccessorFactory {
         return if (flavor.equals("play", ignoreCase = true)) {
             SafStorageAccessor(appContext)
         } else {
-            DirectFileStorageAccessor(appContext, flavor.lowercase())
+            DirectFileStorageAccessor(appContext, flavor.lowercase(Locale.ROOT))
         }
     }
 }
