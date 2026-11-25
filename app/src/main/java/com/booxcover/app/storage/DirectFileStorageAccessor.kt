@@ -15,8 +15,69 @@ import java.io.InputStream
 
 class DirectFileStorageAccessor(
     private val context: Context,
-    override val flavorName: String = "github"
+    override val flavorName: String = "github",
+    private val allowedReadRoots: List<File>? = null
 ) : StorageAccessor {
+
+    companion object {
+        private val EMULATED_USER_ROOT_REGEX = Regex("""^/storage/emulated/\d+/.+""")
+        private val REMOVABLE_VOLUME_ROOT_REGEX = Regex("""^/storage/(?!self/|emulated/)[^/]+/.+""")
+        private val MNT_MEDIA_ROOT_REGEX = Regex("""^/mnt/(?:sdcard|media_rw/[^/]+)/.+""")
+
+        private fun normalizeDirPrefix(dir: File): String? {
+            val canonical = try {
+                dir.canonicalPath
+            } catch (_: Exception) {
+                return null
+            }
+            return if (canonical.endsWith(File.separator)) canonical else canonical + File.separator
+        }
+
+        internal fun isCanonicalPathAllowed(
+            canonicalPath: String,
+            explicitRoots: List<File>? = null,
+            primaryExternalRoot: File? = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        ): Boolean {
+            if (canonicalPath.isBlank() || canonicalPath.indexOf('\u0000') >= 0) return false
+
+            if (explicitRoots != null) {
+                return explicitRoots.any { root ->
+                    val prefix = normalizeDirPrefix(root) ?: return@any false
+                    canonicalPath.startsWith(prefix)
+                }
+            }
+
+            // Primary shared external storage (e.g. /storage/emulated/0/...)
+            primaryExternalRoot?.let { extRoot ->
+                val prefix = normalizeDirPrefix(extRoot)
+                if (prefix != null && canonicalPath.startsWith(prefix)) {
+                    return true
+                }
+            }
+
+            // Standard Android external storage & removable SD / OTG volumes (blocks /data, /proc, /etc, /sys, etc.)
+            return EMULATED_USER_ROOT_REGEX.matches(canonicalPath) ||
+                REMOVABLE_VOLUME_ROOT_REGEX.matches(canonicalPath) ||
+                MNT_MEDIA_ROOT_REGEX.matches(canonicalPath)
+        }
+    }
+
+    /**
+     * Resolves and canonicalizes [path], rejecting symlinks or traversal paths that escape
+     * allowed external storage roots (e.g., `/data/data/...`, `/proc/...`, `/etc/...`).
+     */
+    internal fun resolveAllowedReadableFile(path: String): File? {
+        if (path.isBlank() || path.indexOf('\u0000') >= 0) return null
+        val canonical = try {
+            File(path).canonicalFile
+        } catch (_: Exception) {
+            return null
+        }
+        if (!isCanonicalPathAllowed(canonical.path, explicitRoots = allowedReadRoots)) {
+            return null
+        }
+        return if (canonical.exists() && canonical.isFile && canonical.canRead()) canonical else null
+    }
 
     override fun hasStoragePermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -52,35 +113,24 @@ class DirectFileStorageAccessor(
     }
 
     override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? {
-        val file = File(path)
+        val file = resolveAllowedReadableFile(path) ?: return null
         return try {
-            if (file.exists() && file.isFile && file.canRead()) {
-                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-            } else {
-                null
-            }
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         } catch (_: Exception) {
             null
         }
     }
 
     override fun openInputStream(path: String): InputStream? {
-        val file = File(path)
+        val file = resolveAllowedReadableFile(path) ?: return null
         return try {
-            if (file.exists() && file.isFile && file.canRead()) {
-                FileInputStream(file)
-            } else {
-                null
-            }
+            FileInputStream(file)
         } catch (_: Exception) {
             null
         }
     }
 
-    override fun resolveDirectFile(path: String): File? {
-        val file = File(path)
-        return if (file.exists() && file.isFile && file.canRead()) file else null
-    }
+    override fun resolveDirectFile(path: String): File? = resolveAllowedReadableFile(path)
 
     override fun probeFileAccess(path: String): FileProbeResult {
         val localized = AppLocalization.localizedContext(context)
@@ -93,8 +143,21 @@ class DirectFileStorageAccessor(
             )
         }
 
-        val file = File(path)
-        if (!file.exists() || !file.isFile) {
+        val canonical = try {
+            if (path.isBlank() || path.indexOf('\u0000') >= 0) null else File(path).canonicalFile
+        } catch (_: Exception) {
+            null
+        }
+        if (canonical == null || !isCanonicalPathAllowed(canonical.path, explicitRoots = allowedReadRoots)) {
+            return FileProbeResult(
+                isReadable = false,
+                fileSizeBytes = -1L,
+                canOpenDescriptor = false,
+                statusMessage = localized.getString(R.string.storage_direct_probe_unreadable, path)
+            )
+        }
+
+        if (!canonical.exists() || !canonical.isFile) {
             return FileProbeResult(
                 isReadable = false,
                 fileSizeBytes = -1L,
@@ -103,24 +166,24 @@ class DirectFileStorageAccessor(
             )
         }
 
-        if (!file.canRead()) {
+        if (!canonical.canRead()) {
             return FileProbeResult(
                 isReadable = false,
-                fileSizeBytes = file.length(),
+                fileSizeBytes = canonical.length(),
                 canOpenDescriptor = false,
                 statusMessage = localized.getString(R.string.storage_direct_probe_unreadable, path)
             )
         }
 
         return try {
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            ParcelFileDescriptor.open(canonical, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                 FileProbeResult(
                     isReadable = true,
-                    fileSizeBytes = file.length(),
+                    fileSizeBytes = canonical.length(),
                     canOpenDescriptor = pfd.fd >= 0,
                     statusMessage = localized.getString(
                         R.string.storage_direct_probe_verified,
-                        file.length(),
+                        canonical.length(),
                         pfd.fd
                     )
                 )
@@ -128,7 +191,7 @@ class DirectFileStorageAccessor(
         } catch (e: Exception) {
             FileProbeResult(
                 isReadable = true,
-                fileSizeBytes = file.length(),
+                fileSizeBytes = canonical.length(),
                 canOpenDescriptor = false,
                 statusMessage = localized.getString(R.string.storage_direct_probe_pfd_failed, e.message.orEmpty())
             )

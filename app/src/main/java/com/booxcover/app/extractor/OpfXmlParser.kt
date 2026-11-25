@@ -42,21 +42,38 @@ interface OpfXmlParser {
     fun parseOpf(inputStream: InputStream): OpfPackageData
 }
 
+internal const val MAX_XML_DOCUMENT_BYTES = 2 * 1024 * 1024L // 2 MB ceiling for container.xml / content.opf
+internal const val MAX_XML_NESTING_DEPTH = 64
+internal const val MAX_XML_EVENTS = 100_000
+internal const val MAX_OPF_COLLECTION_ITEMS = 20_000
+
 /**
- * Standard Android streaming implementation using XmlPullParser.
+ * Standard Android streaming implementation using XmlPullParser with strict size,
+ * depth, event-count, and DOCDECL restrictions.
  */
 class AndroidXmlPullParser : OpfXmlParser {
 
+    private fun createPullParser(inputStream: InputStream): XmlPullParser {
+        val factory = XmlPullParserFactory.newInstance().apply {
+            isNamespaceAware = true
+            runCatching { setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
+            runCatching { setFeature(XmlPullParser.FEATURE_VALIDATION, false) }
+        }
+        return factory.newPullParser().apply {
+            runCatching { setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
+            setInput(BoundedInputStream(inputStream, MAX_XML_DOCUMENT_BYTES), null)
+        }
+    }
+
     override fun parseContainerXml(inputStream: InputStream): String? {
         return try {
-            val factory = XmlPullParserFactory.newInstance().apply {
-                isNamespaceAware = true
-            }
-            val parser = factory.newPullParser()
-            parser.setInput(inputStream, null)
-
+            val parser = createPullParser(inputStream)
             var eventType = parser.eventType
-            while (eventType != XmlPullParser.END_DOCUMENT) {
+            var events = 0
+            while (eventType != XmlPullParser.END_DOCUMENT && events < MAX_XML_EVENTS) {
+                events++
+                if (parser.depth > MAX_XML_NESTING_DEPTH) return null
+                if (eventType == XmlPullParser.DOCDECL) return null
                 if (eventType == XmlPullParser.START_TAG && parser.name.equals("rootfile", ignoreCase = true)) {
                     val fullPath = parser.getAttributeValue(null, "full-path")
                         ?: (0 until parser.attributeCount).firstNotNullOfOrNull { i ->
@@ -71,7 +88,7 @@ class AndroidXmlPullParser : OpfXmlParser {
                 eventType = parser.next()
             }
             null
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -85,18 +102,17 @@ class AndroidXmlPullParser : OpfXmlParser {
         var dcCreator: String? = null
 
         try {
-            val factory = XmlPullParserFactory.newInstance().apply {
-                isNamespaceAware = true
-            }
-            val parser = factory.newPullParser()
-            parser.setInput(inputStream, null)
-
+            val parser = createPullParser(inputStream)
             var eventType = parser.eventType
-            while (eventType != XmlPullParser.END_DOCUMENT) {
+            var events = 0
+            while (eventType != XmlPullParser.END_DOCUMENT && events < MAX_XML_EVENTS) {
+                events++
+                if (parser.depth > MAX_XML_NESTING_DEPTH) break
+                if (eventType == XmlPullParser.DOCDECL) return OpfPackageData()
                 if (eventType == XmlPullParser.START_TAG) {
                     val tagName = parser.name.lowercase(Locale.ROOT)
                     when {
-                        tagName == "item" -> {
+                        tagName == "item" && manifestItems.size < MAX_OPF_COLLECTION_ITEMS -> {
                             var id: String? = null
                             var href: String? = null
                             var mediaType: String? = null
@@ -121,7 +137,7 @@ class AndroidXmlPullParser : OpfXmlParser {
                                 )
                             }
                         }
-                        tagName == "meta" -> {
+                        tagName == "meta" && metaTags.size < MAX_OPF_COLLECTION_ITEMS -> {
                             var name: String? = null
                             var content: String? = null
 
@@ -138,7 +154,7 @@ class AndroidXmlPullParser : OpfXmlParser {
                                 )
                             )
                         }
-                        tagName == "reference" -> {
+                        tagName == "reference" && guideReferences.size < MAX_OPF_COLLECTION_ITEMS -> {
                             var type: String? = null
                             var href: String? = null
 
@@ -157,7 +173,7 @@ class AndroidXmlPullParser : OpfXmlParser {
                                 )
                             }
                         }
-                        tagName == "itemref" -> {
+                        tagName == "itemref" && spineItemrefs.size < MAX_OPF_COLLECTION_ITEMS -> {
                             val idref = parser.getAttributeValue(null, "idref")
                                 ?: (0 until parser.attributeCount).firstNotNullOfOrNull { i ->
                                     if (parser.getAttributeName(i).equals("idref", ignoreCase = true)) {
@@ -192,7 +208,7 @@ class AndroidXmlPullParser : OpfXmlParser {
                 }
                 eventType = parser.next()
             }
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
 
         return OpfPackageData(
             manifestItems = manifestItems,
@@ -206,19 +222,24 @@ class AndroidXmlPullParser : OpfXmlParser {
 }
 
 /**
- * Standard Java DOM parser that runs seamlessly in both Android and standard JVM unit tests
- * without any Android framework dependencies.
+ * Hardened Java DOM parser fallback that runs in both Android and standard JVM unit tests
+ * with DOCTYPE declarations, external entities, XInclude, and unbounded streams disabled.
  */
 class DomOpfXmlParser : OpfXmlParser {
 
     private fun createSafeDocumentBuilder(): DocumentBuilder {
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
+            isValidating = false
+            isCoalescing = false
             isExpandEntityReferences = false
             runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
             runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
             runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
             runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+            runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+            runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
             runCatching { isXIncludeAware = false }
         }
         return factory.newDocumentBuilder().apply {
@@ -229,9 +250,10 @@ class DomOpfXmlParser : OpfXmlParser {
     override fun parseContainerXml(inputStream: InputStream): String? {
         return try {
             val builder = createSafeDocumentBuilder()
-            val doc = builder.parse(inputStream)
+            val doc = builder.parse(BoundedInputStream(inputStream, MAX_XML_DOCUMENT_BYTES))
             val rootfiles = doc.getElementsByTagNameNS("*", "rootfile")
-            for (i in 0 until rootfiles.length) {
+            val limit = minOf(rootfiles.length, MAX_OPF_COLLECTION_ITEMS)
+            for (i in 0 until limit) {
                 val node = rootfiles.item(i)
                 if (node is Element) {
                     val fullPath = node.getAttribute("full-path")
@@ -241,7 +263,7 @@ class DomOpfXmlParser : OpfXmlParser {
                 }
             }
             null
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -256,11 +278,11 @@ class DomOpfXmlParser : OpfXmlParser {
 
         try {
             val builder = createSafeDocumentBuilder()
-            val doc = builder.parse(inputStream)
+            val doc = builder.parse(BoundedInputStream(inputStream, MAX_XML_DOCUMENT_BYTES))
 
             // Manifest
             val itemNodes = doc.getElementsByTagNameNS("*", "item")
-            for (i in 0 until itemNodes.length) {
+            for (i in 0 until minOf(itemNodes.length, MAX_OPF_COLLECTION_ITEMS)) {
                 val el = itemNodes.item(i) as? Element ?: continue
                 val id = el.getAttribute("id")
                 val href = el.getAttribute("href")
@@ -280,7 +302,7 @@ class DomOpfXmlParser : OpfXmlParser {
 
             // Meta tags
             val metaNodes = doc.getElementsByTagNameNS("*", "meta")
-            for (i in 0 until metaNodes.length) {
+            for (i in 0 until minOf(metaNodes.length, MAX_OPF_COLLECTION_ITEMS)) {
                 val el = metaNodes.item(i) as? Element ?: continue
                 val name = el.getAttribute("name").ifBlank { null }
                 val content = el.getAttribute("content").ifBlank { null }
@@ -289,7 +311,7 @@ class DomOpfXmlParser : OpfXmlParser {
 
             // Guide
             val refNodes = doc.getElementsByTagNameNS("*", "reference")
-            for (i in 0 until refNodes.length) {
+            for (i in 0 until minOf(refNodes.length, MAX_OPF_COLLECTION_ITEMS)) {
                 val el = refNodes.item(i) as? Element ?: continue
                 val type = el.getAttribute("type")
                 val href = el.getAttribute("href")
@@ -305,7 +327,7 @@ class DomOpfXmlParser : OpfXmlParser {
 
             // Spine
             val itemrefNodes = doc.getElementsByTagNameNS("*", "itemref")
-            for (i in 0 until itemrefNodes.length) {
+            for (i in 0 until minOf(itemrefNodes.length, MAX_OPF_COLLECTION_ITEMS)) {
                 val el = itemrefNodes.item(i) as? Element ?: continue
                 val idref = el.getAttribute("idref")
                 if (idref.isNotBlank()) {
@@ -322,7 +344,7 @@ class DomOpfXmlParser : OpfXmlParser {
             if (creatorNodes.length > 0) {
                 dcCreator = creatorNodes.item(0).textContent?.trim()?.ifBlank { null }
             }
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
 
         return OpfPackageData(
             manifestItems = manifestItems,

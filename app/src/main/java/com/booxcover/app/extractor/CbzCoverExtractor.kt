@@ -8,12 +8,14 @@ class CbzCoverExtractor {
     companion object {
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
         private const val MAX_DECODE_ATTEMPTS = 10
+        internal const val MAX_EXTRACTION_BUDGET_MS = 8_000L
 
         /**
          * Pure function to determine if a ZIP entry is a plausible comic book page image,
-         * filtering out macOS AppleDouble files, Thumbs.db, ComicInfo.xml, and hidden files.
+         * filtering out traversal entries, macOS AppleDouble files, Thumbs.db, ComicInfo.xml, and hidden files.
          */
         fun isCandidateImageEntry(entryName: String): Boolean {
+            if (!isSafeZipEntryName(entryName)) return false
             if (entryName.endsWith('/')) return false
 
             val normalized = entryName.replace('\\', '/')
@@ -111,9 +113,10 @@ class CbzCoverExtractor {
                 }
 
                 // Iterate candidate entries in natural sort order to find the first decodable cover page
+                val deadlineNanos = System.nanoTime() + MAX_EXTRACTION_BUDGET_MS * 1_000_000L
                 var attempts = 0
                 for (entryName in candidateEntries) {
-                    if (attempts >= MAX_DECODE_ATTEMPTS) break
+                    if (attempts >= MAX_DECODE_ATTEMPTS || System.nanoTime() > deadlineNanos) break
                     attempts++
                     val decoded = BitmapDecodeUtils.decodeSampledBitmap(
                         openStream = { zip.openEntryStream(entryName) },
@@ -140,9 +143,9 @@ class CbzCoverExtractor {
             CoverExtractionResult.NoCoverFound(
                 reason = "Out of memory while extracting CBZ cover"
             )
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
             CoverExtractionResult.NoCoverFound(
-                reason = "CBZ extraction failed: ${e.javaClass.simpleName}: ${e.message}"
+                reason = "CBZ extraction failed: ${t.javaClass.simpleName}: ${t.message}"
             )
         }
     }

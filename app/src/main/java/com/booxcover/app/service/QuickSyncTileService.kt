@@ -40,6 +40,7 @@ class QuickSyncTileService : TileService() {
         // Persistent scope that survives SystemUI unbinding/service destruction
         private val persistentTileScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
         @Volatile private var isSyncing = false
+        internal val clickRateLimiter = ExternalSyncRateLimiter(minIntervalMs = 2_000L)
 
         private fun showToast(appContext: android.content.Context, message: String, length: Int = Toast.LENGTH_SHORT) {
             Handler(Looper.getMainLooper()).post {
@@ -102,7 +103,7 @@ class QuickSyncTileService : TileService() {
             }
         } catch (_: Exception) {}
 
-        if (isSyncing) return
+        if (isSyncing || !clickRateLimiter.tryAcquire()) return
 
         isSyncing = true
         applyTileState(

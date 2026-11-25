@@ -40,7 +40,7 @@ class SyncPreferencesTest {
         assertFalse(prefs.isNaviBallQuickSyncEnabled)
         assertFalse(prefs.hasCompletedOnboarding)
         assertFalse(prefs.isBatteryMonitorEnabled)
-        assertTrue(prefs.isCrashReportingEnabled)
+        assertFalse(prefs.isCrashReportingEnabled)
         assertEquals(1.0f, prefs.appUiScale, 0.0001f)
         assertEquals("EN", prefs.selectedLanguageCode)
         assertNull(prefs.getCachedPanelDimensions())

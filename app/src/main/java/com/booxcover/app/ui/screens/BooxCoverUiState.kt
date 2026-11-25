@@ -65,7 +65,7 @@ data class BooxCoverUiState(
     val appUiScale: Float = 1.0f,
     val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
     val isCrashReportingSupported: Boolean = false,
-    val isCrashReportingEnabled: Boolean = true
+    val isCrashReportingEnabled: Boolean = false
 )
 
 data class BooxCoverCallbacks(

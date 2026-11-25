@@ -11,6 +11,8 @@ class EpubCoverExtractor(
     companion object {
         const val CONTAINER_PATH = "META-INF/container.xml"
         private const val MAX_HTML_SNIFF_BYTES = 64 * 1024
+        private const val MAX_HEURISTIC_CANDIDATES = 10
+        internal const val MAX_EXTRACTION_BUDGET_MS = 8_000L
 
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heif", "heic", "avif")
         private val RASTER_IMAGE_MIME_TYPES = setOf(
@@ -175,9 +177,9 @@ class EpubCoverExtractor(
             CoverExtractionResult.NoCoverFound(
                 reason = "Out of memory while extracting EPUB cover"
             )
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
             CoverExtractionResult.NoCoverFound(
-                reason = "EPUB extraction failed: ${e.javaClass.simpleName}: ${e.message}"
+                reason = "EPUB extraction failed: ${t.javaClass.simpleName}: ${t.message}"
             )
         }
     }
@@ -299,8 +301,11 @@ class EpubCoverExtractor(
         // Accept undeclared image ONLY if filename contains 'cover' or it is the first spine image,
         // AND portrait-ish aspect ratio (height/width in 1.2..2.0),
         // AND width >= 300px.
+        val deadlineNanos = System.nanoTime() + MAX_EXTRACTION_BUDGET_MS * 1_000_000L
         val candidateEntries = findGuardedCandidateImages(zip, opfFullPath, opfData)
+            .take(MAX_HEURISTIC_CANDIDATES)
         for ((candidatePath, candidateDesc) in candidateEntries) {
+            if (System.nanoTime() > deadlineNanos) break
             val dims = BitmapDecodeUtils.decodeBounds { zip.openEntryStream(candidatePath) }
             if (dims != null && BitmapDecodeUtils.meetsGuardedCoverHeuristic(dims.width, dims.height)) {
                 val decoded = BitmapDecodeUtils.decodeSampledBitmap(

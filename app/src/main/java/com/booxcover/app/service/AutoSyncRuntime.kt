@@ -189,7 +189,7 @@ internal object AutoSyncRuntime {
             )
         ) {
             is HeadlessSyncResult.Synced -> {
-                Log.i(tag, "$triggerSource synced screensaver: ${result.book.title}")
+                Log.i(tag, "$triggerSource synced screensaver")
                 onProcessedStateUpdated(result.book.uuid, result.progressSignature ?: progressSigForBook)
                 onBookSyncedOrUnchanged(result.book)
                 true

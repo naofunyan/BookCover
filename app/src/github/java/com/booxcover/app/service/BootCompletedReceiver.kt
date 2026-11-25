@@ -16,15 +16,21 @@ import com.booxcover.app.storage.DirectFileStorageAccessor
  */
 class BootCompletedReceiver : BroadcastReceiver() {
 
+    companion object {
+        internal val bootRateLimiter = ExternalSyncRateLimiter(minIntervalMs = 10_000L)
+    }
+
     override fun onReceive(context: Context?, intent: Intent?) {
         if (context == null || intent == null) return
 
         val action = intent.action
         if (AutoSyncRuntime.isBootAction(action)) {
+            if (CoverSyncService.isServiceRunning) return
             val syncPrefs = SyncPreferences(context)
             val storageAccessor = DirectFileStorageAccessor(context)
 
             if (syncPrefs.isAppEnabled && syncPrefs.isAutoSyncEnabled && storageAccessor.hasStoragePermission()) {
+                if (!bootRateLimiter.tryAcquire()) return
                 Log.i("BootCompletedReceiver", "Boot action $action received; starting CoverSyncService in :sync process")
                 val pendingResult = goAsync()
                 try {

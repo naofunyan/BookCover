@@ -9,9 +9,10 @@ import io.sentry.SentryEvent
 import io.sentry.android.core.SentryAndroid
 
 /**
- * Sentry crash reporter for `github` and `play` builds.
+ * Opt-in Sentry crash reporter for `github` and `play` builds.
  * Configured strictly for crash-only diagnostics: no PII, no performance tracing,
- * no session tracking, and local file/URI path scrubbing.
+ * no session tracking, no automatic UI/system breadcrumbs, and strict on-device
+ * scrubbing of local file paths, URIs, book titles, UUIDs, and device names.
  */
 object CrashReporter {
     private const val TAG = "CrashReporter"
@@ -21,6 +22,8 @@ object CrashReporter {
     )
     private val FILE_PATH_REGEX = Regex("""(/(?:storage|sdcard|mnt|data)/[^\s"')\]]+)""")
     private val CONTENT_URI_REGEX = Regex("""(content://[^\s"')\]]+|file://[^\s"')\]]+)""")
+    private val BOOK_TITLE_FIELD_REGEX = Regex("""\b(book|title)=('[^']*'|"[^"]*")""", RegexOption.IGNORE_CASE)
+    private val BOOK_UUID_FIELD_REGEX = Regex("""\b(uuid)=([^\s,;)\]]+)""", RegexOption.IGNORE_CASE)
 
     const val isSupported: Boolean = true
 
@@ -58,6 +61,10 @@ object CrashReporter {
                 options.isEnableAutoSessionTracking = false
                 options.isAttachScreenshot = false
                 options.isAttachViewHierarchy = false
+                options.isEnableUserInteractionBreadcrumbs = false
+                options.isEnableSystemEventBreadcrumbs = false
+                options.isEnableActivityLifecycleBreadcrumbs = false
+                options.isEnableAppLifecycleBreadcrumbs = false
                 options.setBeforeSend { event, _ -> scrubPrivacyData(event) }
             }
             Log.d(TAG, "Sentry crash reporting initialized (${BuildConfig.FLAVOR_DISTRIBUTION}).")
@@ -72,11 +79,19 @@ object CrashReporter {
             .replace(CONTENT_URI_REGEX, "<redacted-uri>")
             .replace(FILE_PATH_WITH_EXT_REGEX, "<redacted-path>")
             .replace(FILE_PATH_REGEX, "<redacted-path>")
+            .replace(BOOK_TITLE_FIELD_REGEX) { "${it.groupValues[1]}=<redacted-title>" }
+            .replace(BOOK_UUID_FIELD_REGEX) { "${it.groupValues[1]}=<redacted-id>" }
     }
 
     @Suppress("UnstableApiUsage")
-    private fun scrubPrivacyData(event: SentryEvent): SentryEvent {
+    internal fun scrubPrivacyData(event: SentryEvent): SentryEvent {
         event.user = null
+        event.serverName = null
+        event.transaction = scrubText(event.transaction)
+        event.contexts.device?.apply {
+            name = null
+            id = null
+        }
         event.message?.let { msg ->
             msg.message = scrubText(msg.message)
             msg.formatted = scrubText(msg.formatted)

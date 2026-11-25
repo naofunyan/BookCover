@@ -22,6 +22,14 @@ object BitmapDecodeUtils {
     internal const val GUARDED_MIN_COVER_WIDTH = 300
     internal const val GUARDED_MIN_ASPECT_RATIO = 1.2f
     internal const val GUARDED_MAX_ASPECT_RATIO = 2.0f
+    internal const val MAX_SOURCE_IMAGE_DIMENSION = 20_000
+    internal const val MAX_SOURCE_IMAGE_PIXELS = 200_000_000L
+
+    internal fun isSafeSourceDimensions(width: Int, height: Int): Boolean {
+        if (width <= 0 || height <= 0) return false
+        if (width > MAX_SOURCE_IMAGE_DIMENSION || height > MAX_SOURCE_IMAGE_DIMENSION) return false
+        return width.toLong() * height.toLong() <= MAX_SOURCE_IMAGE_PIXELS
+    }
 
     internal fun meetsGuardedCoverHeuristic(width: Int, height: Int): Boolean {
         if (width < GUARDED_MIN_COVER_WIDTH || height <= 0) return false
@@ -92,12 +100,12 @@ object BitmapDecodeUtils {
             stream.use {
                 BitmapFactory.decodeStream(it, null, options)
             }
-            if (options.outWidth > 0 && options.outHeight > 0) {
+            if (isSafeSourceDimensions(options.outWidth, options.outHeight)) {
                 ImageDimensions(options.outWidth, options.outHeight)
             } else {
                 null
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -186,6 +194,7 @@ object BitmapDecodeUtils {
         knownBounds: ImageDimensions? = null
     ): DecodedCoverBitmap? {
         val dims = knownBounds ?: decodeBounds(openStream) ?: return null
+        if (!isSafeSourceDimensions(dims.width, dims.height)) return null
         val orientation = readExifOrientation(openStream)
         val swapped = isSwappedDimensionsOrientation(orientation)
         val orientedWidth = if (swapped) dims.height else dims.width
@@ -201,7 +210,7 @@ object BitmapDecodeUtils {
             } catch (_: Throwable) {
                 null
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }

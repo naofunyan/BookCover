@@ -11,8 +11,9 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Automated flavor policy and store-compliance guardrails for github, fdroid, and play builds.
- * Prevents accidental permission, service, or telemetry regressions across manifests and BuildConfig.
+ * Automated flavor policy, store-compliance, and manifest-security guardrails for
+ * github, fdroid, and play builds. Fails CI if an unapproved permission, exported
+ * component, cleartext network config, or backup/telemetry regression is introduced.
  */
 class FlavorComplianceTest {
 
@@ -27,18 +28,23 @@ class FlavorComplianceTest {
             ?: error("Could not locate app/src from working dir ${File(".").absolutePath}")
     }
 
-    private fun parseManifest(flavor: String): Document {
-        val file = File(resolveAppSrcDir(), "$flavor/AndroidManifest.xml")
-        assertTrue("Missing manifest for flavor '$flavor': ${file.absolutePath}", file.isFile)
+    private fun parseXmlFile(file: File): Document {
+        assertTrue("Missing XML file: ${file.absolutePath}", file.isFile)
         val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
         return factory.newDocumentBuilder().parse(file)
     }
+
+    private fun parseManifest(flavor: String): Document =
+        parseXmlFile(File(resolveAppSrcDir(), "$flavor/AndroidManifest.xml"))
+
+    private fun Element.androidAttr(name: String): String =
+        getAttributeNS(androidNs, name).ifBlank { getAttribute("android:$name") }
 
     private fun extractPermissions(doc: Document): Set<String> {
         val nodes = doc.getElementsByTagName("uses-permission")
         return (0 until nodes.length).mapNotNull { i ->
             val el = nodes.item(i) as? Element ?: return@mapNotNull null
-            el.getAttributeNS(androidNs, "name").ifBlank { el.getAttribute("android:name") }.ifBlank { null }
+            el.androidAttr("name").ifBlank { null }
         }.toSet()
     }
 
@@ -46,8 +52,29 @@ class FlavorComplianceTest {
         val nodes = doc.getElementsByTagName("service")
         return (0 until nodes.length).mapNotNull { i ->
             val el = nodes.item(i) as? Element ?: return@mapNotNull null
-            el.getAttributeNS(androidNs, "name").ifBlank { el.getAttribute("android:name") }.ifBlank { null }
+            el.androidAttr("name").ifBlank { null }
         }.toSet()
+    }
+
+    private fun extractExportedComponents(doc: Document): Set<String> {
+        val exported = mutableSetOf<String>()
+        val appEl = doc.getElementsByTagName("application").item(0) as? Element ?: return exported
+        for (tag in listOf("activity", "activity-alias", "service", "receiver", "provider")) {
+            val nodes = appEl.getElementsByTagName(tag)
+            for (i in 0 until nodes.length) {
+                val el = nodes.item(i) as? Element ?: continue
+                val name = el.androidAttr("name")
+                val exportedAttr = el.androidAttr("exported")
+                assertTrue(
+                    "Component <$tag android:name=\"$name\"> must explicitly declare android:exported",
+                    exportedAttr == "true" || exportedAttr == "false"
+                )
+                if (exportedAttr == "true") {
+                    exported.add("$tag:$name")
+                }
+            }
+        }
+        return exported
     }
 
     private fun extractMetaData(doc: Document): Map<String, String> {
@@ -55,32 +82,129 @@ class FlavorComplianceTest {
         val map = mutableMapOf<String, String>()
         for (i in 0 until nodes.length) {
             val el = nodes.item(i) as? Element ?: continue
-            val name = el.getAttributeNS(androidNs, "name").ifBlank { el.getAttribute("android:name") }
-            val value = el.getAttributeNS(androidNs, "value").ifBlank { el.getAttribute("android:value") }
+            val name = el.androidAttr("name")
+            val value = el.androidAttr("value")
             if (name.isNotBlank()) map[name] = value
         }
         return map
     }
 
     @Test
-    fun `main manifest declares no restricted permissions or background services directly`() {
+    fun `manifest permission allowlists strictly match approved permissions for every flavor`() {
+        val mainPerms = extractPermissions(parseManifest("main"))
+        val githubPerms = extractPermissions(parseManifest("github"))
+        val fdroidPerms = extractPermissions(parseManifest("fdroid"))
+        val playPerms = extractPermissions(parseManifest("play"))
+
+        assertEquals(
+            "main manifest must declare zero permissions directly",
+            emptySet<String>(),
+            mainPerms
+        )
+
+        val expectedDirectSyncBasePerms = setOf(
+            "android.permission.MANAGE_EXTERNAL_STORAGE",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+            "android.permission.WAKE_LOCK",
+            "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.POST_NOTIFICATIONS"
+        )
+
+        assertEquals(
+            "github manifest permissions must match exact allowlist",
+            expectedDirectSyncBasePerms + "android.permission.INTERNET",
+            githubPerms
+        )
+
+        assertEquals(
+            "fdroid manifest permissions must match exact offline allowlist",
+            expectedDirectSyncBasePerms,
+            fdroidPerms
+        )
+
+        assertEquals(
+            "play manifest permissions must match exact Play-compliant allowlist",
+            setOf(
+                "android.permission.INTERNET",
+                "android.permission.RECEIVE_BOOT_COMPLETED"
+            ),
+            playPerms
+        )
+    }
+
+    @Test
+    fun `exported component allowlists strictly match approved components across all manifests`() {
+        assertEquals(
+            "main exported components must match exact allowlist",
+            setOf(
+                "activity:.MainActivity",
+                "service:.service.QuickSyncTileService"
+            ),
+            extractExportedComponents(parseManifest("main"))
+        )
+
+        assertEquals(
+            "github exported components must match exact allowlist",
+            setOf("receiver:.service.BootCompletedReceiver"),
+            extractExportedComponents(parseManifest("github"))
+        )
+
+        assertEquals(
+            "fdroid exported components must match exact allowlist",
+            setOf("receiver:.service.BootCompletedReceiver"),
+            extractExportedComponents(parseManifest("fdroid"))
+        )
+
+        assertEquals(
+            "play exported components must match exact allowlist",
+            setOf("receiver:.service.BootCompletedReceiver"),
+            extractExportedComponents(parseManifest("play"))
+        )
+    }
+
+    @Test
+    fun `main manifest enforces no backup, no cleartext traffic, and no debuggable flag`() {
+        for (flavor in listOf("main", "github", "fdroid", "play")) {
+            val appEl = parseManifest(flavor).getElementsByTagName("application").item(0) as? Element
+            val debuggable = appEl?.androidAttr("debuggable").orEmpty()
+            assertFalse(
+                "$flavor manifest must never set android:debuggable=\"true\"",
+                debuggable.equals("true", ignoreCase = true)
+            )
+        }
+
         val mainDoc = parseManifest("main")
-        val mainPerms = extractPermissions(mainDoc)
+        val appEl = mainDoc.getElementsByTagName("application").item(0) as Element
+        assertEquals("false", appEl.androidAttr("allowBackup"))
+        assertEquals("@xml/network_security_config", appEl.androidAttr("networkSecurityConfig"))
 
-        assertFalse("main manifest must not declare INTERNET (breaks fdroid)", "android.permission.INTERNET" in mainPerms)
-        assertFalse(
-            "main manifest must not declare MANAGE_EXTERNAL_STORAGE (breaks play)",
-            "android.permission.MANAGE_EXTERNAL_STORAGE" in mainPerms
-        )
-        assertFalse(
-            "main manifest must not declare FOREGROUND_SERVICE_SPECIAL_USE (breaks play)",
-            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE" in mainPerms
-        )
+        // Verify network_security_config.xml blocks cleartext globally
+        val nscDoc = parseXmlFile(File(resolveAppSrcDir(), "main/res/xml/network_security_config.xml"))
+        val baseConfigs = nscDoc.getElementsByTagName("base-config")
+        assertTrue("network_security_config.xml must declare <base-config>", baseConfigs.length > 0)
+        val baseConfig = baseConfigs.item(0) as Element
+        assertEquals("false", baseConfig.getAttribute("cleartextTrafficPermitted"))
 
-        val appEl = mainDoc.getElementsByTagName("application").item(0) as? Element
-        val allowBackup = appEl?.getAttributeNS(androidNs, "allowBackup")
-            ?.ifBlank { appEl.getAttribute("android:allowBackup") }
-        assertEquals("main manifest must disable Android Auto Backup (privacy + SAF consistency)", "false", allowBackup)
+        // Verify backup rules exclude all storage domains
+        val expectedDomains = setOf("root", "file", "database", "sharedpref", "external")
+        val backupDoc = parseXmlFile(File(resolveAppSrcDir(), "main/res/xml/backup_rules.xml"))
+        val backupExcludes = (0 until backupDoc.getElementsByTagName("exclude").length)
+            .map { (backupDoc.getElementsByTagName("exclude").item(it) as Element).getAttribute("domain") }
+            .toSet()
+        assertEquals(expectedDomains, backupExcludes)
+
+        val extractDoc = parseXmlFile(File(resolveAppSrcDir(), "main/res/xml/data_extraction_rules.xml"))
+        for (section in listOf("cloud-backup", "device-transfer")) {
+            val sectionEl = extractDoc.getElementsByTagName(section).item(0) as Element
+            val domains = (0 until sectionEl.getElementsByTagName("exclude").length)
+                .map { (sectionEl.getElementsByTagName("exclude").item(it) as Element).getAttribute("domain") }
+                .toSet()
+            assertEquals("data_extraction_rules.xml <$section> must exclude all domains", expectedDomains, domains)
+        }
     }
 
     @Test
@@ -138,11 +262,11 @@ class FlavorComplianceTest {
         var foundCoverSyncService = false
         for (i in 0 until serviceNodes.length) {
             val el = serviceNodes.item(i) as? Element ?: continue
-            val name = el.getAttributeNS(androidNs, "name").ifBlank { el.getAttribute("android:name") }
+            val name = el.androidAttr("name")
             if (name == ".service.CoverSyncService") {
                 foundCoverSyncService = true
-                val proc = el.getAttributeNS(androidNs, "process").ifBlank { el.getAttribute("android:process") }
-                val stopWithTask = el.getAttributeNS(androidNs, "stopWithTask").ifBlank { el.getAttribute("android:stopWithTask") }
+                val proc = el.androidAttr("process")
+                val stopWithTask = el.androidAttr("stopWithTask")
                 assertEquals("CoverSyncService must run in :sync process", ":sync", proc)
                 assertEquals("CoverSyncService must set stopWithTask=false", "false", stopWithTask)
             }

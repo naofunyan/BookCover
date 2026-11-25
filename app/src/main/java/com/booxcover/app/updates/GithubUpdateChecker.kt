@@ -4,7 +4,11 @@ import android.content.Context
 import com.booxcover.app.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.util.Locale
 
@@ -20,8 +24,11 @@ object GithubUpdateChecker {
 
     private const val RELEASES_API_URL =
         "https://api.github.com/repos/naofunyan/BooxCover/releases?per_page=10"
-    private const val RELEASES_PAGE_URL =
+    internal const val RELEASES_PAGE_URL =
         "https://github.com/naofunyan/BooxCover/releases"
+    internal const val MAX_RESPONSE_BYTES = 512 * 1024 // 512 KB ceiling for GitHub Releases JSON
+    private const val MAX_TAG_LENGTH = 64
+    private const val EXPECTED_RELEASE_PATH_PREFIX = "/naofunyan/booxcover/releases"
 
     suspend fun checkLatestRelease(
         currentVersion: String,
@@ -32,6 +39,7 @@ object GithubUpdateChecker {
             val url = URL(RELEASES_API_URL)
             connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                instanceFollowRedirects = false
                 connectTimeout = 6000
                 readTimeout = 6000
                 setRequestProperty("Accept", "application/vnd.github+json")
@@ -45,7 +53,7 @@ object GithubUpdateChecker {
                 return@withContext UpdateCheckState.Error(msg)
             }
 
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val body = connection.inputStream.use { readBoundedUtf8(it, MAX_RESPONSE_BYTES) }
             val includePreReleases = currentVersion.substringBefore('+').contains('-')
             val latest = parseLatestReleaseFromJson(body, includePreReleases = includePreReleases)
                 ?: return@withContext UpdateCheckState.UpToDate(currentVersion)
@@ -67,6 +75,45 @@ object GithubUpdateChecker {
         }
     }
 
+    internal fun readBoundedUtf8(input: InputStream, maxBytes: Int = MAX_RESPONSE_BYTES): String {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > maxBytes) {
+                throw IOException("GitHub API response exceeded safety limit ($maxBytes bytes)")
+            }
+            out.write(buf, 0, n)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    /**
+     * Validates that a release URL returned by the API strictly points to HTTPS on `github.com`
+     * under `/naofunyan/BooxCover/releases`, falling back to [RELEASES_PAGE_URL] otherwise.
+     */
+    internal fun sanitizeReleaseUrl(rawUrl: String?): String {
+        val trimmed = rawUrl?.trim().orEmpty()
+        if (trimmed.isEmpty()) return RELEASES_PAGE_URL
+        val uri = try {
+            URI(trimmed)
+        } catch (_: Exception) {
+            return RELEASES_PAGE_URL
+        }
+        if (!uri.scheme.equals("https", ignoreCase = true)) return RELEASES_PAGE_URL
+        if (!uri.host.equals("github.com", ignoreCase = true)) return RELEASES_PAGE_URL
+        if (uri.port != -1 || uri.userInfo != null) return RELEASES_PAGE_URL
+        val rawPath = uri.rawPath ?: return RELEASES_PAGE_URL
+        if (rawPath.contains("..") || rawPath.contains('\\')) return RELEASES_PAGE_URL
+        val normalizedPath = rawPath.lowercase(Locale.ROOT)
+        val validPrefix = normalizedPath == EXPECTED_RELEASE_PATH_PREFIX ||
+            normalizedPath.startsWith("$EXPECTED_RELEASE_PATH_PREFIX/")
+        return if (validPrefix) trimmed else RELEASES_PAGE_URL
+    }
+
     internal fun parseLatestReleaseFromJson(
         jsonText: String,
         includePreReleases: Boolean = true
@@ -76,10 +123,14 @@ object GithubUpdateChecker {
             val fields = parseTopLevelFields(obj)
             if (fields["draft"]?.equals("true", ignoreCase = true) == true) continue
             if (!includePreReleases && fields["prerelease"]?.equals("true", ignoreCase = true) == true) continue
-            val tag = fields["tag_name"]?.trim().orEmpty()
+            val tag = fields["tag_name"]
+                ?.trim()
+                ?.filter { !it.isISOControl() }
+                ?.take(MAX_TAG_LENGTH)
+                .orEmpty()
             if (tag.isNotEmpty()) {
-                val url = fields["html_url"]?.trim().orEmpty()
-                return tag to url.ifBlank { RELEASES_PAGE_URL }
+                val safeUrl = sanitizeReleaseUrl(fields["html_url"])
+                return tag to safeUrl
             }
         }
         return null

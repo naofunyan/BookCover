@@ -10,6 +10,10 @@ import com.booxcover.app.storage.StorageAccessor
 
 class PdfCoverExtractor {
 
+    companion object {
+        internal const val MAX_PDF_PAGE_POINTS = 20_000
+    }
+
     fun extractCover(
         storageAccessor: StorageAccessor,
         path: String,
@@ -37,9 +41,11 @@ class PdfCoverExtractor {
             val pageWidth = page.width
             val pageHeight = page.height
 
-            if (pageWidth <= 0 || pageHeight <= 0) {
+            if (pageWidth <= 0 || pageHeight <= 0 ||
+                pageWidth > MAX_PDF_PAGE_POINTS || pageHeight > MAX_PDF_PAGE_POINTS
+            ) {
                 return CoverExtractionResult.NoCoverFound(
-                    reason = "Invalid PDF page dimensions (${pageWidth}x${pageHeight}): $path"
+                    reason = "Invalid PDF page dimensions (${pageWidth}x${pageHeight})"
                 )
             }
 
@@ -102,9 +108,9 @@ class PdfCoverExtractor {
             CoverExtractionResult.NoCoverFound(
                 reason = "PDF page too large to render within available memory"
             )
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
             CoverExtractionResult.NoCoverFound(
-                reason = "PDF render failed: ${e.message}"
+                reason = "PDF render failed: ${t.javaClass.simpleName}: ${t.message}"
             )
         } finally {
             try {

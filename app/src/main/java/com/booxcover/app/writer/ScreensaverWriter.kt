@@ -337,17 +337,31 @@ class ScreensaverWriter(
             fileName: String = FILE_NAME,
             writeContent: (OutputStream) -> Boolean
         ): File {
+            if (fileName.isBlank() ||
+                fileName.contains('/') ||
+                fileName.contains('\\') ||
+                fileName.contains('\u0000') ||
+                fileName == "." ||
+                fileName == ".."
+            ) {
+                throw IOException("Invalid screensaver filename: $fileName")
+            }
+
             if (!targetDir.exists() && !targetDir.mkdirs()) {
                 throw IOException("Failed to create target directory: ${targetDir.absolutePath}")
             }
 
+            val canonicalDir = targetDir.canonicalFile
             val pid = try {
                 android.os.Process.myPid()
             } catch (_: Throwable) {
                 0
             }
-            val tmpFile = File(targetDir, "$fileName.$pid.tmp")
-            val targetFile = File(targetDir, fileName)
+            val tmpFile = File(canonicalDir, "$fileName.$pid.tmp")
+            val targetFile = File(canonicalDir, fileName)
+            if (targetFile.canonicalFile.parentFile != canonicalDir) {
+                throw IOException("Target screensaver path escapes allowed directory")
+            }
 
             try {
                 FileOutputStream(tmpFile).use { fos ->

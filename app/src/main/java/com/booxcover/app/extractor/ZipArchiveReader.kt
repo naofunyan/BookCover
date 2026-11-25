@@ -12,6 +12,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.Inflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -23,7 +24,61 @@ interface ZipArchiveAccess : AutoCloseable {
     fun findEntryNameIgnoreCase(entryName: String): String?
 }
 
-internal const val MAX_ZIP_ENTRY_BYTES = 25 * 1024 * 1024 // 25 MB safety cap across all ZIP strategies
+internal const val MAX_ZIP_ENTRY_BYTES = 25 * 1024 * 1024 // 25 MB safety cap per entry across all ZIP strategies
+internal const val MAX_ZIP_TOTAL_BYTES_READ = 40 * 1024 * 1024L // 40 MB cumulative read cap per archive instance
+internal const val MAX_ZIP_ENTRIES = 10_000 // Cap entry enumeration to prevent central-directory DoS
+internal const val MAX_ZIP_COMPRESSION_RATIO = 100L // Reject zip bombs inflating > 100x above grace floor
+internal const val MIN_ZIP_RATIO_CHECK_BYTES = 1 * 1024 * 1024L // 1 MB floor avoids false positives on small XML/text
+
+/**
+ * Validates that a ZIP entry name cannot escape an archive root (zip-slip / path traversal).
+ * Rejects blank names, null bytes, absolute UNIX/Windows paths, Windows drive letters,
+ * and any `..` traversal segment.
+ */
+internal fun isSafeZipEntryName(entryName: String): Boolean {
+    if (entryName.isBlank()) return false
+    if (entryName.indexOf('\u0000') >= 0) return false
+    if (entryName.startsWith("/") || entryName.startsWith("\\")) return false
+    if (entryName.length >= 2 && entryName[0].isLetter() && entryName[1] == ':') return false
+
+    val normalized = entryName.replace('\\', '/')
+    for (segment in normalized.split('/')) {
+        if (segment == "..") return false
+    }
+    return true
+}
+
+/**
+ * Returns true if an entry's uncompressed size exceeds the compression ratio ceiling
+ * (after passing [MIN_ZIP_RATIO_CHECK_BYTES]) to stop high-ratio zip bombs early.
+ */
+internal fun exceedsZipCompressionRatio(
+    uncompressedBytes: Long,
+    compressedBytes: Long,
+    isCompressedMethod: Boolean = true
+): Boolean {
+    if (uncompressedBytes <= MIN_ZIP_RATIO_CHECK_BYTES) return false
+    if (!isCompressedMethod) return false
+    if (compressedBytes < 0L) return false
+    if (compressedBytes == 0L) return true
+    return uncompressedBytes > compressedBytes * MAX_ZIP_COMPRESSION_RATIO
+}
+
+internal class ArchiveReadBudget(private val maxTotalBytes: Long) {
+    private val consumed = AtomicLong(0L)
+
+    fun tryConsume(delta: Long): Boolean {
+        if (delta <= 0L) return true
+        while (true) {
+            val current = consumed.get()
+            val next = current + delta
+            if (next < 0L || next > maxTotalBytes) return false
+            if (consumed.compareAndSet(current, next)) return true
+        }
+    }
+
+    fun hasRemaining(): Boolean = consumed.get() < maxTotalBytes
+}
 
 internal fun readFileChannelFullyAt(channel: FileChannel, offset: Long, length: Int): ByteArray? {
     if (length < 0 || offset < 0L) return null
@@ -39,6 +94,8 @@ internal fun readFileChannelFullyAt(channel: FileChannel, offset: Long, length: 
 }
 
 abstract class BaseZipArchiveAccess : ZipArchiveAccess {
+    internal val archiveReadBudget = ArchiveReadBudget(MAX_ZIP_TOTAL_BYTES_READ)
+
     private val lowercaseMap: Map<String, String> by lazy {
         getEntryNames().associateBy { it.lowercase(Locale.ROOT) }
     }
@@ -46,28 +103,43 @@ abstract class BaseZipArchiveAccess : ZipArchiveAccess {
     protected abstract fun hasExactEntry(entryName: String): Boolean
 
     override fun findEntryNameIgnoreCase(entryName: String): String? {
+        if (!isSafeZipEntryName(entryName)) return null
         if (hasExactEntry(entryName)) return entryName
         return lowercaseMap[entryName.lowercase(Locale.ROOT)]
     }
 }
 
 /**
- * Enforces a hard byte ceiling on streamed ZIP entries (e.g. from [ZipFile.getInputStream])
- * so forged or unknown-size zip bombs cannot exhaust heap/CPU.
+ * Enforces hard per-stream byte, cumulative archive budget, and compression ratio ceilings on
+ * streamed inputs (e.g. [ZipFile.getInputStream] or XML streams) so forged or unknown-size
+ * zip/XML bombs cannot exhaust heap/CPU.
  */
-private class BoundedInputStream(
+internal class BoundedInputStream(
     delegate: InputStream,
-    private val maxBytes: Long
+    private val maxBytes: Long,
+    private val archiveBudget: ArchiveReadBudget? = null,
+    private val compressedSize: Long = -1L,
+    private val checkCompressionRatio: Boolean = false
 ) : FilterInputStream(delegate) {
     private var bytesRead: Long = 0L
+
+    private fun recordRead(count: Long) {
+        bytesRead += count
+        if (bytesRead > maxBytes) {
+            throw IOException("Stream exceeds safety cap of $maxBytes bytes")
+        }
+        if (archiveBudget != null && !archiveBudget.tryConsume(count)) {
+            throw IOException("Archive exceeds cumulative read budget")
+        }
+        if (checkCompressionRatio && exceedsZipCompressionRatio(bytesRead, compressedSize, isCompressedMethod = true)) {
+            throw IOException("ZIP entry exceeds safe compression ratio")
+        }
+    }
 
     override fun read(): Int {
         val value = super.read()
         if (value != -1) {
-            bytesRead++
-            if (bytesRead > maxBytes) {
-                throw IOException("ZIP entry exceeds safety cap of $maxBytes bytes")
-            }
+            recordRead(1L)
         }
         return value
     }
@@ -75,10 +147,7 @@ private class BoundedInputStream(
     override fun read(b: ByteArray, off: Int, len: Int): Int {
         val count = super.read(b, off, len)
         if (count > 0) {
-            bytesRead += count
-            if (bytesRead > maxBytes) {
-                throw IOException("ZIP entry exceeds safety cap of $maxBytes bytes")
-            }
+            recordRead(count.toLong())
         }
         return count
     }
@@ -93,8 +162,13 @@ class RandomAccessZipArchive(
         val list = mutableListOf<String>()
         try {
             val entries = zipFile.entries()
-            while (entries.hasMoreElements()) {
-                list.add(entries.nextElement().name)
+            var seen = 0
+            while (entries.hasMoreElements() && seen < MAX_ZIP_ENTRIES) {
+                val name = entries.nextElement().name
+                seen++
+                if (isSafeZipEntryName(name)) {
+                    list.add(name)
+                }
             }
         } catch (_: Exception) {}
         list
@@ -103,16 +177,28 @@ class RandomAccessZipArchive(
     override fun getEntryNames(): List<String> = entryNamesList
 
     override fun hasExactEntry(entryName: String): Boolean = try {
-        zipFile.getEntry(entryName) != null
+        isSafeZipEntryName(entryName) && zipFile.getEntry(entryName) != null
     } catch (_: Exception) {
         false
     }
 
     override fun openEntryStream(entryName: String): InputStream? {
+        if (!isSafeZipEntryName(entryName) || !archiveReadBudget.hasRemaining()) return null
         return try {
             val entry = zipFile.getEntry(entryName) ?: return null
+            if (!isSafeZipEntryName(entry.name)) return null
             if (entry.size > MAX_ZIP_ENTRY_BYTES) return null
-            BoundedInputStream(zipFile.getInputStream(entry), MAX_ZIP_ENTRY_BYTES.toLong())
+            val isCompressed = entry.method != ZipEntry.STORED
+            if (entry.size > 0L && exceedsZipCompressionRatio(entry.size, entry.compressedSize, isCompressed)) {
+                return null
+            }
+            BoundedInputStream(
+                delegate = zipFile.getInputStream(entry),
+                maxBytes = MAX_ZIP_ENTRY_BYTES.toLong(),
+                archiveBudget = archiveReadBudget,
+                compressedSize = entry.compressedSize,
+                checkCompressionRatio = isCompressed && entry.compressedSize >= 0L
+            )
         } catch (_: Exception) {
             null
         }
@@ -196,10 +282,11 @@ class FileChannelZipArchive private constructor(
                 val cdBytes = readFileChannelFullyAt(channel, cdOffset, cdSize.toInt()) ?: return null
                 val cdLe = ByteBuffer.wrap(cdBytes).order(ByteOrder.LITTLE_ENDIAN)
 
-                val entries = LinkedHashMap<String, CdEntry>(entryCount.coerceAtLeast(16))
+                val entries = LinkedHashMap<String, CdEntry>(entryCount.coerceIn(16, MAX_ZIP_ENTRIES))
                 var p = 0
+                var seen = 0
                 val cdLen = cdBytes.size
-                while (p + 46 <= cdLen) {
+                while (p + 46 <= cdLen && seen < MAX_ZIP_ENTRIES) {
                     if (cdLe.getInt(p) != CD_SIG) break
                     val method = cdLe.getShort(p + 10).toInt() and 0xFFFF
                     val compSize = cdLe.getInt(p + 20).toLong() and 0xFFFFFFFFL
@@ -215,12 +302,15 @@ class FileChannelZipArchive private constructor(
                     }
                     if (p + 46 + nameLen > cdLen) break
                     val name = String(cdBytes, p + 46, nameLen, Charsets.UTF_8)
-                    entries[name] = CdEntry(
-                        method = method,
-                        compressedSize = compSize,
-                        uncompressedSize = uncompSize,
-                        localHeaderOffset = localOffset
-                    )
+                    seen++
+                    if (isSafeZipEntryName(name)) {
+                        entries[name] = CdEntry(
+                            method = method,
+                            compressedSize = compSize,
+                            uncompressedSize = uncompSize,
+                            localHeaderOffset = localOffset
+                        )
+                    }
                     p += 46 + nameLen + extraLen + commentLen
                 }
 
@@ -242,9 +332,11 @@ class FileChannelZipArchive private constructor(
 
     override fun getEntryNames(): List<String> = entryNamesList
 
-    override fun hasExactEntry(entryName: String): Boolean = entriesByName.containsKey(entryName)
+    override fun hasExactEntry(entryName: String): Boolean =
+        isSafeZipEntryName(entryName) && entriesByName.containsKey(entryName)
 
     override fun openEntryStream(entryName: String): InputStream? {
+        if (!isSafeZipEntryName(entryName)) return null
         val exactName = findEntryNameIgnoreCase(entryName) ?: return null
         lastDecodedEntry?.let { (cachedName, cachedBytes) ->
             if (cachedName == exactName) {
@@ -253,10 +345,19 @@ class FileChannelZipArchive private constructor(
         }
         // Release prior cached entry before allocating buffers for a different entry to avoid heap spikes
         lastDecodedEntry = null
+        if (!archiveReadBudget.hasRemaining()) return null
 
         val entry = entriesByName[exactName] ?: return null
         if (entry.compressedSize < 0L || entry.compressedSize > MAX_ENTRY_BYTES) return null
         if (entry.uncompressedSize > MAX_ENTRY_BYTES) return null
+        if (exceedsZipCompressionRatio(
+                uncompressedBytes = entry.uncompressedSize,
+                compressedBytes = entry.compressedSize,
+                isCompressedMethod = entry.method != METHOD_STORED
+            )
+        ) {
+            return null
+        }
 
         val rawBytes = try {
             synchronized(channel) {
@@ -275,7 +376,10 @@ class FileChannelZipArchive private constructor(
         }
 
         val decodedBytes = when (entry.method) {
-            METHOD_STORED -> rawBytes
+            METHOD_STORED -> {
+                if (!archiveReadBudget.tryConsume(rawBytes.size.toLong())) return null
+                rawBytes
+            }
             METHOD_DEFLATED -> inflateBounded(rawBytes, entry.uncompressedSize) ?: return null
             else -> return null
         }
@@ -302,6 +406,10 @@ class FileChannelZipArchive private constructor(
                 if (n > 0) {
                     total += n
                     if (total > MAX_ENTRY_BYTES) return null
+                    if (!archiveReadBudget.tryConsume(n.toLong())) return null
+                    if (exceedsZipCompressionRatio(total.toLong(), compressed.size.toLong(), isCompressedMethod = true)) {
+                        return null
+                    }
                     out.write(buf, 0, n)
                 } else if (inflater.needsInput()) {
                     if (!dummyFed) {
@@ -347,8 +455,12 @@ class SequentialZipArchive(
             streamProvider()?.use { rawIn ->
                 ZipInputStream(rawIn).use { zis ->
                     var entry: ZipEntry? = zis.nextEntry
-                    while (entry != null) {
-                        list.add(entry.name)
+                    var seen = 0
+                    while (entry != null && seen < MAX_ZIP_ENTRIES) {
+                        seen++
+                        if (isSafeZipEntryName(entry.name)) {
+                            list.add(entry.name)
+                        }
                         zis.closeEntry()
                         entry = zis.nextEntry
                     }
@@ -364,9 +476,11 @@ class SequentialZipArchive(
 
     override fun getEntryNames(): List<String> = entryNamesList
 
-    override fun hasExactEntry(entryName: String): Boolean = entryNamesList.contains(entryName)
+    override fun hasExactEntry(entryName: String): Boolean =
+        isSafeZipEntryName(entryName) && entryNamesList.contains(entryName)
 
     override fun openEntryStream(entryName: String): InputStream? {
+        if (!isSafeZipEntryName(entryName)) return null
         lastDecodedEntry?.let { (cachedName, cachedBytes) ->
             if (cachedName.equals(entryName, ignoreCase = true)) {
                 return ByteArrayInputStream(cachedBytes)
@@ -374,12 +488,26 @@ class SequentialZipArchive(
         }
         // Release prior cached entry before reading the next entry to bound peak heap usage
         lastDecodedEntry = null
+        if (!archiveReadBudget.hasRemaining()) return null
         return try {
             streamProvider()?.use { rawIn ->
-                ZipInputStream(rawIn).use { zis ->
+                val countingRaw = CountingInputStream(rawIn)
+                ZipInputStream(countingRaw).use { zis ->
                     var entry: ZipEntry? = zis.nextEntry
-                    while (entry != null) {
-                        if (entry.name == entryName || entry.name.equals(entryName, ignoreCase = true)) {
+                    var seen = 0
+                    while (entry != null && seen < MAX_ZIP_ENTRIES) {
+                        seen++
+                        val rawStart = countingRaw.bytesRead
+                        if (isSafeZipEntryName(entry.name) &&
+                            (entry.name == entryName || entry.name.equals(entryName, ignoreCase = true))
+                        ) {
+                            val isCompressed = entry.method != ZipEntry.STORED
+                            if (entry.size > MAX_ZIP_ENTRY_BYTES) return null
+                            if (entry.size > 0L && entry.compressedSize >= 0L &&
+                                exceedsZipCompressionRatio(entry.size, entry.compressedSize, isCompressed)
+                            ) {
+                                return null
+                            }
                             // Read bounded bytes into memory so the returned InputStream is independent and seekable
                             val out = ByteArrayOutputStream()
                             val buf = ByteArray(16384)
@@ -390,6 +518,18 @@ class SequentialZipArchive(
                                 total += read
                                 if (total > MAX_ZIP_ENTRY_BYTES) {
                                     return null
+                                }
+                                if (!archiveReadBudget.tryConsume(read.toLong())) {
+                                    return null
+                                }
+                                if (isCompressed && total > MIN_ZIP_RATIO_CHECK_BYTES) {
+                                    val observedCompressed = when {
+                                        entry.compressedSize > 0L -> entry.compressedSize
+                                        else -> (countingRaw.bytesRead - rawStart).coerceAtLeast(1L)
+                                    }
+                                    if (exceedsZipCompressionRatio(total.toLong(), observedCompressed, isCompressedMethod = true)) {
+                                        return null
+                                    }
                                 }
                                 out.write(buf, 0, read)
                             }
@@ -412,6 +552,23 @@ class SequentialZipArchive(
 
     override fun close() {
         lastDecodedEntry = null
+    }
+}
+
+private class CountingInputStream(delegate: InputStream) : FilterInputStream(delegate) {
+    var bytesRead: Long = 0L
+        private set
+
+    override fun read(): Int {
+        val value = super.read()
+        if (value != -1) bytesRead++
+        return value
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        val count = super.read(b, off, len)
+        if (count > 0) bytesRead += count
+        return count
     }
 }
 

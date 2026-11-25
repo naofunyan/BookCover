@@ -42,7 +42,8 @@ Thumbs.db
 # Documentation & Spike results
 booxcover_implementation_plan.md
 PHASE0_RESULTS.md
-docs/
+docs/*
+!docs/key-rotation.md
 
 # Local manual QA test book corpus
 BooxCoverTest/

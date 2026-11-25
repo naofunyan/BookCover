@@ -56,6 +56,9 @@ class MobiCoverExtractor {
         internal const val MAX_HEADER_RECORD_BYTES = 1 * 1024 * 1024 // 1 MB safety cap for Record 0 / KF8 header
         internal const val MAX_IMAGE_RECORD_BYTES = MAX_ZIP_ENTRY_BYTES
         internal const val MAX_FALLBACK_IMAGE_SCAN = 6
+        internal const val MAX_PALMDB_RECORDS = 50_000
+        internal const val MAX_EXTH_RECORDS = 2_048
+        internal const val MAX_EXTRACTION_BUDGET_MS = 8_000L
 
         private val NON_IMAGE_RECORD_MARKERS = setOf(
             "FLIS",
@@ -88,7 +91,7 @@ class MobiCoverExtractor {
             if (typeCreator != "BOOKMOBI") return null
 
             val numRecords = readUInt16BE(headerBytes, 76)
-            if (numRecords <= 0) return null
+            if (numRecords <= 0 || numRecords > MAX_PALMDB_RECORDS) return null
 
             val tableBytesLen = numRecords * PALMDB_RECORD_ENTRY_BYTES
             if (PALMDB_HEADER_BYTES.toLong() + tableBytesLen.toLong() > fileSize) return null
@@ -162,7 +165,7 @@ class MobiCoverExtractor {
             if (hasExth && exthStartLong in 0L..(recordBytes.size - 12).toLong()) {
                 val exthStart = exthStartLong.toInt()
                 if (String(recordBytes, exthStart, 4, Charsets.US_ASCII) == "EXTH") {
-                    val exthRecordCount = readUInt32BE(recordBytes, exthStart + 8)
+                    val exthRecordCount = minOf(readUInt32BE(recordBytes, exthStart + 8), MAX_EXTH_RECORDS.toLong())
                     val authorCharset = resolveTextCharset(textEncoding)
 
                     var pos = exthStart + 12
@@ -428,9 +431,9 @@ class MobiCoverExtractor {
             CoverExtractionResult.NoCoverFound(
                 reason = "Out of memory while extracting MOBI/AZW3 cover"
             )
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
             CoverExtractionResult.NoCoverFound(
-                reason = "MOBI/AZW3 extraction failed: ${e.javaClass.simpleName}: ${e.message}"
+                reason = "MOBI/AZW3 extraction failed: ${t.javaClass.simpleName}: ${t.message}"
             )
         } finally {
             closeables.forEach { closeable ->
@@ -473,8 +476,10 @@ class MobiCoverExtractor {
             "MOBI"
         }
 
+        val deadlineNanos = System.nanoTime() + MAX_EXTRACTION_BUDGET_MS * 1_000_000L
         val candidates = resolveCandidateRecords(record0, kf8Header, spans.size)
         for (candidate in candidates) {
+            if (System.nanoTime() > deadlineNanos) break
             val span = spans.getOrNull(candidate.recordIndex) ?: continue
             val imageBytes = readBoundedRecord(channel, span, MAX_IMAGE_RECORD_BYTES) ?: continue
             if (isNonImageMarkerRecord(imageBytes) || !isLikelyRasterImage(imageBytes)) continue

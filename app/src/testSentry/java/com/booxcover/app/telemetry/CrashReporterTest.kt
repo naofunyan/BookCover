@@ -1,6 +1,10 @@
 package com.booxcover.app.telemetry
 
 import com.booxcover.app.BuildConfig
+import io.sentry.SentryEvent
+import io.sentry.protocol.Device
+import io.sentry.protocol.Message
+import io.sentry.protocol.User
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -49,5 +53,43 @@ class CrashReporterTest {
         assertNull(CrashReporter.scrubText(null))
         assertEquals("", CrashReporter.scrubText(""))
         assertEquals("   ", CrashReporter.scrubText("   "))
+    }
+
+    @Test
+    fun `scrubs book titles, uuids, user identity, and device identifiers from Sentry events`() {
+        val raw = "evaluateAndSync: book='Secret Memoir', uuid=abc-123-def at /storage/emulated/0/Books/memoir.epub"
+        val scrubbed = CrashReporter.scrubText(raw)!!
+        assertFalse(scrubbed.contains("Secret Memoir"))
+        assertFalse(scrubbed.contains("abc-123-def"))
+        assertFalse(scrubbed.contains("/storage/emulated/0"))
+        assertEquals(
+            "evaluateAndSync: book=<redacted-title>, uuid=<redacted-id> at <redacted-path>",
+            scrubbed
+        )
+
+        val event = SentryEvent().apply {
+            user = User().apply {
+                id = "user-42"
+                email = "reader@example.com"
+            }
+            serverName = "readers-boox"
+            contexts.setDevice(Device().apply {
+                name = "Alice's Boox Go"
+                id = "device-id-99"
+                model = "GoColor7"
+            })
+            message = Message().apply {
+                message = "Sync failed for title=\"Private Diary\" path=/data/user/0/secret.db"
+            }
+        }
+
+        val cleaned = CrashReporter.scrubPrivacyData(event)
+        assertNull(cleaned.user)
+        assertNull(cleaned.serverName)
+        assertNull(cleaned.contexts.device?.name)
+        assertNull(cleaned.contexts.device?.id)
+        assertEquals("GoColor7", cleaned.contexts.device?.model)
+        assertFalse(cleaned.message?.message.orEmpty().contains("Private Diary"))
+        assertFalse(cleaned.message?.message.orEmpty().contains("/data/user/0"))
     }
 }

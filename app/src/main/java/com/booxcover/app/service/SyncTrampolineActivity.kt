@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -27,6 +28,15 @@ class SyncTrampolineActivity : Activity() {
     companion object {
         private const val TAG = "SyncTrampoline"
         const val EXTRA_TRIGGER_SOURCE = "extra_trigger_source"
+        private const val DEFAULT_TRIGGER_SOURCE = "Quick Settings Tile"
+        private val ALLOWED_TRIGGER_SOURCES = setOf(DEFAULT_TRIGGER_SOURCE, "NaviBall")
+
+        private val syncInFlight = AtomicBoolean(false)
+        internal val syncRateLimiter = ExternalSyncRateLimiter(minIntervalMs = 2_000L)
+
+        internal fun sanitizeTriggerSource(raw: String?): String {
+            return if (raw != null && raw in ALLOWED_TRIGGER_SOURCES) raw else DEFAULT_TRIGGER_SOURCE
+        }
     }
 
     private val activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -34,7 +44,20 @@ class SyncTrampolineActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val triggerSource = intent.getStringExtra(EXTRA_TRIGGER_SOURCE) ?: "Quick Settings Tile"
+        val rawTrigger = runCatching { intent?.getStringExtra(EXTRA_TRIGGER_SOURCE) }.getOrNull()
+        val triggerSource = sanitizeTriggerSource(rawTrigger)
+
+        if (!syncInFlight.compareAndSet(false, true)) {
+            Log.d(TAG, "Ignoring concurrent trampoline sync trigger")
+            finishQuietly()
+            return
+        }
+        if (!syncRateLimiter.tryAcquire()) {
+            syncInFlight.set(false)
+            Log.d(TAG, "Rate-limiting rapid trampoline sync trigger")
+            finishQuietly()
+            return
+        }
 
         activityScope.launch {
             try {
@@ -59,10 +82,15 @@ class SyncTrampolineActivity : Activity() {
             } catch (e: Exception) {
                 Log.e(TAG, "Error in trampoline sync: ${e.message}", e)
             } finally {
-                finish()
-                @Suppress("DEPRECATION")
-                overridePendingTransition(0, 0)
+                syncInFlight.set(false)
+                finishQuietly()
             }
         }
+    }
+
+    private fun finishQuietly() {
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 }

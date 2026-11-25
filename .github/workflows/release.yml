@@ -4,83 +4,104 @@ on:
   push:
     tags:
       - 'v*'
-  workflow_dispatch:
-    inputs:
-      tag_name:
-        description: 'Release tag name (e.g. v0.5.0-alpha)'
-        required: false
-        default: ''
-      is_prerelease:
-        description: 'Mark as pre-release'
-        type: boolean
-        default: false
-      draft:
-        description: 'Create draft release'
-        type: boolean
-        default: false
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
-    name: Build & Publish Release
+  build:
+    name: Build, Verify & Sign Release Artifacts
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release_tag: ${{ steps.tag_step.outputs.release_tag }}
+      is_signed: ${{ steps.build_sign.outputs.is_signed }}
+      has_sentry_dsn: ${{ steps.build_sign.outputs.has_sentry_dsn }}
+      signing_cert_sha256: ${{ steps.build_sign.outputs.signing_cert_sha256 }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag format
+        id: tag_step
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release tag format: '$TAG_NAME'. Expected SemVer tag starting with 'v' (e.g. v1.0.0 or v1.0.0-rc.1)."
+            exit 1
+          fi
+          echo "release_tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "Validated release tag: $TAG_NAME"
 
       - name: Validate Gradle wrapper
-        uses: gradle/actions/wrapper-validation@v4
+        uses: gradle/actions/wrapper-validation@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: 'temurin'
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
-      - name: Determine Release Tag
-        id: tag_step
-        run: |
-          TAG="${{ github.event.inputs.tag_name }}"
-          if [ -z "$TAG" ]; then
-            TAG="${{ github.ref_name }}"
-          fi
-          # Fallback if triggered on any non-tag branch (e.g. main, beta) without input
-          if [ -z "$TAG" ] || [[ "$TAG" != v* ]]; then
-            VERSION=$(grep 'versionName =' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
-            TAG="v${VERSION}"
-          fi
-          echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
-          echo "Resolved release tag: $TAG"
+      - name: Run Android Lint (All Flavors)
+        run: ./gradlew lintGithubDebug lintPlayDebug lintFdroidDebug --continue
 
-      - name: Configure Android Signing Keystore
-        id: keystore
+      - name: Run Unit Tests (All Flavors)
+        run: ./gradlew test --continue
+
+      - name: Upload Quality Reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: quality-reports-${{ steps.tag_step.outputs.release_tag }}
+          path: |
+            app/build/reports/lint-results*
+            app/build/reports/tests/
+          retention-days: 7
+
+      - name: Build & Sign Release Binaries (Isolated Keystore Scope)
+        id: build_sign
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "Signing secrets detected. Decoding release keystore..."
-            KEYSTORE_DIR="${{ runner.temp }}/keystore"
-            mkdir -p "$KEYSTORE_DIR"
-            python3 -c "import base64, os; data = base64.b64decode(os.environ['KEYSTORE_BASE64'].strip()); open('$KEYSTORE_DIR/release.jks', 'wb').write(data)"
-            KEYSTORE_SIZE=$(wc -c < "$KEYSTORE_DIR/release.jks")
-            echo "Decoded keystore size: $KEYSTORE_SIZE bytes"
+          set -euo pipefail
+          KEYSTORE_DIR="$(mktemp -d "${RUNNER_TEMP}/keystore.XXXXXX")"
+          cleanup() {
+            if [ -f "$KEYSTORE_DIR/release.jks" ]; then
+              shred -u "$KEYSTORE_DIR/release.jks" 2>/dev/null || rm -f "$KEYSTORE_DIR/release.jks"
+            fi
+            rm -rf "$KEYSTORE_DIR"
+          }
+          trap cleanup EXIT
+
+          if [ -n "${SENTRY_DSN:-}" ]; then
+            echo "has_sentry_dsn=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_sentry_dsn=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
+            echo "Signing secrets detected. Decoding release keystore in isolated step scope..."
+            chmod 700 "$KEYSTORE_DIR"
+            KEYSTORE_DIR="$KEYSTORE_DIR" python3 -c "import base64, os; data = base64.b64decode(os.environ['KEYSTORE_BASE64'].strip()); open(os.path.join(os.environ['KEYSTORE_DIR'], 'release.jks'), 'wb').write(data)"
+            chmod 600 "$KEYSTORE_DIR/release.jks"
 
             echo "Verifying keystore credentials..."
             if ! keytool -list -keystore "$KEYSTORE_DIR/release.jks" -storepass "$KEYSTORE_PASSWORD" > /dev/null 2>&1; then
@@ -93,41 +114,34 @@ jobs:
               exit 1
             fi
 
-            echo "KEYSTORE_FILE=$KEYSTORE_DIR/release.jks" >> $GITHUB_ENV
-            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> $GITHUB_ENV
-            echo "KEY_ALIAS=$KEY_ALIAS" >> $GITHUB_ENV
-            echo "KEY_PASSWORD=$KEY_PASSWORD" >> $GITHUB_ENV
-            echo "IS_SIGNED=true" >> $GITHUB_ENV
+            CERT_SHA256=$(keytool -list -v -keystore "$KEYSTORE_DIR/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
+              | awk -F'SHA256: ' '/SHA256:/ {print $2; exit}' | tr -d '[:space:]')
+            if [ -n "$CERT_SHA256" ]; then
+              echo "signing_cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
+              echo "Signing certificate SHA-256: $CERT_SHA256"
+            else
+              echo "signing_cert_sha256=" >> "$GITHUB_OUTPUT"
+            fi
+
+            export KEYSTORE_FILE="$KEYSTORE_DIR/release.jks"
+            echo "is_signed=true" >> "$GITHUB_OUTPUT"
             echo "Keystore verified successfully. Release binaries will be cryptographically signed."
           else
             echo "No signing secrets detected. Building unsigned release binaries."
-            echo "IS_SIGNED=false" >> $GITHUB_ENV
+            echo "is_signed=false" >> "$GITHUB_OUTPUT"
+            echo "signing_cert_sha256=" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run Android Lint (All Flavors)
-        run: ./gradlew lintGithubDebug lintPlayDebug lintFdroidDebug --continue
-
-      - name: Run Unit Tests
-        run: ./gradlew test --continue
-
-      - name: Upload Quality Reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: quality-reports-${{ env.RELEASE_TAG }}
-          path: |
-            app/build/reports/lint-results*
-            app/build/reports/tests/
-          retention-days: 7
-
-      - name: Build Release Binaries (APKs & Play AAB) & Verify F-Droid Release
-        env:
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-        run: ./gradlew assembleGithubRelease assemblePlayRelease bundlePlayRelease assembleFdroidRelease
+          ./gradlew assembleGithubRelease assemblePlayRelease bundlePlayRelease assembleFdroidRelease
 
       - name: Package & Stage Release Artifacts
         id: stage
+        env:
+          RELEASE_TAG: ${{ steps.tag_step.outputs.release_tag }}
+          IS_SIGNED: ${{ steps.build_sign.outputs.is_signed }}
+          SIGNING_CERT_SHA256: ${{ steps.build_sign.outputs.signing_cert_sha256 }}
         run: |
+          set -euo pipefail
           STAGE_DIR="release-artifacts"
           mkdir -p "$STAGE_DIR"
 
@@ -136,7 +150,7 @@ jobs:
             SUFFIX="-unsigned"
           fi
 
-          # GitHub Flavor (Direct storage / Sideload with optional Sentry crash reporting)
+          # GitHub Flavor (Direct storage / Sideload with opt-in Sentry crash reporting)
           GITHUB_SRC=$(ls app/build/outputs/apk/github/release/*.apk | head -n 1)
           cp "$GITHUB_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-github${SUFFIX}.apk"
 
@@ -148,56 +162,120 @@ jobs:
           AAB_SRC=$(ls app/build/outputs/bundle/playRelease/*.aab | head -n 1)
           cp "$AAB_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-play${SUFFIX}.aab"
 
+          if [ "$IS_SIGNED" = "true" ] && [ -n "${SIGNING_CERT_SHA256:-}" ]; then
+            {
+              echo "SHA-256: $SIGNING_CERT_SHA256"
+              echo "SHA-256 (no colons): $(echo "$SIGNING_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+            } > "$STAGE_DIR/signing-cert-sha256.txt"
+          fi
+
           cd "$STAGE_DIR"
           sha256sum * > checksums-sha256.txt
           echo "Staged files:"
           ls -la
 
       - name: Upload Release Artifacts to Workflow
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: BooxCover-${{ env.RELEASE_TAG }}-release
+          name: BooxCover-${{ steps.tag_step.outputs.release_tag }}-release
           path: release-artifacts/
           retention-days: 30
 
+  publish:
+    name: Attest, Sign Checksums & Publish Release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download staged release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: BooxCover-${{ needs.build.outputs.release_tag }}-release
+          path: release-artifacts
+
+      - name: Generate SLSA build provenance attestations
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3.0.0
+        with:
+          subject-path: |
+            release-artifacts/*.apk
+            release-artifacts/*.aab
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+
+      - name: Sign checksums-sha256.txt with Sigstore keyless Cosign
+        run: |
+          set -euo pipefail
+          cosign sign-blob --yes \
+            --bundle release-artifacts/checksums-sha256.txt.sigstore.json \
+            release-artifacts/checksums-sha256.txt
+
       - name: Determine Pre-release Status
         id: prerelease_check
+        env:
+          RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
         run: |
           IS_PRE="false"
-          if [ "${{ github.event.inputs.is_prerelease }}" = "true" ]; then
-            IS_PRE="true"
-          elif [[ "${RELEASE_TAG}" == *"-alpha"* ]] || [[ "${RELEASE_TAG}" == *"-beta"* ]] || [[ "${RELEASE_TAG}" == *"-rc"* ]]; then
+          if [[ "${RELEASE_TAG}" == *"-alpha"* ]] || [[ "${RELEASE_TAG}" == *"-beta"* ]] || [[ "${RELEASE_TAG}" == *"-rc"* ]]; then
             IS_PRE="true"
           fi
-          echo "IS_PRERELEASE=$IS_PRE" >> $GITHUB_ENV
+          echo "is_prerelease=$IS_PRE" >> "$GITHUB_OUTPUT"
           echo "Pre-release status: $IS_PRE"
 
+      - name: Prepare Release Notes Verification Footer
+        id: release_notes
+        env:
+          IS_SIGNED: ${{ needs.build.outputs.is_signed }}
+          SIGNING_CERT_SHA256: ${{ needs.build.outputs.signing_cert_sha256 }}
+        run: |
+          {
+            echo "### Verification"
+            if [ "$IS_SIGNED" = "true" ] && [ -n "${SIGNING_CERT_SHA256:-}" ]; then
+              echo "- **APK Signing Certificate SHA-256:** \`${SIGNING_CERT_SHA256}\` (also published in \`signing-cert-sha256.txt\`)"
+            else
+              echo "- **Signing Status:** Unsigned build"
+            fi
+            echo "- **Checksums:** Verify \`checksums-sha256.txt\` with \`checksums-sha256.txt.sigstore.json\` (Cosign) and SLSA provenance with \`gh attestation verify\`."
+          } > release-notes-header.md
+
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          name: BooxCover ${{ env.RELEASE_TAG }}
+          tag_name: ${{ needs.build.outputs.release_tag }}
+          name: BooxCover ${{ needs.build.outputs.release_tag }}
+          body_path: release-notes-header.md
           files: release-artifacts/*
           generate_release_notes: true
-          draft: ${{ github.event.inputs.draft == 'true' }}
-          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
+          draft: false
+          prerelease: ${{ steps.prerelease_check.outputs.is_prerelease == 'true' }}
 
       - name: Report Release Summary
         env:
-          HAS_SENTRY_DSN: ${{ secrets.SENTRY_DSN != '' }}
+          RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
+          IS_SIGNED: ${{ needs.build.outputs.is_signed }}
+          SIGNING_CERT_SHA256: ${{ needs.build.outputs.signing_cert_sha256 }}
+          HAS_SENTRY_DSN: ${{ needs.build.outputs.has_sentry_dsn }}
+          IS_PRERELEASE: ${{ steps.prerelease_check.outputs.is_prerelease }}
         run: |
-          echo "### 🚀 Release Published: BooxCover \`${RELEASE_TAG}\`" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Signing Status:** ${{ env.IS_SIGNED == 'true' && '🔒 Cryptographically Signed' || '⚠️ Unsigned (Configure Secrets for automatic signing)' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Crash Reporting (Sentry DSN):** ${{ env.HAS_SENTRY_DSN == 'true' && 'Configured' || 'Not configured' }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **Pre-release:** ${{ env.IS_PRERELEASE == 'true' && 'Yes' || 'No' }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "#### Packaged Assets" >> $GITHUB_STEP_SUMMARY
-          echo "| File | Type | Target / Distribution | Size | SHA-256 |" >> $GITHUB_STEP_SUMMARY
-          echo "|---|---|---|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "### Release Published: BooxCover \`${RELEASE_TAG}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Signing Status:** $([ "$IS_SIGNED" = "true" ] && echo 'Cryptographically Signed' || echo 'Unsigned (Configure Secrets for automatic signing)')" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$IS_SIGNED" = "true" ] && [ -n "${SIGNING_CERT_SHA256:-}" ]; then
+            echo "- **Signing Certificate SHA-256:** \`${SIGNING_CERT_SHA256}\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "- **Provenance & Checksum Signature:** SLSA build provenance attested + \`checksums-sha256.txt.sigstore.json\` (Sigstore Cosign)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Crash Reporting (Sentry DSN):** $([ "$HAS_SENTRY_DSN" = "true" ] && echo 'Configured (Opt-in)' || echo 'Not configured')" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Pre-release:** $([ "$IS_PRERELEASE" = "true" ] && echo 'Yes' || echo 'No')" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "#### Packaged Assets" >> "$GITHUB_STEP_SUMMARY"
+          echo "| File | Type | Target / Distribution | Size | SHA-256 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
           for f in release-artifacts/*; do
             filename=$(basename "$f")
-            if [ "$filename" != "checksums-sha256.txt" ]; then
+            if [ "$filename" != "checksums-sha256.txt" ] && [ "$filename" != "checksums-sha256.txt.sigstore.json" ] && [ "$filename" != "signing-cert-sha256.txt" ]; then
               filesize=$(ls -lh "$f" | awk '{print $5}')
               hash=$(sha256sum "$f" | awk '{print $1}')
               ftype="APK"
@@ -209,11 +287,11 @@ jobs:
                 ftype="APK"
                 target="Google Play / SAF compliant"
               fi
-              echo "| \`$filename\` | $ftype | $target | $filesize | \`$hash\` |" >> $GITHUB_STEP_SUMMARY
+              echo "| \`$filename\` | $ftype | $target | $filesize | \`$hash\` |" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "#### Checksums" >> $GITHUB_STEP_SUMMARY
-          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
-          cat release-artifacts/checksums-sha256.txt >> $GITHUB_STEP_SUMMARY
-          echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "#### Checksums" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"
+          cat release-artifacts/checksums-sha256.txt >> "$GITHUB_STEP_SUMMARY"
+          echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"

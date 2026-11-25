@@ -23,6 +23,7 @@ import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.hardware.DeviceProfileResolver
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.service.BooxOptimizationLauncher
+import com.booxcover.app.service.ExternalSyncRateLimiter
 import com.booxcover.app.service.QuickSyncTileService
 import com.booxcover.app.service.SyncTrampolineActivity
 import com.booxcover.app.storage.StorageAccessor
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_OPEN_SETTINGS = "com.booxcover.app.action.OPEN_SETTINGS"
+        internal val naviBallRateLimiter = ExternalSyncRateLimiter(minIntervalMs = 2_000L)
     }
 
     internal enum class LaunchRoute { QUICK_SYNC, SETTINGS, NORMAL }
@@ -142,13 +144,18 @@ class MainActivity : ComponentActivity() {
     }
 
     internal fun resolveLaunchRoute(intent: Intent?): LaunchRoute {
+        if (intent == null) return LaunchRoute.NORMAL
         if (isSettingsIntent(intent)) return LaunchRoute.SETTINGS
-        // Boox NaviBall "Open App" starts MainActivity directly with no action and no category,
+        // Boox NaviBall "Open App" starts MainActivity directly with no action, no data, and no category,
         // whereas the App Drawer sends ACTION_MAIN + CATEGORY_LAUNCHER.
+        val isFromQsTile = runCatching {
+            intent.getBooleanExtra(QuickSyncTileService.EXTRA_FROM_QS_TILE, false)
+        }.getOrDefault(false)
         val isNaviBallLaunch =
-            intent?.action == null &&
-                intent?.categories.isNullOrEmpty() &&
-                intent?.getBooleanExtra(QuickSyncTileService.EXTRA_FROM_QS_TILE, false) != true
+            intent.action == null &&
+                intent.data == null &&
+                intent.categories.isNullOrEmpty() &&
+                !isFromQsTile
         if (!isNaviBallLaunch) return LaunchRoute.NORMAL
 
         val prefs = SyncPreferences(this)
@@ -183,11 +190,13 @@ class MainActivity : ComponentActivity() {
 
     private fun launchHeadlessNaviBallSyncAndFinish() {
         updateRecentsExclusion(true)
-        val syncIntent = Intent(this, SyncTrampolineActivity::class.java).apply {
-            putExtra(SyncTrampolineActivity.EXTRA_TRIGGER_SOURCE, "NaviBall")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (naviBallRateLimiter.tryAcquire()) {
+            val syncIntent = Intent(this, SyncTrampolineActivity::class.java).apply {
+                putExtra(SyncTrampolineActivity.EXTRA_TRIGGER_SOURCE, "NaviBall")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            startActivity(syncIntent)
         }
-        startActivity(syncIntent)
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
         finish()

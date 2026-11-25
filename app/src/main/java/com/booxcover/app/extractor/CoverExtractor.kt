@@ -41,16 +41,26 @@ class CoverExtractor(
             File(book.nativeAbsolutePath).extension.lowercase(Locale.ROOT)
         }
 
-        return when (ext) {
-            "epub" -> epubExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight)
-            "pdf" -> pdfExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight, scaleMode)
-            "cbz", "zip" -> cbzExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight)
-            "mobi", "azw3", "azw" -> mobiExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight, ext)
-            else -> {
-                CoverExtractionResult.NoCoverFound(
-                    reason = "Unsupported document format: ${if (ext.isEmpty()) "None" else ".$ext"}"
-                )
+        return try {
+            when (ext) {
+                "epub" -> epubExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight)
+                "pdf" -> pdfExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight, scaleMode)
+                "cbz", "zip" -> cbzExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight)
+                "mobi", "azw3", "azw" -> mobiExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight, ext)
+                else -> {
+                    CoverExtractionResult.NoCoverFound(
+                        reason = "Unsupported document format: ${if (ext.isEmpty()) "None" else ".$ext"}"
+                    )
+                }
             }
+        } catch (_: OutOfMemoryError) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "Out of memory while extracting cover"
+            )
+        } catch (t: Throwable) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "Cover extraction aborted safely: ${t.javaClass.simpleName}"
+            )
         }
     }
 }

@@ -41,6 +41,8 @@ class LaunchersAndReceiversTest {
         context.getSharedPreferences(SyncPreferences.PREFS_NAME, Context.MODE_PRIVATE)
             .edit(commit = true) { clear() }
         prefs = SyncPreferences(context)
+        MainActivity.naviBallRateLimiter.reset()
+        SyncTrampolineActivity.syncRateLimiter.reset()
         Shadows.shadowOf(app).broadcastIntents.clear()
         Shadows.shadowOf(app).clearNextStartedActivities()
     }
@@ -104,6 +106,39 @@ class LaunchersAndReceiversTest {
 
         assertEquals(MainActivity.LaunchRoute.NORMAL, activity.resolveLaunchRoute(naviBallIntent))
         assertNull(Shadows.shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    fun mainActivity_rateLimitsNaviBallSpamAndRejectsCraftedDataIntents() {
+        prefs.isNaviBallQuickSyncEnabled = true
+
+        // Crafted intent carrying a data URI must NOT route into headless quick-sync
+        val activity = Robolectric.buildActivity(MainActivity::class.java).get()
+        val craftedIntent = Intent(context, MainActivity::class.java).apply {
+            data = android.net.Uri.parse("file:///etc/passwd")
+        }
+        assertEquals(MainActivity.LaunchRoute.NORMAL, activity.resolveLaunchRoute(craftedIntent))
+
+        // Rapid second NaviBall trigger within cooldown window is rate-limited
+        val first = Robolectric.buildActivity(MainActivity::class.java, Intent(context, MainActivity::class.java)).create()
+        try {
+            assertNotNull(Shadows.shadowOf(app).nextStartedActivity)
+        } finally {
+            first.destroy()
+        }
+        val second = Robolectric.buildActivity(MainActivity::class.java, Intent(context, MainActivity::class.java)).create()
+        try {
+            assertTrue(second.get().isFinishing)
+            assertNull("Second NaviBall launch within cooldown must be rate-limited", Shadows.shadowOf(app).nextStartedActivity)
+        } finally {
+            second.destroy()
+        }
+
+        // SyncTrampolineActivity trigger source allowlist
+        assertEquals("NaviBall", SyncTrampolineActivity.sanitizeTriggerSource("NaviBall"))
+        assertEquals("Quick Settings Tile", SyncTrampolineActivity.sanitizeTriggerSource("Quick Settings Tile"))
+        assertEquals("Quick Settings Tile", SyncTrampolineActivity.sanitizeTriggerSource("UntrustedAppInjectedSource"))
+        assertEquals("Quick Settings Tile", SyncTrampolineActivity.sanitizeTriggerSource(null))
     }
 
     @Test

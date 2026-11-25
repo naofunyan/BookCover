@@ -43,6 +43,7 @@ class DirectSyncServiceAndBootTest {
         prefs = SyncPreferences(context)
         CoverSyncService.lastProcessedUuid = null
         CoverSyncService.lastProcessedProgressSignature = null
+        BootCompletedReceiver.bootRateLimiter.reset()
         ShadowPowerManager.reset()
         Shadows.shadowOf(app).clearStartedServices()
     }
@@ -280,5 +281,9 @@ class DirectSyncServiceAndBootTest {
         assertNotNull("Expected CoverSyncService to start on boot", started)
         assertEquals(CoverSyncService::class.java.name, started.component?.className)
         assertTrue(started.getBooleanExtra("extra_from_boot", false))
+
+        // 6. Immediate duplicate QUICKBOOT_POWERON spam is rate-limited
+        receiver.onReceive(context, Intent("com.htc.intent.action.QUICKBOOT_POWERON"))
+        assertNull("Rapid duplicate boot broadcast must be rate-limited", shadowApp.nextStartedService)
     }
 }

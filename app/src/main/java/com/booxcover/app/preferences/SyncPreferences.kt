@@ -484,7 +484,7 @@ class SyncPreferences(private val context: Context) {
         }
 
     var isCrashReportingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_CRASH_REPORTING_ENABLED, true)
+        get() = prefs.getBoolean(KEY_CRASH_REPORTING_ENABLED, false)
         set(value) {
             prefs.edit(commit = true) { putBoolean(KEY_CRASH_REPORTING_ENABLED, value) }
         }
