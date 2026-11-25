@@ -9,8 +9,7 @@ import java.io.InputStream
 data class DecodedCoverBitmap(
     val bitmap: Bitmap,
     val originalWidth: Int,
-    val originalHeight: Int,
-    val sampleSize: Int
+    val originalHeight: Int
 )
 
 data class ImageDimensions(
@@ -19,6 +18,25 @@ data class ImageDimensions(
 )
 
 object BitmapDecodeUtils {
+
+    internal const val GUARDED_MIN_COVER_WIDTH = 300
+    internal const val GUARDED_MIN_ASPECT_RATIO = 1.2f
+    internal const val GUARDED_MAX_ASPECT_RATIO = 2.0f
+
+    internal fun meetsGuardedCoverHeuristic(width: Int, height: Int): Boolean {
+        if (width < GUARDED_MIN_COVER_WIDTH || height <= 0) return false
+        val ratio = height.toFloat() / width.toFloat()
+        return ratio in GUARDED_MIN_ASPECT_RATIO..GUARDED_MAX_ASPECT_RATIO
+    }
+
+    internal fun recycleSafely(bitmap: Bitmap?) {
+        if (bitmap == null) return
+        try {
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        } catch (_: Exception) {}
+    }
 
     /**
      * Pure function to calculate a memory-safe power-of-two inSampleSize.
@@ -125,14 +143,36 @@ object BitmapDecodeUtils {
         return try {
             val transformed = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
             if (transformed !== bitmap) {
-                try {
-                    bitmap.recycle()
-                } catch (_: Exception) {}
+                recycleSafely(bitmap)
             }
             transformed
         } catch (_: Throwable) {
             bitmap
         }
+    }
+
+    private fun decodeOrientedPass(
+        openStream: () -> InputStream?,
+        sampleSize: Int,
+        preferredConfig: Bitmap.Config,
+        orientation: Int,
+        orientedWidth: Int,
+        orientedHeight: Int
+    ): DecodedCoverBitmap? {
+        val stream = openStream() ?: return null
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = preferredConfig
+        }
+        val rawBitmap = stream.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: return null
+        val bitmap = applyExifOrientation(rawBitmap, orientation)
+        return DecodedCoverBitmap(
+            bitmap = bitmap,
+            originalWidth = orientedWidth,
+            originalHeight = orientedHeight
+        )
     }
 
     /**
@@ -153,41 +193,11 @@ object BitmapDecodeUtils {
         val sampleSize = calculateInSampleSize(orientedWidth, orientedHeight, reqWidth, reqHeight)
 
         return try {
-            val stream = openStream() ?: return null
-            val options = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            val rawBitmap = stream.use {
-                BitmapFactory.decodeStream(it, null, options)
-            } ?: return null
-            val bitmap = applyExifOrientation(rawBitmap, orientation)
-
-            DecodedCoverBitmap(
-                bitmap = bitmap,
-                originalWidth = orientedWidth,
-                originalHeight = orientedHeight,
-                sampleSize = sampleSize
-            )
+            decodeOrientedPass(openStream, sampleSize, Bitmap.Config.ARGB_8888, orientation, orientedWidth, orientedHeight)
         } catch (_: OutOfMemoryError) {
             // Extreme fallback: try with 2x larger sampleSize
             try {
-                val fallbackStream = openStream() ?: return null
-                val fallbackOptions = BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize * 2
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                }
-                val rawBitmap = fallbackStream.use {
-                    BitmapFactory.decodeStream(it, null, fallbackOptions)
-                } ?: return null
-                val bitmap = applyExifOrientation(rawBitmap, orientation)
-
-                DecodedCoverBitmap(
-                    bitmap = bitmap,
-                    originalWidth = orientedWidth,
-                    originalHeight = orientedHeight,
-                    sampleSize = sampleSize * 2
-                )
+                decodeOrientedPass(openStream, sampleSize * 2, Bitmap.Config.RGB_565, orientation, orientedWidth, orientedHeight)
             } catch (_: Throwable) {
                 null
             }

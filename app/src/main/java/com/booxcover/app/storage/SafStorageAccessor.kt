@@ -38,6 +38,13 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             } catch (_: Throwable) {}
         }
 
+        private fun parseTreeDocId(treeDocId: String): Pair<String, String> {
+            val colonIdx = treeDocId.indexOf(':')
+            val volume = if (colonIdx >= 0) treeDocId.substring(0, colonIdx) else treeDocId
+            val subPath = if (colonIdx >= 0) treeDocId.substring(colonIdx + 1).trim('/') else ""
+            return volume to subPath
+        }
+
         /**
          * Formats a SAF tree document ID (e.g. "primary:Books" or "4A21-0000:Manga")
          * into a clean user-facing path label.
@@ -48,9 +55,7 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             internalFullLabel: String = "Internal Storage",
             sdCardFormatter: (String) -> String = { "SD ($it)" }
         ): String {
-            val colonIdx = treeDocId.indexOf(':')
-            val volume = if (colonIdx >= 0) treeDocId.substring(0, colonIdx) else treeDocId
-            val subPath = if (colonIdx >= 0) treeDocId.substring(colonIdx + 1).trim('/') else ""
+            val (volume, subPath) = parseTreeDocId(treeDocId)
             val volumeLabel = if (volume.equals("primary", ignoreCase = true)) {
                 if (subPath.isNotEmpty()) internalShortLabel else internalFullLabel
             } else {
@@ -82,9 +87,7 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
                 else -> nativePath
             }
 
-            val colonIdx = treeDocId.indexOf(':')
-            val treeVolume = if (colonIdx >= 0) treeDocId.substring(0, colonIdx) else treeDocId
-            val treeSubPath = if (colonIdx >= 0) treeDocId.substring(colonIdx + 1).trim('/') else ""
+            val (treeVolume, treeSubPath) = parseTreeDocId(treeDocId)
 
             val volumePrefix = if (treeVolume.equals("primary", ignoreCase = true)) {
                 "/storage/emulated/0/"
@@ -249,8 +252,16 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
      * Resolves a native path to a DocumentFile content Uri by checking all granted SAF folders.
      */
     private fun resolveDocumentFile(path: String): DocumentFile? {
-        for (folder in getGrantedFolders()) {
-            val segments = resolveRelativeSegments(path, folder.treeDocId) ?: continue
+        val matches = getGrantedFolders().mapNotNull { folder ->
+            resolveRelativeSegments(path, folder.treeDocId)?.let { segments -> folder to segments }
+        }
+        return resolveDocumentFileFromMatches(matches)
+    }
+
+    private fun resolveDocumentFileFromMatches(
+        matchingFolders: List<Pair<SafGrantedFolder, List<String>>>
+    ): DocumentFile? {
+        for ((folder, segments) in matchingFolders) {
             var current: DocumentFile = DocumentFile.fromTreeUri(context, folder.uri) ?: continue
             var matched = true
             for (segment in segments) {
@@ -345,7 +356,7 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             )
         }
 
-        val docFile = resolveDocumentFile(path)
+        val docFile = resolveDocumentFileFromMatches(matchingFolders)
         if (docFile == null || !docFile.exists()) {
             val expectedSegs = matchingFolders.first().second.joinToString("/")
             return FileProbeResult(

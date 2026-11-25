@@ -30,7 +30,8 @@ import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.storage.SafGrantedFolder
 import com.booxcover.app.ui.UiTestTags
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.GoogleSansFlex
+import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkDarkGray
 import com.booxcover.app.ui.theme.EinkLightGray
@@ -58,7 +59,6 @@ internal fun OnboardingStageAccess(
             }
             Box(modifier = Modifier.weight(1.05f)) {
                 AccessActionColumn(
-                    isTwoColumn = true,
                     isPlayFlavor = isPlayFlavor,
                     hasStoragePermission = hasStoragePermission,
                     grantedFolders = grantedFolders,
@@ -75,7 +75,6 @@ internal fun OnboardingStageAccess(
         ) {
             BookToLockscreenDiagram()
             AccessActionColumn(
-                isTwoColumn = false,
                 isPlayFlavor = isPlayFlavor,
                 hasStoragePermission = hasStoragePermission,
                 grantedFolders = grantedFolders,
@@ -89,7 +88,7 @@ internal fun OnboardingStageAccess(
 
 @Composable
 private fun BookToLockscreenDiagram() {
-    TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+    BrutalistShadowBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -110,7 +109,6 @@ private fun BookToLockscreenDiagram() {
 
 @Composable
 private fun AccessActionColumn(
-    isTwoColumn: Boolean,
     isPlayFlavor: Boolean,
     hasStoragePermission: Boolean,
     grantedFolders: List<SafGrantedFolder>,
@@ -126,42 +124,40 @@ private fun AccessActionColumn(
             onContinueStep2 = onContinueStep2
         )
     } else {
-        val textAlign = if (isTwoColumn) TextAlign.Start else TextAlign.Center
-        val horizontalAlign = if (isTwoColumn) Alignment.Start else Alignment.CenterHorizontally
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = horizontalAlign
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = stringResource(R.string.onboarding_step1_github_eyebrow),
                 color = EinkDarkGray,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 letterSpacing = 1.2.sp,
-                textAlign = textAlign,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
 
             Text(
                 text = stringResource(R.string.onboarding_step1_github_title),
                 color = EinkBlack,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 23.sp,
                 lineHeight = 28.sp,
-                textAlign = textAlign,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
 
             Text(
                 text = stringResource(R.string.onboarding_step1_github_body, ScreensaverWriter.DISPLAY_RELATIVE_PATH),
                 color = EinkDarkGray,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontSize = 16.sp,
                 lineHeight = 23.sp,
-                textAlign = textAlign,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -169,13 +165,12 @@ private fun AccessActionColumn(
                 TactilePrimaryButton(
                     text = stringResource(R.string.onboarding_continue_step2_cta),
                     onClick = onContinueStep2,
-                    modifier = Modifier.testTag(UiTestTags.ONBOARDING_CONTINUE_STEP2),
                     trailingIconRes = R.drawable.ic_arrow_forward,
                     inverted = false
                 )
             } else {
                 TactilePrimaryButton(
-                    text = stringResource(R.string.onboarding_step1_github_cta),
+                    text = stringResource(R.string.banner_perm_direct_cta),
                     onClick = onRequestPermission,
                     modifier = Modifier.testTag(UiTestTags.ONBOARDING_GITHUB_PERMISSION_CTA),
                     trailingIconRes = R.drawable.ic_arrow_forward,
@@ -200,7 +195,7 @@ private fun PlayAccessActionColumn(
         Text(
             text = stringResource(R.string.onboarding_step1_play_eyebrow),
             color = EinkDarkGray,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
             letterSpacing = 1.2.sp
@@ -209,7 +204,7 @@ private fun PlayAccessActionColumn(
         Text(
             text = stringResource(R.string.onboarding_step1_play_title),
             color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 23.sp,
             lineHeight = 28.sp
@@ -218,13 +213,13 @@ private fun PlayAccessActionColumn(
         Text(
             text = stringResource(R.string.onboarding_step1_play_body, ScreensaverWriter.DISPLAY_RELATIVE_PATH),
             color = EinkDarkGray,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontSize = 16.sp,
             lineHeight = 23.sp
         )
 
         if (grantedFolders.isNotEmpty()) {
-            TactileBox(
+            BrutalistShadowBox(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(UiTestTags.ONBOARDING_PLAY_FOLDERS_CARD),
@@ -247,7 +242,7 @@ private fun PlayAccessActionColumn(
                         Text(
                             text = stringResource(R.string.onboarding_granted_folders_header, grantedFolders.size),
                             color = EinkBlack,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             letterSpacing = 0.6.sp
@@ -255,7 +250,7 @@ private fun PlayAccessActionColumn(
                         Text(
                             text = stringResource(R.string.onboarding_read_only_tag),
                             color = EinkDarkGray,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
                         )
@@ -284,7 +279,7 @@ private fun PlayAccessActionColumn(
                                 Text(
                                     text = folder.displayLabel,
                                     color = EinkBlack,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     maxLines = 1,
@@ -302,7 +297,7 @@ private fun PlayAccessActionColumn(
                                 Text(
                                     text = stringResource(R.string.common_remove),
                                     color = EinkBlack,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp
                                 )
@@ -324,12 +319,11 @@ private fun PlayAccessActionColumn(
             TactilePrimaryButton(
                 text = stringResource(R.string.onboarding_continue_step2_cta),
                 onClick = onContinueStep2,
-                modifier = Modifier.testTag(UiTestTags.ONBOARDING_CONTINUE_STEP2),
                 trailingIconRes = R.drawable.ic_arrow_forward,
                 inverted = false
             )
         } else {
-            TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+            BrutalistShadowBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -350,7 +344,7 @@ private fun PlayAccessActionColumn(
                             Text(
                                 text = stringResource(R.string.onboarding_step1_play_allowed_title),
                                 color = EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
+                                fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 letterSpacing = 0.6.sp,
@@ -364,7 +358,7 @@ private fun PlayAccessActionColumn(
                                 Text(
                                     text = stringResource(R.string.onboarding_step1_play_allowed_badge),
                                     color = EinkWhite,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp,
                                     letterSpacing = 0.8.sp
@@ -374,7 +368,7 @@ private fun PlayAccessActionColumn(
                         Text(
                             text = stringResource(R.string.onboarding_step1_play_allowed_list),
                             color = EinkDarkGray,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontSize = 14.sp,
                             lineHeight = 20.sp
                         )
@@ -397,7 +391,7 @@ private fun PlayAccessActionColumn(
                             Text(
                                 text = stringResource(R.string.onboarding_step1_play_download_title),
                                 color = EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
+                                fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 letterSpacing = 0.6.sp,
@@ -412,7 +406,7 @@ private fun PlayAccessActionColumn(
                                 Text(
                                     text = stringResource(R.string.onboarding_step1_play_download_badge),
                                     color = EinkBlack,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp,
                                     letterSpacing = 0.8.sp
@@ -422,7 +416,7 @@ private fun PlayAccessActionColumn(
                         Text(
                             text = stringResource(R.string.onboarding_step1_play_download_body),
                             color = EinkDarkGray,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontSize = 14.sp,
                             lineHeight = 20.sp
                         )
@@ -433,7 +427,6 @@ private fun PlayAccessActionColumn(
             TactilePrimaryButton(
                 text = stringResource(R.string.onboarding_select_book_folder_cta),
                 onClick = onRequestPermission,
-                modifier = Modifier.testTag(UiTestTags.ONBOARDING_PLAY_SELECT_FOLDER_CTA),
                 trailingIconRes = R.drawable.ic_arrow_forward,
                 inverted = false
             )

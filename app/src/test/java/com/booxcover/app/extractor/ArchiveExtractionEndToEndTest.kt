@@ -400,7 +400,7 @@ class ArchiveExtractionEndToEndTest {
     }
 
     @Test
-    fun `CoverExtractor rejects deferred MOBI and unsupported extensions with clear fallback reason`() {
+    fun `CoverExtractor routes MOBI to MobiCoverExtractor and rejects unsupported extensions with clear fallback reason`() {
         val extractor = CoverExtractor(
             epubExtractor = EpubCoverExtractor(DomOpfXmlParser())
         )
@@ -412,7 +412,7 @@ class ArchiveExtractionEndToEndTest {
                 uuid = "u1",
                 title = "Kindle Book",
                 authors = "Author",
-                nativeAbsolutePath = "/sdcard/Books/sample.mobi",
+                nativeAbsolutePath = "/sdcard/Books/missing.mobi",
                 lastAccessMillis = 1L,
                 extension = "mobi",
                 querySyntaxUsed = "test"
@@ -421,7 +421,7 @@ class ArchiveExtractionEndToEndTest {
             reqHeight = 1680
         )
         assertTrue(mobi is CoverExtractionResult.NoCoverFound)
-        assertTrue((mobi as CoverExtractionResult.NoCoverFound).reason.contains("MOBI / AZW3"))
+        assertTrue((mobi as CoverExtractionResult.NoCoverFound).reason.contains("MOBI/AZW3"))
 
         val txt = extractor.extractCover(
             storageAccessor = accessor,

@@ -31,6 +31,7 @@
     <string name="common_size_kb">%1$d KB</string>
     <string name="common_dimensions_px">%1$d × %2$d px</string>
     <string name="common_dpi">%1$d DPI</string>
+    <string name="common_dash_pair">%1$s - %2$s</string>
 
     <!-- Language Options -->
     <string name="language_system_name">System Default</string>
@@ -48,7 +49,6 @@
     <string name="power_switch_a11y">%1$s. Double tap to toggle.</string>
 
     <!-- Cover Screen -->
-    <string name="cover_cta_app_off">BOOXCOVER IS OFF</string>
     <string name="cover_cta_saving">SAVING SCREENSAVER…</string>
     <string name="cover_cta_applied">APPLIED TO SCREENSAVER</string>
     <string name="cover_cta_save_apply">SAVE &amp; APPLY TO SCREENSAVER</string>
@@ -89,6 +89,8 @@
     <string name="framing_scale_label">SCALING</string>
     <string name="framing_scale_fit">FIT COVER</string>
     <string name="framing_scale_fill">FILL SCREEN</string>
+    <string name="framing_scale_stretch">STRETCH</string>
+    <string name="framing_scale_framed">FRAMED</string>
     <string name="framing_margin_label_typo">BACKGROUND COLOR</string>
     <string name="framing_margin_label_cover">MARGIN COLOR</string>
     <string name="framing_margin_white">WHITE</string>
@@ -105,6 +107,11 @@
     <!-- Cover Preview Pane -->
     <string name="preview_fullscreen_title">FULLSCREEN PREVIEW</string>
     <string name="preview_fullscreen_cd">Fullscreen preview</string>
+    <string name="preview_rotate_right_cd">Rotate cover 90 degrees clockwise</string>
+    <string name="preview_rotation_label">ROTATION</string>
+    <string name="preview_rotate_left">ROTATE LEFT</string>
+    <string name="preview_rotate_right">ROTATE RIGHT</string>
+    <string name="preview_rotation_degrees">%1$d°</string>
     <string name="preview_rendering_canvas">UPDATING PREVIEW…</string>
     <string name="preview_image_cd">Screensaver preview</string>
     <string name="preview_empty_permission">ALLOW STORAGE ACCESS\nTO PREVIEW COVER</string>
@@ -141,7 +148,6 @@
     <string name="progress_style_active_badge">ACTIVE</string>
     <string name="progress_style_index_badge">#%1$d</string>
     <string name="progress_style_modal_hint">TAP ANY STYLE TO APPLY</string>
-    <string name="progress_position_label">POSITION</string>
     <string name="progress_style_edge_bar_name">EDGE BAR</string>
     <string name="progress_style_edge_bar_desc">Thin progress line along the screen edge</string>
     <string name="progress_style_corner_pill_name">CORNER BADGE</string>
@@ -150,10 +156,6 @@
     <string name="progress_style_footer_desc">High-contrast strip with bar and text</string>
     <string name="progress_style_bookmark_name">BOOKMARK</string>
     <string name="progress_style_bookmark_desc">Vertical progress ribbon pinned to the edge</string>
-    <string name="progress_pos_top">TOP</string>
-    <string name="progress_pos_bottom">BOTTOM</string>
-    <string name="progress_pos_left">LEFT</string>
-    <string name="progress_pos_right">RIGHT</string>
     <string name="progress_pos_top_left">TOP LEFT</string>
     <string name="progress_pos_top_right">TOP RIGHT</string>
     <string name="progress_pos_mid_left">MID LEFT</string>
@@ -166,14 +168,12 @@
     <string name="onboarding_setup_fdroid">F-DROID SETUP GUIDE</string>
     <string name="onboarding_setup_play">PLAY STORE SETUP GUIDE</string>
     <string name="onboarding_skip">SKIP</string>
-    <string name="onboarding_language_dialog_title">LANGUAGE</string>
     <string name="onboarding_step1_tab">1 - ACCESS</string>
     <string name="onboarding_step2_tab">2 - LINK BOOX</string>
     <string name="onboarding_step3_tab">3 - SYNC</string>
     <string name="onboarding_step1_github_eyebrow">STEP 1 - STORAGE ACCESS</string>
     <string name="onboarding_step1_github_title">READ COVERS FROM YOUR LIBRARY</string>
     <string name="onboarding_step1_github_body">Allow All Files access so BooxCover can read your open\nNeoReader book and save %1$s.</string>
-    <string name="onboarding_step1_github_cta">ALLOW ALL FILES ACCESS</string>
     <string name="onboarding_step1_play_eyebrow">STEP 1 - BOOK FOLDERS</string>
     <string name="onboarding_step1_play_title">CHOOSE WHERE YOUR BOOKS AND DOCUMENTS LIVE</string>
     <string name="onboarding_step1_play_body">To protect your privacy, Android asks you to choose the folders where you keep your books and documents. Covers are saved automatically to %1$s.</string>
@@ -192,10 +192,7 @@
     <string name="onboarding_creating_subtitle">Saving %1$s</string>
     <string name="onboarding_create_error_title">COULD NOT CREATE COVER.PNG</string>
     <string name="onboarding_retry_create_cta">RETRY CREATING COVER.PNG</string>
-    <string name="onboarding_conflict_error_title">OLD COVER.PNG FOUND</string>
     <string name="onboarding_conflict_error_body">An earlier install (such as the GitHub build) left a cover.png in Pictures/. Tap below and pick cover.png so BooxCover can replace it.</string>
-    <string name="onboarding_clear_conflict_cta">SELECT &amp; REPLACE COVER.PNG -></string>
-    <string name="onboarding_wait_creating_cta">CREATING COVER.PNG…</string>
     <string name="onboarding_need_step1_notice">Allow storage access in Step 1 first so BooxCover can create cover.png.</string>
     <string name="onboarding_go_step1_cta">GO TO STEP 1</string>
     <string name="onboarding_step2_eyebrow">STEP 2 - LINK BOOX</string>
@@ -209,7 +206,6 @@
     <string name="onboarding_already_selected_cta">ALREADY APPLIED COVER.PNG</string>
     <string name="onboarding_continue_step3_cta">CONTINUE TO STEP 3</string>
     <string name="onboarding_ready_badge">READY</string>
-    <string name="onboarding_cover_ready_line">%1$s - %2$s</string>
     <string name="onboarding_synced_book_subtitle">Synced book cover</string>
     <string name="onboarding_wallpaper_detected_title">WALLPAPER UPDATED</string>
     <string name="onboarding_wallpaper_detected_body">All set - you\'re ready for the next step.</string>
@@ -218,26 +214,23 @@
     <string name="onboarding_step3_eyebrow">STEP 3 - AUTO-SYNC &amp; BATTERY</string>
     <string name="onboarding_step3_title">KEEP YOUR COVER IN SYNC</string>
     <string name="onboarding_step3_body">Turn on auto-sync, prevent Android from pausing the app, or add 1-tap shortcuts to keep your cover up to date.</string>
-    <string name="onboarding_battery_title">BATTERY OPTIMIZATION</string>
     <string name="onboarding_battery_allowed_badge">UNRESTRICTED</string>
     <string name="onboarding_battery_recommended_badge">RECOMMENDED</string>
     <string name="onboarding_battery_body">Set battery usage to Unrestricted so Android doesn\'t put BooxCover to sleep while watching NeoReader.</string>
     <string name="onboarding_battery_cta">ALLOW</string>
-    <string name="onboarding_boox_freeze_title">BOOX APP FREEZE</string>
+    <string name="onboarding_boox_freeze_done_badge">EXCLUDED</string>
     <string name="onboarding_boox_freeze_body">In Boox App Management, select App Freeze and exclude BooxCover so BOOX doesn\'t stop background sync.</string>
     <string name="onboarding_boox_freeze_note">Note: BOOX may close the app once when you first turn off Freeze. Just reopen BooxCover to pick up where you left off.</string>
-    <string name="onboarding_naviball_title">NAVIBALL 1-TAP SYNC</string>
-    <string name="onboarding_naviball_optional_badge">OPTIONAL</string>
-    <string name="onboarding_naviball_active_badge">ACTIVE</string>
+    <string name="onboarding_boox_freeze_confirm_cta">ALREADY EXCLUDED BOOXCOVER</string>
+    <string name="onboarding_boox_freeze_open_again_cta">OPEN AGAIN</string>
     <string name="onboarding_naviball_body">Add BooxCover to NaviBall to refresh your cover in 1 tap without leaving NeoReader.</string>
     <string name="onboarding_open_naviball_cta">OPEN NAVIBALL</string>
-    <string name="onboarding_auto_sync_title">BACKGROUND AUTO-SYNC</string>
     <string name="onboarding_auto_sync_body">Automatically updates your cover whenever you open a book in NeoReader.</string>
-    <string name="onboarding_quick_tile_title">CONTROL CENTER TILE</string>
     <string name="onboarding_quick_tile_badge">OPTIONAL</string>
     <string name="onboarding_quick_tile_body">Add Sync Cover to your Control Center for 1-tap refreshes.</string>
     <string name="onboarding_add_tile_cta">ADD SYNC TILE</string>
-    <string name="onboarding_tile_added_cta">TILE ADDED</string>
+    <string name="onboarding_zoom_style_title">LANDSCAPE LOCK SCREEN</string>
+    <string name="onboarding_zoom_style_body">Open the Screensaver app from your Boox Apps screen → Zoom Style → Centred blank space so covers fill 1:1 in portrait and stay uncropped in landscape.</string>
     <string name="onboarding_back_cta">BACK</string>
     <string name="onboarding_finish_cta">FINISH SETUP</string>
 
@@ -267,6 +260,19 @@
     <string name="settings_tile_desc">Add a Sync Cover tile to your Control Center for 1-tap manual sync.</string>
     <string name="settings_tile_btn_added">TILE ADDED</string>
     <string name="settings_tile_btn_add">ADD TILE</string>
+    <string name="settings_side_buttons_title">SIDE BUTTONS</string>
+    <string name="settings_side_buttons_short_volume">VOLUME</string>
+    <string name="settings_side_buttons_short_scroll">SCROLL</string>
+    <string name="settings_side_buttons_short_tabs">TABS</string>
+    <string name="settings_side_buttons_short_rotate">ROTATE</string>
+    <string name="settings_side_buttons_opt_volume">SYSTEM VOLUME</string>
+    <string name="settings_side_buttons_opt_scroll">SCROLL PAGE</string>
+    <string name="settings_side_buttons_opt_tabs">SWITCH TABS</string>
+    <string name="settings_side_buttons_opt_rotate">ROTATE COVER</string>
+    <string name="settings_side_buttons_desc_volume">Keep default Android volume behavior while BooxCover is open.</string>
+    <string name="settings_side_buttons_desc_scroll">Jump up and down pages cleanly without swipe ghosting.</string>
+    <string name="settings_side_buttons_desc_tabs">Top opens Cover tab, bottom opens Settings tab.</string>
+    <string name="settings_side_buttons_desc_rotate">Top rotates left (-90°), bottom rotates right (+90°) on Cover &amp; Fullscreen.</string>
     <string name="settings_saf_folders_title">BOOK FOLDERS</string>
     <string name="settings_saf_folders_desc">Choose the folders where you keep your books or documents.</string>
     <string name="settings_saf_btn_add_first">ADD FOLDER</string>
@@ -290,7 +296,6 @@
     <string name="settings_diag_reader_loaded">BOOK OPENED</string>
     <string name="settings_diag_reader_none">NO BOOK OPEN</string>
     <string name="settings_diag_reader_error">READ ERROR</string>
-    <string name="settings_diag_reader_checking">CHECKING…</string>
     <string name="settings_cat_help_about">HELP, UPDATES &amp; ABOUT</string>
     <string name="settings_dist_play">PLAY STORE BUILD</string>
     <string name="settings_dist_other">%1$s BUILD</string>
@@ -302,7 +307,7 @@
     <string name="settings_updates_github_uptodate">UP TO DATE (V%1$s)</string>
     <string name="settings_updates_github_available">UPDATE AVAILABLE - %1$s</string>
     <string name="settings_updates_github_error">CHECK FAILED - %1$s</string>
-    <string name="settings_btn_check_update">CHECK FOR UPDATES</string>
+    <string name="settings_btn_check_update">UPDATES</string>
     <string name="settings_crash_reporting_title">SHARE CRASH LOGS</string>
     <string name="settings_crash_reporting_desc_on">Shares anonymous crash logs with the developer to help fix bugs. Never includes your personal data.</string>
     <string name="settings_crash_reporting_desc_off">Off. No crash logs leave your device.</string>
@@ -317,7 +322,6 @@
     <string name="settings_license_source">Source</string>
     <string name="settings_license_website">Website</string>
     <string name="settings_license_view">View license</string>
-    <string name="settings_license_author_version">%1$s - %2$s</string>
     <string name="settings_license_summary_activity_compose">Jetpack Compose integration for Android activities, back navigation, and result launchers.</string>
     <string name="settings_license_summary_google_sans_flex">Variable geometric sans-serif typeface by Google used across BooxCover\'s E-Ink UI and rendered covers.</string>
     <string name="settings_license_summary_core_ktx">Kotlin extensions for core Android APIs, SharedPreferences, and URI utilities.</string>
@@ -364,9 +368,11 @@
     <string name="faq_q1">WHY DOES AUTO-SYNC STOP AFTER SLEEP?</string>
     <string name="faq_a1">BOOX freezes background apps by default. Open BOOX App Freeze in Settings and exclude BooxCover.</string>
     <string name="faq_q2">WHICH FILE FORMATS ARE SUPPORTED?</string>
-    <string name="faq_a2">BooxCover extracts embedded covers from EPUB, PDF, and CBZ files. Other NeoReader formats such as MOBI, AZW3, FB2, and CBR are also detected and shown using your Typographic or Custom Image cover.</string>
+    <string name="faq_a2">BooxCover extracts embedded covers from EPUB, PDF, MOBI, AZW3, and CBZ files. Other NeoReader formats such as FB2 and CBR are also detected and shown using your Typographic or Custom Image cover.</string>
     <string name="faq_q3">WHAT IF A BOOK HAS NO COVER?</string>
     <string name="faq_a3">BooxCover creates a clean typographic title card, or shows your custom fallback image instead.</string>
+    <string name="faq_q4">WHY IS MY COVER CROPPED WHEN LOCKING IN LANDSCAPE?</string>
+    <string name="faq_a4">BOOX Image Screensaver follows your screen orientation. Open the Screensaver app from your Boox Apps screen → Zoom Style → Centred blank space so covers fill 1:1 in portrait and stay uncropped in landscape.</string>
     <string name="feedback_google_form">GOOGLE FORM</string>
     <string name="feedback_device_info_header">DEVICE INFO FOR GOOGLE FORM</string>
     <string name="feedback_toast_copied_for_form">Device info copied - paste it into the form</string>
@@ -399,12 +405,13 @@
     <string name="toast_crash_reporting_disabled">Crash log sharing turned off</string>
     <string name="sync_toast_mode_fit">Fit Cover</string>
     <string name="sync_toast_mode_fill">Fill</string>
+    <string name="sync_toast_mode_stretch">Stretch</string>
+    <string name="sync_toast_mode_framed">Framed</string>
     <string name="sync_toast_pos_top">Top</string>
     <string name="sync_toast_pos_left">Left</string>
     <string name="sync_toast_pos_bottom">Bottom</string>
     <string name="sync_toast_pos_right">Right</string>
     <string name="sync_toast_pos_center">Center</string>
-    <string name="sync_toast_mode_pos_format">%1$s - %2$s</string>
     <string name="toast_screensaver_saved">Screensaver saved (%1$s)</string>
     <string name="toast_save_failed">Couldn\'t save screensaver: %1$s</string>
     <string name="toast_select_cover_png">Choose cover.png inside Pictures/</string>
@@ -418,13 +425,8 @@
     <string name="toast_update_check_failed">Couldn\'t check for updates: %1$s</string>
     <string name="toast_cannot_open_browser">Couldn\'t open browser: %1$s</string>
     <string name="toast_cannot_open_email">No email app installed on this device</string>
-    <plurals name="toast_legacy_ui_tap_remaining">
-        <item quantity="one">Tap %1$d more time for Diagnostics</item>
-        <item quantity="other">Tap %1$d more times for Diagnostics</item>
-    </plurals>
     <string name="starter_error_create_failed">Couldn\'t create cover.png</string>
     <string name="error_cover_not_owner">An earlier install created \'cover.png\' in Pictures/, so BooxCover can\'t overwrite it.</string>
-    <string name="error_pipeline_cover_not_owner">An earlier install created \'cover.png\' in Pictures/, so BooxCover can\'t overwrite it.</string>
 
     <!-- Quick Settings Tile & Trampoline & Launchers -->
     <string name="qs_tile_off_label">BooxCover Off</string>
@@ -542,6 +544,10 @@
     <string name="legacy_toast_copied_phase0">Phase 0 report copied to clipboard</string>
     <string name="legacy_card5_title">5. Resource &amp; Battery Monitor</string>
     <string name="legacy_card5_desc">Tracks memory, CPU, storage, and sync activity from unplug to recharge (1 cycle = 1 report).</string>
+    <string name="legacy_btn_monitoring_on">MONITORING: ON (TAP TO TURN OFF)</string>
+    <string name="legacy_btn_monitoring_off">MONITORING: OFF (TAP TO TURN ON)</string>
+    <string name="legacy_monitor_off_hint">Battery &amp; Resource Monitor is OFF (zero background PSS/CPU/disk overhead). Tap MONITORING above to enable.</string>
+    <string name="legacy_monitor_loading">Loading live telemetry…</string>
     <string name="legacy_live_snapshot_title">Live System &amp; Process Snapshot</string>
     <string name="legacy_current_session_title">Current Unplugged Session</string>
     <string name="legacy_current_session_plugged">Device is plugged in.\nUnplug the charger to start tracking a new cycle.</string>

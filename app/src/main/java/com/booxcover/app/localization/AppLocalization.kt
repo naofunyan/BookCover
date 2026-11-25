@@ -43,8 +43,7 @@ object AppLocalization {
     )
 
     fun optionForCode(code: String): AppLanguageOption {
-        val normalized = code.uppercase(Locale.US)
-        return languages.firstOrNull { it.code.equals(normalized, ignoreCase = true) }
+        return languages.firstOrNull { it.code.equals(code, ignoreCase = true) }
             ?: languages.first()
     }
 

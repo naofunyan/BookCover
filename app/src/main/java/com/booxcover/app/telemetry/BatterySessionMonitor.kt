@@ -76,7 +76,6 @@ data class LiveResourceSnapshot(
     val processCpuMs: Long,
     val cacheSizeKb: Long,
     val filesSizeKb: Long,
-    val thermalStatus: Int = -1,
     val thermalStatusLabel: String = "N/A"
 )
 
@@ -309,7 +308,6 @@ object BatterySessionMonitor {
             processCpuMs = processCpuMs,
             cacheSizeKb = cacheKb,
             filesSizeKb = filesKb,
-            thermalStatus = thermalStatus,
             thermalStatusLabel = thermalLabel
         )
     }

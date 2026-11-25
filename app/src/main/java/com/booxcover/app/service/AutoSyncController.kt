@@ -8,12 +8,6 @@ package com.booxcover.app.service
 interface AutoSyncController {
 
     /**
-     * Whether background auto-sync is supported in this build flavor
-     * (Foreground Service on 'github'/'fdroid', JobScheduler TriggerContentUri on 'play').
-     */
-    val isSupported: Boolean
-
-    /**
      * Whether starting background auto-sync displays an ongoing notification and therefore
      * requires POST_NOTIFICATIONS on Android 13+.
      */

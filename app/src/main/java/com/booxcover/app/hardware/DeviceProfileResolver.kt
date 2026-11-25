@@ -6,6 +6,8 @@ import android.hardware.display.DisplayManager
 import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Display
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.WindowManager
 import com.booxcover.app.R
 import com.booxcover.app.localization.AppLocalization
@@ -33,7 +35,8 @@ data class DeviceProfile(
     val ramLabel: String = "",
     val densityDpi: Int = 0,
     val densityBucket: String = "",
-    val isColorEink: Boolean = false
+    val isColorEink: Boolean = false,
+    val hasSideButtons: Boolean = false
 )
 
 data class NormalizedDimensions(
@@ -50,10 +53,79 @@ object DeviceProfileResolver {
     @Volatile private var ramInfoLoaded = false
     @Volatile private var cachedDetectedRamKb: Long? = null
     @Volatile private var cachedIsColorEink: Boolean? = null
+    @Volatile private var cachedHasSideButtons: Boolean? = null
     @Volatile private var lastPersistedPanelDims: Pair<Int, Int>? = null
 
     private val MEM_TOTAL_REGEX = Regex("""MemTotal:\s*(\d+)\s*kB""", RegexOption.IGNORE_CASE)
     private val COLOR_NOTE_AIR_REGEX = Regex("""note\s*air\s*\d*\s*c\b""")
+    private val KNOWN_TWO_SIDE_BUTTON_BOOX_REGEX = Regex(
+        """\b(go\s*color\s*7|go\s*7|gocolor7|go7|page|leaf\s*\d*c?|palma\s*\d*|kant\s*\d*)\b"""
+    )
+    private val KNOWN_NO_DUAL_SIDE_BUTTON_BOOX_REGEX = Regex(
+        """\b(go\s*6|go6|go\s*10\.?3|go103|poke\s*\d*|note\s*air|note\s*max|note\s*x|note\s*\d|nova|tab\s*mini|tab\s*ultra|tab\s*x|max\s*lumi|mira)\b"""
+    )
+    private val PALMA_PHONE_MODEL_REGEX = Regex(
+        """\b(palma\w*|kant\w*|p6\s*pro|picco\w*)\b"""
+    )
+
+    /**
+     * Returns `true` if this device supports BooxCover's landscape orientation & 2-column layout.
+     *
+     * Tablet-proportioned E-Ink readers (6.0" Go 6 / Poke 5 and up: Go Color 7, Page, Tab Mini C,
+     * Note Air, Tab X) support landscape. Narrow phone-form-factor e-readers (Palma / Palma 2 /
+     * Palma 2 Pro / Kant / Picco, tall >= 1.75:1 aspect panels, or < 480dp shortest width) are
+     * restricted to Portrait only.
+     */
+    fun supportsLandscapeLayout(context: Context): Boolean {
+        val (rawWidth, rawHeight) = extractRawDimensions(context, allowCachedPrefsLookup = false)
+        val smallestWidthDp = try {
+            val config = context.resources.configuration
+            if (config.smallestScreenWidthDp > 0) {
+                config.smallestScreenWidthDp
+            } else {
+                min(config.screenWidthDp, config.screenHeightDp).coerceAtLeast(0)
+            }
+        } catch (_: Throwable) {
+            0
+        }
+        return supportsLandscapeLayout(
+            panelWidthPx = rawWidth,
+            panelHeightPx = rawHeight,
+            smallestScreenWidthDp = smallestWidthDp,
+            model = Build.MODEL,
+            device = Build.DEVICE
+        )
+    }
+
+    /**
+     * Pure hardware + viewport check determining whether landscape orientation & 2-column layout
+     * should be enabled (tablet-form E-Ink screens >= 6.0"; phone-form devices stay Portrait-only).
+     */
+    fun supportsLandscapeLayout(
+        panelWidthPx: Int,
+        panelHeightPx: Int,
+        smallestScreenWidthDp: Int,
+        model: String? = null,
+        device: String? = null
+    ): Boolean {
+        val shortPx = min(panelWidthPx, panelHeightPx).coerceAtLeast(1)
+        val longPx = max(panelWidthPx, panelHeightPx).coerceAtLeast(1)
+        val combinedName = listOfNotNull(model, device)
+            .joinToString(" ")
+            .lowercase(Locale.US)
+
+        // 1. Phone-form-factor e-readers (Palma / Palma 2 / Palma 2 Pro / Kant / P6 Pro / Picco)
+        //    and tall >= 1.75:1 phone panels (e.g. 824x1648 1:2, smartphones) stay Portrait-only.
+        if (PALMA_PHONE_MODEL_REGEX.containsMatchIn(combinedName)) return false
+        if (longPx.toFloat() / shortPx.toFloat() >= 1.75f) return false
+
+        // 2. Tablet-proportioned E-Ink panels (6.0" Go 6 / Poke 5 / Poke 4 Lite through 13.3" Tab X)
+        //    always allow landscape even if display DPI or window insets reduce reported height.
+        if (shortPx >= 750 && longPx >= 1000) return true
+
+        // 3. Universal fallback for smaller / unknown screens: >= 480dp shortest width (above phone class).
+        return smallestScreenWidthDp >= 480
+    }
 
     /**
      * Lightweight main-thread-safe profile snapshot that avoids `/proc` reads and preference writes.
@@ -62,21 +134,7 @@ object DeviceProfileResolver {
     fun resolveQuick(context: Context): DeviceProfile {
         val (rawWidth, rawHeight) = extractRawDimensions(context, allowCachedPrefsLookup = false)
         val normalized = normalizeDimensions(rawWidth, rawHeight)
-        val localized = try {
-            AppLocalization.localizedContext(context)
-        } catch (_: Throwable) {
-            context
-        }
-        val unknownSoc = try {
-            localized.getString(R.string.hardware_unknown_soc)
-        } catch (_: Throwable) {
-            "Unknown SoC"
-        }
-        val unknownRam = try {
-            localized.getString(R.string.settings_diag_ram_unknown)
-        } catch (_: Throwable) {
-            "— RAM"
-        }
+        val (unknownSoc, unknownRam) = resolveUnknownLabels(context)
         val cpuLabel = cachedDetectedCpuLabel ?: formatCpuLabel(
             socManufacturer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER else null,
             socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else null,
@@ -90,27 +148,7 @@ object DeviceProfileResolver {
         } else {
             unknownRam
         }
-        val densityDpi = resolveDensityDpi(context)
-        val densityBucket = classifyDensityBucket(densityDpi)
-        val isColorEink = cachedIsColorEink ?: detectColorEinkPanel(model = Build.MODEL, device = Build.DEVICE)
-            .also { cachedIsColorEink = it }
-
-        return DeviceProfile(
-            manufacturer = Build.MANUFACTURER,
-            model = Build.MODEL,
-            device = Build.DEVICE,
-            sdkInt = Build.VERSION.SDK_INT,
-            androidRelease = Build.VERSION.RELEASE,
-            panelWidth = normalized.panelWidth,
-            panelHeight = normalized.panelHeight,
-            aspectRatio = normalized.aspectRatio,
-            formFactorLabel = normalized.formFactorLabel,
-            cpuLabel = cpuLabel,
-            ramLabel = ramLabel,
-            densityDpi = densityDpi,
-            densityBucket = densityBucket,
-            isColorEink = isColorEink
-        )
+        return buildDeviceProfile(context, normalized, cpuLabel, ramLabel)
     }
 
     /**
@@ -131,6 +169,16 @@ object DeviceProfileResolver {
             } catch (_: Exception) {}
         }
 
+        val (unknownSoc, unknownRam) = resolveUnknownLabels(context)
+        return buildDeviceProfile(
+            context = context,
+            normalized = normalized,
+            cpuLabel = resolveCpuLabel(unknownSoc),
+            ramLabel = resolveRamLabel(context, unknownRam)
+        )
+    }
+
+    private fun resolveUnknownLabels(context: Context): Pair<String, String> {
         val localized = try {
             AppLocalization.localizedContext(context)
         } catch (_: Throwable) {
@@ -146,13 +194,21 @@ object DeviceProfileResolver {
         } catch (_: Throwable) {
             "— RAM"
         }
+        return unknownSoc to unknownRam
+    }
 
-        val cpuLabel = resolveCpuLabel(unknownSoc)
-        val ramLabel = resolveRamLabel(context, unknownRam)
+    private fun buildDeviceProfile(
+        context: Context,
+        normalized: NormalizedDimensions,
+        cpuLabel: String,
+        ramLabel: String
+    ): DeviceProfile {
         val densityDpi = resolveDensityDpi(context)
         val densityBucket = classifyDensityBucket(densityDpi)
         val isColorEink = cachedIsColorEink ?: detectColorEinkPanel(model = Build.MODEL, device = Build.DEVICE)
             .also { cachedIsColorEink = it }
+        val hasSideButtons = cachedHasSideButtons ?: resolveHasSideButtons()
+            .also { cachedHasSideButtons = it }
 
         return DeviceProfile(
             manufacturer = Build.MANUFACTURER,
@@ -168,8 +224,55 @@ object DeviceProfileResolver {
             ramLabel = ramLabel,
             densityDpi = densityDpi,
             densityBucket = densityBucket,
-            isColorEink = isColorEink
+            isColorEink = isColorEink,
+            hasSideButtons = hasSideButtons
         )
+    }
+
+    private fun resolveHasSideButtons(): Boolean =
+        detectSideButtonsSupport(
+            manufacturer = Build.MANUFACTURER,
+            model = Build.MODEL,
+            device = Build.DEVICE,
+            hasHardwareDualButtons = probeHardwareDualSideButtons()
+        )
+
+    private fun probeHardwareDualSideButtons(): Boolean {
+        return try {
+            val volumeKeys = KeyCharacterMap.deviceHasKeys(
+                intArrayOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN)
+            )
+            if (volumeKeys.size == 2 && volumeKeys[0] && volumeKeys[1]) return true
+            val pageKeys = KeyCharacterMap.deviceHasKeys(
+                intArrayOf(KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN)
+            )
+            pageKeys.size == 2 && pageKeys[0] && pageKeys[1]
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Pure two-layer check for dual physical side buttons (volume / page-turn rockers).
+     * Recognizes known 2-button and buttonless Boox families first (since Qualcomm tablets
+     * without physical volume keys can still report virtual volume keys in gpio-keys),
+     * falling back to [hasHardwareDualButtons] for future or non-Boox Android devices.
+     */
+    internal fun detectSideButtonsSupport(
+        manufacturer: String?,
+        model: String?,
+        device: String?,
+        hasHardwareDualButtons: Boolean
+    ): Boolean {
+        val combined = listOfNotNull(manufacturer, model, device)
+            .joinToString(" ")
+            .lowercase(Locale.US)
+        val isOnyx = combined.contains("onyx") || combined.contains("boox")
+        if (isOnyx) {
+            if (KNOWN_TWO_SIDE_BUTTON_BOOX_REGEX.containsMatchIn(combined)) return true
+            if (KNOWN_NO_DUAL_SIDE_BUTTON_BOOX_REGEX.containsMatchIn(combined)) return false
+        }
+        return hasHardwareDualButtons
     }
 
     private fun resolveCpuLabel(unknownSocLabel: String): String {

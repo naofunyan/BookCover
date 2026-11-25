@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,15 +28,16 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
+import com.booxcover.app.hardware.DeviceProfileResolver
 import com.booxcover.app.ui.UiTestTags
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistPrimaryButton
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkWhite
+import com.booxcover.app.ui.theme.LocalBooxUiProfile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,6 +48,7 @@ fun CoverScreen(
     state: BooxCoverUiState,
     callbacks: BooxCoverCallbacks,
     modifier: Modifier = Modifier,
+    sideButtonScrollEvent: SideButtonScrollEvent? = null,
     onOpenFullscreen: () -> Unit = {}
 ) {
     val portraitScrollState = rememberScrollState()
@@ -75,18 +78,33 @@ fun CoverScreen(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter
         ) {
-            val isWideTablet = maxWidth >= 600.dp
+            val booxUiProfile = LocalBooxUiProfile.current
+            val allowsLandscapeLayout = DeviceProfileResolver.supportsLandscapeLayout(
+                panelWidthPx = state.profile.panelWidth,
+                panelHeightPx = state.profile.panelHeight,
+                smallestScreenWidthDp = booxUiProfile.rawPortraitWidthDp.toInt(),
+                model = state.profile.model,
+                device = state.profile.device
+            )
+            val isWideTablet = maxWidth >= 600.dp && allowsLandscapeLayout
+            val isLandscapeViewport = booxUiProfile.isLandscape
             val containerMaxWidth = if (isWideTablet) 960.dp else 599.dp
 
+            LaunchedEffect(sideButtonScrollEvent?.id) {
+                val event = sideButtonScrollEvent ?: return@LaunchedEffect
+                val targetScroll = if (isWideTablet) rightPaneScrollState else portraitScrollState
+                targetScroll.jumpPage(event.direction)
+            }
+
             if (isWideTablet) {
-                // Wide Tablet / Landscape: Locked Left Column (Preview + Quick Alignment) & Independently Scrollable Right Column
+                // Wide Tablet / Landscape: Locked Full-Height Left Preview Column & Independently Scrollable Right Controls Column
                 Column(
                     modifier = Modifier
                         .testTag(UiTestTags.COVER_LAYOUT_WIDE)
                         .widthIn(max = containerMaxWidth)
                         .fillMaxSize()
-                        .padding(start = 16.dp, end = 16.dp, top = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     CoverStatusBanners(state = state, callbacks = callbacks)
 
@@ -94,38 +112,70 @@ fun CoverScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-                        // Left Pane (55% width, Locked): Hero Preview + Quick Alignment
+                        // Left Pane (55% width, Full-Height Card): Hero Preview + Quick Alignment
                         BoxWithConstraints(
                             modifier = Modifier
                                 .weight(0.55f)
                                 .fillMaxHeight()
                         ) {
-                            val adaptiveMaxPreviewHeight = min(
-                                500.dp,
-                                (maxHeight - 244.dp).coerceAtLeast(140.dp)
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .verticalScroll(leftPaneScrollState)
-                                    .padding(bottom = 16.dp)
-                                    .background(EinkWhite)
-                                    .border(2.dp, EinkBlack, RectangleShape)
-                                    .padding(12.dp)
-                            ) {
-                                PreviewSectionContent(
-                                    state = state,
-                                    callbacks = callbacks,
-                                    activeScaleMode = activeScaleMode,
-                                    isAlignAdjustable = isAlignAdjustable,
-                                    isVerticalAxis = isVerticalAxis,
-                                    maxPreviewHeight = adaptiveMaxPreviewHeight,
-                                    maxPreviewWidthFraction = 1.0f,
-                                    onOpenFullscreen = onOpenFullscreen
-                                )
+                            val useSideBySideLandscapePreview =
+                                isLandscapeViewport && maxHeight < 520.dp && maxWidth >= 340.dp
+
+                            if (useSideBySideLandscapePreview) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(bottom = 12.dp)
+                                        .background(EinkWhite)
+                                        .border(2.dp, EinkBlack, RectangleShape)
+                                        .padding(12.dp)
+                                ) {
+                                    LandscapeSideBySidePreviewContent(
+                                        state = state,
+                                        callbacks = callbacks,
+                                        activeScaleMode = activeScaleMode,
+                                        isAlignAdjustable = isAlignAdjustable,
+                                        isVerticalAxis = isVerticalAxis,
+                                        onOpenFullscreen = onOpenFullscreen
+                                    )
+                                }
+                            } else {
+                                val minHeightForLockedCard = if (isAlignAdjustable) 310.dp else 230.dp
+                                val fitsWithoutScroll = maxHeight >= minHeightForLockedCard
+
+                                val cardModifier = if (fitsWithoutScroll) {
+                                    Modifier
+                                        .fillMaxSize()
+                                        .padding(bottom = 12.dp)
+                                        .background(EinkWhite)
+                                        .border(2.dp, EinkBlack, RectangleShape)
+                                        .padding(12.dp)
+                                } else {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(leftPaneScrollState)
+                                        .padding(bottom = 12.dp)
+                                        .background(EinkWhite)
+                                        .border(2.dp, EinkBlack, RectangleShape)
+                                        .padding(12.dp)
+                                }
+
+                                Column(modifier = cardModifier) {
+                                    PreviewSectionContent(
+                                        state = state,
+                                        callbacks = callbacks,
+                                        activeScaleMode = activeScaleMode,
+                                        isAlignAdjustable = isAlignAdjustable,
+                                        isVerticalAxis = isVerticalAxis,
+                                        maxPreviewHeight = if (fitsWithoutScroll) 500.dp else 180.dp,
+                                        maxPreviewWidthFraction = 1.0f,
+                                        fillAvailableHeight = fitsWithoutScroll,
+                                        onOpenFullscreen = onOpenFullscreen
+                                    )
+                                }
                             }
                         }
 
@@ -135,8 +185,8 @@ fun CoverScreen(
                                 .weight(0.45f)
                                 .fillMaxHeight()
                                 .verticalScroll(rightPaneScrollState)
-                                .padding(bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                .padding(bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Column(
                                 modifier = Modifier
@@ -272,7 +322,7 @@ private fun PrimarySyncCtaBlock(
         val showAppliedState = isAppEnabled && !isSyncing && canSync && isInSync
         BrutalistPrimaryButton(
             text = when {
-                !isAppEnabled -> stringResource(R.string.cover_cta_app_off)
+                !isAppEnabled -> stringResource(R.string.banner_app_off_title)
                 isSyncing -> stringResource(R.string.cover_cta_saving)
                 showAppliedState -> stringResource(R.string.cover_cta_applied)
                 else -> stringResource(R.string.cover_cta_save_apply)
@@ -292,7 +342,7 @@ private fun PrimarySyncCtaBlock(
                 hasBook = hasBook
             ),
             color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontSize = 12.sp,
             letterSpacing = 0.5.sp
         )

@@ -28,6 +28,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +40,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,16 +51,25 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.booxcover.app.BuildConfig
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
+import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.localization.AppLocalization
+import com.booxcover.app.preferences.SideButtonAction
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.ui.UiTestTags
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
-import com.booxcover.app.ui.theme.BrutalistActionButton
+import com.booxcover.app.ui.components.ChevronUpDownIcon
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistSectionCard
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
@@ -81,10 +95,18 @@ private sealed interface SettingsOverlay {
 fun SettingsScreen(
     state: BooxCoverUiState,
     callbacks: BooxCoverCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sideButtonScrollEvent: SideButtonScrollEvent? = null
 ) {
     val scrollState = rememberScrollState()
     var activeOverlay by remember { mutableStateOf<SettingsOverlay>(SettingsOverlay.None) }
+
+    LaunchedEffect(sideButtonScrollEvent?.id) {
+        val event = sideButtonScrollEvent ?: return@LaunchedEffect
+        if (activeOverlay == SettingsOverlay.None) {
+            scrollState.jumpPage(event.direction)
+        }
+    }
 
     BackHandler(enabled = activeOverlay != SettingsOverlay.None) {
         activeOverlay = SettingsOverlay.None
@@ -160,10 +182,12 @@ fun SettingsScreen(
             SettingsOverlay.Licenses -> OpenSourceLicensesView(
                 includeSentry = state.isCrashReportingSupported,
                 onOpenUrl = callbacks.onOpenReleaseUrl,
-                onBack = { activeOverlay = SettingsOverlay.None }
+                onBack = { activeOverlay = SettingsOverlay.None },
+                sideButtonScrollEvent = sideButtonScrollEvent
             )
             SettingsOverlay.Privacy -> PrivacyPolicyView(
-                onBack = { activeOverlay = SettingsOverlay.None }
+                onBack = { activeOverlay = SettingsOverlay.None },
+                sideButtonScrollEvent = sideButtonScrollEvent
             )
         }
     }
@@ -259,7 +283,7 @@ private fun AutoSyncAndPowerCategory(
                         append(noteBody)
                     },
                     color = EinkBlack,
-                    fontFamily = AtkinsonHyperlegible,
+                    fontFamily = GoogleSansFlex,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
@@ -373,10 +397,183 @@ private fun BooxIntegrationCategory(
             onButtonClick = callbacks.onAddQuickTile
         )
 
-        // Row 4 (Play flavor only): Book Library Folders (SAF)
+        // Row 4 (Devices with 2 physical side buttons only): Side Buttons
+        if (state.profile.hasSideButtons) {
+            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+            SideButtonsDropdownRow(
+                selectedAction = state.sideButtonAction,
+                onSelectAction = callbacks.onSideButtonActionChange
+            )
+        }
+
+        // Row 5 (Play flavor only): Book Library Folders (SAF)
         if (state.storageFlavor == "play") {
             HorizontalDivider(thickness = 2.dp, color = EinkBlack)
             PlaySafFoldersRow(state = state, callbacks = callbacks)
+        }
+    }
+}
+
+@Composable
+private fun SideButtonsDropdownRow(
+    selectedAction: SideButtonAction,
+    onSelectAction: (SideButtonAction) -> Unit
+) {
+    var showMenu by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val gapPx = with(density) { 4.dp.roundToPx() }
+    val localizedContext = LocalContext.current
+    val localizedConfig = LocalConfiguration.current
+
+    val dropdownPositionProvider = remember(gapPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                val spaceBelow = windowSize.height - anchorBounds.bottom - gapPx
+                val y = if (spaceBelow >= popupContentSize.height || spaceBelow >= anchorBounds.top) {
+                    anchorBounds.bottom + gapPx
+                } else {
+                    (anchorBounds.top - popupContentSize.height - gapPx).coerceAtLeast(0)
+                }
+                val x = (anchorBounds.right - popupContentSize.width)
+                    .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                return IntOffset(x, y)
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .testTag(UiTestTags.SETTINGS_SIDE_BUTTONS_ROW)
+            .fillMaxWidth()
+            .clickable { showMenu = !showMenu }
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.settings_side_buttons_title),
+                color = EinkBlack,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+            Text(
+                text = stringResource(selectedAction.descriptionRes),
+                color = EinkBlack,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        }
+
+        Box {
+            BrutalistShadowBox(shadowOffset = 2.dp) {
+                Row(
+                    modifier = Modifier
+                        .testTag(UiTestTags.SETTINGS_SIDE_BUTTONS_TRIGGER)
+                        .width(116.dp)
+                        .defaultMinSize(minHeight = 42.dp)
+                        .background(EinkWhite, RectangleShape)
+                        .border(2.dp, EinkBlack, RectangleShape)
+                        .clickable { showMenu = !showMenu }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(selectedAction.shortLabelRes),
+                        color = EinkBlack,
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    ChevronUpDownIcon(
+                        pointingDown = !showMenu,
+                        tint = EinkBlack,
+                        size = 11.dp
+                    )
+                }
+            }
+
+            if (showMenu) {
+                Popup(
+                    popupPositionProvider = dropdownPositionProvider,
+                    onDismissRequest = { showMenu = false },
+                    properties = PopupProperties(focusable = true)
+                ) {
+                    CompositionLocalProvider(
+                        LocalContext provides localizedContext,
+                        LocalConfiguration provides localizedConfig
+                    ) {
+                        BrutalistShadowBox(
+                            modifier = Modifier.width(204.dp),
+                            shadowOffset = 3.dp
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(2.dp, EinkBlack, RectangleShape)
+                                    .background(EinkWhite)
+                            ) {
+                                SideButtonAction.entries.forEachIndexed { idx, action ->
+                                    if (idx > 0) {
+                                        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                                    }
+                                    val isSelected = action == selectedAction
+                                    val rowBg = if (isSelected) EinkBlack else EinkWhite
+                                    val rowFg = if (isSelected) EinkWhite else EinkBlack
+                                    Row(
+                                        modifier = Modifier
+                                            .testTag(UiTestTags.settingsSideButtonsOption(action.name))
+                                            .fillMaxWidth()
+                                            .background(rowBg)
+                                            .clickable {
+                                                onSelectAction(action)
+                                                showMenu = false
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = stringResource(action.displayNameRes),
+                                            color = rowFg,
+                                            fontFamily = GoogleSansFlex,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            letterSpacing = 0.4.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (isSelected) {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "✓",
+                                                color = rowFg,
+                                                fontFamily = GoogleSansFlex,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -453,7 +650,7 @@ private fun PlaySafFoldersRow(
                     Text(
                         text = stringResource(R.string.settings_saf_empty_notice),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp
                     )
@@ -498,7 +695,7 @@ private fun PlaySafFoldersRow(
                             Text(
                                 text = stringResource(R.string.settings_saf_read_only_access),
                                 color = EinkMutedText,
-                                fontFamily = AtkinsonHyperlegible,
+                                fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.sp
                             )
@@ -574,9 +771,11 @@ private fun DisplayAndDeviceCategory(
                 Spacer(modifier = Modifier.width(12.dp))
                 Box(
                     modifier = Modifier
+                        .width(118.dp)
                         .border(2.dp, EinkBlack, RectangleShape)
                         .background(EinkSurfaceTint)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (scalePercent == 100) {
@@ -585,9 +784,12 @@ private fun DisplayAndDeviceCategory(
                             stringResource(R.string.settings_ui_scale_custom, scalePercent)
                         },
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -624,10 +826,7 @@ private fun DeviceDiagnosticsGrid(
     isWideGrid: Boolean
 ) {
     val profile = state.profile
-    val manufacturerLabel = profile.manufacturer.replaceFirstChar {
-        if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString()
-    }
-    val modelLabel = "$manufacturerLabel ${profile.model}".trim()
+    val modelLabel = FeedbackLinks.formatDeviceName(profile)
     val cpuText = profile.cpuLabel.ifBlank { "—" }
     val ramText = profile.ramLabel.ifBlank { stringResource(R.string.settings_diag_ram_unknown) }
 
@@ -636,7 +835,7 @@ private fun DeviceDiagnosticsGrid(
             is BookQueryResult.Success -> R.string.settings_diag_reader_loaded
             is BookQueryResult.EmptyLibrary -> R.string.settings_diag_reader_none
             is BookQueryResult.Error -> R.string.settings_diag_reader_error
-            null -> R.string.settings_diag_reader_checking
+            null -> R.string.common_checking
         }
     )
 
@@ -711,7 +910,7 @@ private fun HardwareTargetCell(
         Text(
             text = stringResource(R.string.settings_diag_hardware_target),
             color = EinkMutedText,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 11.sp,
             letterSpacing = 0.5.sp
@@ -728,7 +927,7 @@ private fun HardwareTargetCell(
         Text(
             text = cpuText,
             color = EinkMutedText,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontSize = 12.sp,
             lineHeight = 16.sp
         )
@@ -736,7 +935,7 @@ private fun HardwareTargetCell(
         Text(
             text = ramText,
             color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp
         )
@@ -761,7 +960,7 @@ private fun DisplayCanvasCell(
         Text(
             text = stringResource(R.string.settings_diag_display_canvas),
             color = EinkMutedText,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 11.sp,
             letterSpacing = 0.5.sp
@@ -776,14 +975,14 @@ private fun DisplayCanvasCell(
                 Text(
                     text = stringResource(R.string.settings_diag_bw),
                     color = EinkMutedText,
-                    fontFamily = AtkinsonHyperlegible,
+                    fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp
                 )
                 Text(
                     text = dpiText,
                     color = EinkMutedText,
-                    fontFamily = AtkinsonHyperlegible,
+                    fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp
                 )
@@ -805,7 +1004,7 @@ private fun DisplayCanvasCell(
                 Text(
                     text = stringResource(R.string.settings_diag_color),
                     color = EinkMutedText,
-                    fontFamily = AtkinsonHyperlegible,
+                    fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp
                 )
@@ -817,7 +1016,7 @@ private fun DisplayCanvasCell(
                 Text(
                     text = colorDpiText,
                     color = EinkMutedText,
-                    fontFamily = AtkinsonHyperlegible,
+                    fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp
                 )
@@ -840,7 +1039,7 @@ private fun DisplayCanvasCell(
             Text(
                 text = "$dpiText$bucketSuffix",
                 color = EinkMutedText,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontSize = 12.sp
             )
         }
@@ -860,14 +1059,14 @@ private fun ReaderPipelineCell(
         Text(
             text = stringResource(R.string.settings_diag_reader_pipeline),
             color = EinkMutedText,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 11.sp,
             letterSpacing = 0.5.sp
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "com.onyx.kreader",
+            text = NeoReaderRepository.NEO_READER_PACKAGE,
             color = EinkBlack,
             fontWeight = FontWeight.Bold,
             fontSize = 15.sp
@@ -882,7 +1081,7 @@ private fun ReaderPipelineCell(
             Text(
                 text = readerStatus,
                 color = EinkBlack,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp
             )
@@ -943,7 +1142,7 @@ private fun HelpUpdatesAndAboutCategory(
                             distributionLabel
                         ),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         letterSpacing = 0.5.sp
@@ -977,7 +1176,7 @@ private fun HelpUpdatesAndAboutCategory(
                     Text(
                         text = statusSubtitle,
                         color = EinkMutedText,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontSize = 11.sp
                     )
                 }
@@ -992,10 +1191,10 @@ private fun HelpUpdatesAndAboutCategory(
                         else -> R.string.settings_btn_check_update
                     }
                 )
-                BrutalistActionButton(
+                SettingsRowFixedButton(
                     text = btnText,
                     isInverted = updateState is UpdateCheckState.UpdateAvailable,
-                    trailingIconRes = if (updateState is UpdateCheckState.UpdateAvailable) R.drawable.ic_arrow_forward else null,
+                    showArrow = updateState is UpdateCheckState.UpdateAvailable,
                     onClick = {
                         when (updateState) {
                             is UpdateCheckState.UpdateAvailable -> callbacks.onOpenReleaseUrl(updateState.releaseUrl)
@@ -1034,6 +1233,12 @@ private fun HelpUpdatesAndAboutCategory(
         // 2x2 Documentation & Legal Grid
         val openActionLabel = stringResource(R.string.common_open)
         val viewActionLabel = stringResource(R.string.common_view)
+        val docItems = listOf(
+            Triple(stringResource(R.string.settings_doc_setup_guide), openActionLabel, callbacks.onOpenOnboarding) to null,
+            Triple(stringResource(R.string.settings_doc_faq), openActionLabel, onOpenFaq) to UiTestTags.SETTINGS_DOC_FAQ,
+            Triple(stringResource(R.string.settings_doc_licenses), viewActionLabel, onOpenLicenses) to UiTestTags.SETTINGS_DOC_LICENSES,
+            Triple(stringResource(R.string.settings_doc_privacy), viewActionLabel, onOpenPrivacy) to UiTestTags.SETTINGS_DOC_PRIVACY
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1041,84 +1246,39 @@ private fun HelpUpdatesAndAboutCategory(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (isTwoColDocs) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    DocGridButton(
-                        title = stringResource(R.string.settings_doc_setup_guide),
-                        actionLabel = openActionLabel,
-                        showArrow = true,
-                        onClick = callbacks.onOpenOnboarding,
-                        modifier = Modifier.weight(1f)
-                    )
-                    DocGridButton(
-                        title = stringResource(R.string.settings_doc_faq),
-                        actionLabel = openActionLabel,
-                        showArrow = true,
-                        onClick = onOpenFaq,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(UiTestTags.SETTINGS_DOC_FAQ)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    DocGridButton(
-                        title = stringResource(R.string.settings_doc_licenses),
-                        actionLabel = viewActionLabel,
-                        showArrow = true,
-                        onClick = onOpenLicenses,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(UiTestTags.SETTINGS_DOC_LICENSES)
-                    )
-                    DocGridButton(
-                        title = stringResource(R.string.settings_doc_privacy),
-                        actionLabel = viewActionLabel,
-                        showArrow = true,
-                        onClick = onOpenPrivacy,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag(UiTestTags.SETTINGS_DOC_PRIVACY)
-                    )
+                docItems.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        rowItems.forEach { (item, tag) ->
+                            val (title, actionLabel, onClick) = item
+                            DocGridButton(
+                                title = title,
+                                actionLabel = actionLabel,
+                                onClick = onClick,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+                            )
+                        }
+                    }
                 }
             } else {
-                DocGridButton(
-                    title = stringResource(R.string.settings_doc_setup_guide),
-                    actionLabel = openActionLabel,
-                    showArrow = true,
-                    onClick = callbacks.onOpenOnboarding
-                )
-                DocGridButton(
-                    title = stringResource(R.string.settings_doc_faq),
-                    actionLabel = openActionLabel,
-                    showArrow = true,
-                    onClick = onOpenFaq,
-                    modifier = Modifier.testTag(UiTestTags.SETTINGS_DOC_FAQ)
-                )
-                DocGridButton(
-                    title = stringResource(R.string.settings_doc_licenses),
-                    actionLabel = viewActionLabel,
-                    showArrow = true,
-                    onClick = onOpenLicenses,
-                    modifier = Modifier.testTag(UiTestTags.SETTINGS_DOC_LICENSES)
-                )
-                DocGridButton(
-                    title = stringResource(R.string.settings_doc_privacy),
-                    actionLabel = viewActionLabel,
-                    showArrow = true,
-                    onClick = onOpenPrivacy,
-                    modifier = Modifier.testTag(UiTestTags.SETTINGS_DOC_PRIVACY)
-                )
+                docItems.forEach { (item, tag) ->
+                    val (title, actionLabel, onClick) = item
+                    DocGridButton(
+                        title = title,
+                        actionLabel = actionLabel,
+                        onClick = onClick,
+                        modifier = if (tag != null) Modifier.testTag(tag) else Modifier
+                    )
+                }
             }
 
             DocGridButton(
                 title = stringResource(R.string.settings_doc_feedback),
                 actionLabel = openActionLabel,
-                showArrow = true,
                 onClick = onOpenFeedback,
                 modifier = Modifier.testTag(UiTestTags.SETTINGS_DOC_FEEDBACK)
             )
@@ -1183,7 +1343,7 @@ internal fun SettingsActionLabel(
         Text(
             text = text,
             color = color,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
             letterSpacing = 0.5.sp,
@@ -1203,7 +1363,7 @@ internal fun SettingsActionLabel(
 }
 
 @Composable
-internal fun SettingsRowFixedButton(
+private fun SettingsRowFixedButton(
     text: String,
     isInverted: Boolean,
     showArrow: Boolean = false,
@@ -1236,8 +1396,7 @@ internal fun DocGridButton(
     title: String,
     actionLabel: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    showArrow: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     BrutalistShadowBox(modifier = modifier, shadowOffset = 2.dp) {
         Row(
@@ -1254,7 +1413,7 @@ internal fun DocGridButton(
             Text(
                 text = title,
                 color = EinkBlack,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 modifier = Modifier.weight(1f),
@@ -1265,7 +1424,7 @@ internal fun DocGridButton(
             SettingsActionLabel(
                 text = actionLabel,
                 color = EinkBlack,
-                showArrow = showArrow
+                showArrow = true
             )
         }
     }

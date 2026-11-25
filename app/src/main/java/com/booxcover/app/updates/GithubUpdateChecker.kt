@@ -54,7 +54,7 @@ object GithubUpdateChecker {
             if (compareReleaseVersions(currentVersion, latestTag) < 0) {
                 UpdateCheckState.UpdateAvailable(
                     latestTag = latestTag,
-                    releaseUrl = releaseUrl.ifBlank { RELEASES_PAGE_URL }
+                    releaseUrl = releaseUrl
                 )
             } else {
                 UpdateCheckState.UpToDate(currentVersion)

@@ -223,4 +223,88 @@ class EinkCanvasRendererTest {
         assertEquals(416f, bottomAlign.top, 0.01f)
         assertEquals(1680f, bottomAlign.bottom, 0.01f)
     }
+
+    @Test
+    fun testStretchFillsEntirePanelAcrossAllAspectRatios() {
+        val srcW = 1920
+        val srcH = 1080 // landscape 16:9
+
+        for ((panelW, panelH) in hardwareMatrixResolutions) {
+            val placement = EinkCanvasRenderer.computeDestinationRect(
+                srcWidth = srcW,
+                srcHeight = srcH,
+                dstWidth = panelW,
+                dstHeight = panelH,
+                scaleMode = ScaleMode.STRETCH
+            )
+            assertEquals(0f, placement.left, 0.01f)
+            assertEquals(0f, placement.top, 0.01f)
+            assertEquals(panelW.toFloat(), placement.right, 0.01f)
+            assertEquals(panelH.toFloat(), placement.bottom, 0.01f)
+            assertEquals(panelW.toFloat(), placement.width, 0.01f)
+            assertEquals(panelH.toFloat(), placement.height, 0.01f)
+        }
+    }
+
+    @Test
+    fun testFramedScalesTo90PercentCentered() {
+        val srcW = 1000
+        val srcH = 1500 // 2:3 portrait cover
+
+        for ((panelW, panelH) in hardwareMatrixResolutions) {
+            val fitPlacement = EinkCanvasRenderer.computeDestinationRect(
+                srcWidth = srcW,
+                srcHeight = srcH,
+                dstWidth = panelW,
+                dstHeight = panelH,
+                scaleMode = ScaleMode.FIT_CENTER
+            )
+            val framedPlacement = EinkCanvasRenderer.computeDestinationRect(
+                srcWidth = srcW,
+                srcHeight = srcH,
+                dstWidth = panelW,
+                dstHeight = panelH,
+                scaleMode = ScaleMode.FRAMED,
+                cropOffsetX = 0.0f,
+                cropOffsetY = 1.0f
+            )
+
+            assertEquals(fitPlacement.width * 0.90f, framedPlacement.width, 0.05f)
+            assertEquals(fitPlacement.height * 0.90f, framedPlacement.height, 0.05f)
+            assertEquals((panelW - framedPlacement.width) / 2f, framedPlacement.left, 0.05f)
+            assertEquals((panelH - framedPlacement.height) / 2f, framedPlacement.top, 0.05f)
+        }
+    }
+
+    @Test
+    fun testRotation90SwapsLandscapeCoverAspectRatioToFillPortraitPanel() {
+        val srcW = 1680
+        val srcH = 1264 // landscape 4:3 cover
+        val dstW = 1264
+        val dstH = 1680 // portrait 3:4 screen
+
+        val rot90 = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.FIT_CENTER,
+            rotationDegrees = 90
+        )
+        assertEquals(0f, rot90.left, 0.01f)
+        assertEquals(0f, rot90.top, 0.01f)
+        assertEquals(1264f, rot90.width, 0.01f)
+        assertEquals(1680f, rot90.height, 0.01f)
+
+        val rotMinus90 = EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = srcW,
+            srcHeight = srcH,
+            dstWidth = dstW,
+            dstHeight = dstH,
+            scaleMode = ScaleMode.FIT_CENTER,
+            rotationDegrees = -90
+        )
+        assertEquals(1264f, rotMinus90.width, 0.01f)
+        assertEquals(1680f, rotMinus90.height, 0.01f)
+    }
 }

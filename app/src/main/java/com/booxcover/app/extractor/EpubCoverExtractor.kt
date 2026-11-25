@@ -162,190 +162,170 @@ class EpubCoverExtractor(
         reqWidth: Int,
         reqHeight: Int
     ): CoverExtractionResult {
-        val startTime = System.currentTimeMillis()
         val archive = ZipArchiveReader.open(storageAccessor, path)
             ?: return CoverExtractionResult.NoCoverFound(
-                reason = "Unable to open document as ZIP archive: $path",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "Unable to open document as ZIP archive: $path"
             )
 
         return try {
             archive.use { zip ->
-                extractCoverFromArchive(zip, reqWidth, reqHeight, startTime)
+                extractCoverFromArchive(zip, reqWidth, reqHeight)
             }
         } catch (_: OutOfMemoryError) {
             CoverExtractionResult.NoCoverFound(
-                reason = "Out of memory while extracting EPUB cover",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "Out of memory while extracting EPUB cover"
             )
         } catch (e: Exception) {
             CoverExtractionResult.NoCoverFound(
-                reason = "EPUB extraction failed: ${e.javaClass.simpleName}: ${e.message}",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "EPUB extraction failed: ${e.javaClass.simpleName}: ${e.message}"
             )
         }
+    }
+
+    private fun decodeHtmlWrapperCover(
+        zip: ZipArchiveAccess,
+        htmlEntry: String,
+        htmlBasePath: String,
+        reqWidth: Int,
+        reqHeight: Int,
+        strategyPrefix: String,
+        extractedAuthor: String?
+    ): CoverExtractionResult.Extracted? {
+        val imageFromHtml = extractImageHrefFromHtml(zip, htmlEntry) ?: return null
+        val fullImagePath = resolveZipEntryPath(htmlBasePath, imageFromHtml)
+        val imageEntry = zip.findEntryNameIgnoreCase(fullImagePath) ?: return null
+        val decoded = BitmapDecodeUtils.decodeSampledBitmap(
+            openStream = { zip.openEntryStream(imageEntry) },
+            reqWidth = reqWidth,
+            reqHeight = reqHeight
+        ) ?: return null
+        return CoverExtractionResult.Extracted(
+            bitmap = decoded.bitmap,
+            sourceFormat = "EPUB",
+            strategyDescription = "$strategyPrefix -> $imageEntry",
+            originalWidth = decoded.originalWidth,
+            originalHeight = decoded.originalHeight,
+            extractedAuthor = extractedAuthor
+        )
     }
 
     private fun extractCoverFromArchive(
         zip: ZipArchiveAccess,
         reqWidth: Int,
-        reqHeight: Int,
-        startTime: Long
+        reqHeight: Int
     ): CoverExtractionResult {
         // Step 1: Read container.xml
-            val containerEntry = zip.findEntryNameIgnoreCase(CONTAINER_PATH)
-                ?: return CoverExtractionResult.NoCoverFound(
-                    reason = "Missing META-INF/container.xml in EPUB",
-                    elapsedMs = System.currentTimeMillis() - startTime
-                )
-
-            val opfFullPath = zip.openEntryStream(containerEntry)?.use {
-                xmlParser.parseContainerXml(it)
-            } ?: return CoverExtractionResult.NoCoverFound(
-                reason = "Failed to parse container.xml or find OPF full-path",
-                elapsedMs = System.currentTimeMillis() - startTime
+        val containerEntry = zip.findEntryNameIgnoreCase(CONTAINER_PATH)
+            ?: return CoverExtractionResult.NoCoverFound(
+                reason = "Missing META-INF/container.xml in EPUB"
             )
 
-            // Step 2: Read OPF
-            val opfEntry = zip.findEntryNameIgnoreCase(opfFullPath)
-                ?: return CoverExtractionResult.NoCoverFound(
-                    reason = "OPF file not found in archive: $opfFullPath",
-                    elapsedMs = System.currentTimeMillis() - startTime
-                )
+        val opfFullPath = zip.openEntryStream(containerEntry)?.use {
+            xmlParser.parseContainerXml(it)
+        } ?: return CoverExtractionResult.NoCoverFound(
+            reason = "Failed to parse container.xml or find OPF full-path"
+        )
 
-            val opfData = zip.openEntryStream(opfEntry)?.use {
-                xmlParser.parseOpf(it)
-            } ?: return CoverExtractionResult.NoCoverFound(
-                reason = "Failed to parse OPF package file: $opfFullPath",
-                elapsedMs = System.currentTimeMillis() - startTime
+        // Step 2: Read OPF
+        val opfEntry = zip.findEntryNameIgnoreCase(opfFullPath)
+            ?: return CoverExtractionResult.NoCoverFound(
+                reason = "OPF file not found in archive: $opfFullPath"
             )
 
-            // Step 3: Prioritized declared cover search
-            val (declaredItem, strategyDesc) = resolveCoverManifestItem(opfData)
-            if (declaredItem != null) {
-                val targetPath = resolveZipEntryPath(opfFullPath, declaredItem.href)
-                val exactZipEntry = zip.findEntryNameIgnoreCase(targetPath)
-                if (exactZipEntry != null) {
-                    if (isImageEntry(declaredItem.href, declaredItem.mediaType)) {
-                        val decoded = BitmapDecodeUtils.decodeSampledBitmap(
-                            openStream = { zip.openEntryStream(exactZipEntry) },
-                            reqWidth = reqWidth,
-                            reqHeight = reqHeight
+        val opfData = zip.openEntryStream(opfEntry)?.use {
+            xmlParser.parseOpf(it)
+        } ?: return CoverExtractionResult.NoCoverFound(
+            reason = "Failed to parse OPF package file: $opfFullPath"
+        )
+
+        // Step 3: Prioritized declared cover search
+        val (declaredItem, strategyDesc) = resolveCoverManifestItem(opfData)
+        if (declaredItem != null) {
+            val targetPath = resolveZipEntryPath(opfFullPath, declaredItem.href)
+            val exactZipEntry = zip.findEntryNameIgnoreCase(targetPath)
+            if (exactZipEntry != null) {
+                if (isImageEntry(declaredItem.href, declaredItem.mediaType)) {
+                    val decoded = BitmapDecodeUtils.decodeSampledBitmap(
+                        openStream = { zip.openEntryStream(exactZipEntry) },
+                        reqWidth = reqWidth,
+                        reqHeight = reqHeight
+                    )
+                    if (decoded != null) {
+                        return CoverExtractionResult.Extracted(
+                            bitmap = decoded.bitmap,
+                            sourceFormat = "EPUB",
+                            strategyDescription = "$strategyDesc -> $exactZipEntry",
+                            originalWidth = decoded.originalWidth,
+                            originalHeight = decoded.originalHeight,
+                            extractedAuthor = opfData.dcCreator
                         )
-                        if (decoded != null) {
-                            return CoverExtractionResult.Extracted(
-                                bitmap = decoded.bitmap,
-                                sourceFormat = "EPUB",
-                                strategyDescription = "$strategyDesc -> $exactZipEntry",
-                                originalWidth = decoded.originalWidth,
-                                originalHeight = decoded.originalHeight,
-                                sampleSize = decoded.sampleSize,
-                                extractedAuthor = opfData.dcCreator,
-                                elapsedMs = System.currentTimeMillis() - startTime
-                            )
-                        }
-                    } else {
-                        // Some EPUB 2 files point <meta name="cover"> to an XHTML wrapper page
-                        val imageFromHtml = extractImageHrefFromHtml(zip, exactZipEntry)
-                        if (imageFromHtml != null) {
-                            val fullImagePath = resolveZipEntryPath(targetPath, imageFromHtml)
-                            val imageEntry = zip.findEntryNameIgnoreCase(fullImagePath)
-                            if (imageEntry != null) {
-                                val decoded = BitmapDecodeUtils.decodeSampledBitmap(
-                                    openStream = { zip.openEntryStream(imageEntry) },
-                                    reqWidth = reqWidth,
-                                    reqHeight = reqHeight
-                                )
-                                if (decoded != null) {
-                                    return CoverExtractionResult.Extracted(
-                                        bitmap = decoded.bitmap,
-                                        sourceFormat = "EPUB",
-                                        strategyDescription = "$strategyDesc (XHTML wrapper) -> $imageEntry",
-                                        originalWidth = decoded.originalWidth,
-                                        originalHeight = decoded.originalHeight,
-                                        sampleSize = decoded.sampleSize,
-                                        extractedAuthor = opfData.dcCreator,
-                                        elapsedMs = System.currentTimeMillis() - startTime
-                                    )
-                                }
-                            }
-                        }
                     }
+                } else {
+                    // Some EPUB 2 files point <meta name="cover"> to an XHTML wrapper page
+                    decodeHtmlWrapperCover(
+                        zip = zip,
+                        htmlEntry = exactZipEntry,
+                        htmlBasePath = targetPath,
+                        reqWidth = reqWidth,
+                        reqHeight = reqHeight,
+                        strategyPrefix = "$strategyDesc (XHTML wrapper)",
+                        extractedAuthor = opfData.dcCreator
+                    )?.let { return it }
                 }
             }
+        }
 
-            // Step 4: Check if guide cover pointed to an XHTML page with an image
-            val htmlGuide = opfData.guideReferences.firstOrNull {
-                it.type.equals("cover", ignoreCase = true) && !isImageEntry(it.href)
+        // Step 4: Check if guide cover pointed to an XHTML page with an image
+        val htmlGuide = opfData.guideReferences.firstOrNull {
+            it.type.equals("cover", ignoreCase = true) && !isImageEntry(it.href)
+        }
+        if (htmlGuide != null) {
+            val htmlPath = resolveZipEntryPath(opfFullPath, htmlGuide.href)
+            val htmlEntry = zip.findEntryNameIgnoreCase(htmlPath)
+            if (htmlEntry != null) {
+                decodeHtmlWrapperCover(
+                    zip = zip,
+                    htmlEntry = htmlEntry,
+                    htmlBasePath = htmlPath,
+                    reqWidth = reqWidth,
+                    reqHeight = reqHeight,
+                    strategyPrefix = "Guide XHTML cover page",
+                    extractedAuthor = opfData.dcCreator
+                )?.let { return it }
             }
-            if (htmlGuide != null) {
-                val htmlPath = resolveZipEntryPath(opfFullPath, htmlGuide.href)
-                val htmlEntry = zip.findEntryNameIgnoreCase(htmlPath)
-                if (htmlEntry != null) {
-                    val imageFromHtml = extractImageHrefFromHtml(zip, htmlEntry)
-                    if (imageFromHtml != null) {
-                        val fullImagePath = resolveZipEntryPath(htmlPath, imageFromHtml)
-                        val imageEntry = zip.findEntryNameIgnoreCase(fullImagePath)
-                        if (imageEntry != null) {
-                            val decoded = BitmapDecodeUtils.decodeSampledBitmap(
-                                openStream = { zip.openEntryStream(imageEntry) },
-                                reqWidth = reqWidth,
-                                reqHeight = reqHeight
-                            )
-                            if (decoded != null) {
-                                return CoverExtractionResult.Extracted(
-                                    bitmap = decoded.bitmap,
-                                    sourceFormat = "EPUB",
-                                    strategyDescription = "Guide XHTML cover page -> $imageEntry",
-                                    originalWidth = decoded.originalWidth,
-                                    originalHeight = decoded.originalHeight,
-                                    sampleSize = decoded.sampleSize,
-                                    extractedAuthor = opfData.dcCreator,
-                                    elapsedMs = System.currentTimeMillis() - startTime
-                                )
-                            }
-                        }
-                    }
+        }
+
+        // Step 5: Guarded Heuristic (Revision R2)
+        // Accept undeclared image ONLY if filename contains 'cover' or it is the first spine image,
+        // AND portrait-ish aspect ratio (height/width in 1.2..2.0),
+        // AND width >= 300px.
+        val candidateEntries = findGuardedCandidateImages(zip, opfFullPath, opfData)
+        for ((candidatePath, candidateDesc) in candidateEntries) {
+            val dims = BitmapDecodeUtils.decodeBounds { zip.openEntryStream(candidatePath) }
+            if (dims != null && BitmapDecodeUtils.meetsGuardedCoverHeuristic(dims.width, dims.height)) {
+                val decoded = BitmapDecodeUtils.decodeSampledBitmap(
+                    openStream = { zip.openEntryStream(candidatePath) },
+                    reqWidth = reqWidth,
+                    reqHeight = reqHeight,
+                    knownBounds = dims
+                )
+                if (decoded != null) {
+                    return CoverExtractionResult.Extracted(
+                        bitmap = decoded.bitmap,
+                        sourceFormat = "EPUB",
+                        strategyDescription = "Guarded Heuristic ($candidateDesc) -> $candidatePath",
+                        originalWidth = decoded.originalWidth,
+                        originalHeight = decoded.originalHeight,
+                        extractedAuthor = opfData.dcCreator
+                    )
                 }
             }
+        }
 
-            // Step 5: Guarded Heuristic (Revision R2)
-            // Accept undeclared image ONLY if filename contains 'cover' or it is the first spine image,
-            // AND portrait-ish aspect ratio (height/width in 1.2..2.0),
-            // AND width >= 300px.
-            val candidateEntries = findGuardedCandidateImages(zip, opfFullPath, opfData)
-            for ((candidatePath, candidateDesc) in candidateEntries) {
-                val dims = BitmapDecodeUtils.decodeBounds { zip.openEntryStream(candidatePath) }
-                if (dims != null && dims.width >= 300) {
-                    val ratio = dims.height.toFloat() / dims.width.toFloat()
-                    if (ratio in 1.2f..2.0f) {
-                        val decoded = BitmapDecodeUtils.decodeSampledBitmap(
-                            openStream = { zip.openEntryStream(candidatePath) },
-                            reqWidth = reqWidth,
-                            reqHeight = reqHeight,
-                            knownBounds = dims
-                        )
-                        if (decoded != null) {
-                            return CoverExtractionResult.Extracted(
-                                bitmap = decoded.bitmap,
-                                sourceFormat = "EPUB",
-                                strategyDescription = "Guarded Heuristic ($candidateDesc) -> $candidatePath",
-                                originalWidth = decoded.originalWidth,
-                                originalHeight = decoded.originalHeight,
-                                sampleSize = decoded.sampleSize,
-                                extractedAuthor = opfData.dcCreator,
-                                elapsedMs = System.currentTimeMillis() - startTime
-                            )
-                        }
-                    }
-                }
-            }
-
-            return CoverExtractionResult.NoCoverFound(
-                reason = "No valid declared or heuristic cover artwork found in EPUB",
-                extractedAuthor = opfData.dcCreator,
-                elapsedMs = System.currentTimeMillis() - startTime
-            )
+        return CoverExtractionResult.NoCoverFound(
+            reason = "No valid declared or heuristic cover artwork found in EPUB",
+            extractedAuthor = opfData.dcCreator
+        )
     }
 
     internal fun findGuardedCandidateImages(

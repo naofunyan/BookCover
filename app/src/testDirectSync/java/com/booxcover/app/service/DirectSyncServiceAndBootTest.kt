@@ -199,7 +199,6 @@ class DirectSyncServiceAndBootTest {
             title = "Dune",
             cacheKey = "key-1",
             timestampMillis = 1_700_000_001_000L,
-            fileSizeBytes = 1024L,
             writeMethod = "Direct",
             mediaUri = null
         )

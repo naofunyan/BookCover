@@ -1,11 +1,13 @@
 package com.booxcover.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -84,8 +86,12 @@ class LegacyUiActivity : ComponentActivity() {
 
     private val refreshTrigger = mutableIntStateOf(0)
 
+    @SuppressLint("SourceLockedOrientationActivity")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!DeviceProfileResolver.supportsLandscapeLayout(this)) {
+            runCatching { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT }
+        }
         storageAccessor = StorageAccessorFactory.create(this)
         neoReaderRepository = NeoReaderRepository(this)
 
@@ -108,7 +114,7 @@ class LegacyUiActivity : ComponentActivity() {
 }
 
 @Composable
-fun LegacyMainScreen(
+private fun LegacyMainScreen(
     storageAccessor: StorageAccessor,
     neoReaderRepository: NeoReaderRepository,
     refreshSignal: Int,
@@ -141,8 +147,8 @@ fun LegacyMainScreen(
     var liveSnapshot by remember { mutableStateOf<LiveResourceSnapshot?>(null) }
     var selectedCompletedIndex by remember { mutableIntStateOf(0) }
 
-    val refreshMonitor: () -> Unit = {
-        if (!batteryMonitorEnabled) {
+    fun refreshMonitor(enabled: Boolean = batteryMonitorEnabled) {
+        if (!enabled) {
             monitorState = BatteryMonitorState()
             liveSnapshot = null
             selectedCompletedIndex = 0
@@ -331,7 +337,7 @@ fun LegacyMainScreen(
                     val bookDetails = buildString {
                         appendLine("Title      : ${b.title}")
                         if (b.authors.isNotBlank()) appendLine("Author(s)  : ${b.authors}")
-                        appendLine("Format     : ${b.extension.uppercase(Locale.US).ifBlank { "UNKNOWN" }}")
+                        appendLine("Format     : ${b.extension.uppercase(Locale.US).ifBlank { context.getString(R.string.legacy_unknown) }}")
                         appendLine("Progress   : ${b.readingProgress?.let { "${it.currentPage}/${it.totalPages} (${it.percentage}%)" } ?: context.getString(R.string.legacy_unavailable)}")
                         appendLine("Path       : ${b.nativeAbsolutePath}")
                         appendLine("UUID       : ${b.uuid}")
@@ -528,32 +534,15 @@ fun LegacyMainScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 EinkButton(
-                    text = if (batteryMonitorEnabled) {
-                        "MONITORING: ON (TAP TO TURN OFF)"
-                    } else {
-                        "MONITORING: OFF (TAP TO TURN ON)"
-                    },
+                    text = context.getString(
+                        if (batteryMonitorEnabled) R.string.legacy_btn_monitoring_on
+                        else R.string.legacy_btn_monitoring_off
+                    ),
                     onClick = {
                         val next = !batteryMonitorEnabled
                         syncPrefs.isBatteryMonitorEnabled = next
                         batteryMonitorEnabled = next
-                        if (next) {
-                            coroutineScope.launch {
-                                val (newMonitor, newSnapshot) = withContext(Dispatchers.IO) {
-                                    BatterySessionMonitor.syncPowerState(context) to
-                                        BatterySessionMonitor.captureLiveResourceSnapshot(context)
-                                }
-                                monitorState = newMonitor
-                                liveSnapshot = newSnapshot
-                                if (selectedCompletedIndex >= newMonitor.completedCycles.size) {
-                                    selectedCompletedIndex = 0
-                                }
-                            }
-                        } else {
-                            monitorState = BatteryMonitorState()
-                            liveSnapshot = null
-                            selectedCompletedIndex = 0
-                        }
+                        refreshMonitor(next)
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -569,9 +558,9 @@ fun LegacyMainScreen(
             )
             val snap = liveSnapshot
             val liveText = if (!batteryMonitorEnabled) {
-                "Battery & Resource Monitor is OFF (zero background PSS/CPU/disk overhead). Tap MONITORING above to enable."
+                context.getString(R.string.legacy_monitor_off_hint)
             } else if (snap == null) {
-                "Loading live telemetry..."
+                context.getString(R.string.legacy_monitor_loading)
             } else {
                 val currentDrawLabel = snap.currentDrawMa?.let { "${it} mA" } ?: "N/A"
                 val syncProcLabel = if (snap.syncServiceAlive) {
@@ -675,7 +664,7 @@ fun LegacyMainScreen(
                 EinkButton(
                     text = context.getString(R.string.legacy_btn_refresh_monitor),
                     enabled = batteryMonitorEnabled,
-                    onClick = refreshMonitor,
+                    onClick = { refreshMonitor() },
                     modifier = Modifier.weight(1f)
                 )
                 EinkButton(

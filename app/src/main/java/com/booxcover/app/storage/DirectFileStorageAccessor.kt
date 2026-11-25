@@ -117,11 +117,11 @@ class DirectFileStorageAccessor(
                 FileProbeResult(
                     isReadable = true,
                     fileSizeBytes = file.length(),
-                    canOpenDescriptor = pfd != null && pfd.fd >= 0,
+                    canOpenDescriptor = pfd.fd >= 0,
                     statusMessage = localized.getString(
                         R.string.storage_direct_probe_verified,
                         file.length(),
-                        pfd?.fd ?: -1
+                        pfd.fd
                     )
                 )
             }

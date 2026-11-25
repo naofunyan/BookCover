@@ -14,7 +14,6 @@ internal data class CachedPreviewMetadata(
     val strategyDescription: String,
     val originalWidth: Int,
     val originalHeight: Int,
-    val sampleSize: Int,
     val extractedAuthor: String?,
     val fileLastModified: Long,
     val fileSize: Long
@@ -72,7 +71,6 @@ internal class PreviewCoverCache(cacheRootDir: File) {
             setProperty("strategyDescription", metadata.strategyDescription)
             setProperty("originalWidth", metadata.originalWidth.toString())
             setProperty("originalHeight", metadata.originalHeight.toString())
-            setProperty("sampleSize", metadata.sampleSize.toString())
             setProperty("extractedAuthor", metadata.extractedAuthor.orEmpty())
             setProperty("hasExtractedAuthor", (metadata.extractedAuthor != null).toString())
             setProperty("fileLastModified", metadata.fileLastModified.toString())
@@ -111,7 +109,6 @@ internal class PreviewCoverCache(cacheRootDir: File) {
                     strategyDescription = props.getProperty("strategyDescription") ?: "Cached preview",
                     originalWidth = props.getProperty("originalWidth")?.toIntOrNull() ?: return null,
                     originalHeight = props.getProperty("originalHeight")?.toIntOrNull() ?: return null,
-                    sampleSize = props.getProperty("sampleSize")?.toIntOrNull() ?: 1,
                     extractedAuthor = if (hasAuthor) rawAuthor else null,
                     fileLastModified = props.getProperty("fileLastModified")?.toLongOrNull() ?: 0L,
                     fileSize = props.getProperty("fileSize")?.toLongOrNull() ?: 0L

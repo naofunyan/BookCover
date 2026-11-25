@@ -38,12 +38,6 @@ class ContentTriggerSyncJobService : JobService() {
         var isJobRunning: Boolean = false
             private set
 
-        @Volatile
-        var lastProcessedUuid: String? = null
-
-        @Volatile
-        var lastProcessedProgressSignature: String? = null
-
         fun schedule(context: Context): Boolean {
             val appContext = context.applicationContext
             val jobScheduler = appContext.getSystemService(JobScheduler::class.java) ?: return false

@@ -41,8 +41,7 @@ data class ActiveBook(
 
 sealed interface BookQueryResult {
     data class Success(
-        val book: ActiveBook,
-        val totalRowsMatched: Int? = null
+        val book: ActiveBook
     ) : BookQueryResult
 
     data class EmptyLibrary(
@@ -168,13 +167,10 @@ class NeoReaderRepository(private val context: Context) {
                     val scaledPage = ((rawCur.toDouble() / 10000.0) * totalFromExtra)
                         .roundToInt()
                         .coerceIn(if (rawCur > 0) 1 else 0, totalFromExtra)
-                    val pct = neoReaderFlooredPercent ?: ((rawCur.toFloat() / 10000f) * 100f)
-                        .roundToInt()
-                        .coerceIn(0, 100)
                     return ReadingProgress(
                         currentPage = scaledPage,
                         totalPages = totalFromExtra,
-                        percentage = pct
+                        percentage = neoReaderFlooredPercent!!
                     )
                 }
 
@@ -244,12 +240,12 @@ class NeoReaderRepository(private val context: Context) {
                     // Query Metadata table to retrieve full book details (e.g. authors, cover extraction path)
                     val fullMatch = queryBookByPathOrUuidInternal(path, docId)
                     if (fullMatch != null) {
-                        return@withContext BookQueryResult.Success(fullMatch, cursor.count)
+                        return@withContext BookQueryResult.Success(fullMatch)
                     }
 
                     val fallbackBook = parseActiveBook(cursor, "OnyxStatisticsModel (Instant Open Event)")
                     if (fallbackBook != null) {
-                        return@withContext BookQueryResult.Success(fallbackBook, cursor.count)
+                        return@withContext BookQueryResult.Success(fallbackBook)
                     }
                 }
             }
@@ -274,7 +270,7 @@ class NeoReaderRepository(private val context: Context) {
                 if (cursor.moveToFirst()) {
                     val book = parseActiveBook(cursor, "Metadata (lastAccess DESC LIMIT 1)")
                     if (book != null) {
-                        return@withContext BookQueryResult.Success(book, cursor.count)
+                        return@withContext BookQueryResult.Success(book)
                     }
                 }
             }
@@ -300,7 +296,7 @@ class NeoReaderRepository(private val context: Context) {
                 if (cursor.moveToFirst()) {
                     val book = parseActiveBook(cursor, "Metadata (lastAccess DESC)")
                     if (book != null) {
-                        return@withContext BookQueryResult.Success(book, cursor.count)
+                        return@withContext BookQueryResult.Success(book)
                     }
                 }
             }
@@ -324,7 +320,7 @@ class NeoReaderRepository(private val context: Context) {
                 if (cursor.moveToFirst()) {
                     val book = parseActiveBook(cursor, "Metadata (unfiltered fallback)")
                     if (book != null) {
-                        return@withContext BookQueryResult.Success(book, cursor.count)
+                        return@withContext BookQueryResult.Success(book)
                     }
                 }
             }
@@ -445,14 +441,16 @@ class NeoReaderRepository(private val context: Context) {
         val rawEventTime = getLongSafe("eventTime") ?: 0L
         val lastAccess = maxOf(rawLastAccess, rawUpdatedAt, rawEventTime).let { if (it > 0L) it else rawLastModified }
 
-        val resolvedTitle = if (!rawTitle.isNullOrBlank()) {
-            rawTitle.trim()
-        } else if (!rawName.isNullOrBlank()) {
-            rawName.trim()
-        } else {
-            val untitled = AppLocalization.localizedContext(context).getString(R.string.book_untitled)
-            fallbackTitleFromPath(path, untitled)
-        }
+        val resolvedTitle = extractTitle(
+            rawTitle = rawTitle,
+            rawName = rawName,
+            path = path,
+            untitledFallback = if (rawTitle.isNullOrBlank() && rawName.isNullOrBlank()) {
+                AppLocalization.localizedContext(context).getString(R.string.book_untitled)
+            } else {
+                ""
+            }
+        )
         val resolvedAuthors = extractAuthors(rawAuthors, rawAuthor)
         val ext = extractExtension(path)
         val (effectiveCurrPage, effectiveStatsPct) = if (statsCurrPage == null && uuid.isNotBlank()) {

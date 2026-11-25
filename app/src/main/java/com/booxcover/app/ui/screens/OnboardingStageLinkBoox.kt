@@ -37,7 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.ui.UiTestTags
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.GoogleSansFlex
+import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkDarkGray
 import com.booxcover.app.ui.theme.EinkLightGray
@@ -91,10 +92,10 @@ internal fun OnboardingStageLinkBoox(
 
 @Composable
 private fun InitialCoverStatusStrip(
-    hasStoragePermission: Boolean,
     isCoverReady: Boolean,
     isNotOwnerConflict: Boolean,
     isGeneratingStarter: Boolean,
+    needsAccessFirst: Boolean,
     starterError: String?,
     starterSyncedFromBook: Boolean,
     starterThumbnail: Bitmap?,
@@ -105,7 +106,6 @@ private fun InitialCoverStatusStrip(
     onClearConflictingCover: () -> Unit,
     onGoToStep1: () -> Unit
 ) {
-    val needsAccessFirst = !isCoverReady && !isNotOwnerConflict && !hasStoragePermission && !isGeneratingStarter && starterError == null
     when {
         isGeneratingStarter -> {
             Row(
@@ -127,7 +127,7 @@ private fun InitialCoverStatusStrip(
                     Text(
                         text = stringResource(R.string.onboarding_creating_title),
                         color = EinkWhite,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         letterSpacing = 0.6.sp
@@ -135,7 +135,7 @@ private fun InitialCoverStatusStrip(
                     Text(
                         text = stringResource(R.string.onboarding_creating_subtitle, ScreensaverWriter.DISPLAY_RELATIVE_PATH),
                         color = EinkLightGray,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -145,7 +145,7 @@ private fun InitialCoverStatusStrip(
         }
 
         needsAccessFirst -> {
-            TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+            BrutalistShadowBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -157,7 +157,7 @@ private fun InitialCoverStatusStrip(
                     Text(
                         text = stringResource(R.string.onboarding_need_step1_notice),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         lineHeight = 20.sp
@@ -173,7 +173,7 @@ private fun InitialCoverStatusStrip(
         }
 
         (isNotOwnerConflict || starterError != null) && !isCoverReady -> {
-            TactileBox(
+            BrutalistShadowBox(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(UiTestTags.ONBOARDING_CONFLICT_BANNER),
@@ -190,13 +190,13 @@ private fun InitialCoverStatusStrip(
                     Text(
                         text = stringResource(
                             if (isNotOwnerConflict) {
-                                R.string.onboarding_conflict_error_title
+                                R.string.banner_conflict_title
                             } else {
                                 R.string.onboarding_create_error_title
                             }
                         ),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         letterSpacing = 0.5.sp
@@ -208,13 +208,13 @@ private fun InitialCoverStatusStrip(
                             starterError.orEmpty()
                         },
                         color = EinkDarkGray,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontSize = 14.sp,
                         lineHeight = 20.sp
                     )
                     if (isNotOwnerConflict) {
                         TactileActionButton(
-                            text = stringResource(R.string.onboarding_clear_conflict_cta),
+                            text = stringResource(R.string.banner_conflict_cta),
                             onClick = onClearConflictingCover,
                             isInverted = true,
                             modifier = Modifier
@@ -242,7 +242,7 @@ private fun InitialCoverStatusStrip(
             val isDetected = wallpaperSignalState == WallpaperSignalState.DETECTED
             val isNotDetected = wallpaperSignalState == WallpaperSignalState.NOT_DETECTED
 
-            TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+            BrutalistShadowBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -312,7 +312,7 @@ private fun InitialCoverStatusStrip(
                                         Text(
                                             text = stringResource(R.string.onboarding_wallpaper_detected_title),
                                             color = EinkWhite,
-                                            fontFamily = AtkinsonHyperlegible,
+                                            fontFamily = GoogleSansFlex,
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 13.sp,
                                             letterSpacing = 0.5.sp,
@@ -323,7 +323,7 @@ private fun InitialCoverStatusStrip(
                                     Text(
                                         text = stringResource(R.string.onboarding_wallpaper_detected_body),
                                         color = EinkLightGray,
-                                        fontFamily = AtkinsonHyperlegible,
+                                        fontFamily = GoogleSansFlex,
                                         fontSize = 13.sp,
                                         lineHeight = 18.sp
                                     )
@@ -336,7 +336,7 @@ private fun InitialCoverStatusStrip(
                                     Text(
                                         text = kbLabel,
                                         color = EinkWhite,
-                                        fontFamily = AtkinsonHyperlegible,
+                                        fontFamily = GoogleSansFlex,
                                         fontSize = 11.sp
                                     )
                                 }
@@ -355,7 +355,7 @@ private fun InitialCoverStatusStrip(
                                 Text(
                                     text = stringResource(R.string.onboarding_wallpaper_not_detected_title),
                                     color = EinkBlack,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 13.sp,
                                     letterSpacing = 0.5.sp
@@ -364,7 +364,7 @@ private fun InitialCoverStatusStrip(
                                 Text(
                                     text = stringResource(R.string.onboarding_wallpaper_not_detected_body),
                                     color = EinkDarkGray,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontSize = 13.sp,
                                     lineHeight = 18.sp
                                 )
@@ -387,12 +387,12 @@ private fun InitialCoverStatusStrip(
                                 ) {
                                     Text(
                                         text = stringResource(
-                                            R.string.onboarding_cover_ready_line,
+                                            R.string.common_dash_pair,
                                             ScreensaverWriter.DISPLAY_RELATIVE_PATH,
                                             stringResource(R.string.common_ready)
                                         ),
                                         color = EinkBlack,
-                                        fontFamily = AtkinsonHyperlegible,
+                                        fontFamily = GoogleSansFlex,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
                                         maxLines = 1,
@@ -402,7 +402,7 @@ private fun InitialCoverStatusStrip(
                                         Text(
                                             text = stringResource(R.string.onboarding_synced_book_subtitle),
                                             color = EinkDarkGray,
-                                            fontFamily = AtkinsonHyperlegible,
+                                            fontFamily = GoogleSansFlex,
                                             fontSize = 13.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -412,7 +412,7 @@ private fun InitialCoverStatusStrip(
                                 Text(
                                     text = kbLabel,
                                     color = EinkDarkGray,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
@@ -456,7 +456,7 @@ private fun LinkBooxInstructionsContent(
         Text(
             text = stringResource(R.string.onboarding_step2_eyebrow),
             color = EinkDarkGray,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
             letterSpacing = 1.2.sp,
@@ -467,7 +467,7 @@ private fun LinkBooxInstructionsContent(
         Text(
             text = stringResource(R.string.onboarding_step2_title),
             color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.ExtraBold,
             fontSize = 22.sp,
             lineHeight = 27.sp,
@@ -482,10 +482,10 @@ private fun LinkBooxInstructionsContent(
         }
 
         InitialCoverStatusStrip(
-            hasStoragePermission = hasStoragePermission,
             isCoverReady = isCoverReady,
             isNotOwnerConflict = isNotOwnerConflict,
             isGeneratingStarter = isGeneratingStarter,
+            needsAccessFirst = needsAccessFirst,
             starterError = starterError,
             starterSyncedFromBook = starterSyncedFromBook,
             starterThumbnail = starterThumbnail,
@@ -500,7 +500,7 @@ private fun LinkBooxInstructionsContent(
         TactilePrimaryButton(
             text = stringResource(
                 when {
-                    !canOpenBooxWallpaper && !needsAccessFirst && !isNotOwnerConflict && starterError == null -> R.string.onboarding_wait_creating_cta
+                    !canOpenBooxWallpaper && !needsAccessFirst && !isNotOwnerConflict && starterError == null -> R.string.onboarding_creating_title
                     isNoSignal -> R.string.onboarding_open_boox_again_cta
                     else -> R.string.onboarding_open_boox_wallpaper_cta
                 }
@@ -520,9 +520,7 @@ private fun LinkBooxInstructionsContent(
                 }
             ),
             onClick = onConfirmSelected,
-            modifier = Modifier.testTag(UiTestTags.ONBOARDING_CONFIRM_STEP2),
             enabled = canOpenBooxWallpaper,
-            leadingIconRes = null,
             inverted = !isSignalDetected
         )
     }
@@ -532,29 +530,29 @@ private fun LinkBooxInstructionsContent(
 private fun NumberedInstructionRow(number: String, text: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(24.dp)
+                .size(26.dp)
                 .background(EinkBlack, RectangleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = number,
                 color = EinkWhite,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
+                fontSize = 14.sp
             )
         }
         Text(
             text = text,
             color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
-            fontSize = 15.sp,
-            lineHeight = 21.sp,
+            fontFamily = GoogleSansFlex,
+            fontSize = 17.sp,
+            lineHeight = 23.sp,
             modifier = Modifier.weight(1f)
         )
     }
@@ -562,7 +560,7 @@ private fun NumberedInstructionRow(number: String, text: String) {
 
 @Composable
 private fun BooxScreensaverMockupCard() {
-    TactileBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
+    BrutalistShadowBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

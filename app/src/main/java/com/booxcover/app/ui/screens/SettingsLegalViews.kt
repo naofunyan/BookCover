@@ -29,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.ui.UiTestTags
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistCloseButton
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
@@ -344,8 +345,10 @@ private fun SettingsSubScreenHeader(
 internal fun OpenSourceLicensesView(
     includeSentry: Boolean,
     onOpenUrl: (String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    sideButtonScrollEvent: SideButtonScrollEvent? = null
 ) {
+    val listScrollState = rememberScrollState()
     val visibleLibraries = remember(includeSentry) {
         if (includeSentry) {
             OPEN_SOURCE_LIBRARIES
@@ -354,6 +357,13 @@ internal fun OpenSourceLicensesView(
         }
     }
     var selectedLibrary by remember { mutableStateOf<OpenSourceLibraryEntry?>(null) }
+
+    LaunchedEffect(sideButtonScrollEvent?.id) {
+        val event = sideButtonScrollEvent ?: return@LaunchedEffect
+        if (selectedLibrary == null) {
+            listScrollState.jumpPage(event.direction)
+        }
+    }
 
     BackHandler(enabled = selectedLibrary != null) {
         selectedLibrary = null
@@ -379,7 +389,7 @@ internal fun OpenSourceLicensesView(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(listScrollState),
                 contentAlignment = Alignment.TopCenter
             ) {
                 Column(
@@ -413,14 +423,14 @@ internal fun OpenSourceLicensesView(
                                 Text(
                                     text = lib.version,
                                     color = EinkMutedText,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontSize = 13.sp
                                 )
                             }
                             Text(
                                 text = lib.author,
                                 color = EinkMutedText,
-                                fontFamily = AtkinsonHyperlegible,
+                                fontFamily = GoogleSansFlex,
                                 fontSize = 13.sp
                             )
                             Spacer(modifier = Modifier.height(2.dp))
@@ -433,7 +443,7 @@ internal fun OpenSourceLicensesView(
                                 Text(
                                     text = lib.license,
                                     color = EinkBlack,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp
                                 )
@@ -511,9 +521,9 @@ private fun OpenSourceLicenseDetailModal(
             }
 
             Text(
-                text = stringResource(R.string.settings_license_author_version, library.author, library.version),
+                text = stringResource(R.string.common_dash_pair, library.author, library.version),
                 color = EinkMutedText,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontSize = 13.sp
             )
             Text(
@@ -561,7 +571,7 @@ private fun OpenSourceLicenseDetailModal(
                 Text(
                     text = library.licenseText,
                     color = EinkBlack,
-                    fontFamily = AtkinsonHyperlegible,
+                    fontFamily = GoogleSansFlex,
                     fontSize = 12.sp,
                     lineHeight = 18.sp
                 )
@@ -596,8 +606,15 @@ private fun LicenseLinkButton(
 
 @Composable
 internal fun PrivacyPolicyView(
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    sideButtonScrollEvent: SideButtonScrollEvent? = null
 ) {
+    val scrollState = rememberScrollState()
+    LaunchedEffect(sideButtonScrollEvent?.id) {
+        val event = sideButtonScrollEvent ?: return@LaunchedEffect
+        scrollState.jumpPage(event.direction)
+    }
+
     Column(
         modifier = Modifier
             .testTag(UiTestTags.SETTINGS_PRIVACY_VIEW)
@@ -617,7 +634,7 @@ internal fun PrivacyPolicyView(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scrollState),
             contentAlignment = Alignment.TopCenter
         ) {
             Column(
@@ -638,7 +655,7 @@ internal fun PrivacyPolicyView(
                         Text(
                             text = stringResource(R.string.privacy_effective_date),
                             color = EinkMutedText,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             letterSpacing = 0.5.sp

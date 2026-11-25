@@ -2,8 +2,7 @@
 <lint>
     <issue id="ScopedStorage" severity="ignore" />
     <issue id="ForegroundServicePermission" severity="ignore" />
-    <issue id="MissingApplicationIcon" severity="ignore" />
-    <!-- minSdk 26 natively supports android.media.ExifInterface(InputStream) without an extra dependency -->
+    <!-- minSdk 29 natively supports android.media.ExifInterface(InputStream) without an extra dependency -->
     <issue id="ExifInterface" severity="ignore" />
     <issue id="MissingTranslation" severity="warning" />
 </lint>

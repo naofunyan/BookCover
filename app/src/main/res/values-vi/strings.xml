@@ -30,6 +30,7 @@
     <string name="common_size_kb">%1$d KB</string>
     <string name="common_dimensions_px">%1$d × %2$d px</string>
     <string name="common_dpi">%1$d DPI</string>
+    <string name="common_dash_pair">%1$s - %2$s</string>
 
     <!-- Language Options -->
     <string name="language_system_name">Mặc định hệ thống</string>
@@ -47,7 +48,6 @@
     <string name="power_switch_a11y">%1$s. Chạm hai lần để bật hoặc tắt.</string>
 
     <!-- Cover Screen -->
-    <string name="cover_cta_app_off">BOOXCOVER ĐANG TẮT</string>
     <string name="cover_cta_saving">ĐANG LƯU MÀN HÌNH CHỜ…</string>
     <string name="cover_cta_applied">ĐÃ ÁP DỤNG CHO MÀN HÌNH CHỜ</string>
     <string name="cover_cta_save_apply">LƯU &amp; ÁP DỤNG CHO MÀN HÌNH CHỜ</string>
@@ -88,6 +88,8 @@
     <string name="framing_scale_label">TỶ LỆ HIỂN THỊ</string>
     <string name="framing_scale_fit">HIỆN TRỌN BÌA</string>
     <string name="framing_scale_fill">TRÀN MÀN HÌNH</string>
+    <string name="framing_scale_stretch">KÉO GIÃN</string>
+    <string name="framing_scale_framed">ĐÓNG KHUNG</string>
     <string name="framing_margin_label_typo">MÀU NỀN</string>
     <string name="framing_margin_label_cover">MÀU VIỀN</string>
     <string name="framing_margin_white">TRẮNG</string>
@@ -104,6 +106,11 @@
     <!-- Cover Preview Pane -->
     <string name="preview_fullscreen_title">XEM TOÀN MÀN HÌNH</string>
     <string name="preview_fullscreen_cd">Xem toàn màn hình</string>
+    <string name="preview_rotate_right_cd">Xoay bìa 90 độ theo chiều kim đồng hồ</string>
+    <string name="preview_rotation_label">XOAY ẢNH</string>
+    <string name="preview_rotate_left">XOAY TRÁI</string>
+    <string name="preview_rotate_right">XOAY PHẢI</string>
+    <string name="preview_rotation_degrees">%1$d°</string>
     <string name="preview_rendering_canvas">ĐANG CẬP NHẬT BẢN XEM TRƯỚC…</string>
     <string name="preview_image_cd">Xem trước màn hình chờ</string>
     <string name="preview_empty_permission">CẤP QUYỀN TRUY CẬP BỘ NHỚ\nĐỂ XEM TRƯỚC BÌA</string>
@@ -140,7 +147,6 @@
     <string name="progress_style_active_badge">ĐANG DÙNG</string>
     <string name="progress_style_index_badge">#%1$d</string>
     <string name="progress_style_modal_hint">CHỌN MỘT KIỂU ĐỂ ÁP DỤNG</string>
-    <string name="progress_position_label">VỊ TRÍ</string>
     <string name="progress_style_edge_bar_name">THANH VIỀN</string>
     <string name="progress_style_edge_bar_desc">Thanh tiến độ chạy sát mép màn hình</string>
     <string name="progress_style_corner_pill_name">KHUNG NHỎ</string>
@@ -149,10 +155,6 @@
     <string name="progress_style_footer_desc">Dải nền rõ nét kèm vạch tiến độ và chỉ số</string>
     <string name="progress_style_bookmark_name">THẺ ĐÁNH DẤU</string>
     <string name="progress_style_bookmark_desc">Thẻ tiến độ nằm dọc sát mép màn hình</string>
-    <string name="progress_pos_top">TRÊN</string>
-    <string name="progress_pos_bottom">DƯỚI</string>
-    <string name="progress_pos_left">TRÁI</string>
-    <string name="progress_pos_right">PHẢI</string>
     <string name="progress_pos_top_left">TRÊN TRÁI</string>
     <string name="progress_pos_top_right">TRÊN PHẢI</string>
     <string name="progress_pos_mid_left">GIỮA TRÁI</string>
@@ -165,14 +167,12 @@
     <string name="onboarding_setup_fdroid">THIẾT LẬP BẢN F-DROID</string>
     <string name="onboarding_setup_play">THIẾT LẬP BẢN PLAY STORE</string>
     <string name="onboarding_skip">BỎ QUA</string>
-    <string name="onboarding_language_dialog_title">NGÔN NGỮ</string>
     <string name="onboarding_step1_tab">1 - CẤP QUYỀN</string>
     <string name="onboarding_step2_tab">2 - LIÊN KẾT BOOX</string>
     <string name="onboarding_step3_tab">3 - ĐỒNG BỘ</string>
     <string name="onboarding_step1_github_eyebrow">BƯỚC 1 - CẤP QUYỀN TRUY CẬP</string>
     <string name="onboarding_step1_github_title">ĐỌC BÌA SÁCH TỪ THƯ VIỆN</string>
     <string name="onboarding_step1_github_body">Cho phép truy cập mọi tệp để BooxCover đọc sách đang mở trong NeoReader và lưu %1$s.</string>
-    <string name="onboarding_step1_github_cta">CHO PHÉP TRUY CẬP MỌI TỆP</string>
     <string name="onboarding_step1_play_eyebrow">BƯỚC 1 - THƯ MỤC SÁCH</string>
     <string name="onboarding_step1_play_title">CHỌN THƯ MỤC CHỨA SÁCH VÀ TÀI LIỆU</string>
     <string name="onboarding_step1_play_body">Để bảo vệ quyền riêng tư, Android yêu cầu bạn chọn các thư mục chứa sách và tài liệu của bạn. Ảnh bìa sẽ tự động được lưu vào %1$s.</string>
@@ -191,10 +191,7 @@
     <string name="onboarding_creating_subtitle">Đang lưu %1$s</string>
     <string name="onboarding_create_error_title">KHÔNG THỂ TẠO COVER.PNG</string>
     <string name="onboarding_retry_create_cta">THỬ TẠO LẠI COVER.PNG</string>
-    <string name="onboarding_conflict_error_title">PHÁT HIỆN TỆP COVER.PNG CŨ</string>
     <string name="onboarding_conflict_error_body">Thư mục Pictures/ đang có sẵn tệp cover.png từ lần cài trước (như bản GitHub). Nhấn nút bên dưới rồi chọn cover.png để BooxCover thay thế.</string>
-    <string name="onboarding_clear_conflict_cta">CHỌN &amp; THAY THẾ COVER.PNG -></string>
-    <string name="onboarding_wait_creating_cta">ĐANG TẠO COVER.PNG…</string>
     <string name="onboarding_need_step1_notice">Hãy cấp quyền truy cập bộ nhớ ở Bước 1 trước để BooxCover tạo tệp cover.png.</string>
     <string name="onboarding_go_step1_cta">ĐẾN BƯỚC 1</string>
     <string name="onboarding_step2_eyebrow">BƯỚC 2 - LIÊN KẾT BOOX</string>
@@ -208,7 +205,6 @@
     <string name="onboarding_already_selected_cta">ĐÃ ÁP DỤNG COVER.PNG</string>
     <string name="onboarding_continue_step3_cta">TIẾP TỤC SANG BƯỚC 3</string>
     <string name="onboarding_ready_badge">SẴN SÀNG</string>
-    <string name="onboarding_cover_ready_line">%1$s - %2$s</string>
     <string name="onboarding_synced_book_subtitle">Bìa sách đã đồng bộ</string>
     <string name="onboarding_wallpaper_detected_title">ĐÃ CẬP NHẬT HÌNH NỀN</string>
     <string name="onboarding_wallpaper_detected_body">Đã xong - bạn có thể chuyển sang bước tiếp theo.</string>
@@ -217,26 +213,23 @@
     <string name="onboarding_step3_eyebrow">BƯỚC 3 - TỰ ĐỘNG ĐỒNG BỘ &amp; PIN</string>
     <string name="onboarding_step3_title">GIỮ BÌA SÁCH LUÔN CẬP NHẬT</string>
     <string name="onboarding_step3_body">Bật tự động đồng bộ, ngăn Android tạm dừng ứng dụng hoặc thêm lối tắt 1 chạm để cập nhật bìa nhanh chóng.</string>
-    <string name="onboarding_battery_title">TỐI ƯU HÓA PIN</string>
     <string name="onboarding_battery_allowed_badge">KHÔNG HẠN CHẾ</string>
     <string name="onboarding_battery_recommended_badge">KHUYÊN DÙNG</string>
     <string name="onboarding_battery_body">Đặt mức dùng pin thành Không hạn chế để Android không tắt ngầm BooxCover khi đang theo dõi NeoReader.</string>
     <string name="onboarding_battery_cta">CHO PHÉP</string>
-    <string name="onboarding_boox_freeze_title">ĐÓNG BĂNG ỨNG DỤNG BOOX</string>
+    <string name="onboarding_boox_freeze_done_badge">ĐÃ LOẠI TRỪ</string>
     <string name="onboarding_boox_freeze_body">Trong Quản lý ứng dụng (App Management), chọn Đóng băng (App Freeze) và bỏ chọn BooxCover để máy không chặn đồng bộ nền.</string>
     <string name="onboarding_boox_freeze_note">Lưu ý: BOOX có thể tự đóng ứng dụng một lần ngay khi bạn tắt Đóng băng. Chỉ cần mở lại BooxCover để thiết lập tiếp.</string>
-    <string name="onboarding_naviball_title">ĐỒNG BỘ 1 CHẠM QUA NAVIBALL</string>
-    <string name="onboarding_naviball_optional_badge">TÙY CHỌN</string>
-    <string name="onboarding_naviball_active_badge">ĐANG BẬT</string>
+    <string name="onboarding_boox_freeze_confirm_cta">ĐÃ LOẠI TRỪ BOOXCOVER</string>
+    <string name="onboarding_boox_freeze_open_again_cta">MỞ LẠI</string>
     <string name="onboarding_naviball_body">Thêm BooxCover vào NaviBall để làm mới bìa chỉ với 1 chạm mà không cần rời khỏi NeoReader.</string>
     <string name="onboarding_open_naviball_cta">MỞ NAVIBALL</string>
-    <string name="onboarding_auto_sync_title">TỰ ĐỘNG ĐỒNG BỘ NỀN</string>
     <string name="onboarding_auto_sync_body">Tự động cập nhật bìa sách mỗi khi bạn mở sách trong NeoReader.</string>
-    <string name="onboarding_quick_tile_title">LỐI TẮT TRUNG TÂM ĐIỀU KHIỂN</string>
     <string name="onboarding_quick_tile_badge">TÙY CHỌN</string>
     <string name="onboarding_quick_tile_body">Thêm nút Đồng bộ bìa vào Trung tâm điều khiển để làm mới nhanh bằng 1 chạm.</string>
     <string name="onboarding_add_tile_cta">THÊM LỐI TẮT ĐỒNG BỘ</string>
-    <string name="onboarding_tile_added_cta">ĐÃ THÊM LỐI TẮT</string>
+    <string name="onboarding_zoom_style_title">MÀN HÌNH KHÓA XOAY NGANG</string>
+    <string name="onboarding_zoom_style_body">Mở ứng dụng Màn hình chờ từ danh sách Ứng dụng BOOX → Kiểu thu phóng (Zoom Style) → Khoảng trắng căn giữa (Centred blank space) để bìa đầy màn hình 1:1 khi để dọc và không bị cắt khi khóa ngang.</string>
     <string name="onboarding_back_cta">QUAY LẠI</string>
     <string name="onboarding_finish_cta">HOÀN TẤT THIẾT LẬP</string>
 
@@ -266,6 +259,19 @@
     <string name="settings_tile_desc">Thêm lối tắt Đồng bộ bìa vào Trung tâm điều khiển để đồng bộ nhanh bằng 1 chạm.</string>
     <string name="settings_tile_btn_added">ĐÃ THÊM LỐI TẮT</string>
     <string name="settings_tile_btn_add">THÊM LỐI TẮT</string>
+    <string name="settings_side_buttons_title">PHÍM BÊN HÔNG</string>
+    <string name="settings_side_buttons_short_volume">ÂM LƯỢNG</string>
+    <string name="settings_side_buttons_short_scroll">CUỘN TRANG</string>
+    <string name="settings_side_buttons_short_tabs">ĐỔI TAB</string>
+    <string name="settings_side_buttons_short_rotate">XOAY BÌA</string>
+    <string name="settings_side_buttons_opt_volume">ÂM LƯỢNG HỆ THỐNG</string>
+    <string name="settings_side_buttons_opt_scroll">CUỘN TRANG</string>
+    <string name="settings_side_buttons_opt_tabs">CHUYỂN TAB</string>
+    <string name="settings_side_buttons_opt_rotate">XOAY BÌA SÁCH</string>
+    <string name="settings_side_buttons_desc_volume">Giữ nguyên chức năng tăng giảm âm lượng mặc định của Android khi mở BooxCover.</string>
+    <string name="settings_side_buttons_desc_scroll">Chuyển lên và xuống trang gọn gàng, tránh bóng mờ khi vuốt.</string>
+    <string name="settings_side_buttons_desc_tabs">Phím trên mở mục Bìa sách, phím dưới mở mục Cài đặt.</string>
+    <string name="settings_side_buttons_desc_rotate">Phím trên xoay trái (-90°), phím dưới xoay phải (+90°) ở màn hình Bìa &amp; Toàn màn hình.</string>
     <string name="settings_saf_folders_title">THƯ MỤC SÁCH</string>
     <string name="settings_saf_folders_desc">Chọn các thư mục chứa sách hoặc tài liệu của bạn.</string>
     <string name="settings_saf_btn_add_first">THÊM THƯ MỤC</string>
@@ -289,7 +295,6 @@
     <string name="settings_diag_reader_loaded">ĐANG MỞ SÁCH</string>
     <string name="settings_diag_reader_none">CHƯA MỞ SÁCH</string>
     <string name="settings_diag_reader_error">LỖI ĐỌC</string>
-    <string name="settings_diag_reader_checking">ĐANG KIỂM TRA…</string>
     <string name="settings_cat_help_about">TRỢ GIÚP, CẬP NHẬT &amp; GIỚI THIỆU</string>
     <string name="settings_dist_play">BẢN PLAY STORE</string>
     <string name="settings_dist_other">BẢN %1$s</string>
@@ -301,7 +306,7 @@
     <string name="settings_updates_github_uptodate">ĐÃ LÀ BẢN MỚI NHẤT (V%1$s)</string>
     <string name="settings_updates_github_available">CÓ BẢN CẬP NHẬT MỚI - %1$s</string>
     <string name="settings_updates_github_error">KIỂM TRA THẤT BẠI - %1$s</string>
-    <string name="settings_btn_check_update">KIỂM TRA CẬP NHẬT</string>
+    <string name="settings_btn_check_update">CẬP NHẬT</string>
     <string name="settings_crash_reporting_title">CHIA SẺ NHẬT KÝ SỰ CỐ</string>
     <string name="settings_crash_reporting_desc_on">Gửi nhật ký sự cố ẩn danh để nhà phát triển khắc phục lỗi. Không thu thập bất kỳ thông tin cá nhân nào.</string>
     <string name="settings_crash_reporting_desc_off">Đã tắt. Không gửi dữ liệu lỗi ra ngoài.</string>
@@ -316,7 +321,6 @@
     <string name="settings_license_source">Mã nguồn</string>
     <string name="settings_license_website">Trang web</string>
     <string name="settings_license_view">Xem giấy phép</string>
-    <string name="settings_license_author_version">%1$s - %2$s</string>
     <string name="settings_license_summary_activity_compose">Tích hợp Jetpack Compose cho Activity trên Android, điều hướng quay lại và trình nhận kết quả.</string>
     <string name="settings_license_summary_google_sans_flex">Phông chữ sans-serif biến thiên của Google dùng cho giao diện E-Ink và ảnh bìa kết xuất của BooxCover.</string>
     <string name="settings_license_summary_core_ktx">Các tiện ích mở rộng Kotlin cho API lõi của Android, SharedPreferences và xử lý URI.</string>
@@ -363,9 +367,11 @@
     <string name="faq_q1">VÌ SAO TỰ ĐỘNG ĐỒNG BỘ BỊ NGẮT KHI MÁY VÀO CHẾ ĐỘ CHỜ?</string>
     <string name="faq_a1">BOOX mặc định đóng băng các ứng dụng chạy nền. Hãy mở mục Đóng băng ứng dụng BOOX trong Cài đặt và bỏ chọn BooxCover.</string>
     <string name="faq_q2">HỖ TRỢ NHỮNG ĐỊNH DẠNG TỆP NÀO?</string>
-    <string name="faq_a2">BooxCover trích xuất ảnh bìa nhúng từ tệp EPUB, PDF và CBZ. Các định dạng khác trong NeoReader như MOBI, AZW3, FB2 và CBR vẫn được nhận diện và hiển thị bằng Bìa chữ hoặc Ảnh tùy chỉnh của bạn.</string>
+    <string name="faq_a2">BooxCover trích xuất ảnh bìa nhúng từ tệp EPUB, PDF, MOBI, AZW3 và CBZ. Các định dạng khác trong NeoReader như FB2 và CBR vẫn được nhận diện và hiển thị bằng Bìa chữ hoặc Ảnh tùy chỉnh của bạn.</string>
     <string name="faq_q3">NẾU SÁCH KHÔNG CÓ ẢNH BÌA THÌ SAO?</string>
     <string name="faq_a3">BooxCover sẽ tự tạo bìa chữ tối giản, hoặc hiển thị ảnh thay thế tùy chỉnh của bạn.</string>
+    <string name="faq_q4">VÌ SAO ẢNH BÌA BỊ CẮT KHI KHÓA MÁY Ở CHẾ ĐỘ NGANG?</string>
+    <string name="faq_a4">Màn hình chờ ảnh của BOOX xoay theo hướng màn hình. Hãy mở ứng dụng Màn hình chờ từ danh sách Ứng dụng BOOX → Kiểu thu phóng (Zoom Style) → Khoảng trắng căn giữa (Centred blank space) để bìa đầy màn hình 1:1 khi để dọc và không bị cắt khi khóa ngang.</string>
     <string name="feedback_google_form">GOOGLE FORM</string>
     <string name="feedback_device_info_header">THÔNG TIN THIẾT BỊ CHO GOOGLE FORM</string>
     <string name="feedback_toast_copied_for_form">Đã sao chép thông tin thiết bị - hãy dán vào biểu mẫu</string>
@@ -398,12 +404,13 @@
     <string name="toast_crash_reporting_disabled">Đã tắt chia sẻ nhật ký sự cố</string>
     <string name="sync_toast_mode_fit">Hiện trọn bìa</string>
     <string name="sync_toast_mode_fill">Tràn màn hình</string>
+    <string name="sync_toast_mode_stretch">Kéo giãn</string>
+    <string name="sync_toast_mode_framed">Đóng khung</string>
     <string name="sync_toast_pos_top">Trên</string>
     <string name="sync_toast_pos_left">Trái</string>
     <string name="sync_toast_pos_bottom">Dưới</string>
     <string name="sync_toast_pos_right">Phải</string>
     <string name="sync_toast_pos_center">Giữa</string>
-    <string name="sync_toast_mode_pos_format">%1$s - %2$s</string>
     <string name="toast_screensaver_saved">Đã lưu màn hình chờ (%1$s)</string>
     <string name="toast_save_failed">Không thể lưu màn hình chờ: %1$s</string>
     <string name="toast_select_cover_png">Hãy chọn cover.png trong thư mục Pictures/</string>
@@ -417,12 +424,8 @@
     <string name="toast_update_check_failed">Không thể kiểm tra cập nhật: %1$s</string>
     <string name="toast_cannot_open_browser">Không thể mở trình duyệt: %1$s</string>
     <string name="toast_cannot_open_email">Chưa cài đặt ứng dụng email trên thiết bị này</string>
-    <plurals name="toast_legacy_ui_tap_remaining">
-        <item quantity="other">Chạm thêm %1$d lần nữa để mở Chế độ Phát triển</item>
-    </plurals>
     <string name="starter_error_create_failed">Không thể tạo cover.png</string>
     <string name="error_cover_not_owner">Tệp \'cover.png\' trong Pictures/ được tạo từ lần cài trước nên BooxCover không thể ghi đè.</string>
-    <string name="error_pipeline_cover_not_owner">Tệp \'cover.png\' trong Pictures/ được tạo từ lần cài trước nên BooxCover không thể ghi đè.</string>
 
     <!-- Quick Settings Tile & Trampoline & Launchers -->
     <string name="qs_tile_off_label">BooxCover đang tắt</string>
@@ -540,6 +543,10 @@
     <string name="legacy_toast_copied_phase0">Đã sao chép báo cáo Phase 0 vào bộ nhớ tạm</string>
     <string name="legacy_card5_title">5. Theo dõi tài nguyên &amp; pin</string>
     <string name="legacy_card5_desc">Theo dõi bộ nhớ, CPU, dung lượng và hoạt động đồng bộ từ lúc rút sạc đến lần sạc tiếp theo (1 chu kỳ = 1 báo cáo).</string>
+    <string name="legacy_btn_monitoring_on">THEO DÕI: ĐANG BẬT (NHẤN ĐỂ TẮT)</string>
+    <string name="legacy_btn_monitoring_off">THEO DÕI: ĐANG TẮT (NHẤN ĐỂ BẬT)</string>
+    <string name="legacy_monitor_off_hint">Trình theo dõi pin &amp; tài nguyên đang TẮT (không tốn PSS/CPU/đĩa chạy nền). Nhấn THEO DÕI ở trên để bật.</string>
+    <string name="legacy_monitor_loading">Đang tải thông số trực tiếp…</string>
     <string name="legacy_live_snapshot_title">Thông số hệ thống &amp; tiến trình hiện tại</string>
     <string name="legacy_current_session_title">Phiên dùng pin hiện tại</string>
     <string name="legacy_current_session_plugged">Thiết bị đang cắm sạc.\nHãy rút sạc để bắt đầu theo dõi một chu kỳ mới.</string>

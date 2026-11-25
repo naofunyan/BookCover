@@ -17,11 +17,9 @@ class PdfCoverExtractor {
         reqHeight: Int,
         scaleMode: ScaleMode = ScaleMode.FIT_CENTER
     ): CoverExtractionResult {
-        val startTime = System.currentTimeMillis()
         val pfd = storageAccessor.openParcelFileDescriptor(path)
             ?: return CoverExtractionResult.NoCoverFound(
-                reason = "Cannot open seekable file descriptor for PDF: $path",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "Cannot open seekable file descriptor for PDF: $path"
             )
 
         var renderer: PdfRenderer? = null
@@ -31,8 +29,7 @@ class PdfCoverExtractor {
             renderer = PdfRenderer(pfd)
             if (renderer.pageCount <= 0) {
                 return CoverExtractionResult.NoCoverFound(
-                    reason = "PDF document has 0 pages: $path",
-                    elapsedMs = System.currentTimeMillis() - startTime
+                    reason = "PDF document has 0 pages: $path"
                 )
             }
 
@@ -42,19 +39,19 @@ class PdfCoverExtractor {
 
             if (pageWidth <= 0 || pageHeight <= 0) {
                 return CoverExtractionResult.NoCoverFound(
-                    reason = "Invalid PDF page dimensions (${pageWidth}x${pageHeight}): $path",
-                    elapsedMs = System.currentTimeMillis() - startTime
+                    reason = "Invalid PDF page dimensions (${pageWidth}x${pageHeight}): $path"
                 )
             }
 
-            // Scale page proportionally to match the active framing mode so FIT_CENTER doesn't
-            // waste CPU rendering 2x oversized bitmaps on heavy artbook/scanned PDFs.
-            val maxTargetDim = if (scaleMode == ScaleMode.FIT_CENTER) {
+            // Scale page proportionally to match the active framing mode so FIT_CENTER / FRAMED
+            // don't waste CPU rendering 2x oversized bitmaps on heavy artbook/scanned PDFs.
+            val isFitLike = scaleMode == ScaleMode.FIT_CENTER || scaleMode == ScaleMode.FRAMED
+            val maxTargetDim = if (isFitLike) {
                 maxOf(reqWidth, reqHeight).coerceAtLeast(1)
             } else {
                 (maxOf(reqWidth, reqHeight).coerceAtLeast(1) * 3) / 2
             }
-            val desiredScale = if (scaleMode == ScaleMode.FIT_CENTER) {
+            val desiredScale = if (isFitLike) {
                 minOf(
                     reqWidth.toFloat() / pageWidth.toFloat(),
                     reqHeight.toFloat() / pageHeight.toFloat()
@@ -91,32 +88,23 @@ class PdfCoverExtractor {
                     strategyDescription = "PdfRenderer Page 0 (${pageWidth}x${pageHeight} pt -> ${targetW}x${targetH} px)",
                     originalWidth = pageWidth,
                     originalHeight = pageHeight,
-                    sampleSize = 1,
-                    extractedAuthor = null,
-                    elapsedMs = System.currentTimeMillis() - startTime
+                    extractedAuthor = null
                 )
             } catch (t: Throwable) {
-                try {
-                    if (bitmap != null && !bitmap.isRecycled) {
-                        bitmap.recycle()
-                    }
-                } catch (_: Exception) {}
+                BitmapDecodeUtils.recycleSafely(bitmap)
                 throw t
             }
         } catch (se: SecurityException) {
             CoverExtractionResult.NoCoverFound(
-                reason = "PDF is password-protected or encrypted: ${se.message}",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "PDF is password-protected or encrypted: ${se.message}"
             )
         } catch (_: OutOfMemoryError) {
             CoverExtractionResult.NoCoverFound(
-                reason = "PDF page too large to render within available memory",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "PDF page too large to render within available memory"
             )
         } catch (e: Exception) {
             CoverExtractionResult.NoCoverFound(
-                reason = "PDF render failed: ${e.message}",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "PDF render failed: ${e.message}"
             )
         } finally {
             try {

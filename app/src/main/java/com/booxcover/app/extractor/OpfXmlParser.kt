@@ -20,15 +20,12 @@ data class OpfManifestItem(
 
 data class OpfMetaTag(
     val name: String? = null,
-    val content: String? = null,
-    val property: String? = null,
-    val text: String? = null
+    val content: String? = null
 )
 
 data class OpfGuideReference(
     val type: String,
-    val href: String,
-    val title: String? = null
+    val href: String
 )
 
 data class OpfPackageData(
@@ -127,47 +124,35 @@ class AndroidXmlPullParser : OpfXmlParser {
                         tagName == "meta" -> {
                             var name: String? = null
                             var content: String? = null
-                            var property: String? = null
 
                             for (i in 0 until parser.attributeCount) {
                                 when (parser.getAttributeName(i).lowercase(Locale.ROOT)) {
                                     "name" -> name = parser.getAttributeValue(i)
                                     "content" -> content = parser.getAttributeValue(i)
-                                    "property" -> property = parser.getAttributeValue(i)
                                 }
-                            }
-                            val text = try {
-                                parser.nextText()
-                            } catch (_: Exception) {
-                                null
                             }
                             metaTags.add(
                                 OpfMetaTag(
                                     name = name?.trim(),
-                                    content = content?.trim(),
-                                    property = property?.trim(),
-                                    text = text?.trim()
+                                    content = content?.trim()
                                 )
                             )
                         }
                         tagName == "reference" -> {
                             var type: String? = null
                             var href: String? = null
-                            var title: String? = null
 
                             for (i in 0 until parser.attributeCount) {
                                 when (parser.getAttributeName(i).lowercase(Locale.ROOT)) {
                                     "type" -> type = parser.getAttributeValue(i)
                                     "href" -> href = parser.getAttributeValue(i)
-                                    "title" -> title = parser.getAttributeValue(i)
                                 }
                             }
                             if (!type.isNullOrBlank() && !href.isNullOrBlank()) {
                                 guideReferences.add(
                                     OpfGuideReference(
                                         type = type.trim(),
-                                        href = href.trim(),
-                                        title = title?.trim()
+                                        href = href.trim()
                                     )
                                 )
                             }
@@ -299,16 +284,7 @@ class DomOpfXmlParser : OpfXmlParser {
                 val el = metaNodes.item(i) as? Element ?: continue
                 val name = el.getAttribute("name").ifBlank { null }
                 val content = el.getAttribute("content").ifBlank { null }
-                val property = el.getAttribute("property").ifBlank { null }
-                val text = el.textContent?.trim()?.ifBlank { null }
-                metaTags.add(
-                    OpfMetaTag(
-                        name = name,
-                        content = content,
-                        property = property,
-                        text = text
-                    )
-                )
+                metaTags.add(OpfMetaTag(name = name, content = content))
             }
 
             // Guide
@@ -317,13 +293,11 @@ class DomOpfXmlParser : OpfXmlParser {
                 val el = refNodes.item(i) as? Element ?: continue
                 val type = el.getAttribute("type")
                 val href = el.getAttribute("href")
-                val title = el.getAttribute("title").ifBlank { null }
                 if (type.isNotBlank() && href.isNotBlank()) {
                     guideReferences.add(
                         OpfGuideReference(
                             type = type.trim(),
-                            href = href.trim(),
-                            title = title
+                            href = href.trim()
                         )
                     )
                 }

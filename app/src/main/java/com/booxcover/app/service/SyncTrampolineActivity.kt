@@ -1,13 +1,9 @@
 package com.booxcover.app.service
 
 import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
-import com.booxcover.app.R
-import com.booxcover.app.localization.AppLocalization
-import com.booxcover.app.pipeline.HeadlessSyncResult
 import com.booxcover.app.pipeline.ScreensaverPipeline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,9 +34,7 @@ class SyncTrampolineActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val isNaviBallLaunch = intent.action == Intent.ACTION_MAIN && intent.getStringExtra(EXTRA_TRIGGER_SOURCE) == null
-        val triggerSource = intent.getStringExtra(EXTRA_TRIGGER_SOURCE)
-            ?: if (isNaviBallLaunch) "NaviBall" else "Quick Settings Tile"
+        val triggerSource = intent.getStringExtra(EXTRA_TRIGGER_SOURCE) ?: "Quick Settings Tile"
 
         activityScope.launch {
             try {
@@ -57,63 +51,11 @@ class SyncTrampolineActivity : Activity() {
 
                 Log.i(TAG, "Trampoline sync completed with result: ${result::class.simpleName}")
 
-                val localized = AppLocalization.localizedContext(applicationContext)
-                when (result) {
-                    is HeadlessSyncResult.Synced -> {
-                        AutoSyncControllerFactory.create(applicationContext).updateLastProcessedUuid(
-                            uuid = result.book.uuid,
-                            progressSignature = result.progressSignature
-                        )
-                        Toast.makeText(
-                            applicationContext,
-                            localized.getString(R.string.toast_sync_updated, result.book.title),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    is HeadlessSyncResult.UnchangedUuid -> {
-                        Toast.makeText(
-                            applicationContext,
-                            localized.getString(R.string.toast_sync_up_to_date, result.book.title),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    is HeadlessSyncResult.PermissionMissing -> {
-                        Toast.makeText(
-                            applicationContext,
-                            localized.getString(R.string.toast_sync_permission_required),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    is HeadlessSyncResult.NoActiveBook -> {
-                        Toast.makeText(
-                            applicationContext,
-                            localized.getString(R.string.toast_sync_no_active_book),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    is HeadlessSyncResult.AppDisabled -> {
-                        Toast.makeText(
-                            applicationContext,
-                            localized.getString(R.string.toast_sync_app_off),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
-                    is HeadlessSyncResult.Failure -> {
-                        if (result.isNotOwnerError) {
-                            Toast.makeText(
-                                applicationContext,
-                                localized.getString(R.string.toast_sync_overwrite_blocked_app),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } else {
-                            Toast.makeText(
-                                applicationContext,
-                                localized.getString(R.string.toast_sync_failed, result.reason),
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
-                }
+                val (toastMsg, toastLength) = AutoSyncRuntime.resolveHeadlessSyncFeedback(
+                    appContext = applicationContext,
+                    result = result
+                )
+                Toast.makeText(applicationContext, toastMsg, toastLength).show()
             } catch (e: Exception) {
                 Log.e(TAG, "Error in trampoline sync: ${e.message}", e)
             } finally {

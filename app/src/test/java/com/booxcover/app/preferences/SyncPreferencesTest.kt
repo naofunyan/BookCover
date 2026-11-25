@@ -140,6 +140,37 @@ class SyncPreferencesTest {
     }
 
     @Test
+    fun rotationDegrees_isIndependentPerBookAndWallpaperAndNormalized() {
+        assertEquals(0, prefs.getRotationDegrees("book-1"))
+        assertEquals(0, prefs.getWallpaperRotationDegrees())
+
+        prefs.setRotationDegrees("book-1", 90)
+        assertEquals(90, prefs.getRotationDegrees("book-1"))
+        assertEquals(0, prefs.getRotationDegrees("book-2"))
+
+        prefs.setRotationDegrees("book-1", -90)
+        assertEquals(270, prefs.getRotationDegrees("book-1"))
+
+        prefs.setWallpaperRotationDegrees(180)
+        assertEquals(180, prefs.getWallpaperRotationDegrees())
+        assertEquals(270, prefs.getRotationDegrees("book-1"))
+
+        // Saving a new custom wallpaper resets wallpaper rotation to 0
+        assertTrue(prefs.saveCustomWallpaper(ByteArrayInputStream(byteArrayOf(1, 2, 3))))
+        assertEquals(0, prefs.getWallpaperRotationDegrees())
+    }
+
+    @Test
+    fun sideButtonAction_defaultsToScrollPageAndPersistsAllOptions() {
+        assertEquals(SideButtonAction.SCROLL_PAGE, prefs.sideButtonAction)
+
+        for (action in SideButtonAction.entries) {
+            prefs.sideButtonAction = action
+            assertEquals(action, prefs.sideButtonAction)
+        }
+    }
+
+    @Test
     fun customWallpaper_atomicSaveIncrementsRevisionResetsCropAndRemovesCleanly() {
         prefs.setWallpaperCropOffset(0.1f, 0.9f)
 
@@ -189,10 +220,8 @@ class SyncPreferencesTest {
             title = "Dune",
             cacheKey = "sha256-key-1",
             timestampMillis = 1_700_000_000_000L,
-            fileSizeBytes = 123_456L,
             writeMethod = "MediaStore",
             mediaUri = "content://media/external/images/media/42",
-            triggerSource = "Manual In-App",
             progressSignature = "CORNER_PILL:BOTTOM_RIGHT:PERCENT:42%:42"
         )
 
@@ -211,7 +240,6 @@ class SyncPreferencesTest {
             title = "Foundation",
             cacheKey = "sha256-key-2",
             timestampMillis = 1_700_000_005_000L,
-            fileSizeBytes = 65_432L,
             writeMethod = "Direct",
             mediaUri = null,
             progressSignature = null

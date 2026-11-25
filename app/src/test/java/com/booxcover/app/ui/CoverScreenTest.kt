@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -22,7 +23,9 @@ import com.booxcover.app.R
 import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
+import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.ui.screens.CoverScreen
+import com.booxcover.app.ui.screens.FullscreenPreviewOverlay
 import com.booxcover.app.ui.theme.EinkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -70,7 +73,7 @@ class CoverScreenTest {
         composeRule.onNodeWithTag(UiTestTags.COVER_SYNC_CTA)
             .performScrollTo()
             .assertIsNotEnabled()
-            .assertTextContains(context.getString(R.string.cover_cta_app_off))
+            .assertTextContains(context.getString(R.string.banner_app_off_title))
 
         // 2. Syncing => Saving & disabled
         isAppEnabled = true
@@ -187,5 +190,132 @@ class CoverScreenTest {
 
         composeRule.onNodeWithTag(UiTestTags.COVER_LAYOUT_WIDE).assertIsDisplayed()
         composeRule.onNodeWithTag(UiTestTags.COVER_LAYOUT_COMPACT).assertDoesNotExist()
+    }
+
+    @Test
+    fun scalingModeGrid_supportsAllFourModes_andTogglesMarginColorVisibility() {
+        var scaleMode by mutableStateOf(ScaleMode.FIT_CENTER)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(scaleMode = scaleMode),
+                        renderedResult = UiTestFixtures.sampleRenderedResult()
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onScaleModeChange = { mode, _ -> scaleMode = mode }
+                    )
+                )
+            }
+        }
+
+        val marginLabel = context.getString(R.string.framing_margin_label_cover)
+
+        // FIT_CENTER shows Margin Color
+        composeRule.onNodeWithTag(UiTestTags.COVER_FIT_MODE).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(marginLabel).assertExists()
+
+        // FILL SCREEN (CENTER_CROP) hides Margin Color
+        composeRule.onNodeWithTag(UiTestTags.COVER_FILL_MODE).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(ScaleMode.CENTER_CROP, scaleMode)
+        composeRule.onNodeWithText(marginLabel).assertDoesNotExist()
+
+        // STRETCH hides Margin Color
+        composeRule.onNodeWithTag(UiTestTags.COVER_STRETCH_MODE).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(ScaleMode.STRETCH, scaleMode)
+        composeRule.onNodeWithText(marginLabel).assertDoesNotExist()
+
+        // FRAMED shows Margin Color
+        composeRule.onNodeWithTag(UiTestTags.COVER_FRAMED_MODE).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(ScaleMode.FRAMED, scaleMode)
+        composeRule.onNodeWithText(marginLabel).assertExists()
+    }
+
+    @Test
+    fun rotateControls_inlineRotatesRight_andFullscreenSupportsLeftAndRight() {
+        var rotation by mutableStateOf(0)
+        var showFullscreen by mutableStateOf(false)
+
+        composeRule.setContent {
+            EinkTheme {
+                val state = UiTestFixtures.sampleUiState(
+                    rotationDegrees = rotation,
+                    renderedResult = UiTestFixtures.sampleRenderedResult()
+                )
+                val callbacks = UiTestFixtures.noopCallbacks(
+                    onRotateCover = { delta ->
+                        rotation = ((rotation + delta) % 360 + 360) % 360
+                    }
+                )
+                if (showFullscreen) {
+                    FullscreenPreviewOverlay(
+                        state = state,
+                        callbacks = callbacks,
+                        onDismiss = { showFullscreen = false }
+                    )
+                } else {
+                    CoverScreen(
+                        state = state,
+                        callbacks = callbacks,
+                        onOpenFullscreen = { showFullscreen = true }
+                    )
+                }
+            }
+        }
+
+        // Inline rotate right button above fullscreen rotates +90
+        composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT).performClick()
+        composeRule.waitForIdle()
+        assertEquals(90, rotation)
+
+        // Open fullscreen preview and use Rotate Left / Rotate Right in footer
+        composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.FULLSCREEN_ROTATE_RIGHT).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(180, rotation)
+
+        composeRule.onNodeWithTag(UiTestTags.FULLSCREEN_ROTATE_LEFT).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(90, rotation)
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h460dp-xxhdpi")
+    fun shortLandscape_usesSideBySidePreviewCardWithWorkingActionBar() {
+        var rotation by mutableStateOf(0)
+        var fullscreenOpened = false
+
+        composeRule.setContent {
+            EinkTheme {
+                Box(modifier = Modifier.size(width = 840.dp, height = 460.dp)) {
+                    CoverScreen(
+                        state = UiTestFixtures.sampleUiState(
+                            renderConfig = RenderConfig(scaleMode = ScaleMode.CENTER_CROP),
+                            rotationDegrees = rotation,
+                            renderedResult = UiTestFixtures.sampleRenderedResult()
+                        ),
+                        callbacks = UiTestFixtures.noopCallbacks(
+                            onRotateCover = { delta -> rotation = (rotation + delta) % 360 }
+                        ),
+                        onOpenFullscreen = { fullscreenOpened = true }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_LAYOUT_WIDE).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(90, rotation)
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, fullscreenOpened)
     }
 }

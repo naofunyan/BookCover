@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkSecondaryGray
 import com.booxcover.app.ui.theme.EinkWhite
@@ -154,7 +154,7 @@ private fun PowerRockerHalf(
         Text(
             text = label,
             color = if (isActive) EinkWhite else EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
             letterSpacing = 0.2.sp,
@@ -218,7 +218,7 @@ fun BooxCoverBottomBar(
                         Text(
                             text = tabLabel,
                             color = fg,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp,
                             letterSpacing = 0.8.sp

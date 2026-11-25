@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.booxcover.app.preferences.SideButtonAction
 import com.booxcover.app.ui.screens.SettingsScreen
 import com.booxcover.app.ui.theme.EinkTheme
 import org.junit.Assert.assertEquals
@@ -164,5 +165,49 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_VIEW).assertIsDisplayed()
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_SUBSCREEN_BACK).performClick()
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_VIEW).assertDoesNotExist()
+    }
+
+    @Test
+    fun sideButtonsRow_hiddenWhenUnsupported_andDropdownSelectsAllOptionsWhenSupported() {
+        var hasSideButtons by mutableStateOf(false)
+        var action by mutableStateOf(SideButtonAction.SYSTEM_VOLUME)
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = UiTestFixtures.sampleProfile().copy(hasSideButtons = hasSideButtons),
+                        sideButtonAction = action
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onSideButtonActionChange = { action = it }
+                    )
+                )
+            }
+        }
+
+        // Hidden on devices without 2 physical side buttons
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SIDE_BUTTONS_ROW).assertDoesNotExist()
+
+        // Shown on 2-side-button devices and allows choosing each mode
+        hasSideButtons = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SIDE_BUTTONS_ROW).performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SIDE_BUTTONS_TRIGGER).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.settingsSideButtonsOption(SideButtonAction.SWITCH_TABS.name))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(SideButtonAction.SWITCH_TABS, action)
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SIDE_BUTTONS_TRIGGER).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.settingsSideButtonsOption(SideButtonAction.ROTATE_COVER.name))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(SideButtonAction.ROTATE_COVER, action)
     }
 }

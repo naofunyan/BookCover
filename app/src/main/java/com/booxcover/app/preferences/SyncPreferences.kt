@@ -10,7 +10,9 @@ import java.io.InputStream
 
 enum class ScaleMode {
     FIT_CENTER,
-    CENTER_CROP
+    CENTER_CROP,
+    STRETCH,
+    FRAMED
 }
 
 enum class MarginColor {
@@ -21,6 +23,33 @@ enum class MarginColor {
 enum class FallbackMode {
     TYPOGRAPHIC_COVER,
     CUSTOM_WALLPAPER
+}
+
+enum class SideButtonAction(
+    @param:StringRes val shortLabelRes: Int,
+    @param:StringRes val displayNameRes: Int,
+    @param:StringRes val descriptionRes: Int
+) {
+    SCROLL_PAGE(
+        shortLabelRes = R.string.settings_side_buttons_short_scroll,
+        displayNameRes = R.string.settings_side_buttons_opt_scroll,
+        descriptionRes = R.string.settings_side_buttons_desc_scroll
+    ),
+    SWITCH_TABS(
+        shortLabelRes = R.string.settings_side_buttons_short_tabs,
+        displayNameRes = R.string.settings_side_buttons_opt_tabs,
+        descriptionRes = R.string.settings_side_buttons_desc_tabs
+    ),
+    ROTATE_COVER(
+        shortLabelRes = R.string.settings_side_buttons_short_rotate,
+        displayNameRes = R.string.settings_side_buttons_opt_rotate,
+        descriptionRes = R.string.settings_side_buttons_desc_rotate
+    ),
+    SYSTEM_VOLUME(
+        shortLabelRes = R.string.settings_side_buttons_short_volume,
+        displayNameRes = R.string.settings_side_buttons_opt_volume,
+        descriptionRes = R.string.settings_side_buttons_desc_volume
+    )
 }
 
 enum class ProgressOverlayStyle(
@@ -53,10 +82,10 @@ enum class ProgressFormat {
 }
 
 enum class ProgressOverlayPosition(@param:StringRes val displayNameRes: Int) {
-    TOP(R.string.progress_pos_top),
-    BOTTOM(R.string.progress_pos_bottom),
-    LEFT(R.string.progress_pos_left),
-    RIGHT(R.string.progress_pos_right),
+    TOP(R.string.preview_align_top_short),
+    BOTTOM(R.string.preview_align_bottom_short),
+    LEFT(R.string.preview_align_left_short),
+    RIGHT(R.string.preview_align_right_short),
     TOP_LEFT(R.string.progress_pos_top_left),
     TOP_RIGHT(R.string.progress_pos_top_right),
     MID_LEFT(R.string.progress_pos_mid_left),
@@ -133,43 +162,57 @@ class SyncPreferences(private val context: Context) {
         const val KEY_FALLBACK_SCALE_MODE = "fallback_scale_mode"
         const val KEY_FALLBACK_MARGIN_COLOR = "fallback_margin_color"
         const val KEY_FALLBACK_MODE = "fallback_mode"
-        const val KEY_HAS_CUSTOM_WALLPAPER = "has_custom_wallpaper"
-        const val KEY_CUSTOM_WALLPAPER_REVISION = "custom_wallpaper_revision"
-        const val KEY_SHOW_PROGRESS_OVERLAY = "show_progress_overlay"
+        private const val KEY_HAS_CUSTOM_WALLPAPER = "has_custom_wallpaper"
+        private const val KEY_CUSTOM_WALLPAPER_REVISION = "custom_wallpaper_revision"
+        private const val KEY_SHOW_PROGRESS_OVERLAY = "show_progress_overlay"
         const val KEY_PROGRESS_OVERLAY_STYLE = "progress_overlay_style"
         const val KEY_PROGRESS_FORMAT = "progress_format"
         const val KEY_PROGRESS_POS_PREFIX = "progress_pos_"
-        const val KEY_LAST_SYNCED_UUID = "last_synced_book_uuid"
-        const val KEY_LAST_SYNCED_TITLE = "last_synced_book_title"
-        const val KEY_LAST_SYNCED_CACHE_KEY = "last_synced_cache_key"
-        const val KEY_LAST_SYNCED_TIMESTAMP = "last_synced_timestamp"
-        const val KEY_LAST_SYNCED_SIZE_BYTES = "last_synced_size_bytes"
-        const val KEY_LAST_SYNCED_WRITE_METHOD = "last_synced_write_method"
-        const val KEY_LAST_SYNCED_MEDIA_URI = "last_synced_media_uri"
-        const val KEY_LAST_SYNCED_TRIGGER_SOURCE = "last_synced_trigger_source"
-        const val KEY_LAST_SYNCED_PROGRESS_SIG = "last_synced_progress_sig"
-        const val KEY_APP_ENABLED = "app_enabled"
-        const val KEY_AUTO_SYNC_ENABLED = "auto_sync_enabled"
-        const val KEY_NAVIBALL_QUICK_SYNC = "naviball_quick_sync"
-        const val KEY_HAS_COMPLETED_ONBOARDING = "has_completed_onboarding"
-        const val KEY_ONBOARDING_STAGE = "onboarding_stage"
-        const val KEY_ONBOARDING_LINK_CONFIRMED = "onboarding_link_confirmed"
-        const val KEY_RESUME_SETTINGS_ON_LAUNCH = "resume_settings_on_launch"
-        const val KEY_SELECTED_LANGUAGE = "selected_language"
-        const val KEY_APP_UI_SCALE = "app_ui_scale"
-        const val KEY_QUICK_TILE_ADDED = "quick_tile_added"
-        const val KEY_CRASH_REPORTING_ENABLED = "crash_reporting_enabled"
-        const val KEY_BATTERY_MONITOR_ENABLED = "battery_monitor_enabled"
-        const val KEY_CACHED_PANEL_WIDTH = "cached_panel_width"
-        const val KEY_CACHED_PANEL_HEIGHT = "cached_panel_height"
-        const val KEY_DEFAULT_CROP_X = "default_crop_x"
-        const val KEY_DEFAULT_CROP_Y = "default_crop_y"
+        private const val KEY_LAST_SYNCED_UUID = "last_synced_book_uuid"
+        private const val KEY_LAST_SYNCED_TITLE = "last_synced_book_title"
+        private const val KEY_LAST_SYNCED_CACHE_KEY = "last_synced_cache_key"
+        private const val KEY_LAST_SYNCED_TIMESTAMP = "last_synced_timestamp"
+        private const val KEY_LAST_SYNCED_WRITE_METHOD = "last_synced_write_method"
+        private const val KEY_LAST_SYNCED_MEDIA_URI = "last_synced_media_uri"
+        private const val KEY_LAST_SYNCED_PROGRESS_SIG = "last_synced_progress_sig"
+        private const val KEY_APP_ENABLED = "app_enabled"
+        private const val KEY_AUTO_SYNC_ENABLED = "auto_sync_enabled"
+        private const val KEY_NAVIBALL_QUICK_SYNC = "naviball_quick_sync"
+        private const val KEY_SIDE_BUTTON_ACTION = "side_button_action"
+        private const val KEY_HAS_COMPLETED_ONBOARDING = "has_completed_onboarding"
+        private const val KEY_ONBOARDING_STAGE = "onboarding_stage"
+        private const val KEY_BOOX_FREEZE_OPENED = "boox_freeze_opened"
+        private const val KEY_BOOX_FREEZE_CONFIRMED = "boox_freeze_confirmed"
+        private const val KEY_ONBOARDING_LINK_CONFIRMED = "onboarding_link_confirmed"
+        private const val KEY_RESUME_SETTINGS_ON_LAUNCH = "resume_settings_on_launch"
+        private const val KEY_SELECTED_LANGUAGE = "selected_language"
+        private const val KEY_APP_UI_SCALE = "app_ui_scale"
+        private const val KEY_QUICK_TILE_ADDED = "quick_tile_added"
+        private const val KEY_CRASH_REPORTING_ENABLED = "crash_reporting_enabled"
+        private const val KEY_BATTERY_MONITOR_ENABLED = "battery_monitor_enabled"
+        private const val KEY_CACHED_PANEL_WIDTH = "cached_panel_width"
+        private const val KEY_CACHED_PANEL_HEIGHT = "cached_panel_height"
+        private const val KEY_DEFAULT_CROP_X = "default_crop_x"
+        private const val KEY_DEFAULT_CROP_Y = "default_crop_y"
+        private const val KEY_WALLPAPER_CROP_X = "crop_x_wallpaper"
+        private const val KEY_WALLPAPER_CROP_Y = "crop_y_wallpaper"
+        private const val KEY_WALLPAPER_ROTATION = "rotation_wallpaper"
 
-        const val WALLPAPER_FILENAME = "fallback_wallpaper.img"
+        private const val WALLPAPER_FILENAME = "fallback_wallpaper.img"
         val APP_UI_SCALE_OPTIONS = listOf(0.9f, 1.0f, 1.15f, 1.25f)
 
         fun sanitizeAppUiScale(value: Float): Float =
             APP_UI_SCALE_OPTIONS.minByOrNull { kotlin.math.abs(it - value) } ?: 1.0f
+
+        fun normalizeRotationDegrees(degrees: Int): Int {
+            val normalized = ((degrees % 360) + 360) % 360
+            return when {
+                normalized in 45..134 -> 90
+                normalized in 135..224 -> 180
+                normalized in 225..314 -> 270
+                else -> 0
+            }
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -316,15 +359,33 @@ class SyncPreferences(private val context: Context) {
     }
 
     fun getWallpaperCropOffset(): Pair<Float, Float> {
-        val x = prefs.getFloat("crop_x_wallpaper", 0.5f).coerceIn(0f, 1f)
-        val y = prefs.getFloat("crop_y_wallpaper", 0.5f).coerceIn(0f, 1f)
+        val x = prefs.getFloat(KEY_WALLPAPER_CROP_X, 0.5f).coerceIn(0f, 1f)
+        val y = prefs.getFloat(KEY_WALLPAPER_CROP_Y, 0.5f).coerceIn(0f, 1f)
         return x to y
     }
 
     fun setWallpaperCropOffset(offsetX: Float, offsetY: Float) {
         prefs.edit(commit = true) {
-            putFloat("crop_x_wallpaper", offsetX.coerceIn(0f, 1f))
-            putFloat("crop_y_wallpaper", offsetY.coerceIn(0f, 1f))
+            putFloat(KEY_WALLPAPER_CROP_X, offsetX.coerceIn(0f, 1f))
+            putFloat(KEY_WALLPAPER_CROP_Y, offsetY.coerceIn(0f, 1f))
+        }
+    }
+
+    fun getRotationDegrees(uuid: String): Int =
+        normalizeRotationDegrees(prefs.getInt("rotation_$uuid", 0))
+
+    fun setRotationDegrees(uuid: String, degrees: Int) {
+        prefs.edit(commit = true) {
+            putInt("rotation_$uuid", normalizeRotationDegrees(degrees))
+        }
+    }
+
+    fun getWallpaperRotationDegrees(): Int =
+        normalizeRotationDegrees(prefs.getInt(KEY_WALLPAPER_ROTATION, 0))
+
+    fun setWallpaperRotationDegrees(degrees: Int) {
+        prefs.edit(commit = true) {
+            putInt(KEY_WALLPAPER_ROTATION, normalizeRotationDegrees(degrees))
         }
     }
 
@@ -344,6 +405,12 @@ class SyncPreferences(private val context: Context) {
         get() = prefs.getBoolean(KEY_NAVIBALL_QUICK_SYNC, false)
         set(value) {
             prefs.edit(commit = true) { putBoolean(KEY_NAVIBALL_QUICK_SYNC, value) }
+        }
+
+    var sideButtonAction: SideButtonAction
+        get() = readEnum(KEY_SIDE_BUTTON_ACTION, SideButtonAction.SCROLL_PAGE)
+        set(value) {
+            prefs.edit(commit = true) { putString(KEY_SIDE_BUTTON_ACTION, value.name) }
         }
 
     var hasCompletedOnboarding: Boolean
@@ -404,6 +471,18 @@ class SyncPreferences(private val context: Context) {
             prefs.edit(commit = true) { putBoolean(KEY_QUICK_TILE_ADDED, value) }
         }
 
+    var hasOpenedBooxFreeze: Boolean
+        get() = prefs.getBoolean(KEY_BOOX_FREEZE_OPENED, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_BOOX_FREEZE_OPENED, value) }
+        }
+
+    var isBooxFreezeConfirmed: Boolean
+        get() = prefs.getBoolean(KEY_BOOX_FREEZE_CONFIRMED, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_BOOX_FREEZE_CONFIRMED, value) }
+        }
+
     var isCrashReportingEnabled: Boolean
         get() = prefs.getBoolean(KEY_CRASH_REPORTING_ENABLED, true)
         set(value) {
@@ -447,10 +526,8 @@ class SyncPreferences(private val context: Context) {
         title: String,
         cacheKey: String,
         timestampMillis: Long,
-        fileSizeBytes: Long,
         writeMethod: String,
         mediaUri: String?,
-        triggerSource: String = "Manual In-App",
         progressSignature: String? = null
     ) {
         prefs.edit(commit = true) {
@@ -458,10 +535,8 @@ class SyncPreferences(private val context: Context) {
             putString(KEY_LAST_SYNCED_TITLE, title)
             putString(KEY_LAST_SYNCED_CACHE_KEY, cacheKey)
             putLong(KEY_LAST_SYNCED_TIMESTAMP, timestampMillis)
-            putLong(KEY_LAST_SYNCED_SIZE_BYTES, fileSizeBytes)
             putString(KEY_LAST_SYNCED_WRITE_METHOD, writeMethod)
             putString(KEY_LAST_SYNCED_MEDIA_URI, mediaUri)
-            putString(KEY_LAST_SYNCED_TRIGGER_SOURCE, triggerSource)
             if (progressSignature != null) {
                 putString(KEY_LAST_SYNCED_PROGRESS_SIG, progressSignature)
             } else {
@@ -513,8 +588,9 @@ class SyncPreferences(private val context: Context) {
                     prefs.edit(commit = true) {
                         putBoolean(KEY_HAS_CUSTOM_WALLPAPER, true)
                         putLong(KEY_CUSTOM_WALLPAPER_REVISION, nextRevision)
-                        putFloat("crop_x_wallpaper", 0.5f)
-                        putFloat("crop_y_wallpaper", 0.5f)
+                        putFloat(KEY_WALLPAPER_CROP_X, 0.5f)
+                        putFloat(KEY_WALLPAPER_CROP_Y, 0.5f)
+                        putInt(KEY_WALLPAPER_ROTATION, 0)
                     }
                     true
                 } else {

@@ -53,8 +53,7 @@ class OnboardingScreenTest {
                     starterError = null,
                     wallpaperSignalState = signalState,
                     onRetryGenerateStarter = {},
-                    onFinishOnboarding = {},
-                    onSkipOnboarding = {}
+                    onCloseOnboarding = {}
                 )
             }
         }
@@ -101,8 +100,7 @@ class OnboardingScreenTest {
                     isGeneratingStarter = false,
                     starterError = null,
                     onRetryGenerateStarter = {},
-                    onFinishOnboarding = {},
-                    onSkipOnboarding = {}
+                    onCloseOnboarding = {}
                 )
             }
         }
@@ -137,8 +135,7 @@ class OnboardingScreenTest {
                     starterError = null,
                     initialStageName = "LINK_BOOX",
                     onRetryGenerateStarter = { retryGenerateCount++ },
-                    onFinishOnboarding = {},
-                    onSkipOnboarding = {}
+                    onCloseOnboarding = {}
                 )
             }
         }
@@ -179,8 +176,7 @@ class OnboardingScreenTest {
                     isGeneratingStarter = false,
                     starterError = null,
                     onRetryGenerateStarter = {},
-                    onFinishOnboarding = {},
-                    onSkipOnboarding = {}
+                    onCloseOnboarding = {}
                 )
             }
         }
@@ -215,8 +211,7 @@ class OnboardingScreenTest {
                     starterError = null,
                     initialStageName = "LINK_BOOX",
                     onRetryGenerateStarter = { retryGenerateCount++ },
-                    onFinishOnboarding = {},
-                    onSkipOnboarding = {}
+                    onCloseOnboarding = {}
                 )
             }
         }
@@ -227,5 +222,58 @@ class OnboardingScreenTest {
             0,
             retryGenerateCount
         )
+    }
+
+    @Test
+    fun step3_booxAppFreezeTransitionsFromInitialToVisitedToConfirmed() {
+        var hasOpenedFreeze by mutableStateOf(false)
+        var isFreezeConfirmed by mutableStateOf(false)
+
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "github",
+                        hasOpenedBooxFreeze = hasOpenedFreeze,
+                        isBooxFreezeConfirmed = isFreezeConfirmed
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onOpenBooxAppManagement = { hasOpenedFreeze = true },
+                        onConfirmBooxFreezeExcluded = { isFreezeConfirmed = true }
+                    ),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    initialStageName = "SYNC",
+                    initialLinkConfirmed = true,
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        // State 1 (Initial): OPEN button shown
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_FREEZE_OPEN_CTA)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // State 2 (Visited): OPEN AGAIN + I'VE EXCLUDED IT shown
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_FREEZE_OPEN_AGAIN_CTA)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_FREEZE_CONFIRM_CTA)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // State 3 (Confirmed): EXCLUDED badge shown and action buttons hidden
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_FREEZE_DONE_BADGE)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_FREEZE_CONFIRM_CTA).assertDoesNotExist()
     }
 }

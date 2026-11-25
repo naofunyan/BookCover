@@ -45,8 +45,6 @@ class PlaySyncJobAndObserverTest {
         PlayLiveAutoSyncObserver.stop(context)
         PlayLiveAutoSyncObserver.lastProcessedUuid = null
         PlayLiveAutoSyncObserver.lastProcessedProgressSignature = null
-        ContentTriggerSyncJobService.lastProcessedUuid = null
-        ContentTriggerSyncJobService.lastProcessedProgressSignature = null
         Shadows.shadowOf(app).clearStartedServices()
     }
 
@@ -56,8 +54,6 @@ class PlaySyncJobAndObserverTest {
         PlayLiveAutoSyncObserver.stop(context)
         PlayLiveAutoSyncObserver.lastProcessedUuid = null
         PlayLiveAutoSyncObserver.lastProcessedProgressSignature = null
-        ContentTriggerSyncJobService.lastProcessedUuid = null
-        ContentTriggerSyncJobService.lastProcessedProgressSignature = null
     }
 
     @Test
@@ -134,12 +130,10 @@ class PlaySyncJobAndObserverTest {
         assertTrue(shadowResolver.getContentObservers(statsUri).isNotEmpty())
         assertTrue(shadowResolver.getContentObservers(metadataUri).isNotEmpty())
 
-        // Shared processed state stays synchronized between observer and JobService
+        // Shared processed state updates on PlayLiveAutoSyncObserver
         PlayLiveAutoSyncObserver.updateProcessedState("play-book-7", "EDGE_BAR:BOTTOM:45")
         assertEquals("play-book-7", PlayLiveAutoSyncObserver.lastProcessedUuid)
-        assertEquals("play-book-7", ContentTriggerSyncJobService.lastProcessedUuid)
         assertEquals("EDGE_BAR:BOTTOM:45", PlayLiveAutoSyncObserver.lastProcessedProgressSignature)
-        assertEquals("EDGE_BAR:BOTTOM:45", ContentTriggerSyncJobService.lastProcessedProgressSignature)
 
         // Stop cleans up observers and marks inactive
         PlayLiveAutoSyncObserver.stop(context)
@@ -174,7 +168,6 @@ class PlaySyncJobAndObserverTest {
             title = "Foundation",
             cacheKey = "play-key-1",
             timestampMillis = 1_700_000_002_000L,
-            fileSizeBytes = 2048L,
             writeMethod = "MediaStore",
             mediaUri = "content://media/external/images/media/1"
         )

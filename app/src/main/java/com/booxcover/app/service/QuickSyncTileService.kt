@@ -77,7 +77,6 @@ class QuickSyncTileService : TileService() {
         }
     }
 
-    @Suppress("StartActivityAndCollapseDeprecated", "DEPRECATION")
     override fun onClick() {
         super.onClick()
         Log.i(TAG, "Quick Settings Tile clicked. isSyncing=$isSyncing")
@@ -136,18 +135,18 @@ class QuickSyncTileService : TileService() {
                     Log.i(TAG, "Headless sync finished with result: ${result::class.simpleName}")
 
                     val tileService = tileRef.get()
+                    val (toastMsg, toastLength) = AutoSyncRuntime.resolveHeadlessSyncFeedback(
+                        appContext = appContext,
+                        result = result,
+                        notOwnerResId = R.string.toast_sync_overwrite_blocked
+                    )
                     when (result) {
                         is HeadlessSyncResult.Synced -> {
-                            AutoSyncControllerFactory.create(appContext).updateLastProcessedUuid(
-                                uuid = result.book.uuid,
-                                progressSignature = result.progressSignature
-                            )
                             tileService?.applyTileState(
                                 state = Tile.STATE_ACTIVE,
                                 label = localized.getString(R.string.qs_tile_synced_label),
                                 subtitle = result.book.title
                             )
-                            showToast(appContext, localized.getString(R.string.toast_sync_updated, result.book.title))
                         }
                         is HeadlessSyncResult.UnchangedUuid -> {
                             tileService?.applyTileState(
@@ -155,7 +154,6 @@ class QuickSyncTileService : TileService() {
                                 label = localized.getString(R.string.qs_tile_in_sync_label),
                                 subtitle = result.book.title
                             )
-                            showToast(appContext, localized.getString(R.string.toast_sync_up_to_date, result.book.title))
                         }
                         is HeadlessSyncResult.PermissionMissing -> {
                             tileService?.applyTileState(
@@ -163,7 +161,6 @@ class QuickSyncTileService : TileService() {
                                 label = localized.getString(R.string.qs_tile_perm_label),
                                 subtitle = localized.getString(R.string.qs_tile_perm_subtitle)
                             )
-                            showToast(appContext, localized.getString(R.string.toast_sync_permission_required), Toast.LENGTH_LONG)
                             tileService?.openAppAndCollapse()
                         }
                         is HeadlessSyncResult.NoActiveBook -> {
@@ -172,7 +169,6 @@ class QuickSyncTileService : TileService() {
                                 label = localized.getString(R.string.qs_tile_no_book_label),
                                 subtitle = localized.getString(R.string.qs_tile_no_book_subtitle)
                             )
-                            showToast(appContext, localized.getString(R.string.toast_sync_no_active_book), Toast.LENGTH_LONG)
                             tileService?.openAppAndCollapse()
                         }
                         is HeadlessSyncResult.AppDisabled -> {
@@ -181,7 +177,6 @@ class QuickSyncTileService : TileService() {
                                 label = localized.getString(R.string.qs_tile_off_label),
                                 subtitle = localized.getString(R.string.qs_tile_off_subtitle)
                             )
-                            showToast(appContext, localized.getString(R.string.toast_sync_app_off), Toast.LENGTH_LONG)
                         }
                         is HeadlessSyncResult.Failure -> {
                             tileService?.applyTileState(
@@ -190,13 +185,11 @@ class QuickSyncTileService : TileService() {
                                 subtitle = result.reason
                             )
                             if (result.isNotOwnerError) {
-                                showToast(appContext, localized.getString(R.string.toast_sync_overwrite_blocked), Toast.LENGTH_LONG)
                                 tileService?.openAppAndCollapse()
-                            } else {
-                                showToast(appContext, localized.getString(R.string.toast_sync_failed, result.reason), Toast.LENGTH_LONG)
                             }
                         }
                     }
+                    showToast(appContext, toastMsg, toastLength)
                 } catch (e: Exception) {
                     Log.e(TAG, "Unexpected error during tile sync", e)
                     showToast(appContext, localized.getString(R.string.toast_sync_error, e.message.orEmpty()), Toast.LENGTH_LONG)
@@ -232,19 +225,17 @@ class QuickSyncTileService : TileService() {
     }
 
     private fun updateTileUi() {
-        val tile = qsTile ?: return
+        if (qsTile == null) return
         val appContext = applicationContext
         val tileRef = WeakReference(this)
 
         if (isSyncing) {
             val localized = AppLocalization.localizedContext(appContext)
-            tile.icon = Icon.createWithResource(appContext, R.drawable.ic_qs_sync_cover)
-            tile.state = Tile.STATE_ACTIVE
-            tile.label = localized.getString(R.string.qs_tile_syncing_label)
-            tile.subtitle = localized.getString(R.string.qs_tile_syncing_subtitle)
-            try {
-                tile.updateTile()
-            } catch (_: Exception) {}
+            applyTileState(
+                state = Tile.STATE_ACTIVE,
+                label = localized.getString(R.string.qs_tile_syncing_label),
+                subtitle = localized.getString(R.string.qs_tile_syncing_subtitle)
+            )
             return
         }
 

@@ -310,4 +310,52 @@ class ScreensaverPipelineCacheKeyTest {
         )
         assertNotEquals("Replacing custom wallpaper with identical mtime must bust cache via revision", rev1, rev2)
     }
+
+    @Test
+    fun testCacheKeySensitivityToRotationDegrees() {
+        val rot0 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-rot",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            rotationDegrees = 0
+        )
+        val rot90 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-rot",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            rotationDegrees = 90
+        )
+        val rot360 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-rot",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            rotationDegrees = 360
+        )
+        assertNotEquals("90-degree rotation must produce a distinct cache key", rot0, rot90)
+        assertEquals("360-degree rotation must normalize to 0-degree cache key", rot0, rot360)
+    }
 }

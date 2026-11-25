@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,7 +39,8 @@ import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.ui.UiTestTags
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.BrutalistShadowBox
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistActionButton
 import com.booxcover.app.ui.theme.BrutalistCloseButton
 import com.booxcover.app.ui.theme.EinkBlack
@@ -59,7 +59,6 @@ internal fun SettingsLanguageModal(
 
     SettingsModalFrame(
         title = stringResource(R.string.settings_language_title),
-        subtitle = "",
         onDismiss = onDismiss,
         maxWidthDp = 420
     ) {
@@ -75,17 +74,10 @@ internal fun SettingsLanguageModal(
                 val isSelected = lang.code.equals(activeCode, ignoreCase = true)
                 val langName = lang.nameRes?.let { stringResource(it) } ?: lang.fallbackName
                 val nativeLabel = lang.nativeLabelRes?.let { stringResource(it) } ?: lang.fallbackNativeLabel
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 2.dp, bottom = 2.dp)
+                BrutalistShadowBox(
+                    modifier = Modifier.fillMaxWidth(),
+                    shadowOffset = 2.dp
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .offset(x = 2.dp, y = 2.dp)
-                            .background(EinkBlack, RectangleShape)
-                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -109,7 +101,7 @@ internal fun SettingsLanguageModal(
                             Text(
                                 text = nativeLabel,
                                 color = EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
+                                fontFamily = GoogleSansFlex,
                                 fontSize = 13.sp
                             )
                         }
@@ -123,7 +115,7 @@ internal fun SettingsLanguageModal(
                                 Text(
                                     text = stringResource(R.string.common_selected),
                                     color = EinkWhite,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 10.sp,
                                     letterSpacing = 0.5.sp
@@ -177,6 +169,11 @@ internal fun SettingsFaqModal(
                 question = stringResource(R.string.faq_q3),
                 answer = stringResource(R.string.faq_a3)
             )
+            HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
+            InfoFaqBlock(
+                question = stringResource(R.string.faq_q4),
+                answer = stringResource(R.string.faq_a4)
+            )
         }
     }
 }
@@ -206,7 +203,6 @@ internal fun SettingsFeedbackModal(
 
     SettingsModalFrame(
         title = stringResource(R.string.settings_doc_feedback),
-        subtitle = "",
         onDismiss = onDismiss,
         maxWidthDp = 460
     ) {
@@ -247,7 +243,7 @@ internal fun SettingsFeedbackModal(
                     Text(
                         text = stringResource(R.string.feedback_google_form),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
@@ -275,7 +271,7 @@ internal fun SettingsFeedbackModal(
                         Text(
                             text = stringResource(R.string.feedback_device_info_header),
                             color = EinkMutedText,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
                             modifier = Modifier.weight(1f)
@@ -294,7 +290,7 @@ internal fun SettingsFeedbackModal(
                             Text(
                                 text = stringResource(R.string.common_copy),
                                 color = EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
+                                fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp
                             )
@@ -303,7 +299,7 @@ internal fun SettingsFeedbackModal(
                     Text(
                         text = diagnosticsText,
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontSize = 11.sp,
                         lineHeight = 16.sp
                     )
@@ -313,7 +309,6 @@ internal fun SettingsFeedbackModal(
             DocGridButton(
                 title = stringResource(R.string.feedback_github_issues),
                 actionLabel = stringResource(R.string.common_open),
-                showArrow = true,
                 onClick = {
                     onDismiss()
                     onOpenUrl(FeedbackLinks.buildGithubIssueUrl(context, state.profile))
@@ -322,7 +317,6 @@ internal fun SettingsFeedbackModal(
             DocGridButton(
                 title = stringResource(R.string.feedback_email),
                 actionLabel = stringResource(R.string.common_send),
-                showArrow = true,
                 onClick = {
                     onDismiss()
                     onOpenUrl(FeedbackLinks.buildSupportMailtoUrl(context, state.profile))
@@ -341,7 +335,7 @@ internal fun InfoFaqBlock(
         Text(
             text = question,
             color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp
         )
@@ -357,7 +351,7 @@ internal fun InfoFaqBlock(
 @Composable
 private fun SettingsModalFrame(
     title: String,
-    subtitle: String,
+    subtitle: String = "",
     onDismiss: () -> Unit,
     maxWidthDp: Int,
     content: @Composable () -> Unit
@@ -399,7 +393,7 @@ private fun SettingsModalFrame(
                     Text(
                         text = title,
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         letterSpacing = 0.8.sp
@@ -408,7 +402,7 @@ private fun SettingsModalFrame(
                         Text(
                             text = subtitle,
                             color = EinkMutedText,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontSize = 11.sp
                         )
                     }
@@ -433,7 +427,6 @@ private fun SettingsModalFrame(
             ) {
                 BrutalistActionButton(
                     text = stringResource(R.string.common_done),
-                    isInverted = false,
                     onClick = onDismiss,
                     modifier = Modifier.testTag(UiTestTags.SETTINGS_MODAL_DONE)
                 )

@@ -231,6 +231,17 @@ class ScreensaverWriterMediaStoreTest {
         assertTrue("Expected inspectExistingScreensaverFile() to fall back to MediaStore on API 29", status.exists)
         assertEquals(primaryFile.absolutePath, status.absolutePath)
         assertEquals(success.fileSizeBytes, status.fileSizeBytes)
+
+        // Thumbnail decode must also fall back to MediaStore stream when direct File is unavailable
+        val thumb = writer.loadThumbnailBitmap(sampleSize = 2)
+        try {
+            val decoded = requireNotNull(thumb) {
+                "Expected non-null thumbnail bitmap from MediaStore fallback"
+            }
+            assertTrue("Expected positive thumbnail dimensions", decoded.width > 0 && decoded.height > 0)
+        } finally {
+            thumb?.recycle()
+        }
     }
 
     @Test
@@ -372,6 +383,9 @@ class ScreensaverWriterMediaStoreTest {
             val row = rows[id] ?: error("Missing row for $uri")
             row.lastOpenMode = mode
             row.backingFile.parentFile?.mkdirs()
+            if (mode == "r") {
+                return ParcelFileDescriptor.open(row.backingFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
             if (!row.backingFile.exists()) row.backingFile.createNewFile()
             return ParcelFileDescriptor.open(
                 row.backingFile,

@@ -24,7 +24,6 @@ class PreviewCoverCacheTest {
         strategyDescription = "EPUB 3 (properties='cover-image')",
         originalWidth = 1000,
         originalHeight = 1420,
-        sampleSize = 1,
         extractedAuthor = extractedAuthor,
         fileLastModified = fileLastModified,
         fileSize = fileSize

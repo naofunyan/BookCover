@@ -92,11 +92,9 @@ class CbzCoverExtractor {
         reqWidth: Int,
         reqHeight: Int
     ): CoverExtractionResult {
-        val startTime = System.currentTimeMillis()
         val archive = ZipArchiveReader.open(storageAccessor, path)
             ?: return CoverExtractionResult.NoCoverFound(
-                reason = "Cannot open CBZ archive: $path",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "Cannot open CBZ archive: $path"
             )
 
         return try {
@@ -108,8 +106,7 @@ class CbzCoverExtractor {
 
                 if (candidateEntries.isEmpty()) {
                     return CoverExtractionResult.NoCoverFound(
-                        reason = "No valid comic page images found in CBZ archive",
-                        elapsedMs = System.currentTimeMillis() - startTime
+                        reason = "No valid comic page images found in CBZ archive"
                     )
                 }
 
@@ -130,27 +127,22 @@ class CbzCoverExtractor {
                             strategyDescription = "First Natural Sort Entry ($entryName)",
                             originalWidth = decoded.originalWidth,
                             originalHeight = decoded.originalHeight,
-                            sampleSize = decoded.sampleSize,
-                            extractedAuthor = null,
-                            elapsedMs = System.currentTimeMillis() - startTime
+                            extractedAuthor = null
                         )
                     }
                 }
 
                 CoverExtractionResult.NoCoverFound(
-                    reason = "Candidate images in CBZ could not be decoded as bitmaps",
-                    elapsedMs = System.currentTimeMillis() - startTime
+                    reason = "Candidate images in CBZ could not be decoded as bitmaps"
                 )
             }
         } catch (_: OutOfMemoryError) {
             CoverExtractionResult.NoCoverFound(
-                reason = "Out of memory while extracting CBZ cover",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "Out of memory while extracting CBZ cover"
             )
         } catch (e: Exception) {
             CoverExtractionResult.NoCoverFound(
-                reason = "CBZ extraction failed: ${e.javaClass.simpleName}: ${e.message}",
-                elapsedMs = System.currentTimeMillis() - startTime
+                reason = "CBZ extraction failed: ${e.javaClass.simpleName}: ${e.message}"
             )
         }
     }

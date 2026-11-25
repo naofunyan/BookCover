@@ -95,25 +95,23 @@ val GoogleSansFlex = FontFamily(
     )
 )
 
-val AtkinsonHyperlegible = GoogleSansFlex
-
 private val DefaultTypography = Typography()
 private val EinkTypography = Typography(
-    displayLarge = DefaultTypography.displayLarge.copy(fontFamily = AtkinsonHyperlegible),
-    displayMedium = DefaultTypography.displayMedium.copy(fontFamily = AtkinsonHyperlegible),
-    displaySmall = DefaultTypography.displaySmall.copy(fontFamily = AtkinsonHyperlegible),
-    headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = AtkinsonHyperlegible),
-    headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = AtkinsonHyperlegible),
-    headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = AtkinsonHyperlegible),
-    titleLarge = DefaultTypography.titleLarge.copy(fontFamily = AtkinsonHyperlegible),
-    titleMedium = DefaultTypography.titleMedium.copy(fontFamily = AtkinsonHyperlegible),
-    titleSmall = DefaultTypography.titleSmall.copy(fontFamily = AtkinsonHyperlegible),
-    bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = AtkinsonHyperlegible),
-    bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = AtkinsonHyperlegible),
-    bodySmall = DefaultTypography.bodySmall.copy(fontFamily = AtkinsonHyperlegible),
-    labelLarge = DefaultTypography.labelLarge.copy(fontFamily = AtkinsonHyperlegible),
-    labelMedium = DefaultTypography.labelMedium.copy(fontFamily = AtkinsonHyperlegible),
-    labelSmall = DefaultTypography.labelSmall.copy(fontFamily = AtkinsonHyperlegible)
+    displayLarge = DefaultTypography.displayLarge.copy(fontFamily = GoogleSansFlex),
+    displayMedium = DefaultTypography.displayMedium.copy(fontFamily = GoogleSansFlex),
+    displaySmall = DefaultTypography.displaySmall.copy(fontFamily = GoogleSansFlex),
+    headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = GoogleSansFlex),
+    headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = GoogleSansFlex),
+    headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = GoogleSansFlex),
+    titleLarge = DefaultTypography.titleLarge.copy(fontFamily = GoogleSansFlex),
+    titleMedium = DefaultTypography.titleMedium.copy(fontFamily = GoogleSansFlex),
+    titleSmall = DefaultTypography.titleSmall.copy(fontFamily = GoogleSansFlex),
+    bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = GoogleSansFlex),
+    bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = GoogleSansFlex),
+    bodySmall = DefaultTypography.bodySmall.copy(fontFamily = GoogleSansFlex),
+    labelLarge = DefaultTypography.labelLarge.copy(fontFamily = GoogleSansFlex),
+    labelMedium = DefaultTypography.labelMedium.copy(fontFamily = GoogleSansFlex),
+    labelSmall = DefaultTypography.labelSmall.copy(fontFamily = GoogleSansFlex)
 )
 
 // Pure monochrome high-contrast palette optimized for E-Ink Carta / Kaleido screens
@@ -228,7 +226,7 @@ fun BrutalistSectionCard(
             Text(
                 text = title,
                 color = EinkWhite,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 letterSpacing = 0.8.sp
@@ -294,7 +292,7 @@ fun BrutalistPrimaryButton(
         Text(
             text = text,
             color = contentColor,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 13.sp,
             letterSpacing = 0.4.sp,
@@ -311,12 +309,11 @@ fun BrutalistPrimaryButton(
 fun BrutalistShadowBox(
     modifier: Modifier = Modifier,
     shadowOffset: Dp = 3.dp,
-    propagateMinConstraints: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
         modifier = modifier.padding(end = shadowOffset, bottom = shadowOffset),
-        propagateMinConstraints = propagateMinConstraints
+        propagateMinConstraints = true
     ) {
         Box(
             modifier = Modifier
@@ -337,53 +334,42 @@ fun BrutalistCloseButton(
     modifier: Modifier = Modifier,
     buttonSize: Dp = 32.dp,
     iconSize: Dp = 18.dp,
-    borderWidth: Dp = 2.dp,
-    inverted: Boolean = false,
-    contentDescription: String = stringResource(R.string.common_close)
+    borderWidth: Dp = 2.dp
 ) {
-    val bg = if (inverted) EinkBlack else EinkWhite
-    val fg = if (inverted) EinkWhite else EinkBlack
-    val borderColor = if (inverted) EinkWhite else EinkBlack
     Box(
         modifier = modifier
             .size(buttonSize)
-            .border(borderWidth, borderColor, RectangleShape)
-            .background(bg, RectangleShape)
+            .border(borderWidth, EinkBlack, RectangleShape)
+            .background(EinkWhite, RectangleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             painter = painterResource(id = R.drawable.ic_close),
-            contentDescription = contentDescription,
-            tint = fg,
+            contentDescription = stringResource(R.string.common_close),
+            tint = EinkBlack,
             modifier = Modifier.size(iconSize)
         )
     }
 }
 
 /**
- * Compact brutalist action badge/button (e.g. [ ON ], OPEN ->, CHECK ->, [+ ADD TILE]).
+ * Compact brutalist action button (e.g. DONE, RETRY, CHECK AGAIN).
  */
 @Composable
 fun BrutalistActionButton(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isInverted: Boolean = true,
-    @DrawableRes trailingIconRes: Int? = null
+    modifier: Modifier = Modifier
 ) {
-    val bg = if (isInverted) EinkBlack else EinkWhite
-    val fg = if (isInverted) EinkWhite else EinkBlack
-
     BrutalistShadowBox(
         modifier = modifier,
-        shadowOffset = 2.dp,
-        propagateMinConstraints = true
+        shadowOffset = 2.dp
     ) {
         Row(
             modifier = Modifier
                 .defaultMinSize(minHeight = 46.dp)
-                .background(bg, RectangleShape)
+                .background(EinkWhite, RectangleShape)
                 .border(2.dp, EinkBlack, RectangleShape)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -392,22 +378,13 @@ fun BrutalistActionButton(
         ) {
             Text(
                 text = text,
-                color = fg,
-                fontFamily = AtkinsonHyperlegible,
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 letterSpacing = 0.5.sp,
                 maxLines = 1
             )
-            if (trailingIconRes != null) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    painter = painterResource(id = trailingIconRes),
-                    contentDescription = null,
-                    tint = fg,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
         }
     }
 }

@@ -1,11 +1,14 @@
 package com.booxcover.app
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.TileService
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -17,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.lifecycleScope
 import com.booxcover.app.data.NeoReaderRepository
+import com.booxcover.app.hardware.DeviceProfileResolver
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.service.BooxOptimizationLauncher
 import com.booxcover.app.service.QuickSyncTileService
@@ -31,7 +35,6 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     companion object {
-        const val EXTRA_OPEN_UI = "extra_open_ui"
         const val ACTION_OPEN_SETTINGS = "com.booxcover.app.action.OPEN_SETTINGS"
     }
 
@@ -42,6 +45,7 @@ class MainActivity : ComponentActivity() {
 
     private val refreshTrigger = mutableIntStateOf(0)
     private val openSettingsDirectly = mutableStateOf(false)
+    private var sideButtonHandler: ((isUp: Boolean) -> Boolean)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +67,7 @@ class MainActivity : ComponentActivity() {
         storageAccessor = StorageAccessorFactory.create(this)
         neoReaderRepository = NeoReaderRepository(this)
         enableOpaqueUiWindow()
+        applyDeviceOrientationPolicy()
         updateRecentsExclusion(SyncPreferences(this).isAppEnabled)
 
         setContent {
@@ -86,10 +91,37 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenLegacyUi = {
                         startActivity(Intent(this, LegacyUiActivity::class.java))
+                    },
+                    onRegisterSideButtonHandler = { handler ->
+                        sideButtonHandler = handler
                     }
                 )
             }
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val isUp = when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_PAGE_UP -> true
+            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> false
+            else -> null
+        }
+        val handler = sideButtonHandler
+        if (isUp != null && handler != null) {
+            return if ((event?.repeatCount ?: 0) == 0) handler(isUp) else true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        val isSideButton = keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+            keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+            keyCode == KeyEvent.KEYCODE_PAGE_UP ||
+            keyCode == KeyEvent.KEYCODE_PAGE_DOWN
+        if (isSideButton && sideButtonHandler != null) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -106,8 +138,7 @@ class MainActivity : ComponentActivity() {
         val action = intent?.action
         return action == ACTION_OPEN_SETTINGS ||
             action == TileService.ACTION_QS_TILE_PREFERENCES ||
-            action == Intent.ACTION_APPLICATION_PREFERENCES ||
-            intent?.getBooleanExtra(EXTRA_OPEN_UI, false) == true
+            action == Intent.ACTION_APPLICATION_PREFERENCES
     }
 
     internal fun resolveLaunchRoute(intent: Intent?): LaunchRoute {
@@ -128,6 +159,18 @@ class MainActivity : ComponentActivity() {
         window.setBackgroundDrawable(Color.WHITE.toDrawable())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             setTranslucent(false)
+        }
+    }
+
+    @SuppressLint("SourceLockedOrientationActivity")
+    internal fun applyDeviceOrientationPolicy() {
+        val desiredOrientation = if (DeviceProfileResolver.supportsLandscapeLayout(this)) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+        }
+        if (requestedOrientation != desiredOrientation) {
+            runCatching { requestedOrientation = desiredOrientation }
         }
     }
 

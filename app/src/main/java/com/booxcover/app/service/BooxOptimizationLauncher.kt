@@ -232,7 +232,7 @@ object BooxOptimizationLauncher {
         }
     }
 
-    private fun tryStartActivity(context: Context, intent: Intent): Boolean {
+    internal fun tryStartActivity(context: Context, intent: Intent): Boolean {
         return try {
             val flags = if (intent.component != null) 0 else PackageManager.MATCH_DEFAULT_ONLY
             if (context.packageManager.resolveActivity(intent, flags) != null) {

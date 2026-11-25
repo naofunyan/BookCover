@@ -9,18 +9,18 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * which causes large 10.3" and 13.3" panels to report 990–1280 portrait dp. Grouping and
  * applying [BooxUiLayoutRules.uiScale] ensures controls and typography remain legible across every Boox device.
  */
-enum class BooxUiGroup(val label: String) {
+enum class BooxUiGroup {
     /** < 480 dp portrait width (e.g., Picco, Palma, Palma 2, P6 Pro) */
-    G1("Group 1 · Compact / Phone"),
+    G1,
 
     /** 480–639 dp portrait width (e.g., Go 6, Poke 5, Poke 4 Lite, Darwin) */
-    G2("Group 2 · Pocket 6\""),
+    G2,
 
     /** 640–899 dp portrait width (e.g., Go 7 / Page 7", Tab Mini C 7.8", Note Mini C 8.52") */
-    G3("Group 3 · Mini Tablet 7\"–8.5\""),
+    G3,
 
     /** >= 900 dp portrait width (e.g., Go 10.3 / Note Air 10.3", Tab X / Note Max 13.3") */
-    G4("Group 4 · Large Slate 10.3\"–13.3\"")
+    G4
 }
 
 data class BooxUiLayoutRules(
@@ -28,7 +28,6 @@ data class BooxUiLayoutRules(
     val uiScale: Float,
     val rawPortraitWidthDp: Float,
     val effectiveWidthDp: Float,
-    val effectiveHeightDp: Float,
     val isLandscape: Boolean,
     val singleColMaxDp: Float,
     val step1TwoColMaxDp: Float,
@@ -145,7 +144,6 @@ object BooxUiScale {
             uiScale = uiScale,
             rawPortraitWidthDp = rawPortraitWidthDp,
             effectiveWidthDp = safeW,
-            effectiveHeightDp = safeH,
             isLandscape = isLandscape,
             singleColMaxDp = singleColMaxDp,
             step1TwoColMaxDp = step1TwoColMaxDp,

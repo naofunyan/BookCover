@@ -102,4 +102,60 @@ class DeviceProfileResolverTest {
         assertTrue(DeviceProfileResolver.detectColorEinkPanel("NoteAir4C", "NoteAir4C"))
         assertTrue(!DeviceProfileResolver.detectColorEinkPanel("Go103", "Go103"))
     }
+
+    @Test
+    fun testDetectSideButtonsSupportAcrossBooxLineupAndFallback() {
+        // Known 2-side-button Boox devices -> always enabled
+        assertTrue(DeviceProfileResolver.detectSideButtonsSupport("ONYX", "GoColor7", "GoColor7", false))
+        assertTrue(DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Go Color 7 (Gen II)", "GoColor7_2", false))
+        assertTrue(DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Go 7", "Go7", false))
+        assertTrue(DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Page", "Page", false))
+        assertTrue(DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Leaf 2", "Leaf2", false))
+        assertTrue(DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Palma 2", "Palma2", false))
+
+        // Known 0-button or 1-button Boox tablets -> disabled even if gpio-keys reports virtual volume keys
+        assertTrue(!DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Poke 5", "Poke5", true))
+        assertTrue(!DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Go 6", "Go6", true))
+        assertTrue(!DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Go 10.3", "Go103", true))
+        assertTrue(!DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Note Air 3C", "NoteAir3C", true))
+        assertTrue(!DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Note Max", "NoteMax", true))
+        assertTrue(!DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Tab Mini C", "TabMiniC", true))
+        assertTrue(!DeviceProfileResolver.detectSideButtonsSupport("ONYX", "Tab Ultra C Pro", "TabUltraCPro", true))
+
+        // Unknown / future device falls back to hardware key check
+        assertTrue(DeviceProfileResolver.detectSideButtonsSupport("ONYX", "FutureReader", "future", true))
+        assertTrue(!DeviceProfileResolver.detectSideButtonsSupport("ONYX", "FutureReader", "future", false))
+        assertTrue(DeviceProfileResolver.detectSideButtonsSupport("Google", "Pixel 9", "tokay", true))
+        assertTrue(!DeviceProfileResolver.detectSideButtonsSupport("Google", "Pixel 9", "tokay", false))
+    }
+
+    @Test
+    fun testSupportsLandscapeLayout_restrictsPhoneFormOnlyAndAllowsTabletForm() {
+        // Phone-form e-readers (Palma / Palma 2 / Palma 2 Pro / Kant / Picco) -> Portrait only
+        assertTrue(!DeviceProfileResolver.supportsLandscapeLayout(824, 1648, 412, "Palma", "Palma"))
+        assertTrue(!DeviceProfileResolver.supportsLandscapeLayout(1648, 824, 412, "Palma2", "Palma2"))
+        assertTrue(!DeviceProfileResolver.supportsLandscapeLayout(824, 1648, 620, "Palma2Pro", "Palma2Pro"))
+        assertTrue(!DeviceProfileResolver.supportsLandscapeLayout(824, 1648, 620, "Generic", "Generic"))
+        assertTrue(!DeviceProfileResolver.supportsLandscapeLayout(600, 900, 327, "Picco", "Picco"))
+
+        // Generic narrow Android smartphone -> Portrait only
+        assertTrue(!DeviceProfileResolver.supportsLandscapeLayout(1080, 2400, 411, "Pixel 9", "tokay"))
+
+        // 6.0" tablet-form e-readers (Go 6, Poke 5, Poke 4 Lite) -> Landscape enabled
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(1072, 1448, 536, "Go6", "Go6"))
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(1072, 1448, 536, "Poke5", "Poke5"))
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(758, 1024, 505, "Poke4Lite", "Poke4Lite"))
+
+        // 7.0"+ Boox tablets -> Landscape enabled
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(1264, 1680, 632, "GoColor7_2", "GoColor7_2"))
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(1264, 1680, 460, "Page", "Page"))
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(1404, 1872, 702, "TabMiniC", "TabMiniC"))
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(1860, 2480, 930, "NoteAir4C", "NoteAir4C"))
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(2400, 3200, 1200, "TabX", "TabX"))
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(1650, 2200, 1000, "MaxLumi2", "MaxLumi2"))
+
+        // Unknown small vs tablet fallback via 480dp phone/tablet cutoff
+        assertTrue(DeviceProfileResolver.supportsLandscapeLayout(600, 800, 500, "FutureTablet", "FutureTablet"))
+        assertTrue(!DeviceProfileResolver.supportsLandscapeLayout(600, 800, 400, "FuturePocket", "FuturePocket"))
+    }
 }

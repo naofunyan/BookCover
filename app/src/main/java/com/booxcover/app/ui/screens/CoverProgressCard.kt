@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -68,13 +67,19 @@ import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.ChevronStepIcon
 import com.booxcover.app.ui.components.ChevronUpDownIcon
 import com.booxcover.app.ui.components.Grid2x2Icon
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistActionButton
 import com.booxcover.app.ui.theme.BrutalistCloseButton
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkDarkGray
 import com.booxcover.app.ui.theme.EinkWhite
+
+internal val SAMPLE_READING_PROGRESS = ReadingProgress(
+    currentPage = 192,
+    totalPages = 300,
+    percentage = 64
+)
 
 @Composable
 internal fun ReadingProgressControlsCard(
@@ -90,11 +95,7 @@ internal fun ReadingProgressControlsCard(
     val styles = ProgressOverlayStyle.entries
     val activeStyle = renderConfig.progressOverlayStyle
     val activeIdx = styles.indexOf(activeStyle).coerceAtLeast(0)
-    val previewProgress = bookProgress ?: ReadingProgress(
-        currentPage = 192,
-        totalPages = 300,
-        percentage = 64
-    )
+    val previewProgress = bookProgress ?: SAMPLE_READING_PROGRESS
 
     Column(
         modifier = Modifier
@@ -112,7 +113,7 @@ internal fun ReadingProgressControlsCard(
             Text(
                 text = stringResource(R.string.progress_card_title),
                 color = EinkBlack,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 letterSpacing = 0.6.sp,
@@ -122,15 +123,13 @@ internal fun ReadingProgressControlsCard(
                 ProgressToggleChip(
                     text = stringResource(R.string.common_off),
                     isSelected = !renderConfig.showProgressOverlay,
-                    onClick = { onToggleOverlay(false) },
-                    modifier = Modifier.testTag(UiTestTags.COVER_PROGRESS_OFF)
+                    onClick = { onToggleOverlay(false) }
                 )
                 BrutalistTrackDivider()
                 ProgressToggleChip(
                     text = stringResource(R.string.common_on),
                     isSelected = renderConfig.showProgressOverlay,
-                    onClick = { onToggleOverlay(true) },
-                    modifier = Modifier.testTag(UiTestTags.COVER_PROGRESS_ON)
+                    onClick = { onToggleOverlay(true) }
                 )
             }
         }
@@ -140,7 +139,7 @@ internal fun ReadingProgressControlsCard(
                 Text(
                     text = stringResource(R.string.progress_sample_notice),
                     color = EinkBlack,
-                    fontFamily = AtkinsonHyperlegible,
+                    fontFamily = GoogleSansFlex,
                     fontSize = 11.sp,
                     letterSpacing = 0.3.sp
                 )
@@ -155,7 +154,7 @@ internal fun ReadingProgressControlsCard(
                     Text(
                         text = stringResource(R.string.progress_style_label),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         letterSpacing = 0.5.sp
@@ -163,7 +162,7 @@ internal fun ReadingProgressControlsCard(
                     Text(
                         text = stringResource(R.string.progress_index_of_total, activeIdx + 1, styles.size),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontSize = 11.sp
                     )
                 }
@@ -213,7 +212,7 @@ internal fun ReadingProgressControlsCard(
                             Text(
                                 text = stringResource(activeStyle.displayNameRes),
                                 color = EinkBlack,
-                                fontFamily = AtkinsonHyperlegible,
+                                fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 letterSpacing = 0.4.sp,
@@ -259,7 +258,7 @@ internal fun ReadingProgressControlsCard(
                     Text(
                         text = stringResource(R.string.progress_value_format_label),
                         color = formatLabelColor,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         letterSpacing = 0.5.sp
@@ -274,7 +273,7 @@ internal fun ReadingProgressControlsCard(
                             stringResource(R.string.progress_na_edge_bar)
                         },
                         color = formatLabelColor,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontSize = 11.sp
                     )
                 }
@@ -340,7 +339,7 @@ private fun ProgressToggleChip(
         Text(
             text = text,
             color = if (isSelected) EinkWhite else EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
             letterSpacing = 0.4.sp,
@@ -362,17 +361,10 @@ private fun ProgressStylePickerDialog(
             LocalContext provides localizedContext,
             LocalConfiguration provides localizedConfig
         ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(end = 4.dp, bottom = 4.dp)
+        BrutalistShadowBox(
+            modifier = Modifier.fillMaxWidth(),
+            shadowOffset = 4.dp
         ) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .offset(x = 4.dp, y = 4.dp)
-                    .background(EinkBlack)
-            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -391,7 +383,7 @@ private fun ProgressStylePickerDialog(
                         Text(
                             text = stringResource(R.string.progress_style_label),
                             color = EinkBlack,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             letterSpacing = 0.6.sp
@@ -399,7 +391,7 @@ private fun ProgressStylePickerDialog(
                         Text(
                             text = stringResource(R.string.progress_style_modal_subtitle),
                             color = EinkDarkGray,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontSize = 12.sp,
                             letterSpacing = 0.3.sp
                         )
@@ -429,7 +421,6 @@ private fun ProgressStylePickerDialog(
                             rowItems.forEach { style ->
                                 val idx = ProgressOverlayStyle.entries.indexOf(style)
                                 val isActive = style == selectedStyle
-                                val cardBg = EinkWhite
 
                                 BrutalistShadowBox(
                                     modifier = Modifier
@@ -442,7 +433,7 @@ private fun ProgressStylePickerDialog(
                                             .fillMaxWidth()
                                             .fillMaxHeight()
                                             .border(2.dp, EinkBlack, RectangleShape)
-                                            .background(cardBg)
+                                            .background(EinkWhite)
                                             .clickable { onSelectStyle(style) }
                                             .padding(12.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -466,7 +457,7 @@ private fun ProgressStylePickerDialog(
                                                     Text(
                                                         text = stringResource(R.string.progress_style_active_badge),
                                                         color = EinkWhite,
-                                                        fontFamily = AtkinsonHyperlegible,
+                                                        fontFamily = GoogleSansFlex,
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 11.sp,
                                                         letterSpacing = 0.4.sp
@@ -476,7 +467,7 @@ private fun ProgressStylePickerDialog(
                                                 Text(
                                                     text = stringResource(R.string.progress_style_index_badge, idx + 1),
                                                     color = EinkDarkGray,
-                                                    fontFamily = AtkinsonHyperlegible,
+                                                    fontFamily = GoogleSansFlex,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 11.sp,
                                                     letterSpacing = 0.4.sp
@@ -487,7 +478,7 @@ private fun ProgressStylePickerDialog(
                                             Text(
                                                 text = stringResource(style.displayNameRes),
                                                 color = EinkBlack,
-                                                fontFamily = AtkinsonHyperlegible,
+                                                fontFamily = GoogleSansFlex,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 15.sp,
                                                 letterSpacing = 0.4.sp
@@ -495,7 +486,7 @@ private fun ProgressStylePickerDialog(
                                             Text(
                                                 text = stringResource(style.descriptionRes),
                                                 color = EinkBlack,
-                                                fontFamily = AtkinsonHyperlegible,
+                                                fontFamily = GoogleSansFlex,
                                                 fontSize = 13.sp,
                                                 lineHeight = 18.sp
                                             )
@@ -523,7 +514,7 @@ private fun ProgressStylePickerDialog(
                     Text(
                         text = stringResource(R.string.progress_style_modal_hint),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontSize = 12.sp,
                         letterSpacing = 0.3.sp,
                         modifier = Modifier.weight(1f)
@@ -531,7 +522,6 @@ private fun ProgressStylePickerDialog(
                     Spacer(modifier = Modifier.width(12.dp))
                     BrutalistActionButton(
                         text = stringResource(R.string.common_close),
-                        isInverted = false,
                         onClick = onDismiss
                     )
                 }
@@ -603,9 +593,9 @@ private fun ProgressPositionDropdownSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(R.string.progress_position_label),
+                text = stringResource(R.string.preview_quick_alignment),
                 color = EinkBlack,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 letterSpacing = 0.5.sp
@@ -613,7 +603,7 @@ private fun ProgressPositionDropdownSection(
             Text(
                 text = stringResource(R.string.progress_index_of_total, activeIdx + 1, options.size),
                 color = EinkBlack,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontSize = 11.sp
             )
         }
@@ -647,7 +637,7 @@ private fun ProgressPositionDropdownSection(
                     Text(
                         text = stringResource(activePosition.displayNameRes),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         letterSpacing = 0.4.sp,
@@ -667,20 +657,13 @@ private fun ProgressPositionDropdownSection(
                     onDismissRequest = { showMenu = false },
                     properties = PopupProperties(focusable = true)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .then(
-                                if (triggerWidthPx > 0) Modifier.width(menuWidthDp + 3.dp)
-                                else Modifier.fillMaxWidth()
-                            )
-                            .padding(end = 3.dp, bottom = 3.dp)
+                    BrutalistShadowBox(
+                        modifier = Modifier.then(
+                            if (triggerWidthPx > 0) Modifier.width(menuWidthDp + 3.dp)
+                            else Modifier.fillMaxWidth()
+                        ),
+                        shadowOffset = 3.dp
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .offset(x = 3.dp, y = 3.dp)
-                                .background(EinkBlack)
-                        )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -723,7 +706,7 @@ private fun ProgressPositionDropdownSection(
                                         Text(
                                             text = optionLabels[idx],
                                             color = rowFg,
-                                            fontFamily = AtkinsonHyperlegible,
+                                            fontFamily = GoogleSansFlex,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp,
                                             letterSpacing = 0.4.sp,
@@ -736,7 +719,7 @@ private fun ProgressPositionDropdownSection(
                                         Text(
                                             text = "✓",
                                             color = rowFg,
-                                            fontFamily = AtkinsonHyperlegible,
+                                            fontFamily = GoogleSansFlex,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp
                                         )

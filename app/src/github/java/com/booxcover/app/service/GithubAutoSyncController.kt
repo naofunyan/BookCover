@@ -10,8 +10,6 @@ import com.booxcover.app.preferences.SyncPreferences
  */
 class GithubAutoSyncController(private val context: Context) : AutoSyncController {
 
-    override val isSupported: Boolean = true
-
     override val requiresNotificationPermission: Boolean = true
 
     override val isRunning: Boolean

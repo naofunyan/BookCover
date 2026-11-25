@@ -9,27 +9,20 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.database.ContentObserver
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import com.booxcover.app.MainActivity
 import com.booxcover.app.R
-import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.localization.AppLocalization
-import com.booxcover.app.pipeline.HeadlessSyncResult
 import com.booxcover.app.pipeline.ScreensaverPipeline
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.telemetry.BatterySessionMonitor
@@ -61,7 +54,6 @@ class CoverSyncService : Service() {
         private const val EXTRA_LAST_UUID = "extra_last_uuid"
         private const val EXTRA_LAST_PROGRESS_SIG = "extra_last_progress_sig"
         private const val EXTRA_CRASH_REPORTING_ENABLED = "extra_crash_reporting_enabled"
-        private const val SLEEP_EVENT_COALESCE_MS = 1500L
         const val NOTIFICATION_ID = 2001
         const val CHANNEL_ID = "booxcover_auto_sync"
 
@@ -286,8 +278,6 @@ class CoverSyncService : Service() {
     }
 
     private fun scheduleRevivalIfNeeded() {
-        val prefs = SyncPreferences(this)
-        if (!prefs.isAppEnabled || !prefs.isAutoSyncEnabled) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !BooxOptimizationLauncher.isIgnoringBatteryOptimizations(this)
         ) {
@@ -319,63 +309,41 @@ class CoverSyncService : Service() {
     private var followUpJob: kotlinx.coroutines.Job? = null
 
     private fun registerContentObserver() {
-        // 1. Observer for OnyxStatisticsModel (fires INSTANTLY right when any book is opened in NeoReader)
-        try {
-            val statsUri = NeoReaderRepository.STATS_URI_STRING.toUri()
-            val statsObs = object : ContentObserver(Handler(Looper.getMainLooper())) {
-                override fun onChange(selfChange: Boolean, uri: Uri?) {
-                    super.onChange(selfChange, uri)
-                    Log.d(TAG, "OnyxStatisticsModel onChange fired ($uri) - New book opened in NeoReader!")
-                    debouncedTrigger.trigger()
-                    followUpJob?.cancel()
-                    followUpJob = serviceScope.launch {
-                        delay(1000.milliseconds)
-                        evaluateAndSync(triggerSource = "Auto-Sync (Stats Follow-up)")
-                    }
+        val (statsObs, metaObs) = AutoSyncRuntime.registerNeoReaderObservers(
+            context = this,
+            tag = TAG,
+            onStatsChanged = { uri ->
+                Log.d(TAG, "OnyxStatisticsModel onChange fired ($uri) - New book opened in NeoReader!")
+                debouncedTrigger.trigger()
+                followUpJob?.cancel()
+                followUpJob = serviceScope.launch {
+                    delay(1000.milliseconds)
+                    evaluateAndSync(triggerSource = "Auto-Sync (Stats Follow-up)")
+                }
+            },
+            onMetadataChanged = { uri ->
+                Log.d(TAG, "Metadata ContentObserver onChange fired for $uri")
+                debouncedTrigger.trigger()
+                // Secondary follow-up check in case OpenRequest fired first and
+                // OpenWithOptionsRequest (insertReaderOptions + saveMetadata) commits ~800ms later
+                followUpJob?.cancel()
+                followUpJob = serviceScope.launch {
+                    delay(1200.milliseconds)
+                    evaluateAndSync(triggerSource = "Auto-Sync (ContentObserver Follow-up)")
                 }
             }
-            contentResolver.registerContentObserver(statsUri, true, statsObs)
-            statisticsObserver = statsObs
-            Log.d(TAG, "Successfully registered ContentObserver for $statsUri")
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to register OnyxStatisticsModel ContentObserver: ${e.message}")
-        }
-
-        // 2. Observer for Metadata database (fires on reading progress / exit)
-        try {
-            val uri = NeoReaderRepository.METADATA_URI_STRING.toUri()
-            val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-                override fun onChange(selfChange: Boolean, uri: Uri?) {
-                    super.onChange(selfChange, uri)
-                    Log.d(TAG, "Metadata ContentObserver onChange fired for $uri")
-                    debouncedTrigger.trigger()
-                    // Secondary follow-up check in case OpenRequest fired first and
-                    // OpenWithOptionsRequest (insertReaderOptions + saveMetadata) commits ~800ms later
-                    followUpJob?.cancel()
-                    followUpJob = serviceScope.launch {
-                        delay(1200.milliseconds)
-                        evaluateAndSync(triggerSource = "Auto-Sync (ContentObserver Follow-up)")
-                    }
-                }
-            }
-            contentResolver.registerContentObserver(uri, true, observer)
-            contentObserver = observer
-            Log.d(TAG, "Successfully registered ContentObserver for $uri")
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to register Metadata ContentObserver: ${e.message}")
-        }
+        )
+        statisticsObserver = statsObs
+        contentObserver = metaObs
     }
 
     private fun registerScreenEventReceiver() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                when (intent?.action) {
-                    "com.onyx.kreader.action.UPDATE_TAB_DATA",
-                    "com.onyx.kreader.action.DOCUMENT_ACTIVATED",
-                    "com.onyx.kreader.action.DOCUMENT_CHANGED",
-                    "com.onyx.kreader.action.DOCUMENT_SAVED",
-                    "com.onyx.kreader.action.FORWARD_INTENT_TO_SERVICE_RESULT" -> {
-                        Log.i(TAG, "NeoReader book event received (${intent.action}). Synchronizing active book...")
+                val action = intent?.action
+                when {
+                    AutoSyncRuntime.isNeoReaderBookAction(action) -> {
+                        Log.i(TAG, "NeoReader book event received ($action). Synchronizing active book...")
                         debouncedTrigger.trigger()
                         followUpJob?.cancel()
                         followUpJob = serviceScope.launch {
@@ -385,14 +353,14 @@ class CoverSyncService : Service() {
                             evaluateAndSync(triggerSource = "Auto-Sync (Broadcast Follow-up)")
                         }
                     }
-                    Intent.ACTION_SCREEN_OFF, "com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP" -> {
+                    AutoSyncRuntime.isSleepAction(action) -> {
                         val nowElapsed = SystemClock.elapsedRealtime()
-                        if (nowElapsed - lastSleepTriggerElapsedMs < SLEEP_EVENT_COALESCE_MS) {
-                            Log.d(TAG, "Coalescing duplicate sleep broadcast (${intent.action})")
+                        if (nowElapsed - lastSleepTriggerElapsedMs < AutoSyncRuntime.SLEEP_EVENT_COALESCE_MS) {
+                            Log.d(TAG, "Coalescing duplicate sleep broadcast ($action)")
                             return
                         }
                         lastSleepTriggerElapsedMs = nowElapsed
-                        Log.i(TAG, "${intent.action} received. Acquiring WakeLock and synchronizing active book...")
+                        Log.i(TAG, "$action received. Acquiring WakeLock and synchronizing active book...")
 
                         val powerManager = getSystemService(PowerManager::class.java)
                         val wakeLock = powerManager?.newWakeLock(
@@ -409,17 +377,11 @@ class CoverSyncService : Service() {
                                     triggerSource = "Auto-Sync (Screen Off)",
                                     allowProgressRefreshOnSameBook = true
                                 )
-
-                                val latestSyncTs = SyncPreferences(this@CoverSyncService)
-                                    .loadSyncHistory()
-                                    .lastSyncedTimestampMillis
-                                if (didSync || (latestSyncTs > 0L && latestSyncTs != lastDreamRefreshedSyncTimestamp)) {
-                                    lastDreamRefreshedSyncTimestamp = latestSyncTs
-                                    // If OnyxDaydreamService launched concurrently, give it 150ms to register
-                                    // its dynamic receiver and re-pulse onyx_dream_refresh so the E-ink buffer redraws
-                                    delay(150.milliseconds)
-                                    sendBroadcast(Intent("onyx_dream_refresh"))
-                                }
+                                lastDreamRefreshedSyncTimestamp = AutoSyncRuntime.maybeBroadcastDreamRefresh(
+                                    context = this@CoverSyncService,
+                                    didSync = didSync,
+                                    lastDreamRefreshedSyncTimestamp = lastDreamRefreshedSyncTimestamp
+                                )
                             } catch (e: Exception) {
                                 Log.e(TAG, "Error in screen off sync: ${e.message}", e)
                             } finally {
@@ -432,8 +394,8 @@ class CoverSyncService : Service() {
                             }
                         }
                     }
-                    Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
-                        Log.i(TAG, "Device wake received (${intent.action}). Refreshing notification state...")
+                    action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT -> {
+                        Log.i(TAG, "Device wake received ($action). Refreshing notification state...")
                         serviceScope.launch {
                             BatterySessionMonitor.syncPowerState(applicationContext)
                         }
@@ -444,12 +406,12 @@ class CoverSyncService : Service() {
                         // Re-trigger evaluation to catch any book change
                         debouncedTrigger.trigger()
                     }
-                    Intent.ACTION_POWER_DISCONNECTED -> {
+                    action == Intent.ACTION_POWER_DISCONNECTED -> {
                         serviceScope.launch {
                             BatterySessionMonitor.syncPowerState(applicationContext, explicitPlugged = false)
                         }
                     }
-                    Intent.ACTION_POWER_CONNECTED -> {
+                    action == Intent.ACTION_POWER_CONNECTED -> {
                         serviceScope.launch {
                             BatterySessionMonitor.syncPowerState(applicationContext, explicitPlugged = true)
                         }
@@ -457,23 +419,10 @@ class CoverSyncService : Service() {
                 }
             }
         }
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
-            addAction("com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP")
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_USER_PRESENT)
-            addAction(Intent.ACTION_POWER_DISCONNECTED)
-            addAction(Intent.ACTION_POWER_CONNECTED)
-            addAction("com.onyx.kreader.action.UPDATE_TAB_DATA")
-            addAction("com.onyx.kreader.action.DOCUMENT_ACTIVATED")
-            addAction("com.onyx.kreader.action.DOCUMENT_CHANGED")
-            addAction("com.onyx.kreader.action.DOCUMENT_SAVED")
-            addAction("com.onyx.kreader.action.FORWARD_INTENT_TO_SERVICE_RESULT")
-        }
         ContextCompat.registerReceiver(
             this,
             receiver,
-            filter,
+            AutoSyncRuntime.buildAutoSyncEventIntentFilter(),
             ContextCompat.RECEIVER_EXPORTED
         )
         screenEventReceiver = receiver
@@ -482,88 +431,24 @@ class CoverSyncService : Service() {
     private suspend fun evaluateAndSync(
         triggerSource: String,
         allowProgressRefreshOnSameBook: Boolean = false
-    ): Boolean {
-        return syncMutex.withLock {
-            // Always resolve from the latest NeoReader "open document" event. Broadcast-supplied
-            // path/uuid are NOT used: close/save events carry the previous book (caused 1-behind).
-            val bookResult = neoReaderRepository.queryActiveBook()
-            val book = (bookResult as? BookQueryResult.Success)?.book ?: return@withLock false
-
-            // Immediately reflect active book in notification so it never lags behind
-            updateNotificationContent(book.title)
-
-            val prefs = SyncPreferences(this@CoverSyncService)
-            val config = prefs.loadConfig()
-            val history = prefs.loadSyncHistory()
-            val effectiveLastUuid = lastProcessedUuid ?: history.lastSyncedBookUuid
-            val effectiveLastProgressSig = lastProcessedProgressSignature ?: history.lastSyncedProgressSignature
-
-            val progressSigForBook = if (config.showProgressOverlay) {
-                ScreensaverPipeline.computeProgressSignature(book.readingProgress, config)
-            } else {
-                null
-            }
-            val effectiveCurrentSig = if (allowProgressRefreshOnSameBook) progressSigForBook else null
-
-            val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
-            val shouldProcess = AutoSyncDeduplicator.shouldProcessBook(
-                currentUuid = book.uuid,
-                lastProcessedUuid = effectiveLastUuid,
-                targetFileExists = fileStatus.exists && fileStatus.fileSizeBytes > 0L,
-                currentProgressSignature = effectiveCurrentSig,
-                lastProcessedProgressSignature = effectiveLastProgressSig
-            )
-
-            Log.d(
-                TAG,
-                "evaluateAndSync: triggerSource=$triggerSource, book='${book.title}', uuid=${book.uuid}, lastProcessedUuid=$effectiveLastUuid, progressSig=$effectiveCurrentSig, shouldProcess=$shouldProcess"
-            )
-
-            if (!shouldProcess) {
-                return@withLock false
-            }
-
-            val result = syncPipeline.executeHeadlessSync(
-                neoReaderRepository = neoReaderRepository,
-                triggerSource = triggerSource,
-                skipIfAlreadyInSync = false,
-                lastProcessedUuid = effectiveLastUuid,
-                targetBook = book
-            )
-
-            when (result) {
-                is HeadlessSyncResult.Synced -> {
-                    Log.i(TAG, "Auto-sync successfully updated screensaver: ${result.book.title}")
-                    lastProcessedUuid = result.book.uuid
-                    lastProcessedProgressSignature = result.progressSignature ?: progressSigForBook
-                    updateNotificationContent(result.book.title)
-                    true
-                }
-                is HeadlessSyncResult.UnchangedUuid -> {
-                    Log.d(TAG, "Auto-sync detected unchanged UUID: ${result.book.title}")
-                    lastProcessedUuid = result.book.uuid
-                    lastProcessedProgressSignature = progressSigForBook
-                    updateNotificationContent(result.book.title)
-                    false
-                }
-                is HeadlessSyncResult.Failure -> {
-                    Log.w(TAG, "Auto-sync failed: ${result.reason}")
-                    false
-                }
-                is HeadlessSyncResult.PermissionMissing -> {
-                    Log.w(TAG, "Auto-sync permission missing: ${result.summary}")
-                    false
-                }
-                is HeadlessSyncResult.NoActiveBook -> {
-                    Log.d(TAG, "Auto-sync no active book: ${result.note}")
-                    false
-                }
-                is HeadlessSyncResult.AppDisabled -> {
-                    Log.i(TAG, "BooxCover is turned OFF; ignoring auto-sync trigger.")
-                    false
-                }
-            }
-        }
+    ): Boolean = syncMutex.withLock {
+        AutoSyncRuntime.evaluateAndSyncLocked(
+            tag = TAG,
+            syncPrefs = SyncPreferences(this@CoverSyncService),
+            neoReaderRepository = neoReaderRepository,
+            screensaverWriter = screensaverWriter,
+            syncPipeline = syncPipeline,
+            triggerSource = triggerSource,
+            allowProgressRefreshOnSameBook = allowProgressRefreshOnSameBook,
+            lastProcessedUuid = lastProcessedUuid,
+            lastProcessedProgressSignature = lastProcessedProgressSignature,
+            onActiveBookResolved = { book -> updateNotificationContent(book.title) },
+            onProcessedStateUpdated = { uuid, sig ->
+                lastProcessedUuid = uuid
+                lastProcessedProgressSignature = sig
+            },
+            onBookSyncedOrUnchanged = { book -> updateNotificationContent(book.title) }
+        )
     }
 
     private fun startForegroundNotification() {

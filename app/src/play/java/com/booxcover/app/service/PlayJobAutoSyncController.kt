@@ -9,8 +9,6 @@ import com.booxcover.app.preferences.SyncPreferences
  */
 class PlayJobAutoSyncController(private val context: Context) : AutoSyncController {
 
-    override val isSupported: Boolean = true
-
     override val requiresNotificationPermission: Boolean = false
 
     override val isRunning: Boolean

@@ -5,9 +5,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
@@ -31,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistActionButton
 import com.booxcover.app.ui.theme.BrutalistPrimaryButton
 import com.booxcover.app.ui.theme.EinkBlack
@@ -117,74 +120,72 @@ internal fun ReadingSubHeaderTicker(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .background(EinkBlack)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
             ) {
+                Text(
+                    text = badgeText,
+                    color = EinkWhite,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                val titleStyle = TextStyle(
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+                val textMeasurer = rememberTextMeasurer()
+                var maxWidthPx by remember { mutableIntStateOf(0) }
                 Box(
                     modifier = Modifier
-                        .background(EinkBlack)
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                        .fillMaxWidth()
+                        .onSizeChanged { size -> maxWidthPx = size.width }
                 ) {
+                    val displayTitle = remember(mainText, maxWidthPx, titleStyle) {
+                        if (maxWidthPx <= 0) {
+                            mainText
+                        } else {
+                            middleTruncateText(
+                                text = mainText,
+                                style = titleStyle,
+                                maxWidthPx = maxWidthPx,
+                                textMeasurer = textMeasurer
+                            )
+                        }
+                    }
                     Text(
-                        text = badgeText,
-                        color = EinkWhite,
-                        fontFamily = AtkinsonHyperlegible,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        text = displayTitle,
+                        style = titleStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    val titleStyle = TextStyle(
+                if (authorText != null) {
+                    Text(
+                        text = authorText,
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
+                        fontFamily = GoogleSansFlex,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    val textMeasurer = rememberTextMeasurer()
-                    var maxWidthPx by remember { mutableIntStateOf(0) }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { size -> maxWidthPx = size.width }
-                    ) {
-                        val displayTitle = remember(mainText, maxWidthPx, titleStyle) {
-                            if (maxWidthPx <= 0) {
-                                mainText
-                            } else {
-                                middleTruncateText(
-                                    text = mainText,
-                                    style = titleStyle,
-                                    maxWidthPx = maxWidthPx,
-                                    textMeasurer = textMeasurer
-                                )
-                            }
-                        }
-                        Text(
-                            text = displayTitle,
-                            style = titleStyle,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (authorText != null) {
-                        Text(
-                            text = authorText,
-                            color = EinkBlack,
-                            fontFamily = AtkinsonHyperlegible,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
 
@@ -192,14 +193,16 @@ internal fun ReadingSubHeaderTicker(
                 Spacer(modifier = Modifier.width(10.dp))
                 Box(
                     modifier = Modifier
+                        .fillMaxHeight()
                         .border(1.5.dp, EinkBlack, RectangleShape)
                         .background(EinkWhite)
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = extBadge,
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
@@ -265,10 +268,12 @@ private fun middleTruncateText(
 }
 
 @Composable
-private fun PermissionOnboardingCard(
-    storageFlavor: String,
-    permissionSummary: String,
-    onRequestPermission: () -> Unit
+private fun BrutalistBannerCard(
+    title: String,
+    message: String,
+    titleLetterSpacingSp: Float = 0f,
+    spacingDp: Int = 8,
+    actions: @Composable () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -276,26 +281,42 @@ private fun PermissionOnboardingCard(
             .border(2.dp, EinkBlack, RectangleShape)
             .background(EinkWhite)
             .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(spacingDp.dp)
     ) {
         Text(
-            text = stringResource(R.string.banner_perm_title),
+            text = title,
             color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 15.sp,
-            letterSpacing = 0.6.sp
+            letterSpacing = if (titleLetterSpacingSp > 0f) titleLetterSpacingSp.sp else androidx.compose.ui.unit.TextUnit.Unspecified
         )
         Text(
-            text = if (storageFlavor == "play") {
-                stringResource(R.string.banner_perm_play_body)
-            } else {
-                permissionSummary
-            },
+            text = message,
             color = EinkBlack,
             fontSize = 14.sp,
             lineHeight = 20.sp
         )
+        actions()
+    }
+}
+
+@Composable
+private fun PermissionOnboardingCard(
+    storageFlavor: String,
+    permissionSummary: String,
+    onRequestPermission: () -> Unit
+) {
+    BrutalistBannerCard(
+        title = stringResource(R.string.banner_perm_title),
+        message = if (storageFlavor == "play") {
+            stringResource(R.string.banner_perm_play_body)
+        } else {
+            permissionSummary
+        },
+        titleLetterSpacingSp = 0.6f,
+        spacingDp = 10
+    ) {
         BrutalistPrimaryButton(
             text = if (storageFlavor == "play") {
                 stringResource(R.string.banner_perm_play_cta)
@@ -311,27 +332,10 @@ private fun PermissionOnboardingCard(
 private fun AppDisabledCard(
     onTurnOn: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(2.dp, EinkBlack, RectangleShape)
-            .background(EinkWhite)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    BrutalistBannerCard(
+        title = stringResource(R.string.banner_app_off_title),
+        message = stringResource(R.string.banner_app_off_body)
     ) {
-        Text(
-            text = stringResource(R.string.banner_app_off_title),
-            color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp
-        )
-        Text(
-            text = stringResource(R.string.banner_app_off_body),
-            color = EinkBlack,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        )
         BrutalistPrimaryButton(
             text = stringResource(R.string.banner_app_off_cta),
             onClick = onTurnOn
@@ -345,27 +349,10 @@ private fun NotOwnerConflictCard(
     onClearConflictingCover: () -> Unit,
     onRetrySync: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(2.dp, EinkBlack, RectangleShape)
-            .background(EinkWhite)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    BrutalistBannerCard(
+        title = stringResource(R.string.banner_conflict_title),
+        message = stringResource(R.string.banner_conflict_body)
     ) {
-        Text(
-            text = stringResource(R.string.banner_conflict_title),
-            color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp
-        )
-        Text(
-            text = stringResource(R.string.banner_conflict_body),
-            color = EinkBlack,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        )
         BrutalistPrimaryButton(
             text = stringResource(R.string.banner_conflict_cta),
             enabled = !isSyncing,
@@ -377,7 +364,6 @@ private fun NotOwnerConflictCard(
             } else {
                 stringResource(R.string.banner_conflict_retry_now)
             },
-            isInverted = false,
             onClick = { if (!isSyncing) onRetrySync() },
             modifier = Modifier.fillMaxWidth()
         )
@@ -390,45 +376,24 @@ private fun BookNoticeCard(
     isRefreshing: Boolean,
     onRefresh: () -> Unit
 ) {
-    val title = if (bookResult is BookQueryResult.EmptyLibrary) {
-        stringResource(R.string.banner_notice_empty_title)
-    } else {
-        stringResource(R.string.banner_notice_error_title)
-    }
-    val message = when (bookResult) {
-        is BookQueryResult.EmptyLibrary -> bookResult.diagnosticNote
-        is BookQueryResult.Error -> bookResult.reason
-        else -> ""
+    val (title, message) = when (bookResult) {
+        is BookQueryResult.EmptyLibrary ->
+            stringResource(R.string.banner_notice_empty_title) to bookResult.diagnosticNote
+        is BookQueryResult.Error ->
+            stringResource(R.string.banner_notice_error_title) to bookResult.reason
+        is BookQueryResult.Success -> return
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(2.dp, EinkBlack, RectangleShape)
-            .background(EinkWhite)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    BrutalistBannerCard(
+        title = title,
+        message = message
     ) {
-        Text(
-            text = title,
-            color = EinkBlack,
-            fontFamily = AtkinsonHyperlegible,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp
-        )
-        Text(
-            text = message,
-            color = EinkBlack,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
-        )
         BrutalistActionButton(
             text = if (isRefreshing) {
                 stringResource(R.string.common_checking)
             } else {
                 stringResource(R.string.banner_notice_refresh)
             },
-            isInverted = false,
             onClick = { if (!isRefreshing) onRefresh() },
             modifier = Modifier.fillMaxWidth()
         )

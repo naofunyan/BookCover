@@ -16,6 +16,7 @@ import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
 import com.booxcover.app.preferences.ScaleMode
+import com.booxcover.app.preferences.SideButtonAction
 import com.booxcover.app.preferences.SyncHistoryRecord
 import com.booxcover.app.storage.SafGrantedFolder
 import com.booxcover.app.ui.screens.BooxCoverCallbacks
@@ -75,11 +76,9 @@ internal object UiTestFixtures {
             strategyDescription = "OPF cover-image",
             originalWidth = bitmap.width,
             originalHeight = bitmap.height,
-            sampleSize = 1,
             extractedAuthor = "Frank Herbert",
             isFallback = false,
             cacheKey = "cache-key-1",
-            elapsedMs = 12L,
             sourcePreviewBitmap = bitmap
         )
 
@@ -99,11 +98,15 @@ internal object UiTestFixtures {
         isNotOwnerConflict: Boolean = false,
         isAutoSyncEnabled: Boolean = false,
         isBatteryOptimizedWhitelisted: Boolean = true,
+        hasOpenedBooxFreeze: Boolean = false,
+        isBooxFreezeConfirmed: Boolean = false,
         isNaviBallSyncEnabled: Boolean = false,
         isQuickTileAdded: Boolean = false,
+        sideButtonAction: SideButtonAction = SideButtonAction.SCROLL_PAGE,
         grantedBookFolders: List<SafGrantedFolder> = emptyList(),
         selectedLanguageCode: String = "EN",
         appUiScale: Float = 1.0f,
+        rotationDegrees: Int = 0,
         isCrashReportingSupported: Boolean = true,
         isCrashReportingEnabled: Boolean = true
     ): BooxCoverUiState = BooxCoverUiState(
@@ -120,6 +123,7 @@ internal object UiTestFixtures {
         isRenderingPreview = false,
         cropOffsetX = 0.5f,
         cropOffsetY = 0.5f,
+        rotationDegrees = rotationDegrees,
         customWallpaperThumbnail = null,
         customWallpaperDimensions = null,
         customWallpaperSizeKb = 0L,
@@ -129,11 +133,13 @@ internal object UiTestFixtures {
         isInSync = isInSync,
         isSyncing = isSyncing,
         isNotOwnerConflict = isNotOwnerConflict,
-        isAutoSyncSupported = true,
         isAutoSyncEnabled = isAutoSyncEnabled,
         isBatteryOptimizedWhitelisted = isBatteryOptimizedWhitelisted,
+        hasOpenedBooxFreeze = hasOpenedBooxFreeze,
+        isBooxFreezeConfirmed = isBooxFreezeConfirmed,
         isNaviBallSyncEnabled = isNaviBallSyncEnabled,
         isQuickTileAdded = isQuickTileAdded,
+        sideButtonAction = sideButtonAction,
         grantedBookFolders = grantedBookFolders,
         selectedLanguageCode = selectedLanguageCode,
         appUiScale = appUiScale,
@@ -144,6 +150,7 @@ internal object UiTestFixtures {
 
     fun noopCallbacks(
         onRequestStoragePermission: () -> Unit = {},
+        onRotateCover: (Int) -> Unit = {},
         onScaleModeChange: (ScaleMode, Boolean) -> Unit = { _, _ -> },
         onMarginColorChange: (MarginColor, Boolean) -> Unit = { _, _ -> },
         onFallbackModeChange: (FallbackMode) -> Unit = {},
@@ -154,7 +161,10 @@ internal object UiTestFixtures {
         onSyncNow: () -> Unit = {},
         onClearConflictingCover: () -> Unit = {},
         onToggleAutoSync: (Boolean) -> Unit = {},
+        onOpenBooxAppManagement: () -> Unit = {},
+        onConfirmBooxFreezeExcluded: () -> Unit = {},
         onToggleNaviBallSync: (Boolean) -> Unit = {},
+        onSideButtonActionChange: (SideButtonAction) -> Unit = {},
         onRemoveSafFolder: (Uri) -> Unit = {},
         onSelectLanguage: (String) -> Unit = {},
         onAppUiScaleChange: (Float) -> Unit = {},
@@ -166,6 +176,7 @@ internal object UiTestFixtures {
         onToggleFallbackPreview = {},
         onCropOffsetChange = { _, _ -> },
         onCropOffsetCommit = { _, _ -> },
+        onRotateCover = onRotateCover,
         onScaleModeChange = onScaleModeChange,
         onMarginColorChange = onMarginColorChange,
         onFallbackModeChange = onFallbackModeChange,
@@ -181,9 +192,11 @@ internal object UiTestFixtures {
         onAddQuickTile = {},
         onOpenBooxScreensaverSettings = {},
         onOpenBatteryWhitelist = {},
-        onOpenBooxAppManagement = {},
+        onOpenBooxAppManagement = onOpenBooxAppManagement,
+        onConfirmBooxFreezeExcluded = onConfirmBooxFreezeExcluded,
         onToggleNaviBallSync = onToggleNaviBallSync,
         onOpenNaviBallSettings = {},
+        onSideButtonActionChange = onSideButtonActionChange,
         onOpenOnboarding = {},
         onRemoveSafFolder = onRemoveSafFolder,
         onSelectLanguage = onSelectLanguage,

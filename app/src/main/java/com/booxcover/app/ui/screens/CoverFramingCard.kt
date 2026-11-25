@@ -5,12 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -31,7 +33,7 @@ import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.rememberReplaceImageIcon
 import com.booxcover.app.ui.components.rememberTrashRemoveIcon
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkWhite
 
@@ -49,7 +51,7 @@ internal fun FramingPositionContent(
     Text(
         text = sectionTitle,
         color = EinkBlack,
-        fontFamily = AtkinsonHyperlegible,
+        fontFamily = GoogleSansFlex,
         fontWeight = FontWeight.Bold,
         fontSize = 14.sp,
         letterSpacing = 0.8.sp,
@@ -62,32 +64,68 @@ internal fun FramingPositionContent(
         FramingSectionLabel(
             text = stringResource(R.string.framing_scale_label)
         )
-        BrutalistConnectedTrack(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .background(EinkWhite)
         ) {
-            BrutalistSegmentItem(
-                text = stringResource(R.string.framing_scale_fit),
-                isSelected = activeScaleMode == ScaleMode.FIT_CENTER,
-                onClick = { callbacks.onScaleModeChange(ScaleMode.FIT_CENTER, isFallbackFraming) },
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .testTag(UiTestTags.COVER_FIT_MODE)
-            )
-            BrutalistTrackDivider()
-            BrutalistSegmentItem(
-                text = stringResource(R.string.framing_scale_fill),
-                isSelected = activeScaleMode == ScaleMode.CENTER_CROP,
-                onClick = { callbacks.onScaleModeChange(ScaleMode.CENTER_CROP, isFallbackFraming) },
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BrutalistSegmentItem(
+                    text = stringResource(R.string.framing_scale_fit),
+                    isSelected = activeScaleMode == ScaleMode.FIT_CENTER,
+                    onClick = { callbacks.onScaleModeChange(ScaleMode.FIT_CENTER, isFallbackFraming) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(UiTestTags.COVER_FIT_MODE)
+                )
+                BrutalistTrackDivider()
+                BrutalistSegmentItem(
+                    text = stringResource(R.string.framing_scale_fill),
+                    isSelected = activeScaleMode == ScaleMode.CENTER_CROP,
+                    onClick = { callbacks.onScaleModeChange(ScaleMode.CENTER_CROP, isFallbackFraming) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(UiTestTags.COVER_FILL_MODE)
+                )
+            }
+            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .testTag(UiTestTags.COVER_FILL_MODE)
-            )
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BrutalistSegmentItem(
+                    text = stringResource(R.string.framing_scale_stretch),
+                    isSelected = activeScaleMode == ScaleMode.STRETCH,
+                    onClick = { callbacks.onScaleModeChange(ScaleMode.STRETCH, isFallbackFraming) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(UiTestTags.COVER_STRETCH_MODE)
+                )
+                BrutalistTrackDivider()
+                BrutalistSegmentItem(
+                    text = stringResource(R.string.framing_scale_framed),
+                    isSelected = activeScaleMode == ScaleMode.FRAMED,
+                    onClick = { callbacks.onScaleModeChange(ScaleMode.FRAMED, isFallbackFraming) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(UiTestTags.COVER_FRAMED_MODE)
+                )
+            }
         }
     }
 
-    val showMarginOption = activeScaleMode == ScaleMode.FIT_CENTER || isTypoFallback
+    val showMarginOption = activeScaleMode == ScaleMode.FIT_CENTER ||
+            activeScaleMode == ScaleMode.FRAMED ||
+            isTypoFallback
     if (showMarginOption) {
         FramingSectionLabel(
             text = stringResource(
@@ -154,7 +192,7 @@ private fun FramingSectionLabel(text: String) {
     Text(
         text = text,
         color = EinkBlack,
-        fontFamily = AtkinsonHyperlegible,
+        fontFamily = GoogleSansFlex,
         fontWeight = FontWeight.Bold,
         fontSize = 12.sp,
         letterSpacing = 0.5.sp,
@@ -201,7 +239,7 @@ private fun CustomWallpaperInlinePanel(
                     Text(
                         text = stringResource(R.string.framing_custom_active_title),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         letterSpacing = 0.3.sp
@@ -214,7 +252,7 @@ private fun CustomWallpaperInlinePanel(
                             sizeKb
                         ),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontSize = 12.sp
                     )
                 }

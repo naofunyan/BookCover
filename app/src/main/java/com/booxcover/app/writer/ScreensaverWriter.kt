@@ -34,9 +34,7 @@ sealed class ScreensaverWriteResult {
         val filePath: String,
         val fileSizeBytes: Long,
         val writeMethod: String,
-        val mediaStoreUri: String?,
-        val scannedUri: String?,
-        val elapsedMs: Long
+        val mediaStoreUri: String?
     ) : ScreensaverWriteResult()
 
     data class Error(
@@ -127,11 +125,12 @@ class ScreensaverWriter(
 
             val legacyRootFile = File(File(Environment.getExternalStorageDirectory(), SUBDIR_NAME), FILE_NAME)
             val defaultScreensaverFile = getDefaultScreensaverFile()
+            val keepLegacyRoot = isKeptFile(legacyRootFile)
             val keepDefaultScreensaver = isKeptFile(defaultScreensaverFile)
-            val redundantFiles = listOf(
-                legacyRootFile,                 // legacy /Screensaver/cover.png
-                defaultScreensaverFile          // Pictures/Screensaver/cover.png (all flavors now write Pictures/cover.png)
-            ).filterNot { isKeptFile(it) }
+            val redundantFiles = buildList {
+                if (!keepLegacyRoot) add(legacyRootFile)                 // legacy /Screensaver/cover.png
+                if (!keepDefaultScreensaver) add(defaultScreensaverFile) // Pictures/Screensaver/cover.png
+            }
 
             if (!keepDefaultScreensaver) {
                 try {
@@ -160,30 +159,30 @@ class ScreensaverWriter(
                 } catch (_: Exception) {}
             }
 
-            val mediaStoreDataTargets = listOf(legacyRootFile).filterNot { isKeptFile(it) }
-            if (mediaStoreDataTargets.isNotEmpty()) {
+            if (!keepLegacyRoot) {
                 try {
-                    val resolver = context.contentResolver
-                    val whereClause = mediaStoreDataTargets.joinToString(" OR ") { "${MediaStore.Images.Media.DATA} = ?" }
-                    val whereArgs = mediaStoreDataTargets.map { it.absolutePath }.toTypedArray()
-                    resolver.delete(
+                    context.contentResolver.delete(
                         MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                        whereClause,
-                        whereArgs
+                        "${MediaStore.Images.Media.DATA} = ?",
+                        arrayOf(legacyRootFile.absolutePath)
                     )
                 } catch (_: Exception) {}
             }
 
             if (pathsToScan.isNotEmpty()) {
-                try {
-                    MediaScannerConnection.scanFile(
-                        context,
-                        pathsToScan.toTypedArray(),
-                        Array(pathsToScan.size) { MIME_TYPE_PNG },
-                        null
-                    )
-                } catch (_: Exception) {}
+                scanMediaFiles(context, pathsToScan.toTypedArray())
             }
+        }
+
+        private fun scanMediaFiles(context: Context, paths: Array<String>) {
+            try {
+                MediaScannerConnection.scanFile(
+                    context,
+                    paths,
+                    Array(paths.size) { MIME_TYPE_PNG },
+                    null
+                )
+            } catch (_: Exception) {}
         }
 
         /**
@@ -451,16 +450,26 @@ class ScreensaverWriter(
         return null
     }
 
+    private fun queryPrimaryMediaStoreCursor(
+        projection: Array<String>,
+        primaryPath: String = getPrimaryOnyxScreensaverFile().absolutePath
+    ) = context.contentResolver.query(
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        projection,
+        "(${MediaStore.Images.Media.RELATIVE_PATH} = ? OR ${MediaStore.Images.Media.RELATIVE_PATH} = ? OR ${MediaStore.Images.Media.DATA} = ?) AND ${MediaStore.Images.Media.DISPLAY_NAME} = ?",
+        arrayOf(
+            "${Environment.DIRECTORY_PICTURES}/",
+            Environment.DIRECTORY_PICTURES,
+            primaryPath,
+            FILE_NAME
+        ),
+        null
+    )
+
     private fun queryExistingMediaStoreUri(): android.net.Uri? {
         val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME)
-        val selection = "(${MediaStore.Images.Media.RELATIVE_PATH} = ? OR ${MediaStore.Images.Media.DATA} = ?) AND ${MediaStore.Images.Media.DISPLAY_NAME} = ?"
-        val selectionArgs = arrayOf(
-            "${Environment.DIRECTORY_PICTURES}/",
-            getPrimaryOnyxScreensaverFile().absolutePath,
-            FILE_NAME
-        )
-        context.contentResolver.query(collection, projection, selection, selectionArgs, null)?.use { cursor ->
+        queryPrimaryMediaStoreCursor(projection)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
                 return ContentUris.withAppendedId(collection, id)
@@ -476,13 +485,7 @@ class ScreensaverWriter(
             MediaStore.Images.Media.SIZE,
             MediaStore.Images.Media.DATE_MODIFIED
         )
-        val selection = "(${MediaStore.Images.Media.RELATIVE_PATH} = ? OR ${MediaStore.Images.Media.DATA} = ?) AND ${MediaStore.Images.Media.DISPLAY_NAME} = ?"
-        val selectionArgs = arrayOf(
-            "${Environment.DIRECTORY_PICTURES}/",
-            primaryPath,
-            FILE_NAME
-        )
-        context.contentResolver.query(collection, projection, selection, selectionArgs, null)?.use { cursor ->
+        queryPrimaryMediaStoreCursor(projection, primaryPath)?.use { cursor ->
             if (cursor.moveToFirst()) {
                 val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID))
                 val uri = ContentUris.withAppendedId(collection, id)
@@ -533,16 +536,14 @@ class ScreensaverWriter(
      * (via MediaStore on Play Android 10+ builds, or direct atomic write otherwise).
      */
     suspend fun write(bitmap: Bitmap): ScreensaverWriteResult = withContext(Dispatchers.IO) {
-        val startTime = System.currentTimeMillis()
-
         if (isPlayFlavor) {
-            writePlayMediaStore(bitmap, startTime)
+            writePlayMediaStore(bitmap)
         } else {
-            writeDirectAtomic(bitmap, startTime)
+            writeDirectAtomic(bitmap)
         }
     }
 
-    private fun writeDirectAtomic(bitmap: Bitmap, startTime: Long): ScreensaverWriteResult {
+    private fun writeDirectAtomic(bitmap: Bitmap): ScreensaverWriteResult {
         val localized = AppLocalization.localizedContext(context)
         return try {
             // Write primarily to /storage/emulated/0/Pictures/cover.png
@@ -561,22 +562,13 @@ class ScreensaverWriter(
             }
 
             // Fire-and-forget media scan on the single primary screensaver file
-            try {
-                MediaScannerConnection.scanFile(
-                    context,
-                    arrayOf(targetFile.absolutePath),
-                    arrayOf(MIME_TYPE_PNG),
-                    null
-                )
-            } catch (_: Exception) {}
+            scanMediaFiles(context, arrayOf(targetFile.absolutePath))
 
             ScreensaverWriteResult.Success(
                 filePath = targetFile.absolutePath,
                 fileSizeBytes = targetFile.length(),
                 writeMethod = "Atomic stream ($FILE_NAME.tmp -> $FILE_NAME)",
-                mediaStoreUri = null,
-                scannedUri = null,
-                elapsedMs = System.currentTimeMillis() - startTime
+                mediaStoreUri = null
             )
         } catch (e: Exception) {
             ScreensaverWriteResult.Error(
@@ -589,7 +581,6 @@ class ScreensaverWriter(
 
     private fun writePlayMediaStore(
         bitmap: Bitmap,
-        startTime: Long,
         allowOrphanRetry: Boolean = true
     ): ScreensaverWriteResult {
         val localized = AppLocalization.localizedContext(context)
@@ -683,7 +674,7 @@ class ScreensaverWriter(
             try {
                 context.contentResolver.delete(targetUri, null, null)
             } catch (_: Exception) {}
-            return writePlayMediaStore(bitmap, startTime, allowOrphanRetry = false)
+            return writePlayMediaStore(bitmap, allowOrphanRetry = false)
         }
 
         // Overwrite target URI in-place using "wt"
@@ -785,14 +776,7 @@ class ScreensaverWriter(
         }
 
         val targetFile = getPrimaryOnyxScreensaverFile()
-        try {
-            MediaScannerConnection.scanFile(
-                context,
-                arrayOf(targetFile.absolutePath),
-                arrayOf(MIME_TYPE_PNG),
-                null
-            )
-        } catch (_: Exception) {}
+        scanMediaFiles(context, arrayOf(targetFile.absolutePath))
         val diskLength = if (targetFile.exists()) targetFile.length() else 0L
         val fileLength = when {
             diskLength > 0L -> diskLength
@@ -803,9 +787,7 @@ class ScreensaverWriter(
             filePath = targetFile.absolutePath,
             fileSizeBytes = fileLength,
             writeMethod = if (isNewInsert) "MediaStore.insert + openOutputStream(\"wt\")" else "MediaStore in-place openOutputStream(\"wt\")",
-            mediaStoreUri = targetUri.toString(),
-            scannedUri = targetUri.toString(),
-            elapsedMs = System.currentTimeMillis() - startTime
+            mediaStoreUri = targetUri.toString()
         )
     }
 }

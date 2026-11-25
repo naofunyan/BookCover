@@ -1,6 +1,5 @@
 package com.booxcover.app.extractor
 
-import android.os.ParcelFileDescriptor
 import com.booxcover.app.storage.StorageAccessor
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -24,7 +23,33 @@ interface ZipArchiveAccess : AutoCloseable {
     fun findEntryNameIgnoreCase(entryName: String): String?
 }
 
-private const val MAX_ZIP_ENTRY_BYTES = 25 * 1024 * 1024 // 25 MB safety cap across all ZIP strategies
+internal const val MAX_ZIP_ENTRY_BYTES = 25 * 1024 * 1024 // 25 MB safety cap across all ZIP strategies
+
+internal fun readFileChannelFullyAt(channel: FileChannel, offset: Long, length: Int): ByteArray? {
+    if (length < 0 || offset < 0L) return null
+    val out = ByteArray(length)
+    val bb = ByteBuffer.wrap(out)
+    var pos = offset
+    while (bb.hasRemaining()) {
+        val n = channel.read(bb, pos)
+        if (n <= 0) return null
+        pos += n
+    }
+    return out
+}
+
+abstract class BaseZipArchiveAccess : ZipArchiveAccess {
+    private val lowercaseMap: Map<String, String> by lazy {
+        getEntryNames().associateBy { it.lowercase(Locale.ROOT) }
+    }
+
+    protected abstract fun hasExactEntry(entryName: String): Boolean
+
+    override fun findEntryNameIgnoreCase(entryName: String): String? {
+        if (hasExactEntry(entryName)) return entryName
+        return lowercaseMap[entryName.lowercase(Locale.ROOT)]
+    }
+}
 
 /**
  * Enforces a hard byte ceiling on streamed ZIP entries (e.g. from [ZipFile.getInputStream])
@@ -62,12 +87,7 @@ private class BoundedInputStream(
 class RandomAccessZipArchive(
     private val zipFile: ZipFile,
     private val closeables: List<AutoCloseable> = emptyList()
-) : ZipArchiveAccess {
-
-    constructor(zipFile: ZipFile, pfdToClose: ParcelFileDescriptor?) : this(
-        zipFile = zipFile,
-        closeables = listOfNotNull(pfdToClose)
-    )
+) : BaseZipArchiveAccess() {
 
     private val entryNamesList: List<String> by lazy {
         val list = mutableListOf<String>()
@@ -80,11 +100,13 @@ class RandomAccessZipArchive(
         list
     }
 
-    private val lowercaseMap: Map<String, String> by lazy {
-        entryNamesList.associateBy { it.lowercase(Locale.ROOT) }
-    }
-
     override fun getEntryNames(): List<String> = entryNamesList
+
+    override fun hasExactEntry(entryName: String): Boolean = try {
+        zipFile.getEntry(entryName) != null
+    } catch (_: Exception) {
+        false
+    }
 
     override fun openEntryStream(entryName: String): InputStream? {
         return try {
@@ -94,16 +116,6 @@ class RandomAccessZipArchive(
         } catch (_: Exception) {
             null
         }
-    }
-
-    override fun findEntryNameIgnoreCase(entryName: String): String? {
-        val exactMatch = try {
-            zipFile.getEntry(entryName) != null
-        } catch (_: Exception) {
-            false
-        }
-        if (exactMatch) return entryName
-        return lowercaseMap[entryName.lowercase(Locale.ROOT)]
     }
 
     override fun close() {
@@ -131,10 +143,9 @@ class FileChannelZipArchive private constructor(
     private val channel: FileChannel,
     private val entriesByName: LinkedHashMap<String, CdEntry>,
     private val closeables: List<AutoCloseable>
-) : ZipArchiveAccess {
+) : BaseZipArchiveAccess() {
 
     private data class CdEntry(
-        val name: String,
         val method: Int,
         val compressedSize: Long,
         val uncompressedSize: Long,
@@ -159,7 +170,7 @@ class FileChannelZipArchive private constructor(
                 if (fileSize < 22L) return null
 
                 val tailLen = minOf(fileSize, MAX_EOCD_SEARCH_BYTES).toInt()
-                val tailBuf = readFullyAt(channel, fileSize - tailLen, tailLen) ?: return null
+                val tailBuf = readFileChannelFullyAt(channel, fileSize - tailLen, tailLen) ?: return null
                 val tailLe = ByteBuffer.wrap(tailBuf).order(ByteOrder.LITTLE_ENDIAN)
 
                 var eocdPos = -1
@@ -182,7 +193,7 @@ class FileChannelZipArchive private constructor(
                 if (entryCount == 0xFFFF || cdSize == 0xFFFFFFFFL || cdOffset == 0xFFFFFFFFL) return null
                 if (cdSize <= 0L || cdSize > MAX_CD_BYTES || cdOffset + cdSize > fileSize) return null
 
-                val cdBytes = readFullyAt(channel, cdOffset, cdSize.toInt()) ?: return null
+                val cdBytes = readFileChannelFullyAt(channel, cdOffset, cdSize.toInt()) ?: return null
                 val cdLe = ByteBuffer.wrap(cdBytes).order(ByteOrder.LITTLE_ENDIAN)
 
                 val entries = LinkedHashMap<String, CdEntry>(entryCount.coerceAtLeast(16))
@@ -205,7 +216,6 @@ class FileChannelZipArchive private constructor(
                     if (p + 46 + nameLen > cdLen) break
                     val name = String(cdBytes, p + 46, nameLen, Charsets.UTF_8)
                     entries[name] = CdEntry(
-                        name = name,
                         method = method,
                         compressedSize = compSize,
                         uncompressedSize = uncompSize,
@@ -222,25 +232,9 @@ class FileChannelZipArchive private constructor(
                 null
             }
         }
-
-        private fun readFullyAt(channel: FileChannel, offset: Long, length: Int): ByteArray? {
-            if (length < 0 || offset < 0L) return null
-            val out = ByteArray(length)
-            val bb = ByteBuffer.wrap(out)
-            var pos = offset
-            while (bb.hasRemaining()) {
-                val n = channel.read(bb, pos)
-                if (n <= 0) return null
-                pos += n
-            }
-            return out
-        }
     }
 
     private val entryNamesList: List<String> = entriesByName.keys.toList()
-    private val lowercaseMap: Map<String, String> by lazy {
-        entryNamesList.associateBy { it.lowercase(Locale.ROOT) }
-    }
 
     // 1-slot cache avoids re-reading/re-inflating the cover image across decodeBounds + Exif + decodeStream
     @Volatile
@@ -248,10 +242,7 @@ class FileChannelZipArchive private constructor(
 
     override fun getEntryNames(): List<String> = entryNamesList
 
-    override fun findEntryNameIgnoreCase(entryName: String): String? {
-        if (entriesByName.containsKey(entryName)) return entryName
-        return lowercaseMap[entryName.lowercase(Locale.ROOT)]
-    }
+    override fun hasExactEntry(entryName: String): Boolean = entriesByName.containsKey(entryName)
 
     override fun openEntryStream(entryName: String): InputStream? {
         val exactName = findEntryNameIgnoreCase(entryName) ?: return null
@@ -269,13 +260,13 @@ class FileChannelZipArchive private constructor(
 
         val rawBytes = try {
             synchronized(channel) {
-                val localHeader = readFullyAt(channel, entry.localHeaderOffset, 30) ?: return null
+                val localHeader = readFileChannelFullyAt(channel, entry.localHeaderOffset, 30) ?: return null
                 val lhLe = ByteBuffer.wrap(localHeader).order(ByteOrder.LITTLE_ENDIAN)
                 if (lhLe.getInt(0) != LOCAL_SIG) return null
                 val localNameLen = lhLe.getShort(26).toInt() and 0xFFFF
                 val localExtraLen = lhLe.getShort(28).toInt() and 0xFFFF
                 val dataOffset = entry.localHeaderOffset + 30L + localNameLen + localExtraLen
-                readFullyAt(channel, dataOffset, entry.compressedSize.toInt()) ?: return null
+                readFileChannelFullyAt(channel, dataOffset, entry.compressedSize.toInt()) ?: return null
             }
         } catch (_: OutOfMemoryError) {
             return null
@@ -293,7 +284,7 @@ class FileChannelZipArchive private constructor(
         return ByteArrayInputStream(decodedBytes)
     }
 
-    private fun inflateBounded(compressed: ByteArray, expectedUncompressedSize: Long = -1L): ByteArray? {
+    private fun inflateBounded(compressed: ByteArray, expectedUncompressedSize: Long): ByteArray? {
         val inflater = Inflater(true) // raw DEFLATE (nowrap = true)
         return try {
             inflater.setInput(compressed)
@@ -348,7 +339,7 @@ class FileChannelZipArchive private constructor(
 
 class SequentialZipArchive(
     private val streamProvider: () -> InputStream?
-) : ZipArchiveAccess {
+) : BaseZipArchiveAccess() {
 
     private val entryNamesList: List<String> by lazy {
         val list = mutableListOf<String>()
@@ -367,19 +358,13 @@ class SequentialZipArchive(
         list
     }
 
-    private val lowercaseMap: Map<String, String> by lazy {
-        entryNamesList.associateBy { it.lowercase(Locale.ROOT) }
-    }
-
     // 1-slot cache prevents scanning the entire ZIP 3 times during decodeBounds + Exif + decodeStream
     @Volatile
     private var lastDecodedEntry: Pair<String, ByteArray>? = null
 
     override fun getEntryNames(): List<String> = entryNamesList
 
-    companion object {
-        private const val MAX_SEQUENTIAL_ENTRY_BYTES = 25 * 1024 * 1024 // 25 MB safety cap
-    }
+    override fun hasExactEntry(entryName: String): Boolean = entryNamesList.contains(entryName)
 
     override fun openEntryStream(entryName: String): InputStream? {
         lastDecodedEntry?.let { (cachedName, cachedBytes) ->
@@ -403,7 +388,7 @@ class SequentialZipArchive(
                                 val read = zis.read(buf)
                                 if (read <= 0) break
                                 total += read
-                                if (total > MAX_SEQUENTIAL_ENTRY_BYTES) {
+                                if (total > MAX_ZIP_ENTRY_BYTES) {
                                     return null
                                 }
                                 out.write(buf, 0, read)
@@ -425,11 +410,6 @@ class SequentialZipArchive(
         }
     }
 
-    override fun findEntryNameIgnoreCase(entryName: String): String? {
-        if (entryNamesList.contains(entryName)) return entryName
-        return lowercaseMap[entryName.lowercase(Locale.ROOT)]
-    }
-
     override fun close() {
         lastDecodedEntry = null
     }
@@ -440,7 +420,7 @@ object ZipArchiveReader {
     /**
      * Attempts to open the ZIP archive in the fastest mode available:
      * 1. Direct File handle via [ZipFile] (zero-copy random access)
-     * 2. Seekable [ParcelFileDescriptor] via [FileChannelZipArchive] (O(1) random access over SAF!)
+     * 2. Seekable `ParcelFileDescriptor` via [FileChannelZipArchive] (O(1) random access over SAF!)
      * 3. Legacy `/proc/self/fd/<fd>` [ZipFile] (fallback for ZIP64 on devices allowing procfs)
      * 4. Fallback to [SequentialZipArchive] (stream-based with 1-slot entry cache)
      */

@@ -22,6 +22,7 @@ import com.booxcover.app.preferences.ProgressFormat
 import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.ScaleMode
+import com.booxcover.app.preferences.SyncPreferences
 import java.util.Locale
 
 data class PlacementRect(
@@ -36,12 +37,27 @@ data class PlacementRect(
 
 object EinkCanvasRenderer {
 
+    const val FRAMED_INSET_FRACTION = 0.90f
+
+    fun normalizeRotationDegrees(degrees: Int): Int =
+        SyncPreferences.normalizeRotationDegrees(degrees)
+
+    fun effectiveSourceDimensions(
+        srcWidth: Int,
+        srcHeight: Int,
+        rotationDegrees: Int
+    ): Pair<Int, Int> {
+        val rot = normalizeRotationDegrees(rotationDegrees)
+        return if (rot == 90 || rot == 270) srcHeight to srcWidth else srcWidth to srcHeight
+    }
+
     /**
      * Pure function to calculate cover placement geometry.
      * Easily unit-testable on JVM across all Boox screen resolutions and aspect ratios.
      *
      * @param cropOffsetX Horizontal alignment fraction in 0.0f..1.0f (0.0f=left, 0.5f=center, 1.0f=right)
      * @param cropOffsetY Vertical alignment fraction in 0.0f..1.0f (0.0f=top, 0.5f=center, 1.0f=bottom)
+     * @param rotationDegrees Clockwise cover rotation in 90-degree increments (0, 90, 180, 270)
      */
     fun computeDestinationRect(
         srcWidth: Int,
@@ -50,32 +66,47 @@ object EinkCanvasRenderer {
         dstHeight: Int,
         scaleMode: ScaleMode,
         cropOffsetX: Float = 0.5f,
-        cropOffsetY: Float = 0.5f
+        cropOffsetY: Float = 0.5f,
+        rotationDegrees: Int = 0
     ): PlacementRect {
         if (srcWidth <= 0 || srcHeight <= 0 || dstWidth <= 0 || dstHeight <= 0) {
             return PlacementRect(0f, 0f, dstWidth.toFloat(), dstHeight.toFloat())
         }
 
+        val (effSrcW, effSrcH) = effectiveSourceDimensions(srcWidth, srcHeight, rotationDegrees)
+
         val scale = when (scaleMode) {
+            ScaleMode.STRETCH -> return PlacementRect(
+                left = 0f,
+                top = 0f,
+                right = dstWidth.toFloat(),
+                bottom = dstHeight.toFloat()
+            )
             ScaleMode.FIT_CENTER -> {
                 minOf(
-                    dstWidth.toFloat() / srcWidth.toFloat(),
-                    dstHeight.toFloat() / srcHeight.toFloat()
+                    dstWidth.toFloat() / effSrcW.toFloat(),
+                    dstHeight.toFloat() / effSrcH.toFloat()
                 )
             }
             ScaleMode.CENTER_CROP -> {
                 maxOf(
-                    dstWidth.toFloat() / srcWidth.toFloat(),
-                    dstHeight.toFloat() / srcHeight.toFloat()
+                    dstWidth.toFloat() / effSrcW.toFloat(),
+                    dstHeight.toFloat() / effSrcH.toFloat()
                 )
+            }
+            ScaleMode.FRAMED -> {
+                minOf(
+                    dstWidth.toFloat() / effSrcW.toFloat(),
+                    dstHeight.toFloat() / effSrcH.toFloat()
+                ) * FRAMED_INSET_FRACTION
             }
         }
 
-        val renderW = srcWidth * scale
-        val renderH = srcHeight * scale
+        val renderW = effSrcW * scale
+        val renderH = effSrcH * scale
 
-        val clampedX = cropOffsetX.coerceIn(0f, 1f)
-        val clampedY = cropOffsetY.coerceIn(0f, 1f)
+        val clampedX = if (scaleMode == ScaleMode.FRAMED) 0.5f else cropOffsetX.coerceIn(0f, 1f)
+        val clampedY = if (scaleMode == ScaleMode.FRAMED) 0.5f else cropOffsetY.coerceIn(0f, 1f)
 
         val left = (dstWidth - renderW) * clampedX
         val top = (dstHeight - renderH) * clampedY
@@ -98,7 +129,8 @@ object EinkCanvasRenderer {
         scaleMode: ScaleMode,
         marginColor: MarginColor,
         cropOffsetX: Float = 0.5f,
-        cropOffsetY: Float = 0.5f
+        cropOffsetY: Float = 0.5f,
+        rotationDegrees: Int = 0
     ): Bitmap {
         val targetBitmap = createBitmap(panelWidth, panelHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(targetBitmap)
@@ -106,6 +138,7 @@ object EinkCanvasRenderer {
         val bgColor = if (marginColor == MarginColor.WHITE) Color.WHITE else Color.BLACK
         canvas.drawColor(bgColor)
 
+        val normalizedRotation = normalizeRotationDegrees(rotationDegrees)
         val placement = computeDestinationRect(
             srcWidth = sourceBitmap.width,
             srcHeight = sourceBitmap.height,
@@ -113,14 +146,46 @@ object EinkCanvasRenderer {
             dstHeight = panelHeight,
             scaleMode = scaleMode,
             cropOffsetX = cropOffsetX,
-            cropOffsetY = cropOffsetY
+            cropOffsetY = cropOffsetY,
+            rotationDegrees = normalizedRotation
         )
 
         val srcRect = Rect(0, 0, sourceBitmap.width, sourceBitmap.height)
-        val dstRect = RectF(placement.left, placement.top, placement.right, placement.bottom)
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
 
-        canvas.drawBitmap(sourceBitmap, srcRect, dstRect, paint)
+        if (normalizedRotation == 0) {
+            val dstRect = RectF(placement.left, placement.top, placement.right, placement.bottom)
+            canvas.drawBitmap(sourceBitmap, srcRect, dstRect, paint)
+        } else {
+            val cx = (placement.left + placement.right) / 2f
+            val cy = (placement.top + placement.bottom) / 2f
+            val isSideways = normalizedRotation == 90 || normalizedRotation == 270
+            val preW = if (isSideways) placement.height else placement.width
+            val preH = if (isSideways) placement.width else placement.height
+            canvas.withTranslation(cx, cy) {
+                rotate(normalizedRotation.toFloat())
+                val preRect = RectF(-preW / 2f, -preH / 2f, preW / 2f, preH / 2f)
+                drawBitmap(sourceBitmap, srcRect, preRect, paint)
+            }
+        }
+
+        if (scaleMode == ScaleMode.FRAMED) {
+            val unit = minOf(panelWidth, panelHeight).toFloat()
+            val stroke = (unit * 0.003f).coerceAtLeast(2f)
+            val offset = stroke * 1.5f
+            val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (marginColor == MarginColor.WHITE) Color.BLACK else Color.WHITE
+                style = Paint.Style.STROKE
+                strokeWidth = stroke
+            }
+            canvas.drawRect(
+                placement.left - offset,
+                placement.top - offset,
+                placement.right + offset,
+                placement.bottom + offset,
+                framePaint
+            )
+        }
         return targetBitmap
     }
 
@@ -452,18 +517,12 @@ object EinkCanvasRenderer {
             textSize = unit * 0.030f
             typeface = regularTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        val subtitleLayout = StaticLayout.Builder
-            .obtain(
-                subtitleLabel,
-                0,
-                subtitleLabel.length,
-                subtitlePaint,
-                contentWidth
-            )
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, 1.30f)
-            .setIncludePad(false)
-            .build()
+        val subtitleLayout = createStaticLayout(
+            text = subtitleLabel,
+            paint = subtitlePaint,
+            width = contentWidth,
+            lineSpacingMultiplier = 1.30f
+        )
         val subtitleTop = titleTop + titleLayout.height + panelHeight * 0.028f
         canvas.withTranslation(centerX - contentWidth / 2f, subtitleTop) {
             subtitleLayout.draw(canvas)
@@ -522,11 +581,12 @@ object EinkCanvasRenderer {
         text: CharSequence,
         paint: TextPaint,
         width: Int,
-        maxLines: Int = Int.MAX_VALUE
+        maxLines: Int = Int.MAX_VALUE,
+        lineSpacingMultiplier: Float = 1.15f
     ): StaticLayout {
         val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setLineSpacing(0f, 1.15f)
+            .setLineSpacing(0f, lineSpacingMultiplier)
             .setIncludePad(false)
         if (maxLines < Int.MAX_VALUE) {
             builder.setMaxLines(maxLines)

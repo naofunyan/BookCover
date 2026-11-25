@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +27,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.BrutalistShadowBox
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkDarkGray
 import com.booxcover.app.ui.theme.EinkLightGray
@@ -100,7 +100,7 @@ internal fun BrutalistSegmentItem(
         Text(
             text = text,
             color = contentColor,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
             letterSpacing = 0.4.sp,
@@ -113,49 +113,34 @@ internal fun BrutalistSegmentItem(
 internal fun CoverShadowButton(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    imageVector: ImageVector? = null,
-    enabled: Boolean = true
+    imageVector: ImageVector,
+    modifier: Modifier = Modifier
 ) {
-    val containerColor = if (enabled) EinkWhite else EinkLightGray
-    val contentColor = if (enabled) EinkBlack else EinkDarkGray
-    val borderColor = if (enabled) EinkBlack else EinkDarkGray
-
-    Box(
-        modifier = modifier
-            .padding(end = 2.dp, bottom = 2.dp)
+    BrutalistShadowBox(
+        modifier = modifier,
+        shadowOffset = 2.dp
     ) {
-        if (enabled) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .offset(x = 2.dp, y = 2.dp)
-                    .background(EinkBlack)
-            )
-        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(2.dp, borderColor, RectangleShape)
-                .background(containerColor)
-                .clickable(enabled = enabled, onClick = onClick)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .background(EinkWhite)
+                .clickable(onClick = onClick)
                 .padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (imageVector != null) {
-                Icon(
-                    imageVector = imageVector,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
+            Icon(
+                imageVector = imageVector,
+                contentDescription = null,
+                tint = EinkBlack,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = text,
-                color = contentColor,
-                fontFamily = AtkinsonHyperlegible,
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 letterSpacing = 0.4.sp,

@@ -11,7 +11,7 @@ import java.util.Locale
 internal object FeedbackLinks {
 
     private const val GITHUB_NEW_ISSUE_BASE = "https://github.com/naofunyan/BooxCover/issues/new"
-    const val SUPPORT_EMAIL = "naofunyan@gmail.com"
+    private const val SUPPORT_EMAIL = "naofunyan@gmail.com"
 
     /**
      * Per-language Google Form URLs.
@@ -57,14 +57,18 @@ internal object FeedbackLinks {
         return formUrls["EN"]?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    fun buildClipboardDiagnosticsText(context: Context, profile: DeviceProfile): String {
-        val localized = AppLocalization.localizedContext(context)
+    fun formatDeviceName(profile: DeviceProfile): String {
         val mfg = profile.manufacturer.replaceFirstChar {
             if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString()
         }
+        return "$mfg ${profile.model}".trim()
+    }
+
+    fun buildClipboardDiagnosticsText(context: Context, profile: DeviceProfile): String {
+        val localized = AppLocalization.localizedContext(context)
         return buildString {
             appendLine(localized.getString(R.string.feedback_diag_app, BuildConfig.VERSION_NAME, BuildConfig.FLAVOR_DISTRIBUTION))
-            appendLine(localized.getString(R.string.feedback_diag_device, "$mfg ${profile.model}".trim()))
+            appendLine(localized.getString(R.string.feedback_diag_device, formatDeviceName(profile)))
             appendLine(localized.getString(R.string.feedback_diag_android, profile.androidRelease, profile.sdkInt))
             append(localized.getString(R.string.feedback_diag_display, profile.panelWidth, profile.panelHeight, profile.densityDpi))
         }

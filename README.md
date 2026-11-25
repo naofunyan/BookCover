@@ -6,6 +6,13 @@ BooxCover automatically detects the active book inside NeoReader (`com.onyx.krea
 
 ---
 
+## Supported Formats
+
+- **Embedded Cover Extraction:** `EPUB` (EPUB 2 & 3, XHTML/SVG wrappers), `PDF` (page 1 rendered on pure white canvas), `MOBI` / `AZW3` / `AZW` (PalmDB MOBI6, KF8, dual-format EXTH 121, and EXTH 100 author fallback), and `CBZ` / `ZIP` (natural-sorted comic pages).
+- **NeoReader Fallback Support:** All other NeoReader formats (such as `FB2`, `CBR`, `TXT`, `DJVU`) are detected automatically and rendered using your configured **Typographic Cover** or **Custom Image** fallback.
+
+---
+
 ## Architecture & Flavors
 
 BooxCover uses a three-flavor distribution architecture:
@@ -27,9 +34,9 @@ The repository includes two GitHub Actions workflows:
 * **Checks**:
   * Gradle Wrapper checksum verification (`wrapper-validation`).
   * JDK 21 (Temurin) build/test runtime (APK bytecode target remains Java 17).
-  * Android Lint across all variants (`./gradlew lint --continue`).
+  * Android Lint across all flavors (`./gradlew lintGithubDebug lintPlayDebug lintFdroidDebug --continue`).
   * Unit tests across all three flavors (`./gradlew test --continue`), including EN/VI string parity and flavor manifest compliance guardrails.
-  * F-Droid release compilation check (`./gradlew assembleFdroidRelease`).
+  * Release compilation check across all three flavors (`./gradlew assembleGithubRelease assemblePlayRelease assembleFdroidRelease`).
   * Archives Lint and unit test HTML reports as workflow artifacts.
 
 ### 2. Release & Publish ([`.github/workflows/release.yml`](.github/workflows/release.yml))
@@ -37,8 +44,8 @@ The repository includes two GitHub Actions workflows:
 * **Quality Gate**:
   * Gradle Wrapper checksum verification (`wrapper-validation`).
   * JDK 21 (Temurin) setup with official Gradle caching.
-  * Android Lint analysis across all variants (`./gradlew lint`).
-  * Unit test suite execution across all variants (`./gradlew test`).
+  * Android Lint analysis across all flavors (`./gradlew lintGithubDebug lintPlayDebug lintFdroidDebug --continue`).
+  * Unit test suite execution across all flavors (`./gradlew test --continue`).
   * Verifies `fdroid` release compilation (`assembleFdroidRelease`).
   * Archives quality reports (Lint HTML and unit tests) as workflow artifacts.
 * **Release Binaries**:
@@ -53,9 +60,9 @@ The repository includes two GitHub Actions workflows:
 
 ---
 
-## Configuring Release Signing (GitHub Secrets)
+## Configuring Release Secrets (GitHub Secrets)
 
-To automatically produce cryptographically signed APKs and AABs in the Release workflow, add the following secrets to your repository under **Settings > Secrets and variables > Actions**:
+To automatically produce cryptographically signed APKs and AABs (and optionally wire Sentry crash reporting for `github` and `play` builds) in the Release workflow, add the following secrets to your repository under **Settings > Secrets and variables > Actions**:
 
 | Secret Name | Description | Example / Generation Command |
 |---|---|---|
@@ -63,5 +70,6 @@ To automatically produce cryptographically signed APKs and AABs in the Release w
 | `KEYSTORE_PASSWORD` | Password for the keystore file | `myKeystorePassword` |
 | `KEY_ALIAS` | Key alias name | `booxcover-key` |
 | `KEY_PASSWORD` | Password for the key alias | `myKeyPassword` |
+| `SENTRY_DSN` | Optional Sentry DSN for opt-out crash reporting on `github` and `play` releases (`fdroid` ignores it) | `https://<key>@<org>.ingest.sentry.io/<project>` |
 
-> **Note:** If these secrets are not configured, the release workflow still builds and publishes unsigned release binaries (`*-unsigned.apk` / `*-unsigned.aab`).
+> **Note:** If the keystore secrets are not configured, the release workflow still builds and publishes unsigned release binaries (`*-unsigned.apk` / `*-unsigned.aab`).

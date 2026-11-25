@@ -1,0 +1,258 @@
+package com.booxcover.app.service
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
+import androidx.core.net.toUri
+import com.booxcover.app.R
+import com.booxcover.app.data.ActiveBook
+import com.booxcover.app.data.BookQueryResult
+import com.booxcover.app.data.NeoReaderRepository
+import com.booxcover.app.localization.AppLocalization
+import com.booxcover.app.pipeline.HeadlessSyncResult
+import com.booxcover.app.pipeline.ScreensaverPipeline
+import com.booxcover.app.preferences.SyncPreferences
+import com.booxcover.app.writer.ScreensaverWriter
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+
+/**
+ * Shared flavor-neutral helpers used across `CoverSyncService` (`github`/`fdroid`),
+ * `PlayLiveAutoSyncObserver` (`play`), `BootCompletedReceiver`, `QuickSyncTileService`,
+ * and `SyncTrampolineActivity`.
+ */
+internal object AutoSyncRuntime {
+
+    const val SLEEP_EVENT_COALESCE_MS = 1500L
+    const val ACTION_BEFORE_GOING_TO_SLEEP = "com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP"
+    const val ACTION_ONYX_DREAM_REFRESH = "onyx_dream_refresh"
+    const val ACTION_DOCUMENT_SAVED = "com.onyx.kreader.action.DOCUMENT_SAVED"
+
+    private val NEOREADER_BOOK_ACTIONS = setOf(
+        "com.onyx.kreader.action.UPDATE_TAB_DATA",
+        "com.onyx.kreader.action.DOCUMENT_ACTIVATED",
+        "com.onyx.kreader.action.DOCUMENT_CHANGED",
+        ACTION_DOCUMENT_SAVED,
+        "com.onyx.kreader.action.FORWARD_INTENT_TO_SERVICE_RESULT"
+    )
+
+    private val BOOT_ACTIONS = setOf(
+        Intent.ACTION_BOOT_COMPLETED,
+        "android.intent.action.QUICKBOOT_POWERON",
+        "com.htc.intent.action.QUICKBOOT_POWERON",
+        Intent.ACTION_MY_PACKAGE_REPLACED
+    )
+
+    fun isBootAction(action: String?): Boolean = action != null && action in BOOT_ACTIONS
+
+    fun isNeoReaderBookAction(action: String?): Boolean = action != null && action in NEOREADER_BOOK_ACTIONS
+
+    fun isSleepAction(action: String?): Boolean =
+        action == Intent.ACTION_SCREEN_OFF || action == ACTION_BEFORE_GOING_TO_SLEEP
+
+    fun buildAutoSyncEventIntentFilter(): IntentFilter = IntentFilter().apply {
+        addAction(Intent.ACTION_SCREEN_OFF)
+        addAction(ACTION_BEFORE_GOING_TO_SLEEP)
+        addAction(Intent.ACTION_SCREEN_ON)
+        addAction(Intent.ACTION_USER_PRESENT)
+        addAction(Intent.ACTION_POWER_DISCONNECTED)
+        addAction(Intent.ACTION_POWER_CONNECTED)
+        NEOREADER_BOOK_ACTIONS.forEach(::addAction)
+    }
+
+    fun registerNeoReaderObservers(
+        context: Context,
+        tag: String,
+        onStatsChanged: (Uri?) -> Unit,
+        onMetadataChanged: (Uri?) -> Unit
+    ): Pair<ContentObserver?, ContentObserver?> {
+        val mainHandler = Handler(Looper.getMainLooper())
+        val resolver = context.contentResolver
+
+        val statsObserver = try {
+            val statsUri = NeoReaderRepository.STATS_URI_STRING.toUri()
+            object : ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    super.onChange(selfChange, uri)
+                    onStatsChanged(uri)
+                }
+            }.also { resolver.registerContentObserver(statsUri, true, it) }
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to register OnyxStatisticsModel ContentObserver: ${e.message}")
+            null
+        }
+
+        val metadataObserver = try {
+            val metadataUri = NeoReaderRepository.METADATA_URI_STRING.toUri()
+            object : ContentObserver(mainHandler) {
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    super.onChange(selfChange, uri)
+                    onMetadataChanged(uri)
+                }
+            }.also { resolver.registerContentObserver(metadataUri, true, it) }
+        } catch (e: Exception) {
+            Log.w(tag, "Failed to register Metadata ContentObserver: ${e.message}")
+            null
+        }
+
+        return statsObserver to metadataObserver
+    }
+
+    /**
+     * Broadcasts `onyx_dream_refresh` after a 150ms settle delay if a cover was just synced or
+     * changed since [lastDreamRefreshedSyncTimestamp]. Returns the updated timestamp to store.
+     */
+    suspend fun maybeBroadcastDreamRefresh(
+        context: Context,
+        didSync: Boolean,
+        lastDreamRefreshedSyncTimestamp: Long
+    ): Long {
+        val latestSyncTs = SyncPreferences(context).loadSyncHistory().lastSyncedTimestampMillis
+        if (didSync || (latestSyncTs > 0L && latestSyncTs != lastDreamRefreshedSyncTimestamp)) {
+            delay(150.milliseconds)
+            context.sendBroadcast(Intent(ACTION_ONYX_DREAM_REFRESH))
+            return latestSyncTs
+        }
+        return lastDreamRefreshedSyncTimestamp
+    }
+
+    /**
+     * Evaluates the currently active NeoReader book against deduplication state and executes a
+     * headless sync if needed. Callers hold their own `syncMutex`.
+     */
+    suspend fun evaluateAndSyncLocked(
+        tag: String,
+        syncPrefs: SyncPreferences,
+        neoReaderRepository: NeoReaderRepository,
+        screensaverWriter: ScreensaverWriter,
+        syncPipeline: ScreensaverPipeline,
+        triggerSource: String,
+        allowProgressRefreshOnSameBook: Boolean,
+        lastProcessedUuid: String?,
+        lastProcessedProgressSignature: String?,
+        onActiveBookResolved: (ActiveBook) -> Unit = {},
+        onProcessedStateUpdated: (uuid: String, progressSignature: String?) -> Unit,
+        onBookSyncedOrUnchanged: (ActiveBook) -> Unit = {},
+        updateProcessedStateOnSkip: Boolean = false
+    ): Boolean {
+        val bookResult = neoReaderRepository.queryActiveBook()
+        val book = (bookResult as? BookQueryResult.Success)?.book ?: return false
+
+        onActiveBookResolved(book)
+
+        val config = syncPrefs.loadConfig()
+        val history = syncPrefs.loadSyncHistory()
+        val effectiveLastUuid = lastProcessedUuid ?: history.lastSyncedBookUuid
+        val effectiveLastProgressSig = lastProcessedProgressSignature ?: history.lastSyncedProgressSignature
+
+        val progressSigForBook = if (config.showProgressOverlay) {
+            ScreensaverPipeline.computeProgressSignature(book.readingProgress, config)
+        } else {
+            null
+        }
+        val effectiveCurrentSig = if (allowProgressRefreshOnSameBook) progressSigForBook else null
+
+        val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+        val shouldProcess = AutoSyncDeduplicator.shouldProcessBook(
+            currentUuid = book.uuid,
+            lastProcessedUuid = effectiveLastUuid,
+            targetFileExists = fileStatus.exists && fileStatus.fileSizeBytes > 0L,
+            currentProgressSignature = effectiveCurrentSig,
+            lastProcessedProgressSignature = effectiveLastProgressSig
+        )
+
+        Log.d(
+            tag,
+            "evaluateAndSync($triggerSource): book='${book.title}', uuid=${book.uuid}, shouldProcess=$shouldProcess"
+        )
+
+        if (!shouldProcess) {
+            if (updateProcessedStateOnSkip) {
+                onProcessedStateUpdated(book.uuid, effectiveCurrentSig ?: effectiveLastProgressSig)
+            }
+            return false
+        }
+
+        return when (
+            val result = syncPipeline.executeHeadlessSync(
+                neoReaderRepository = neoReaderRepository,
+                triggerSource = triggerSource,
+                skipIfAlreadyInSync = false,
+                lastProcessedUuid = effectiveLastUuid,
+                targetBook = book
+            )
+        ) {
+            is HeadlessSyncResult.Synced -> {
+                Log.i(tag, "$triggerSource synced screensaver: ${result.book.title}")
+                onProcessedStateUpdated(result.book.uuid, result.progressSignature ?: progressSigForBook)
+                onBookSyncedOrUnchanged(result.book)
+                true
+            }
+            is HeadlessSyncResult.UnchangedUuid -> {
+                Log.d(tag, "$triggerSource detected unchanged UUID: ${result.book.title}")
+                onProcessedStateUpdated(result.book.uuid, progressSigForBook)
+                onBookSyncedOrUnchanged(result.book)
+                false
+            }
+            is HeadlessSyncResult.Failure -> {
+                Log.w(tag, "$triggerSource sync failed: ${result.reason}")
+                false
+            }
+            is HeadlessSyncResult.PermissionMissing -> {
+                Log.w(tag, "$triggerSource permission missing: ${result.summary}")
+                false
+            }
+            is HeadlessSyncResult.NoActiveBook -> {
+                Log.d(tag, "$triggerSource no active book: ${result.note}")
+                false
+            }
+            is HeadlessSyncResult.AppDisabled -> {
+                Log.i(tag, "BooxCover is turned OFF; ignoring auto-sync trigger.")
+                false
+            }
+        }
+    }
+
+    /**
+     * Resolves the localized Toast message + duration for a [HeadlessSyncResult] and updates
+     * `AutoSyncController.updateLastProcessedUuid(...)` on success.
+     */
+    fun resolveHeadlessSyncFeedback(
+        appContext: Context,
+        result: HeadlessSyncResult,
+        notOwnerResId: Int = R.string.toast_sync_overwrite_blocked_app
+    ): Pair<String, Int> {
+        val localized = AppLocalization.localizedContext(appContext)
+        return when (result) {
+            is HeadlessSyncResult.Synced -> {
+                AutoSyncControllerFactory.create(appContext).updateLastProcessedUuid(
+                    uuid = result.book.uuid,
+                    progressSignature = result.progressSignature
+                )
+                localized.getString(R.string.toast_sync_updated, result.book.title) to Toast.LENGTH_SHORT
+            }
+            is HeadlessSyncResult.UnchangedUuid ->
+                localized.getString(R.string.toast_sync_up_to_date, result.book.title) to Toast.LENGTH_SHORT
+            is HeadlessSyncResult.PermissionMissing ->
+                localized.getString(R.string.toast_sync_permission_required) to Toast.LENGTH_LONG
+            is HeadlessSyncResult.NoActiveBook ->
+                localized.getString(R.string.toast_sync_no_active_book) to Toast.LENGTH_LONG
+            is HeadlessSyncResult.AppDisabled ->
+                localized.getString(R.string.toast_sync_app_off) to Toast.LENGTH_LONG
+            is HeadlessSyncResult.Failure -> {
+                val msg = if (result.isNotOwnerError) {
+                    localized.getString(notOwnerResId)
+                } else {
+                    localized.getString(R.string.toast_sync_failed, result.reason)
+                }
+                msg to Toast.LENGTH_LONG
+            }
+        }
+    }
+}

@@ -14,22 +14,20 @@ sealed interface CoverExtractionResult {
         val strategyDescription: String,
         val originalWidth: Int,
         val originalHeight: Int,
-        val sampleSize: Int,
-        val extractedAuthor: String? = null,
-        val elapsedMs: Long
+        val extractedAuthor: String? = null
     ) : CoverExtractionResult
 
     data class NoCoverFound(
         val reason: String,
-        val extractedAuthor: String? = null,
-        val elapsedMs: Long
+        val extractedAuthor: String? = null
     ) : CoverExtractionResult
 }
 
 class CoverExtractor(
     private val epubExtractor: EpubCoverExtractor = EpubCoverExtractor(),
     private val pdfExtractor: PdfCoverExtractor = PdfCoverExtractor(),
-    private val cbzExtractor: CbzCoverExtractor = CbzCoverExtractor()
+    private val cbzExtractor: CbzCoverExtractor = CbzCoverExtractor(),
+    private val mobiExtractor: MobiCoverExtractor = MobiCoverExtractor()
 ) {
 
     fun extractCover(
@@ -47,16 +45,10 @@ class CoverExtractor(
             "epub" -> epubExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight)
             "pdf" -> pdfExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight, scaleMode)
             "cbz", "zip" -> cbzExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight)
-            "mobi", "azw3" -> {
-                CoverExtractionResult.NoCoverFound(
-                    reason = "MOBI / AZW3 format extraction is deferred to v1.1. Using configured fallback.",
-                    elapsedMs = 0L
-                )
-            }
+            "mobi", "azw3", "azw" -> mobiExtractor.extractCover(storageAccessor, book.nativeAbsolutePath, reqWidth, reqHeight, ext)
             else -> {
                 CoverExtractionResult.NoCoverFound(
-                    reason = "Unsupported document format: ${if (ext.isEmpty()) "None" else ".$ext"}",
-                    elapsedMs = 0L
+                    reason = "Unsupported document format: ${if (ext.isEmpty()) "None" else ".$ext"}"
                 )
             }
         }

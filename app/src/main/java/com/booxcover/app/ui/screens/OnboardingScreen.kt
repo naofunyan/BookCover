@@ -46,7 +46,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
@@ -55,7 +54,7 @@ import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.ChevronUpDownIcon
 import com.booxcover.app.ui.components.GlobeVectorIcon
-import com.booxcover.app.ui.theme.AtkinsonHyperlegible
+import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistCloseButton
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.BooxUiScale
@@ -108,8 +107,7 @@ fun OnboardingScreen(
     initialLinkConfirmed: Boolean = false,
     onOnboardingProgressChanged: (stageName: String, linkConfirmed: Boolean) -> Unit = { _, _ -> },
     onRetryGenerateStarter: () -> Unit,
-    onFinishOnboarding: () -> Unit,
-    onSkipOnboarding: () -> Unit,
+    onCloseOnboarding: () -> Unit,
     allowBackToCaller: Boolean = false
 ) {
     val isPlayFlavor = state.storageFlavor == "play"
@@ -135,7 +133,7 @@ fun OnboardingScreen(
         if (isLanguageMenuOpen) {
             isLanguageMenuOpen = false
         } else if (allowBackToCaller) {
-            onSkipOnboarding()
+            onCloseOnboarding()
         }
     }
 
@@ -154,8 +152,6 @@ fun OnboardingScreen(
         }
     }
 
-    val canAttemptCreateCover = state.hasPermission
-
     LaunchedEffect(state.hasPermission, isPlayFlavor) {
         if (!state.hasPermission) {
             updateOnboardingProgress(
@@ -167,11 +163,9 @@ fun OnboardingScreen(
         }
     }
 
-    val isAccessStageComplete = state.hasPermission
-
     LaunchedEffect(
         currentStage,
-        canAttemptCreateCover,
+        state.hasPermission,
         isCoverReady,
         state.isNotOwnerConflict,
         state.isRefreshing,
@@ -180,7 +174,7 @@ fun OnboardingScreen(
         starterError
     ) {
         if (currentStage == OnboardingStage.LINK_BOOX &&
-            canAttemptCreateCover &&
+            state.hasPermission &&
             !isCoverReady &&
             !state.isNotOwnerConflict &&
             !state.isRefreshing &&
@@ -207,12 +201,12 @@ fun OnboardingScreen(
                         selectedLanguageCode = state.selectedLanguageCode,
                         isLanguageMenuOpen = isLanguageMenuOpen,
                         onToggleLanguageMenu = { isLanguageMenuOpen = !isLanguageMenuOpen },
-                        onSkip = onSkipOnboarding
+                        onSkip = onCloseOnboarding
                     )
                     HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
                     OnboardingStepperBar(
                         activeStage = currentStage,
-                        isAccessDone = isAccessStageComplete,
+                        isAccessDone = state.hasPermission,
                         isLinkDone = stage2Confirmed,
                         onSelectStage = { target ->
                             updateOnboardingProgress(stage = target)
@@ -317,7 +311,7 @@ fun OnboardingScreen(
                                     onGoToStep2 = {
                                         updateOnboardingProgress(stage = OnboardingStage.LINK_BOOX)
                                     },
-                                    onFinishOnboarding = onFinishOnboarding
+                                    onFinishOnboarding = onCloseOnboarding
                                 )
                             }
                         }
@@ -328,7 +322,7 @@ fun OnboardingScreen(
 
         if (isLanguageMenuOpen) {
             OnboardingLanguageOverlay(
-                title = stringResource(R.string.onboarding_language_dialog_title),
+                title = stringResource(R.string.settings_language_title),
                 selectedCode = state.selectedLanguageCode,
                 onDismiss = { isLanguageMenuOpen = false },
                 onSelectLanguage = { code ->
@@ -341,28 +335,12 @@ fun OnboardingScreen(
 }
 
 @Composable
-internal fun TactileBox(
-    modifier: Modifier = Modifier,
-    shadowOffset: Dp = 3.dp,
-    content: @Composable () -> Unit
-) {
-    BrutalistShadowBox(
-        modifier = modifier,
-        shadowOffset = shadowOffset,
-        propagateMinConstraints = true
-    ) {
-        content()
-    }
-}
-
-@Composable
 internal fun TactilePrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     inverted: Boolean = false,
-    @DrawableRes leadingIconRes: Int? = null,
     @DrawableRes trailingIconRes: Int? = null
 ) {
     val bg = when {
@@ -377,7 +355,7 @@ internal fun TactilePrimaryButton(
     }
     val borderColor = if (enabled) EinkBlack else EinkDarkGray
 
-    TactileBox(
+    BrutalistShadowBox(
         modifier = modifier.fillMaxWidth(),
         shadowOffset = if (enabled) 3.dp else 0.dp
     ) {
@@ -392,19 +370,10 @@ internal fun TactilePrimaryButton(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (leadingIconRes != null) {
-                Icon(
-                    painter = painterResource(id = leadingIconRes),
-                    contentDescription = null,
-                    tint = fg,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
             Text(
                 text = text,
                 color = fg,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 letterSpacing = 0.5.sp,
@@ -435,7 +404,7 @@ internal fun TactileActionButton(
     val bg = if (isInverted) EinkBlack else EinkWhite
     val fg = if (isInverted) EinkWhite else EinkBlack
 
-    TactileBox(modifier = modifier, shadowOffset = 3.dp) {
+    BrutalistShadowBox(modifier = modifier, shadowOffset = 3.dp) {
         Row(
             modifier = Modifier
                 .defaultMinSize(minHeight = 44.dp)
@@ -449,7 +418,7 @@ internal fun TactileActionButton(
             Text(
                 text = text,
                 color = fg,
-                fontFamily = AtkinsonHyperlegible,
+                fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
                 letterSpacing = 0.5.sp,
@@ -502,7 +471,7 @@ private fun OnboardingHeader(
             ) {
                 val langBg = if (isLanguageMenuOpen) EinkBlack else EinkWhite
                 val langFg = if (isLanguageMenuOpen) EinkWhite else EinkBlack
-                TactileBox(shadowOffset = 2.dp) {
+                BrutalistShadowBox(shadowOffset = 2.dp) {
                     Row(
                         modifier = Modifier
                             .testTag(UiTestTags.ONBOARDING_LANG_CHIP)
@@ -523,7 +492,7 @@ private fun OnboardingHeader(
                                 activeLang.code
                             },
                             color = langFg,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             letterSpacing = 0.6.sp
@@ -532,10 +501,9 @@ private fun OnboardingHeader(
                     }
                 }
 
-                TactileBox(shadowOffset = 2.dp) {
+                BrutalistShadowBox(shadowOffset = 2.dp) {
                     Box(
                         modifier = Modifier
-                            .testTag(UiTestTags.ONBOARDING_SKIP)
                             .defaultMinSize(minHeight = 36.dp)
                             .background(EinkWhite, RectangleShape)
                             .border(1.5.dp, EinkBlack, RectangleShape)
@@ -546,7 +514,7 @@ private fun OnboardingHeader(
                         Text(
                             text = stringResource(R.string.onboarding_skip),
                             color = EinkBlack,
-                            fontFamily = AtkinsonHyperlegible,
+                            fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                             letterSpacing = 0.8.sp,
@@ -570,7 +538,7 @@ private fun OnboardingHeader(
                     Text(
                         text = stringResource(R.string.app_name),
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 16.sp,
                         letterSpacing = 0.5.sp,
@@ -590,7 +558,7 @@ private fun OnboardingHeader(
                 Text(
                     text = stringResource(R.string.app_name),
                     color = EinkBlack,
-                    fontFamily = AtkinsonHyperlegible,
+                    fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 18.sp,
                     letterSpacing = 0.5.sp,
@@ -619,7 +587,7 @@ private fun VersionEditionBadge(label: String) {
         Text(
             text = label,
             color = EinkWhite,
-            fontFamily = AtkinsonHyperlegible,
+            fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = 11.sp,
             letterSpacing = 0.7.sp,
@@ -649,7 +617,7 @@ private fun OnboardingLanguageOverlay(
             .padding(top = 56.dp, end = 14.dp, start = 14.dp),
         contentAlignment = Alignment.TopEnd
     ) {
-        TactileBox(
+        BrutalistShadowBox(
             modifier = Modifier.width(280.dp),
             shadowOffset = 4.dp
         ) {
@@ -675,7 +643,7 @@ private fun OnboardingLanguageOverlay(
                     Text(
                         text = title,
                         color = EinkBlack,
-                        fontFamily = AtkinsonHyperlegible,
+                        fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         letterSpacing = 0.8.sp
@@ -732,7 +700,7 @@ private fun OnboardingLanguageOverlay(
                                     Text(
                                         text = chipLabel,
                                         color = if (isSelected) EinkWhite else EinkBlack,
-                                        fontFamily = AtkinsonHyperlegible,
+                                        fontFamily = GoogleSansFlex,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 11.sp
                                     )
@@ -740,7 +708,7 @@ private fun OnboardingLanguageOverlay(
                                 Text(
                                     text = nativeLabel,
                                     color = if (isSelected) EinkWhite else EinkBlack,
-                                    fontFamily = AtkinsonHyperlegible,
+                                    fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     maxLines = 1,
@@ -843,7 +811,7 @@ private fun OnboardingStepperBar(
                 Text(
                     text = label,
                     color = fg,
-                    fontFamily = AtkinsonHyperlegible,
+                    fontFamily = GoogleSansFlex,
                     fontWeight = if (isActive || isDone) FontWeight.Bold else FontWeight.Medium,
                     fontSize = 12.sp,
                     letterSpacing = 0.5.sp,
