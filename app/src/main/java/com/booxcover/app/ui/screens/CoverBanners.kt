@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistActionButton
 import com.booxcover.app.ui.theme.BrutalistPrimaryButton
@@ -136,7 +137,7 @@ internal fun ReadingSubHeaderTicker(
                     color = EinkWhite,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
+                    fontSize = BooxTextSizes.Control
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
@@ -148,7 +149,7 @@ internal fun ReadingSubHeaderTicker(
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = BooxTextSizes.Title
                 )
                 val textMeasurer = rememberTextMeasurer()
                 var maxWidthPx by remember { mutableIntStateOf(0) }
@@ -182,7 +183,7 @@ internal fun ReadingSubHeaderTicker(
                         text = authorText,
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 13.sp,
+                        fontSize = BooxTextSizes.BodySecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -204,7 +205,7 @@ internal fun ReadingSubHeaderTicker(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        fontSize = BooxTextSizes.Control
                     )
                 }
             }
@@ -288,14 +289,14 @@ private fun BrutalistBannerCard(
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+            fontSize = BooxTextSizes.Title,
             letterSpacing = if (titleLetterSpacingSp > 0f) titleLetterSpacingSp.sp else androidx.compose.ui.unit.TextUnit.Unspecified
         )
         Text(
             text = message,
             color = EinkBlack,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
+            fontSize = BooxTextSizes.Body,
+            lineHeight = 21.sp
         )
         actions()
     }

@@ -1,6 +1,7 @@
 package com.booxcover.app
 
 import com.booxcover.app.telemetry.CrashReporter
+import com.booxcover.app.updates.AppUpdateInstallerFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -116,7 +117,10 @@ class FlavorComplianceTest {
 
         assertEquals(
             "github manifest permissions must match exact allowlist",
-            expectedDirectSyncBasePerms + "android.permission.INTERNET",
+            expectedDirectSyncBasePerms + setOf(
+                "android.permission.INTERNET",
+                "android.permission.REQUEST_INSTALL_PACKAGES"
+            ),
             githubPerms
         )
 
@@ -216,6 +220,10 @@ class FlavorComplianceTest {
 
         assertFalse("F-Droid manifest must NOT declare INTERNET permission", "android.permission.INTERNET" in perms)
         assertFalse(
+            "F-Droid manifest must NOT declare REQUEST_INSTALL_PACKAGES permission",
+            "android.permission.REQUEST_INSTALL_PACKAGES" in perms
+        )
+        assertFalse(
             "F-Droid manifest must NOT include Sentry meta-data",
             meta.keys.any { it.startsWith("io.sentry") }
         )
@@ -231,6 +239,10 @@ class FlavorComplianceTest {
         val meta = extractMetaData(playDoc)
 
         assertFalse("Play manifest must NOT declare MANAGE_EXTERNAL_STORAGE", "android.permission.MANAGE_EXTERNAL_STORAGE" in perms)
+        assertFalse(
+            "Play manifest must NOT declare REQUEST_INSTALL_PACKAGES",
+            "android.permission.REQUEST_INSTALL_PACKAGES" in perms
+        )
         assertFalse("Play manifest must NOT declare FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE" in perms)
         assertFalse(
             "Play manifest must NOT declare FOREGROUND_SERVICE_SPECIAL_USE",
@@ -256,6 +268,10 @@ class FlavorComplianceTest {
         val serviceNodes = githubDoc.getElementsByTagName("service")
 
         assertTrue("GitHub manifest must declare INTERNET", "android.permission.INTERNET" in perms)
+        assertTrue(
+            "GitHub manifest must declare REQUEST_INSTALL_PACKAGES",
+            "android.permission.REQUEST_INSTALL_PACKAGES" in perms
+        )
         assertTrue("GitHub manifest must declare MANAGE_EXTERNAL_STORAGE", "android.permission.MANAGE_EXTERNAL_STORAGE" in perms)
         assertEquals("Sentry auto-init must remain false on GitHub", "false", meta["io.sentry.auto-init"])
 
@@ -275,14 +291,21 @@ class FlavorComplianceTest {
     }
 
     @Test
-    fun `active flavor BuildConfig matches CrashReporter support contract`() {
+    fun `active flavor BuildConfig matches CrashReporter and AppUpdateInstaller contracts`() {
+        val installer = AppUpdateInstallerFactory.create()
         when (BuildConfig.FLAVOR_DISTRIBUTION.lowercase()) {
             "fdroid" -> {
                 assertFalse(CrashReporter.isSupported)
                 assertEquals("", BuildConfig.SENTRY_DSN)
+                assertFalse(installer.isSupported)
             }
-            "github", "play" -> {
+            "play" -> {
                 assertTrue(CrashReporter.isSupported)
+                assertFalse(installer.isSupported)
+            }
+            "github" -> {
+                assertTrue(CrashReporter.isSupported)
+                assertTrue(installer.isSupported)
             }
             else -> error("Unexpected FLAVOR_DISTRIBUTION: ${BuildConfig.FLAVOR_DISTRIBUTION}")
         }

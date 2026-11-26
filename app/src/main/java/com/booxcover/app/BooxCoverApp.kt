@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,11 +65,14 @@ import com.booxcover.app.ui.screens.FullscreenPreviewOverlay
 import com.booxcover.app.ui.screens.OnboardingScreen
 import com.booxcover.app.ui.screens.SettingsScreen
 import com.booxcover.app.ui.screens.SideButtonScrollEvent
+import com.booxcover.app.ui.screens.UpdateReleaseModal
 import com.booxcover.app.ui.screens.WallpaperSignalState
 import com.booxcover.app.ui.screens.isCoverRotatable
 import com.booxcover.app.ui.theme.EinkWhite
+import com.booxcover.app.updates.AppUpdateInstallerFactory
 import com.booxcover.app.updates.GithubUpdateChecker
 import com.booxcover.app.updates.UpdateCheckState
+import com.booxcover.app.updates.UpdateInstallState
 import com.booxcover.app.writer.BooxScreensaverLauncher
 import com.booxcover.app.writer.ScreensaverFileStatus
 import com.booxcover.app.writer.ScreensaverWriter
@@ -207,8 +211,92 @@ fun BooxCoverApp(
     var sideButtonScrollEvent by remember { mutableStateOf<SideButtonScrollEvent?>(null) }
     var sideButtonScrollSeq by remember { mutableLongStateOf(0L) }
     var isCrashReportingEnabled by remember { mutableStateOf(syncPrefs.isCrashReportingEnabled) }
+    val updateInstaller = remember { AppUpdateInstallerFactory.create() }
+    val updateInstallState by updateInstaller.state.collectAsState()
     var updateCheckState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
+    var showUpdateModal by rememberSaveable { mutableStateOf(false) }
     var starterThumbnail by remember { mutableStateOf<Bitmap?>(null) }
+
+    // Startup cleanup of stale update cache/sessions + hydrate any previously detected update
+    LaunchedEffect(Unit) {
+        if (storageAccessor.flavorName == "github") {
+            withContext(Dispatchers.IO) {
+                updateInstaller.cleanupStaleFilesAndSessions(baseContext)
+            }
+            val cached = syncPrefs.loadCachedUpdateRelease()
+            if (cached != null) {
+                if (GithubUpdateChecker.compareReleaseVersions(BuildConfig.VERSION_NAME, cached.tagName) < 0) {
+                    updateCheckState = UpdateCheckState.UpdateAvailable(cached)
+                } else {
+                    syncPrefs.clearCachedUpdateRelease()
+                }
+            }
+        }
+    }
+
+    // Launch PackageInstaller's 1-tap system confirmation directly from foreground Activity
+    LaunchedEffect(updateInstaller) {
+        if (updateInstaller.isSupported) {
+            updateInstaller.pendingConfirmIntent.collect { confirmIntent ->
+                try {
+                    baseContext.startActivity(confirmIntent)
+                } catch (_: Exception) {
+                    runCatching {
+                        val fallback = Intent(confirmIntent).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        baseContext.startActivity(fallback)
+                    }
+                }
+            }
+        }
+    }
+
+    // Lightweight foreground-only auto-checker (GitHub flavor only, throttled to once per 24h)
+    LaunchedEffect(showOnboarding, refreshSignal) {
+        if (showOnboarding || storageAccessor.flavorName != "github") return@LaunchedEffect
+        if (updateCheckState is UpdateCheckState.Checking) return@LaunchedEffect
+        if (!syncPrefs.shouldAutoCheckForUpdates()) return@LaunchedEffect
+
+        val cached = syncPrefs.loadCachedUpdateRelease()
+        val response = GithubUpdateChecker.checkLatestReleaseWithCache(
+            currentVersion = BuildConfig.VERSION_NAME,
+            context = localizedContext,
+            ifNoneMatchEtag = syncPrefs.lastUpdateCheckEtag,
+            cachedRelease = cached
+        )
+        when (val result = response.state) {
+            is UpdateCheckState.UpdateAvailable -> {
+                syncPrefs.lastUpdateCheckMillis = System.currentTimeMillis()
+                response.etag?.let { syncPrefs.lastUpdateCheckEtag = it }
+                syncPrefs.saveCachedUpdateRelease(result.release)
+                updateCheckState = result
+            }
+            is UpdateCheckState.UpToDate -> {
+                syncPrefs.lastUpdateCheckMillis = System.currentTimeMillis()
+                response.etag?.let { syncPrefs.lastUpdateCheckEtag = it }
+                syncPrefs.clearCachedUpdateRelease()
+                updateCheckState = result
+            }
+            is UpdateCheckState.Error -> {
+                // Fail silently in the background when offline/rate-limited; keep any cached update intact.
+            }
+            else -> Unit
+        }
+    }
+
+    // Auto-resume in-app download when returning from Android's "Allow from this source" toggle
+    LaunchedEffect(refreshSignal, updateInstallState) {
+        if (updateInstaller.isSupported &&
+            updateInstallState is UpdateInstallState.NeedsInstallPermission &&
+            updateInstaller.canRequestPackageInstalls(baseContext)
+        ) {
+            val available = (updateCheckState as? UpdateCheckState.UpdateAvailable)?.release
+            if (available != null) {
+                updateInstaller.startUpdate(baseContext, available, localizedContext)
+            }
+        }
+    }
     var wallpaperSignalState by rememberSaveable { mutableStateOf(WallpaperSignalState.IDLE) }
     var openedBooxWallpaperPending by rememberSaveable { mutableStateOf(false) }
 
@@ -1382,12 +1470,23 @@ fun BooxCoverApp(
         },
         onCheckUpdate = {
             if (storageAccessor.flavorName == "github" && updateCheckState !is UpdateCheckState.Checking) {
+                val previousState = updateCheckState
                 updateCheckState = UpdateCheckState.Checking
                 coroutineScope.launch {
-                    val result = GithubUpdateChecker.checkLatestRelease(BuildConfig.VERSION_NAME, localizedContext)
-                    updateCheckState = result
+                    val cached = syncPrefs.loadCachedUpdateRelease()
+                    val response = GithubUpdateChecker.checkLatestReleaseWithCache(
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        context = localizedContext,
+                        ifNoneMatchEtag = syncPrefs.lastUpdateCheckEtag,
+                        cachedRelease = cached
+                    )
+                    val result = response.state
                     when (result) {
                         is UpdateCheckState.UpToDate -> {
+                            syncPrefs.lastUpdateCheckMillis = System.currentTimeMillis()
+                            response.etag?.let { syncPrefs.lastUpdateCheckEtag = it }
+                            syncPrefs.clearCachedUpdateRelease()
+                            updateCheckState = result
                             Toast.makeText(
                                 localizedContext,
                                 localizedContext.getString(R.string.toast_update_up_to_date, result.currentVersion),
@@ -1395,6 +1494,11 @@ fun BooxCoverApp(
                             ).show()
                         }
                         is UpdateCheckState.UpdateAvailable -> {
+                            syncPrefs.lastUpdateCheckMillis = System.currentTimeMillis()
+                            response.etag?.let { syncPrefs.lastUpdateCheckEtag = it }
+                            syncPrefs.saveCachedUpdateRelease(result.release)
+                            updateCheckState = result
+                            showUpdateModal = true
                             Toast.makeText(
                                 localizedContext,
                                 localizedContext.getString(R.string.toast_update_available, result.latestTag),
@@ -1402,6 +1506,11 @@ fun BooxCoverApp(
                             ).show()
                         }
                         is UpdateCheckState.Error -> {
+                            updateCheckState = if (previousState is UpdateCheckState.UpdateAvailable) {
+                                previousState
+                            } else {
+                                result
+                            }
                             Toast.makeText(
                                 localizedContext,
                                 localizedContext.getString(R.string.toast_update_check_failed, result.message),
@@ -1411,6 +1520,11 @@ fun BooxCoverApp(
                         else -> Unit
                     }
                 }
+            }
+        },
+        onOpenUpdateModal = {
+            if (storageAccessor.flavorName == "github" && updateCheckState is UpdateCheckState.UpdateAvailable) {
+                showUpdateModal = true
             }
         },
         onOpenReleaseUrl = { releaseUrl ->
@@ -1522,13 +1636,22 @@ fun BooxCoverApp(
                 }
             }
 
+            val availableUpdate = (updateCheckState as? UpdateCheckState.UpdateAvailable)?.release
+                ?.takeIf { storageAccessor.flavorName == "github" }
+            val downloadingProgress = (updateInstallState as? UpdateInstallState.Downloading)
+                ?.progressPercent
+                ?.takeIf { it >= 0 }
+
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     containerColor = EinkWhite,
                     topBar = {
                         BooxCoverTopBar(
                             isAppEnabled = isAppEnabled,
-                            onToggleAppEnabled = { onToggleAppEnabled(!isAppEnabled) }
+                            onToggleAppEnabled = { onToggleAppEnabled(!isAppEnabled) },
+                            hasAvailableUpdate = availableUpdate != null,
+                            updateBadgeProgressPercent = downloadingProgress,
+                            onOpenUpdateModal = { showUpdateModal = true }
                         )
                     },
                     bottomBar = {
@@ -1569,6 +1692,41 @@ fun BooxCoverApp(
                         state = uiState,
                         callbacks = callbacks,
                         onDismiss = { showFullscreenPreview = false }
+                    )
+                }
+
+                if (showUpdateModal && availableUpdate != null) {
+                    UpdateReleaseModal(
+                        currentVersion = BuildConfig.VERSION_NAME,
+                        release = availableUpdate,
+                        installState = updateInstallState,
+                        inAppInstallSupported = updateInstaller.isSupported,
+                        onDownloadAndInstall = {
+                            updateInstaller.startUpdate(baseContext, availableUpdate, localizedContext)
+                        },
+                        onGrantInstallPermission = {
+                            if (!updateInstaller.openUnknownSourcesSettings(baseContext)) {
+                                Toast.makeText(
+                                    localizedContext,
+                                    localizedContext.getString(R.string.update_perm_open_failed),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        onCancelInstall = {
+                            updateInstaller.cancel()
+                        },
+                        onOpenGithubRelease = {
+                            callbacks.onOpenReleaseUrl(availableUpdate.releaseUrl)
+                        },
+                        onDismiss = {
+                            if (updateInstallState is UpdateInstallState.Error ||
+                                updateInstallState is UpdateInstallState.NeedsInstallPermission
+                            ) {
+                                updateInstaller.reset()
+                            }
+                            showUpdateModal = false
+                        }
                     )
                 }
             }

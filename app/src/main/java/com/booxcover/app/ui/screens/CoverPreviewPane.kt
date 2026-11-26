@@ -75,6 +75,7 @@ import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.renderer.EinkCanvasRenderer
 import com.booxcover.app.ui.UiTestTags
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.EinkBlack
@@ -210,18 +211,61 @@ internal fun ColumnScope.PreviewSectionContent(
         modifier = previewContainerModifier,
         contentAlignment = Alignment.Center
     ) {
-        val availableHeight = if (fillAvailableHeight) min(maxHeight, maxPreviewHeight) else maxPreviewHeight
+        val baseAvailableHeight = if (fillAvailableHeight) min(maxHeight, maxPreviewHeight) else maxPreviewHeight
         val candidateWidth = min(maxWidth * maxPreviewWidthFraction, 420.dp)
         val widthLimitedHeight = candidateWidth / panelAspect
-        val finalHeight = min(widthLimitedHeight, availableHeight).coerceAtLeast(100.dp)
-        val finalWidth = finalHeight * panelAspect
-        val sideSlack = maxWidth - finalWidth
-        // Dock Rotate & Fullscreen outside the cover frame whenever there is clean side margin
-        // so the buttons never obscure the cover art or collide with corner progress badges.
-        val dockActionsOutside = rendered != null && sideSlack >= 58.dp
+        val baseFinalHeight = min(widthLimitedHeight, baseAvailableHeight).coerceAtLeast(100.dp)
+        val baseFinalWidth = baseFinalHeight * panelAspect
+        val sideSlack = maxWidth - baseFinalWidth
+        // At 115%/125% UI scale, use both blank side spaces (Rotate bottom-left, Fullscreen bottom-right)
+        // so the cover stays centered with zero extra row. At 90%/100%, keep the original layout untouched.
+        val isLargeUiScale = state.appUiScale >= 1.15f
+        val splitSideButtons = rendered != null && isLargeUiScale && maxWidth >= 236.dp
+        val dockActionsOutside = rendered != null && !isLargeUiScale && sideSlack >= 58.dp
         val keepCoverCentered = dockActionsOutside && sideSlack >= 116.dp
 
-        if (dockActionsOutside) {
+        if (splitSideButtons) {
+            val sideBtnSize = 38.dp
+            val sideGap = 8.dp
+            val sideTotalReserve = (sideBtnSize + 2.dp + sideGap) * 2
+            val maxCoverWidthForSplit = (maxWidth - sideTotalReserve).coerceAtLeast(120.dp)
+            val splitCandidateWidth = min(candidateWidth, maxCoverWidthForSplit)
+            val splitHeight = min(splitCandidateWidth / panelAspect, baseAvailableHeight).coerceAtLeast(100.dp)
+            val splitWidth = splitHeight * panelAspect
+
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(sideGap)
+            ) {
+                if (showRotateAction) {
+                    PreviewSideIconButton(
+                        iconRes = R.drawable.ic_rotate_right,
+                        contentDescription = stringResource(R.string.preview_rotate_right_cd),
+                        testTag = UiTestTags.COVER_ROTATE_RIGHT,
+                        buttonSize = sideBtnSize,
+                        onClick = { callbacks.onRotateCover(90) }
+                    )
+                } else {
+                    Spacer(modifier = Modifier.width(sideBtnSize + 2.dp))
+                }
+                PreviewCanvasBox(
+                    state = state,
+                    callbacks = callbacks,
+                    isAlignAdjustable = isAlignAdjustable,
+                    isVerticalAxis = isVerticalAxis,
+                    width = splitWidth,
+                    height = splitHeight,
+                    onOpenFullscreen = null
+                )
+                PreviewSideIconButton(
+                    iconRes = R.drawable.ic_fullscreen,
+                    contentDescription = stringResource(R.string.preview_fullscreen_cd),
+                    testTag = UiTestTags.COVER_FULLSCREEN_TRIGGER,
+                    buttonSize = sideBtnSize,
+                    onClick = onOpenFullscreen
+                )
+            }
+        } else if (dockActionsOutside) {
             Row(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -234,8 +278,8 @@ internal fun ColumnScope.PreviewSectionContent(
                     callbacks = callbacks,
                     isAlignAdjustable = isAlignAdjustable,
                     isVerticalAxis = isVerticalAxis,
-                    width = finalWidth,
-                    height = finalHeight,
+                    width = baseFinalWidth,
+                    height = baseFinalHeight,
                     onOpenFullscreen = null
                 )
                 PreviewQuickActionRail(
@@ -250,8 +294,8 @@ internal fun ColumnScope.PreviewSectionContent(
                 callbacks = callbacks,
                 isAlignAdjustable = isAlignAdjustable,
                 isVerticalAxis = isVerticalAxis,
-                width = finalWidth,
-                height = finalHeight,
+                width = baseFinalWidth,
+                height = baseFinalHeight,
                 onOpenFullscreen = if (rendered != null) onOpenFullscreen else null
             )
         }
@@ -490,7 +534,7 @@ private fun LandscapeQuickAlignmentSection(
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = if (showDragHint) 11.sp else 10.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 0.5.sp,
             maxLines = 1
         )
@@ -512,7 +556,7 @@ private fun LandscapeQuickAlignmentSection(
                     color = EinkDarkGray,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontSize = BooxTextSizes.Caption,
                     letterSpacing = 0.3.sp,
                     maxLines = 1
                 )
@@ -602,7 +646,7 @@ private fun LandscapeAlignRowItem(
             color = if (isSelected) EinkWhite else EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = if (rowHeight < 32.dp) 10.sp else 11.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 0.4.sp,
             maxLines = 1,
             softWrap = false,
@@ -652,7 +696,7 @@ internal fun FullscreenPreviewOverlay(
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
+                    fontSize = BooxTextSizes.SectionHeader,
                     letterSpacing = 0.8.sp,
                     maxLines = 1
                 )
@@ -672,7 +716,7 @@ internal fun FullscreenPreviewOverlay(
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = BooxTextSizes.BodySecondary,
                             letterSpacing = 0.6.sp,
                             maxLines = 1
                         )
@@ -764,7 +808,7 @@ private fun PreviewCanvasBox(
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = BooxTextSizes.Caption
                 )
             }
             rendered != null -> {
@@ -947,9 +991,9 @@ private fun PreviewCanvasBox(
                     ),
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
-                    fontSize = 11.sp,
+                    fontSize = BooxTextSizes.Caption,
                     textAlign = TextAlign.Center,
-                    lineHeight = 16.sp,
+                    lineHeight = 17.sp,
                     modifier = Modifier.padding(16.dp)
                 )
             }
@@ -998,6 +1042,38 @@ private fun PreviewCanvasBox(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = startOffset, bottom = bottomOffset)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewSideIconButton(
+    iconRes: Int,
+    contentDescription: String,
+    testTag: String,
+    buttonSize: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BrutalistShadowBox(
+        modifier = modifier,
+        shadowOffset = 2.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .size(buttonSize)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .background(EinkWhite)
+                .clickable(onClick = onClick)
+                .testTag(testTag),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = contentDescription,
+                tint = EinkBlack,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -1085,7 +1161,7 @@ private fun QuickAlignmentSection(
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 0.5.sp
         )
         Row(
@@ -1107,7 +1183,7 @@ private fun QuickAlignmentSection(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = BooxTextSizes.Caption,
                 letterSpacing = 0.3.sp,
                 maxLines = 1
             )
@@ -1193,7 +1269,7 @@ private fun FullscreenRotationSection(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = BooxTextSizes.Caption,
                 letterSpacing = 0.5.sp
             )
             Text(
@@ -1201,7 +1277,7 @@ private fun FullscreenRotationSection(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = BooxTextSizes.Caption,
                 letterSpacing = 0.3.sp
             )
         }
@@ -1236,7 +1312,7 @@ private fun CanvasPreviewHeaderTitle(compact: Boolean = false) {
         color = EinkBlack,
         fontFamily = GoogleSansFlex,
         fontWeight = FontWeight.Bold,
-        fontSize = if (compact) 12.sp else 14.sp,
+        fontSize = if (compact) BooxTextSizes.Control else BooxTextSizes.SectionHeader,
         letterSpacing = 0.8.sp,
         maxLines = 1
     )
@@ -1357,7 +1433,7 @@ private fun PreviewSourceChip(
             color = fg,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = if (compact) 9.5.sp else 11.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = if (compact) 0.sp else 0.2.sp,
             maxLines = 1,
             softWrap = false,
@@ -1458,7 +1534,7 @@ private fun ReadingProgressPreviewOverlay(
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            fontSize = BooxTextSizes.Control,
                             maxLines = 1
                         )
                     }
@@ -1501,12 +1577,12 @@ private fun ReadingProgressPreviewOverlay(
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = BooxTextSizes.Caption,
                             maxLines = 1
                         )
-                    }
-                    if (isTop) {
-                        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                        if (isTop) {
+                            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                        }
                     }
                 }
             }
@@ -1537,7 +1613,7 @@ private fun ReadingProgressPreviewOverlay(
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = BooxTextSizes.Caption,
                             maxLines = 1
                         )
                         Box(

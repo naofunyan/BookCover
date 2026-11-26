@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.storage.DirectFileStorageAccessor
+import com.booxcover.app.updates.AppUpdateInstallerFactory
 
 /**
  * Restarts CoverSyncService after device reboot or app upgrade if the user has
@@ -24,6 +25,11 @@ class BootCompletedReceiver : BroadcastReceiver() {
         if (context == null || intent == null) return
 
         val action = intent.action
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            runCatching {
+                AppUpdateInstallerFactory.create().cleanupStaleFilesAndSessions(context.applicationContext)
+            }
+        }
         if (AutoSyncRuntime.isBootAction(action)) {
             if (CoverSyncService.isServiceRunning) return
             val syncPrefs = SyncPreferences(context)

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.ui.UiTestTags
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistActionButton
@@ -96,13 +97,13 @@ internal fun SettingsLanguageModal(
                                 text = langName,
                                 color = EinkBlack,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
+                                fontSize = BooxTextSizes.Title
                             )
                             Text(
                                 text = nativeLabel,
                                 color = EinkBlack,
                                 fontFamily = GoogleSansFlex,
-                                fontSize = 13.sp
+                                fontSize = BooxTextSizes.BodySecondary
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -117,7 +118,7 @@ internal fun SettingsLanguageModal(
                                     color = EinkWhite,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
+                                    fontSize = BooxTextSizes.Caption,
                                     letterSpacing = 0.5.sp
                                 )
                             }
@@ -245,7 +246,7 @@ internal fun SettingsFeedbackModal(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        fontSize = BooxTextSizes.Control
                     )
                     SettingsActionLabel(
                         text = stringResource(R.string.common_open),
@@ -273,7 +274,7 @@ internal fun SettingsFeedbackModal(
                             color = EinkMutedText,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
+                            fontSize = BooxTextSizes.Caption,
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -292,7 +293,7 @@ internal fun SettingsFeedbackModal(
                                 color = EinkBlack,
                                 fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp
+                                fontSize = BooxTextSizes.Caption
                             )
                         }
                     }
@@ -300,8 +301,8 @@ internal fun SettingsFeedbackModal(
                         text = diagnosticsText,
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp
+                        fontSize = BooxTextSizes.Caption,
+                        lineHeight = 17.sp
                     )
                 }
             }
@@ -337,13 +338,13 @@ internal fun InfoFaqBlock(
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
+            fontSize = BooxTextSizes.BodySecondary
         )
         Text(
             text = answer,
             color = EinkMutedText,
-            fontSize = 12.sp,
-            lineHeight = 17.sp
+            fontSize = BooxTextSizes.BodySecondary,
+            lineHeight = 20.sp
         )
     }
 }
@@ -395,7 +396,7 @@ private fun SettingsModalFrame(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = BooxTextSizes.SectionHeader,
                         letterSpacing = 0.8.sp
                     )
                     if (subtitle.isNotBlank()) {
@@ -403,7 +404,7 @@ private fun SettingsModalFrame(
                             text = subtitle,
                             color = EinkMutedText,
                             fontFamily = GoogleSansFlex,
-                            fontSize = 11.sp
+                            fontSize = BooxTextSizes.Caption
                         )
                     }
                 }

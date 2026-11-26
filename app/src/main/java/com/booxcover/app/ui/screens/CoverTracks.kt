@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.EinkBlack
@@ -102,7 +103,7 @@ internal fun BrutalistSegmentItem(
             color = contentColor,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = BooxTextSizes.Control,
             letterSpacing = 0.4.sp,
             maxLines = 1
         )
@@ -142,7 +143,7 @@ internal fun CoverShadowButton(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = BooxTextSizes.Control,
                 letterSpacing = 0.4.sp,
                 maxLines = 1
             )

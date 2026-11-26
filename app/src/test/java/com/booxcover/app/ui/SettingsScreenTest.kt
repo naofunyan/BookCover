@@ -12,8 +12,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.booxcover.app.preferences.SideButtonAction
 import com.booxcover.app.ui.screens.SettingsScreen
+import com.booxcover.app.ui.screens.UpdateReleaseModal
 import com.booxcover.app.ui.theme.EinkTheme
+import com.booxcover.app.updates.GithubReleaseInfo
+import com.booxcover.app.updates.UpdateCheckState
+import com.booxcover.app.updates.UpdateInstallState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -209,5 +214,89 @@ class SettingsScreenTest {
             .performClick()
         composeRule.waitForIdle()
         assertEquals(SideButtonAction.ROTATE_COVER, action)
+    }
+
+    @Test
+    fun githubUpdateRow_opensWhatsNewModal_andModalRendersInstallStates() {
+        var openedModal by mutableStateOf(false)
+        var downloadClicked = false
+        var allowClicked = false
+        var githubFallbackClicked = false
+        var installState by mutableStateOf<UpdateInstallState>(UpdateInstallState.Idle)
+
+        val release = GithubReleaseInfo(
+            tagName = "v1.1.0",
+            releaseUrl = "https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0",
+            releaseNotes = "• In-app GitHub updater\n• E-Ink progress bar",
+            apkAssetName = "BooxCover-v1.1.0-github.apk",
+            apkDownloadUrl = "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/BooxCover-v1.1.0-github.apk",
+            apkSizeBytes = 4_200_000L,
+            checksumUrl = "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/checksums-sha256.txt"
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                if (!openedModal) {
+                    SettingsScreen(
+                        state = UiTestFixtures.sampleUiState(
+                            storageFlavor = "github",
+                            updateCheckState = UpdateCheckState.UpdateAvailable(release)
+                        ),
+                        callbacks = UiTestFixtures.noopCallbacks(
+                            onOpenUpdateModal = { openedModal = true }
+                        )
+                    )
+                } else {
+                    UpdateReleaseModal(
+                        currentVersion = "1.0.0",
+                        release = release,
+                        installState = installState,
+                        inAppInstallSupported = true,
+                        onDownloadAndInstall = { downloadClicked = true },
+                        onGrantInstallPermission = { allowClicked = true },
+                        onCancelInstall = {},
+                        onOpenGithubRelease = { githubFallbackClicked = true },
+                        onDismiss = { openedModal = false }
+                    )
+                }
+            }
+        }
+
+        // Settings button opens What's New modal
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_UPDATE_ACTION_BTN)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(openedModal)
+
+        // Modal shows release notes + Download & Install CTA
+        composeRule.onNodeWithTag(UiTestTags.UPDATE_MODAL_FRAME).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.UPDATE_MODAL_NOTES, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("• In-app GitHub updater", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.UPDATE_MODAL_PRIMARY_CTA).performClick()
+        assertTrue(downloadClicked)
+
+        // NeedsInstallPermission state triggers Allow Installs CTA
+        installState = UpdateInstallState.NeedsInstallPermission
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.UPDATE_MODAL_PRIMARY_CTA).performClick()
+        assertTrue(allowClicked)
+
+        // Downloading state displays progress percentage
+        installState = UpdateInstallState.Downloading(
+            downloadedBytes = 2_100_000L,
+            totalBytes = 4_200_000L,
+            progressPercent = 50
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("50%", substring = true).assertIsDisplayed()
+
+        // Error state exposes View on GitHub fallback
+        installState = UpdateInstallState.Error("Checksum mismatch")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Checksum mismatch").assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.UPDATE_MODAL_GITHUB_CTA, useUnmergedTree = true).performClick()
+        assertTrue(githubFallbackClicked)
     }
 }

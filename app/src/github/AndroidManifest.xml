@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Manual release update check against GitHub Releases API (GitHub flavor only) -->
+    <!-- Manual & foreground release update check and in-app APK install (GitHub flavor only) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Direct file access permissions for the github flavor -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
@@ -53,6 +54,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Non-exported PackageInstaller session status callback (GitHub flavor only) -->
+        <receiver
+            android:name=".updates.UpdateInstallResultReceiver"
+            android:exported="false" />
 
     </application>
 

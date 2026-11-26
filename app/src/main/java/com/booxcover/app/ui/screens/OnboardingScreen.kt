@@ -54,6 +54,7 @@ import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.ChevronUpDownIcon
 import com.booxcover.app.ui.components.GlobeVectorIcon
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistCloseButton
 import com.booxcover.app.ui.theme.BrutalistShadowBox
@@ -375,7 +376,7 @@ internal fun TactilePrimaryButton(
                 color = fg,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = BooxTextSizes.BodySecondary,
                 letterSpacing = 0.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -420,7 +421,7 @@ internal fun TactileActionButton(
                 color = fg,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                fontSize = BooxTextSizes.Control,
                 letterSpacing = 0.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -494,7 +495,7 @@ private fun OnboardingHeader(
                             color = langFg,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = BooxTextSizes.Caption,
                             letterSpacing = 0.6.sp
                         )
                         ChevronUpDownIcon(pointingDown = true, tint = langFg, size = 11.dp)
@@ -516,7 +517,7 @@ private fun OnboardingHeader(
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = BooxTextSizes.Caption,
                             letterSpacing = 0.8.sp,
                             maxLines = 1
                         )
@@ -540,7 +541,7 @@ private fun OnboardingHeader(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp,
+                        fontSize = BooxTextSizes.Title,
                         letterSpacing = 0.5.sp,
                         maxLines = 1
                     )
@@ -560,7 +561,7 @@ private fun OnboardingHeader(
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 18.sp,
+                    fontSize = BooxTextSizes.PageHeader,
                     letterSpacing = 0.5.sp,
                     maxLines = 1,
                     modifier = Modifier.align(Alignment.CenterStart)
@@ -589,7 +590,7 @@ private fun VersionEditionBadge(label: String) {
             color = EinkWhite,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 0.7.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -645,7 +646,7 @@ private fun OnboardingLanguageOverlay(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = BooxTextSizes.Caption,
                         letterSpacing = 0.8.sp
                     )
                     BrutalistCloseButton(
@@ -702,7 +703,7 @@ private fun OnboardingLanguageOverlay(
                                         color = if (isSelected) EinkWhite else EinkBlack,
                                         fontFamily = GoogleSansFlex,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp
+                                        fontSize = BooxTextSizes.Caption
                                     )
                                 }
                                 Text(
@@ -710,7 +711,7 @@ private fun OnboardingLanguageOverlay(
                                     color = if (isSelected) EinkWhite else EinkBlack,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
+                                    fontSize = BooxTextSizes.BodySecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -813,7 +814,7 @@ private fun OnboardingStepperBar(
                     color = fg,
                     fontFamily = GoogleSansFlex,
                     fontWeight = if (isActive || isDone) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 12.sp,
+                    fontSize = BooxTextSizes.Caption,
                     letterSpacing = 0.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

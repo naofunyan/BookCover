@@ -33,6 +33,7 @@ import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.hardware.DeviceProfileResolver
 import com.booxcover.app.ui.UiTestTags
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistPrimaryButton
 import com.booxcover.app.ui.theme.EinkBlack
@@ -343,7 +344,7 @@ private fun PrimarySyncCtaBlock(
             ),
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
-            fontSize = 12.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 0.5.sp
         )
     }

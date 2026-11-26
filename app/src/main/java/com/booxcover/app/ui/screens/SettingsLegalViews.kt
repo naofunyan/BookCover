@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.ui.UiTestTags
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistCloseButton
 import com.booxcover.app.ui.theme.BrutalistShadowBox
@@ -335,7 +336,7 @@ private fun SettingsSubScreenHeader(
             text = title,
             color = EinkBlack,
             fontWeight = FontWeight.Bold,
-            fontSize = 19.sp
+            fontSize = BooxTextSizes.PageHeader
         )
     }
     HorizontalDivider(thickness = 2.dp, color = EinkBlack)
@@ -414,7 +415,7 @@ internal fun OpenSourceLicensesView(
                                     text = lib.name,
                                     color = EinkBlack,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
+                                    fontSize = BooxTextSizes.Title,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -424,14 +425,14 @@ internal fun OpenSourceLicensesView(
                                     text = lib.version,
                                     color = EinkMutedText,
                                     fontFamily = GoogleSansFlex,
-                                    fontSize = 13.sp
+                                    fontSize = BooxTextSizes.BodySecondary
                                 )
                             }
                             Text(
                                 text = lib.author,
                                 color = EinkMutedText,
                                 fontFamily = GoogleSansFlex,
-                                fontSize = 13.sp
+                                fontSize = BooxTextSizes.BodySecondary
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Box(
@@ -445,7 +446,7 @@ internal fun OpenSourceLicensesView(
                                     color = EinkBlack,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
+                                    fontSize = BooxTextSizes.Caption
                                 )
                             }
                         }
@@ -513,7 +514,7 @@ private fun OpenSourceLicenseDetailModal(
                     text = library.name,
                     color = EinkBlack,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
+                    fontSize = BooxTextSizes.PageHeader,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -524,13 +525,13 @@ private fun OpenSourceLicenseDetailModal(
                 text = stringResource(R.string.common_dash_pair, library.author, library.version),
                 color = EinkMutedText,
                 fontFamily = GoogleSansFlex,
-                fontSize = 13.sp
+                fontSize = BooxTextSizes.BodySecondary
             )
             Text(
                 text = stringResource(library.summaryRes),
                 color = EinkBlack,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
+                fontSize = BooxTextSizes.BodySecondary,
+                lineHeight = 20.sp
             )
 
             // Source / Website / View license buttons
@@ -572,7 +573,7 @@ private fun OpenSourceLicenseDetailModal(
                     text = library.licenseText,
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
-                    fontSize = 12.sp,
+                    fontSize = BooxTextSizes.Caption,
                     lineHeight = 18.sp
                 )
             }
@@ -657,14 +658,14 @@ internal fun PrivacyPolicyView(
                             color = EinkMutedText,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = BooxTextSizes.Caption,
                             letterSpacing = 0.5.sp
                         )
                         Text(
                             text = stringResource(R.string.privacy_intro),
                             color = EinkBlack,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            fontSize = BooxTextSizes.BodySecondary,
                             lineHeight = 20.sp
                         )
                     }

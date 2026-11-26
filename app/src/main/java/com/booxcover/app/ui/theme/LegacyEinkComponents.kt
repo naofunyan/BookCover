@@ -41,7 +41,7 @@ fun EinkCard(
                 Text(
                     text = title,
                     color = EinkBlack,
-                    fontSize = 15.sp,
+                    fontSize = BooxTextSizes.Title,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
@@ -79,7 +79,7 @@ fun EinkButton(
         Text(
             text = text,
             fontWeight = FontWeight.Bold,
-            fontSize = 14.sp
+            fontSize = BooxTextSizes.BodySecondary
         )
     }
 }
@@ -102,7 +102,7 @@ fun EinkMonospaceBox(
         Text(
             text = text,
             fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
+            fontSize = BooxTextSizes.Caption,
             color = EinkBlack,
             lineHeight = 16.sp
         )
@@ -125,7 +125,7 @@ fun EinkBadge(
     ) {
         Text(
             text = text,
-            fontSize = 11.sp,
+            fontSize = BooxTextSizes.Caption,
             fontWeight = FontWeight.Bold,
             color = EinkBlack
         )

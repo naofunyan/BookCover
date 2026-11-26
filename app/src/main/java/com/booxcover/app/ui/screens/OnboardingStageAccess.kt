@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.storage.SafGrantedFolder
 import com.booxcover.app.ui.UiTestTags
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
@@ -134,7 +135,7 @@ private fun AccessActionColumn(
                 color = EinkDarkGray,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = BooxTextSizes.Caption,
                 letterSpacing = 1.2.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -145,7 +146,7 @@ private fun AccessActionColumn(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 23.sp,
+                fontSize = BooxTextSizes.HeroHeader,
                 lineHeight = 28.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -155,7 +156,7 @@ private fun AccessActionColumn(
                 text = stringResource(R.string.onboarding_step1_github_body, ScreensaverWriter.DISPLAY_RELATIVE_PATH),
                 color = EinkDarkGray,
                 fontFamily = GoogleSansFlex,
-                fontSize = 16.sp,
+                fontSize = BooxTextSizes.Title,
                 lineHeight = 23.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -197,7 +198,7 @@ private fun PlayAccessActionColumn(
             color = EinkDarkGray,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 1.2.sp
         )
 
@@ -206,7 +207,7 @@ private fun PlayAccessActionColumn(
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 23.sp,
+            fontSize = BooxTextSizes.HeroHeader,
             lineHeight = 28.sp
         )
 
@@ -214,7 +215,7 @@ private fun PlayAccessActionColumn(
             text = stringResource(R.string.onboarding_step1_play_body, ScreensaverWriter.DISPLAY_RELATIVE_PATH),
             color = EinkDarkGray,
             fontFamily = GoogleSansFlex,
-            fontSize = 16.sp,
+            fontSize = BooxTextSizes.Title,
             lineHeight = 23.sp
         )
 
@@ -244,7 +245,7 @@ private fun PlayAccessActionColumn(
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = BooxTextSizes.Caption,
                             letterSpacing = 0.6.sp
                         )
                         Text(
@@ -252,7 +253,7 @@ private fun PlayAccessActionColumn(
                             color = EinkDarkGray,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
+                            fontSize = BooxTextSizes.Caption
                         )
                     }
                     HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
@@ -281,7 +282,7 @@ private fun PlayAccessActionColumn(
                                     color = EinkBlack,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
+                                    fontSize = BooxTextSizes.BodySecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -299,7 +300,7 @@ private fun PlayAccessActionColumn(
                                     color = EinkBlack,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp
+                                    fontSize = BooxTextSizes.Caption
                                 )
                             }
                         }
@@ -346,7 +347,7 @@ private fun PlayAccessActionColumn(
                                 color = EinkBlack,
                                 fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
+                                fontSize = BooxTextSizes.BodySecondary,
                                 letterSpacing = 0.6.sp,
                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
@@ -360,7 +361,7 @@ private fun PlayAccessActionColumn(
                                     color = EinkWhite,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
+                                    fontSize = BooxTextSizes.Caption,
                                     letterSpacing = 0.8.sp
                                 )
                             }
@@ -369,7 +370,7 @@ private fun PlayAccessActionColumn(
                             text = stringResource(R.string.onboarding_step1_play_allowed_list),
                             color = EinkDarkGray,
                             fontFamily = GoogleSansFlex,
-                            fontSize = 14.sp,
+                            fontSize = BooxTextSizes.BodySecondary,
                             lineHeight = 20.sp
                         )
                     }
@@ -393,7 +394,7 @@ private fun PlayAccessActionColumn(
                                 color = EinkBlack,
                                 fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
+                                fontSize = BooxTextSizes.BodySecondary,
                                 letterSpacing = 0.6.sp,
                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                             )
@@ -408,7 +409,7 @@ private fun PlayAccessActionColumn(
                                     color = EinkBlack,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
+                                    fontSize = BooxTextSizes.Caption,
                                     letterSpacing = 0.8.sp
                                 )
                             }
@@ -417,7 +418,7 @@ private fun PlayAccessActionColumn(
                             text = stringResource(R.string.onboarding_step1_play_download_body),
                             color = EinkDarkGray,
                             fontFamily = GoogleSansFlex,
-                            fontSize = 14.sp,
+                            fontSize = BooxTextSizes.BodySecondary,
                             lineHeight = 20.sp
                         )
                     }

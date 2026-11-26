@@ -25,19 +25,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
+import com.booxcover.app.ui.UiTestTags
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkSecondaryGray
 import com.booxcover.app.ui.theme.EinkWhite
+import com.booxcover.app.ui.theme.LocalBooxUiProfile
 
 enum class BooxCoverTab(
     @param:StringRes val labelRes: Int,
@@ -51,7 +56,10 @@ enum class BooxCoverTab(
 fun BooxCoverTopBar(
     isAppEnabled: Boolean,
     onToggleAppEnabled: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasAvailableUpdate: Boolean = false,
+    updateBadgeProgressPercent: Int? = null,
+    onOpenUpdateModal: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -71,16 +79,96 @@ fun BooxCoverTopBar(
                 text = stringResource(R.string.app_name),
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
-                fontSize = 25.sp,
-                letterSpacing = 0.3.sp
+                fontSize = BooxTextSizes.TopBar,
+                letterSpacing = 0.3.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
 
-            BooxCoverPowerSwitch(
-                isAppEnabled = isAppEnabled,
-                onToggle = onToggleAppEnabled
-            )
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (hasAvailableUpdate) {
+                    BooxCoverUpdateBadge(
+                        progressPercent = updateBadgeProgressPercent,
+                        onClick = onOpenUpdateModal
+                    )
+                }
+
+                BooxCoverPowerSwitch(
+                    isAppEnabled = isAppEnabled,
+                    onToggle = onToggleAppEnabled
+                )
+            }
         }
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+    }
+}
+
+@Composable
+private fun BooxCoverUpdateBadge(
+    progressPercent: Int?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val showExpandedLabel = LocalBooxUiProfile.current.effectiveWidthDp >= 420f
+    val a11yDescription = stringResource(R.string.update_badge_a11y)
+    val badgeLabel = when {
+        progressPercent != null && progressPercent >= 0 -> "$progressPercent%"
+        else -> stringResource(R.string.common_update)
+    }
+
+    Row(
+        modifier = modifier
+            .testTag(UiTestTags.TOP_BAR_UPDATE_BADGE)
+            .height(44.dp)
+            .then(if (showExpandedLabel) Modifier else Modifier.width(44.dp))
+            .border(2.dp, EinkBlack, RectangleShape)
+            .background(EinkBlack, RectangleShape)
+            .semantics {
+                contentDescription = a11yDescription
+            }
+            .clickable(
+                role = Role.Button,
+                onClick = onClick
+            )
+            .padding(horizontal = if (showExpandedLabel) 10.dp else 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (!showExpandedLabel && progressPercent != null && progressPercent >= 0) {
+            Text(
+                text = "$progressPercent%",
+                color = EinkWhite,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Caption,
+                maxLines = 1
+            )
+        } else {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_update),
+                contentDescription = null,
+                tint = EinkWhite,
+                modifier = Modifier.size(16.dp)
+            )
+            if (showExpandedLabel) {
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = badgeLabel,
+                    color = EinkWhite,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Caption,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1
+                )
+            }
+        }
     }
 }
 
@@ -156,7 +244,7 @@ private fun PowerRockerHalf(
             color = if (isActive) EinkWhite else EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
+            fontSize = BooxTextSizes.Control,
             letterSpacing = 0.2.sp,
             maxLines = 1
         )
@@ -220,7 +308,7 @@ fun BooxCoverBottomBar(
                             color = fg,
                             fontFamily = GoogleSansFlex,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp,
+                            fontSize = BooxTextSizes.Control,
                             letterSpacing = 0.8.sp
                         )
                     }

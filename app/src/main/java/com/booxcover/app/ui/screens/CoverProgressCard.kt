@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,6 +41,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +69,7 @@ import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.ChevronStepIcon
 import com.booxcover.app.ui.components.ChevronUpDownIcon
 import com.booxcover.app.ui.components.Grid2x2Icon
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistActionButton
 import com.booxcover.app.ui.theme.BrutalistCloseButton
@@ -115,8 +118,10 @@ internal fun ReadingProgressControlsCard(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                fontSize = BooxTextSizes.SectionHeader,
                 letterSpacing = 0.6.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             BrutalistConnectedTrack {
@@ -140,7 +145,7 @@ internal fun ReadingProgressControlsCard(
                     text = stringResource(R.string.progress_sample_notice),
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
-                    fontSize = 11.sp,
+                    fontSize = BooxTextSizes.Caption,
                     letterSpacing = 0.3.sp
                 )
             }
@@ -156,14 +161,15 @@ internal fun ReadingProgressControlsCard(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = BooxTextSizes.Control,
                         letterSpacing = 0.5.sp
                     )
                     Text(
                         text = stringResource(R.string.progress_index_of_total, activeIdx + 1, styles.size),
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 11.sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = BooxTextSizes.Caption
                     )
                 }
 
@@ -214,7 +220,7 @@ internal fun ReadingProgressControlsCard(
                                 color = EinkBlack,
                                 fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                fontSize = BooxTextSizes.Control,
                                 letterSpacing = 0.4.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -260,7 +266,7 @@ internal fun ReadingProgressControlsCard(
                         color = formatLabelColor,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = BooxTextSizes.Control,
                         letterSpacing = 0.5.sp
                     )
                     Text(
@@ -274,7 +280,8 @@ internal fun ReadingProgressControlsCard(
                         },
                         color = formatLabelColor,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 11.sp
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = BooxTextSizes.Caption
                     )
                 }
 
@@ -341,7 +348,7 @@ private fun ProgressToggleChip(
             color = if (isSelected) EinkWhite else EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = BooxTextSizes.Control,
             letterSpacing = 0.4.sp,
             maxLines = 1
         )
@@ -385,14 +392,15 @@ private fun ProgressStylePickerDialog(
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            fontSize = BooxTextSizes.Title,
                             letterSpacing = 0.6.sp
                         )
                         Text(
                             text = stringResource(R.string.progress_style_modal_subtitle),
-                            color = EinkDarkGray,
+                            color = EinkBlack,
                             fontFamily = GoogleSansFlex,
-                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = BooxTextSizes.Caption,
                             letterSpacing = 0.3.sp
                         )
                     }
@@ -459,7 +467,7 @@ private fun ProgressStylePickerDialog(
                                                         color = EinkWhite,
                                                         fontFamily = GoogleSansFlex,
                                                         fontWeight = FontWeight.Bold,
-                                                        fontSize = 11.sp,
+                                                        fontSize = BooxTextSizes.Control,
                                                         letterSpacing = 0.4.sp
                                                     )
                                                 }
@@ -469,7 +477,7 @@ private fun ProgressStylePickerDialog(
                                                     color = EinkDarkGray,
                                                     fontFamily = GoogleSansFlex,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.sp,
+                                                    fontSize = BooxTextSizes.BodySecondary,
                                                     letterSpacing = 0.4.sp
                                                 )
                                             }
@@ -480,15 +488,16 @@ private fun ProgressStylePickerDialog(
                                                 color = EinkBlack,
                                                 fontFamily = GoogleSansFlex,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 15.sp,
+                                                fontSize = BooxTextSizes.Body,
                                                 letterSpacing = 0.4.sp
                                             )
                                             Text(
                                                 text = stringResource(style.descriptionRes),
                                                 color = EinkBlack,
                                                 fontFamily = GoogleSansFlex,
-                                                fontSize = 13.sp,
-                                                lineHeight = 18.sp
+                                                fontWeight = FontWeight.Medium,
+                                                fontSize = BooxTextSizes.BodySecondary,
+                                                lineHeight = 19.sp
                                             )
                                         }
                                     }
@@ -515,7 +524,8 @@ private fun ProgressStylePickerDialog(
                         text = stringResource(R.string.progress_style_modal_hint),
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = BooxTextSizes.BodySecondary,
                         letterSpacing = 0.3.sp,
                         modifier = Modifier.weight(1f)
                     )
@@ -597,14 +607,15 @@ private fun ProgressPositionDropdownSection(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = BooxTextSizes.Control,
                 letterSpacing = 0.5.sp
             )
             Text(
                 text = stringResource(R.string.progress_index_of_total, activeIdx + 1, options.size),
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
-                fontSize = 11.sp
+                fontWeight = FontWeight.SemiBold,
+                fontSize = BooxTextSizes.Caption
             )
         }
 
@@ -639,7 +650,7 @@ private fun ProgressPositionDropdownSection(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = BooxTextSizes.BodySecondary,
                         letterSpacing = 0.4.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -677,13 +688,11 @@ private fun ProgressPositionDropdownSection(
                                     HorizontalDivider(thickness = 2.dp, color = EinkBlack)
                                 }
                                 val isSelected = opt == activePosition
-                                val rowBg = if (isSelected) EinkBlack else EinkWhite
-                                val rowFg = if (isSelected) EinkWhite else EinkBlack
                                 Row(
                                     modifier = Modifier
                                         .testTag(UiTestTags.coverProgressPositionOption(opt.name))
                                         .fillMaxWidth()
-                                        .background(rowBg)
+                                        .background(EinkWhite)
                                         .clickable {
                                             onSelectPosition(opt)
                                             showMenu = false
@@ -700,15 +709,15 @@ private fun ProgressPositionDropdownSection(
                                         ProgressPositionWireframeIcon(
                                             style = activeStyle,
                                             position = opt,
-                                            tint = rowFg,
+                                            tint = EinkBlack,
                                             modifier = Modifier.size(width = 16.dp, height = 20.dp)
                                         )
                                         Text(
                                             text = optionLabels[idx],
-                                            color = rowFg,
+                                            color = EinkBlack,
                                             fontFamily = GoogleSansFlex,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
+                                            fontSize = BooxTextSizes.BodySecondary,
                                             letterSpacing = 0.4.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -716,12 +725,11 @@ private fun ProgressPositionDropdownSection(
                                     }
                                     if (isSelected) {
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "✓",
-                                            color = rowFg,
-                                            fontFamily = GoogleSansFlex,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_check),
+                                            contentDescription = null,
+                                            tint = EinkBlack,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }

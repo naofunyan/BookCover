@@ -69,6 +69,7 @@ import com.booxcover.app.preferences.SideButtonAction
 import com.booxcover.app.preferences.SyncPreferences
 import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.ChevronUpDownIcon
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistSectionCard
 import com.booxcover.app.ui.theme.BrutalistShadowBox
@@ -264,13 +265,13 @@ private fun AutoSyncAndPowerCategory(
                     text = stringResource(R.string.settings_boox_freeze_title),
                     color = EinkBlack,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = BooxTextSizes.Title
                 )
                 Text(
                     text = stringResource(R.string.settings_boox_freeze_desc),
                     color = EinkBlack,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
+                    fontSize = BooxTextSizes.Body,
+                    lineHeight = 21.sp
                 )
                 val notePrefix = stringResource(R.string.settings_boox_freeze_note_prefix)
                 val noteBody = stringResource(R.string.settings_boox_freeze_note_body)
@@ -284,8 +285,8 @@ private fun AutoSyncAndPowerCategory(
                     },
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    fontSize = BooxTextSizes.BodySecondary,
+                    lineHeight = 20.sp
                 )
             }
             SettingsRowFixedButton(
@@ -369,8 +370,8 @@ private fun BooxIntegrationCategory(
                                 }
                             },
                             color = EinkBlack,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
+                            fontSize = BooxTextSizes.Body,
+                            lineHeight = 21.sp,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -463,13 +464,13 @@ private fun SideButtonsDropdownRow(
                 text = stringResource(R.string.settings_side_buttons_title),
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                fontSize = BooxTextSizes.Title
             )
             Text(
                 text = stringResource(selectedAction.descriptionRes),
                 color = EinkBlack,
-                fontSize = 14.sp,
-                lineHeight = 20.sp
+                fontSize = BooxTextSizes.Body,
+                lineHeight = 21.sp
             )
         }
 
@@ -492,7 +493,7 @@ private fun SideButtonsDropdownRow(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = BooxTextSizes.Control,
                         letterSpacing = 0.4.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -517,7 +518,7 @@ private fun SideButtonsDropdownRow(
                         LocalConfiguration provides localizedConfig
                     ) {
                         BrutalistShadowBox(
-                            modifier = Modifier.width(204.dp),
+                            modifier = Modifier.width(188.dp),
                             shadowOffset = 3.dp
                         ) {
                             Column(
@@ -531,13 +532,11 @@ private fun SideButtonsDropdownRow(
                                         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
                                     }
                                     val isSelected = action == selectedAction
-                                    val rowBg = if (isSelected) EinkBlack else EinkWhite
-                                    val rowFg = if (isSelected) EinkWhite else EinkBlack
                                     Row(
                                         modifier = Modifier
                                             .testTag(UiTestTags.settingsSideButtonsOption(action.name))
                                             .fillMaxWidth()
-                                            .background(rowBg)
+                                            .background(EinkWhite)
                                             .clickable {
                                                 onSelectAction(action)
                                                 showMenu = false
@@ -548,10 +547,10 @@ private fun SideButtonsDropdownRow(
                                     ) {
                                         Text(
                                             text = stringResource(action.displayNameRes),
-                                            color = rowFg,
+                                            color = EinkBlack,
                                             fontFamily = GoogleSansFlex,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
+                                            fontSize = BooxTextSizes.BodySecondary,
                                             letterSpacing = 0.4.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -559,12 +558,11 @@ private fun SideButtonsDropdownRow(
                                         )
                                         if (isSelected) {
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "✓",
-                                                color = rowFg,
-                                                fontFamily = GoogleSansFlex,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_check),
+                                                contentDescription = null,
+                                                tint = EinkBlack,
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
@@ -603,13 +601,13 @@ private fun PlaySafFoldersRow(
                     text = stringResource(R.string.settings_saf_folders_title),
                     color = EinkBlack,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = BooxTextSizes.Title
                 )
                 Text(
                     text = stringResource(R.string.settings_saf_folders_desc),
                     color = EinkBlack,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
+                    fontSize = BooxTextSizes.Body,
+                    lineHeight = 21.sp
                 )
             }
             SettingsRowFixedButton(
@@ -652,7 +650,7 @@ private fun PlaySafFoldersRow(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp
+                        fontSize = BooxTextSizes.Caption
                     )
                 }
             }
@@ -688,7 +686,7 @@ private fun PlaySafFoldersRow(
                                 text = folder.displayLabel,
                                 color = EinkBlack,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
+                                fontSize = BooxTextSizes.BodySecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -697,7 +695,7 @@ private fun PlaySafFoldersRow(
                                 color = EinkMutedText,
                                 fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
+                                fontSize = BooxTextSizes.Caption
                             )
                         }
                     }
@@ -759,13 +757,13 @@ private fun DisplayAndDeviceCategory(
                         text = stringResource(R.string.settings_ui_scale_title),
                         color = EinkBlack,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
+                        fontSize = BooxTextSizes.Title
                     )
                     Text(
                         text = stringResource(R.string.settings_ui_scale_desc),
                         color = EinkBlack,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp
+                        fontSize = BooxTextSizes.Body,
+                        lineHeight = 21.sp
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -786,7 +784,7 @@ private fun DisplayAndDeviceCategory(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = BooxTextSizes.Caption,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -912,7 +910,7 @@ private fun HardwareTargetCell(
             color = EinkMutedText,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 0.5.sp
         )
         Spacer(modifier = Modifier.height(6.dp))
@@ -920,16 +918,16 @@ private fun HardwareTargetCell(
             text = modelLabel,
             color = EinkBlack,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-            lineHeight = 20.sp
+            fontSize = BooxTextSizes.Title,
+            lineHeight = 21.sp
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = cpuText,
             color = EinkMutedText,
             fontFamily = GoogleSansFlex,
-            fontSize = 12.sp,
-            lineHeight = 16.sp
+            fontSize = BooxTextSizes.Caption,
+            lineHeight = 17.sp
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -937,7 +935,7 @@ private fun HardwareTargetCell(
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp
+            fontSize = BooxTextSizes.Caption
         )
     }
 }
@@ -962,7 +960,7 @@ private fun DisplayCanvasCell(
             color = EinkMutedText,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 0.5.sp
         )
         Spacer(modifier = Modifier.height(6.dp))
@@ -977,21 +975,21 @@ private fun DisplayCanvasCell(
                     color = EinkMutedText,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
+                    fontSize = BooxTextSizes.Caption
                 )
                 Text(
                     text = dpiText,
                     color = EinkMutedText,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = BooxTextSizes.Caption
                 )
             }
             Text(
                 text = stringResource(R.string.common_dimensions_px, profileWidth, profileHeight),
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                fontSize = BooxTextSizes.Title
             )
             Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
@@ -1006,7 +1004,7 @@ private fun DisplayCanvasCell(
                     color = EinkMutedText,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
+                    fontSize = BooxTextSizes.Caption
                 )
                 val colorDpiText = if (densityDpi > 0) {
                     stringResource(R.string.common_dpi, (densityDpi / 2).coerceAtLeast(75))
@@ -1018,21 +1016,21 @@ private fun DisplayCanvasCell(
                     color = EinkMutedText,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
+                    fontSize = BooxTextSizes.Caption
                 )
             }
             Text(
                 text = stringResource(R.string.common_dimensions_px, profileWidth / 2, profileHeight / 2),
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                fontSize = BooxTextSizes.Title
             )
         } else {
             Text(
                 text = stringResource(R.string.common_dimensions_px, profileWidth, profileHeight),
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                fontSize = BooxTextSizes.Title
             )
             Spacer(modifier = Modifier.height(4.dp))
             val bucketSuffix = if (densityBucket.isNotBlank()) " · $densityBucket" else ""
@@ -1040,7 +1038,7 @@ private fun DisplayCanvasCell(
                 text = "$dpiText$bucketSuffix",
                 color = EinkMutedText,
                 fontFamily = GoogleSansFlex,
-                fontSize = 12.sp
+                fontSize = BooxTextSizes.Caption
             )
         }
     }
@@ -1061,7 +1059,7 @@ private fun ReaderPipelineCell(
             color = EinkMutedText,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 0.5.sp
         )
         Spacer(modifier = Modifier.height(6.dp))
@@ -1069,7 +1067,7 @@ private fun ReaderPipelineCell(
             text = NeoReaderRepository.NEO_READER_PACKAGE,
             color = EinkBlack,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp
+            fontSize = BooxTextSizes.Title
         )
         Spacer(modifier = Modifier.height(8.dp))
         Box(
@@ -1083,7 +1081,7 @@ private fun ReaderPipelineCell(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp
+                fontSize = BooxTextSizes.Caption
             )
         }
     }
@@ -1144,7 +1142,7 @@ private fun HelpUpdatesAndAboutCategory(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = BooxTextSizes.BodySecondary,
                         letterSpacing = 0.5.sp
                     )
                     val statusSubtitle = if (!isGithubFlavor) {
@@ -1175,9 +1173,10 @@ private fun HelpUpdatesAndAboutCategory(
                     }
                     Text(
                         text = statusSubtitle,
-                        color = EinkMutedText,
+                        color = EinkBlack,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 11.sp
+                        fontWeight = FontWeight.Medium,
+                        fontSize = BooxTextSizes.BodySecondary
                     )
                 }
             }
@@ -1187,7 +1186,7 @@ private fun HelpUpdatesAndAboutCategory(
                 val btnText = stringResource(
                     when (updateState) {
                         UpdateCheckState.Checking -> R.string.common_checking
-                        is UpdateCheckState.UpdateAvailable -> R.string.common_view
+                        is UpdateCheckState.UpdateAvailable -> R.string.common_update
                         else -> R.string.settings_btn_check_update
                     }
                 )
@@ -1195,9 +1194,10 @@ private fun HelpUpdatesAndAboutCategory(
                     text = btnText,
                     isInverted = updateState is UpdateCheckState.UpdateAvailable,
                     showArrow = updateState is UpdateCheckState.UpdateAvailable,
+                    modifier = Modifier.testTag(UiTestTags.SETTINGS_UPDATE_ACTION_BTN),
                     onClick = {
                         when (updateState) {
-                            is UpdateCheckState.UpdateAvailable -> callbacks.onOpenReleaseUrl(updateState.releaseUrl)
+                            is UpdateCheckState.UpdateAvailable -> callbacks.onOpenUpdateModal()
                             UpdateCheckState.Checking -> Unit
                             else -> callbacks.onCheckUpdate()
                         }
@@ -1312,13 +1312,13 @@ private fun SettingsActionRow(
                 text = title,
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp
+                fontSize = BooxTextSizes.Title
             )
             Text(
                 text = description,
                 color = EinkBlack,
-                fontSize = 14.sp,
-                lineHeight = 20.sp
+                fontSize = BooxTextSizes.Body,
+                lineHeight = 21.sp
             )
         }
         SettingsRowFixedButton(
@@ -1345,7 +1345,7 @@ internal fun SettingsActionLabel(
             color = color,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = BooxTextSizes.Control,
             letterSpacing = 0.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -1353,10 +1353,10 @@ internal fun SettingsActionLabel(
         if (showArrow) {
             Spacer(modifier = Modifier.width(6.dp))
             Icon(
-                painter = painterResource(id = R.drawable.ic_arrow_forward),
+                painter = painterResource(id = R.drawable.ic_open_in_new),
                 contentDescription = null,
                 tint = color,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(15.dp)
             )
         }
     }
@@ -1367,13 +1367,14 @@ private fun SettingsRowFixedButton(
     text: String,
     isInverted: Boolean,
     showArrow: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val bg = if (isInverted) EinkBlack else EinkWhite
     val fg = if (isInverted) EinkWhite else EinkBlack
     BrutalistShadowBox(shadowOffset = 2.dp) {
         Box(
-            modifier = Modifier
+            modifier = modifier
                 .width(116.dp)
                 .defaultMinSize(minHeight = 42.dp)
                 .background(bg, RectangleShape)
@@ -1415,7 +1416,7 @@ internal fun DocGridButton(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = BooxTextSizes.Control,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

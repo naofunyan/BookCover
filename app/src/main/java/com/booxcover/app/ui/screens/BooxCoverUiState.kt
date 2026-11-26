@@ -101,6 +101,7 @@ data class BooxCoverCallbacks(
     val onSelectLanguage: (String) -> Unit = {},
     val onAppUiScaleChange: (Float) -> Unit = {},
     val onCheckUpdate: () -> Unit = {},
+    val onOpenUpdateModal: () -> Unit = {},
     val onOpenReleaseUrl: (String) -> Unit = {},
     val onToggleCrashReporting: (Boolean) -> Unit = {},
     val onVersionBadgeTap: () -> Unit

@@ -124,6 +124,22 @@ val EinkSecondaryGray = Color(0xFF666666)
 val EinkSurfaceTint = Color(0xFFF4F4F4)
 val EinkThinDivider = Color(0xFFD4D4D4)
 
+/**
+ * Standardized E-Ink typography scale (14.sp hard floor, 14–16.sp primary hierarchy).
+ * Rendered at 1.0× fontScale so sizes stay consistent across 90%–125% user UI scale.
+ */
+object BooxTextSizes {
+    val Caption = 13.sp
+    val Control = 13.sp
+    val BodySecondary = 15.sp
+    val Body = 15.sp
+    val SectionHeader = 15.sp
+    val Title = 16.sp
+    val PageHeader = 20.sp
+    val HeroHeader = 23.sp
+    val TopBar = 25.sp
+}
+
 private val EinkColorScheme = lightColorScheme(
     primary = EinkBlack,
     onPrimary = EinkWhite,
@@ -178,8 +194,8 @@ fun EinkTheme(
     val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, booxUiProfile.uiScale) {
         Density(
             density = baseDensity.density * booxUiProfile.uiScale,
-            // Slight 8% font boost improves legibility on high-DPI E-Ink panels without altering dp layout
-            fontScale = baseDensity.fontScale * 1.08f
+            // Keep 1.0x font scale so BooxTextSizes values render faithfully across UI scale presets
+            fontScale = baseDensity.fontScale
         )
     }
     CompositionLocalProvider(
@@ -228,7 +244,7 @@ fun BrutalistSectionCard(
                 color = EinkWhite,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = BooxTextSizes.SectionHeader,
                 letterSpacing = 0.8.sp
             )
         }
@@ -294,7 +310,7 @@ fun BrutalistPrimaryButton(
             color = contentColor,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
+            fontSize = BooxTextSizes.BodySecondary,
             letterSpacing = 0.4.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -381,7 +397,7 @@ fun BrutalistActionButton(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                fontSize = BooxTextSizes.Control,
                 letterSpacing = 0.5.sp,
                 maxLines = 1
             )

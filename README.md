@@ -62,7 +62,7 @@ apksigner verify --print-certs BooxCover-vX.Y.Z-github.apk
 
 Confirm that the printed `Signer #1 certificate SHA-256 digest` matches `signing-cert-sha256.txt` from the official release (and stays consistent across upgrades from previous releases).
 
-To report a security vulnerability privately, see [`SECURITY.md`](SECURITY.md).
+To report a security vulnerability privately, please use [GitHub Security Advisories](https://github.com/naofunyan/BooxCover/security/advisories/new).
 
 ---
 

@@ -107,6 +107,7 @@ internal object UiTestFixtures {
         selectedLanguageCode: String = "EN",
         appUiScale: Float = 1.0f,
         rotationDegrees: Int = 0,
+        updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
         isCrashReportingSupported: Boolean = true,
         isCrashReportingEnabled: Boolean = true
     ): BooxCoverUiState = BooxCoverUiState(
@@ -143,7 +144,7 @@ internal object UiTestFixtures {
         grantedBookFolders = grantedBookFolders,
         selectedLanguageCode = selectedLanguageCode,
         appUiScale = appUiScale,
-        updateCheckState = UpdateCheckState.Idle,
+        updateCheckState = updateCheckState,
         isCrashReportingSupported = isCrashReportingSupported,
         isCrashReportingEnabled = isCrashReportingEnabled
     )
@@ -168,6 +169,7 @@ internal object UiTestFixtures {
         onRemoveSafFolder: (Uri) -> Unit = {},
         onSelectLanguage: (String) -> Unit = {},
         onAppUiScaleChange: (Float) -> Unit = {},
+        onOpenUpdateModal: () -> Unit = {},
         onToggleCrashReporting: (Boolean) -> Unit = {}
     ): BooxCoverCallbacks = BooxCoverCallbacks(
         onToggleAppEnabled = {},
@@ -202,6 +204,7 @@ internal object UiTestFixtures {
         onSelectLanguage = onSelectLanguage,
         onAppUiScaleChange = onAppUiScaleChange,
         onCheckUpdate = {},
+        onOpenUpdateModal = onOpenUpdateModal,
         onOpenReleaseUrl = {},
         onToggleCrashReporting = onToggleCrashReporting,
         onVersionBadgeTap = {}

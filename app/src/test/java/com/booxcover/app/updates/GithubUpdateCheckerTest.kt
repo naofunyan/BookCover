@@ -1,6 +1,8 @@
 package com.booxcover.app.updates
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -21,18 +23,59 @@ class GithubUpdateCheckerTest {
     }
 
     @Test
-    fun `parses latest non-draft release from GitHub API array`() {
+    fun `parses latest non-draft release with github apk asset, checksum, and cleaned notes`() {
         val sampleJson = """
             [
               { "tag_name": "v0.8.0-draft", "draft": true, "html_url": "https://example.com/draft" },
-              { "tag_name": "v0.7.1-alpha", "draft": false, "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v0.7.1-alpha" }
+              {
+                "tag_name": "v1.1.0",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0",
+                "body": "### Verification\n- **APK Signing Certificate SHA-256:** `AABB`\n- **Checksums:** Verify checksums\n\n## What's Changed\n- Added **in-app updates** for GitHub builds\n- Fixed [NeoReader](https://example.com) sync\n",
+                "assets": [
+                  {
+                    "name": "BooxCover-v1.1.0-play.apk",
+                    "size": 4100000,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/BooxCover-v1.1.0-play.apk"
+                  },
+                  {
+                    "name": "BooxCover-v1.1.0-github-unsigned.apk",
+                    "size": 4200000,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/BooxCover-v1.1.0-github-unsigned.apk"
+                  },
+                  {
+                    "name": "BooxCover-v1.1.0-github.apk",
+                    "size": 4300000,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/BooxCover-v1.1.0-github.apk"
+                  },
+                  {
+                    "name": "checksums-sha256.txt",
+                    "size": 512,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/checksums-sha256.txt"
+                  }
+                ]
+              }
             ]
         """.trimIndent()
-        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson)
+        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson)!!
+        assertEquals("v1.1.0", parsed.tagName)
+        assertEquals("https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0", parsed.releaseUrl)
+        assertEquals("BooxCover-v1.1.0-github.apk", parsed.apkAssetName)
         assertEquals(
-            "v0.7.1-alpha" to "https://github.com/naofunyan/BooxCover/releases/tag/v0.7.1-alpha",
-            parsed
+            "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/BooxCover-v1.1.0-github.apk",
+            parsed.apkDownloadUrl
         )
+        assertEquals(4300000L, parsed.apkSizeBytes)
+        assertEquals(
+            "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/checksums-sha256.txt",
+            parsed.checksumUrl
+        )
+        assertTrue(parsed.supportsInAppUpdate)
+        assertFalse(parsed.releaseNotes.contains("APK Signing Certificate"))
+        assertTrue(parsed.releaseNotes.contains("WHAT'S CHANGED"))
+        assertTrue(parsed.releaseNotes.contains("• Added in-app updates for GitHub builds"))
+        assertTrue(parsed.releaseNotes.contains("• Fixed NeoReader sync"))
     }
 
     @Test
@@ -55,11 +98,10 @@ class GithubUpdateCheckerTest {
               }
             ]
         """.trimIndent()
-        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = false)
-        assertEquals(
-            "v0.9.0" to "https://github.com/naofunyan/BooxCover/releases/tag/v0.9.0",
-            parsed
-        )
+        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = false)!!
+        assertEquals("v0.9.0", parsed.tagName)
+        assertEquals("https://github.com/naofunyan/BooxCover/releases/tag/v0.9.0", parsed.releaseUrl)
+        assertFalse(parsed.supportsInAppUpdate)
     }
 
     @Test
@@ -81,21 +123,17 @@ class GithubUpdateCheckerTest {
             ]
         """.trimIndent()
 
-        val stableParsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = false)
-        assertEquals(
-            "v1.0.2" to "https://github.com/naofunyan/BooxCover/releases/tag/v1.0.2",
-            stableParsed
-        )
+        val stableParsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = false)!!
+        assertEquals("v1.0.2", stableParsed.tagName)
+        assertEquals("https://github.com/naofunyan/BooxCover/releases/tag/v1.0.2", stableParsed.releaseUrl)
 
-        val betaParsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = true)
-        assertEquals(
-            "v1.1.0-beta.1" to "https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0-beta.1",
-            betaParsed
-        )
+        val betaParsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = true)!!
+        assertEquals("v1.1.0-beta.1", betaParsed.tagName)
+        assertEquals("https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0-beta.1", betaParsed.releaseUrl)
     }
 
     @Test
-    fun `rejects untrusted or spoofed release URLs and falls back to static releases page`() {
+    fun `rejects untrusted or spoofed release and asset URLs`() {
         val expectedFallback = GithubUpdateChecker.RELEASES_PAGE_URL
         val badUrls = listOf(
             null,
@@ -111,17 +149,60 @@ class GithubUpdateCheckerTest {
         )
         for (url in badUrls) {
             assertEquals("Unsafe URL '$url' must fall back", expectedFallback, GithubUpdateChecker.sanitizeReleaseUrl(url))
+            assertNull("Unsafe asset URL '$url' must be rejected", GithubUpdateChecker.sanitizeAssetDownloadUrl(url))
         }
 
         val validUrl = "https://github.com/naofunyan/BooxCover/releases/tag/v1.2.0"
         assertEquals(validUrl, GithubUpdateChecker.sanitizeReleaseUrl(validUrl))
+
+        val validAssetUrl = "https://github.com/naofunyan/BooxCover/releases/download/v1.2.0/BooxCover-v1.2.0-github.apk"
+        assertEquals(validAssetUrl, GithubUpdateChecker.sanitizeAssetDownloadUrl(validAssetUrl))
+
+        assertTrue(
+            GithubUpdateChecker.isAllowedAssetRedirectUrl(
+                "https://objects.githubusercontent.com/github-production-release-asset-2e65be/12345"
+            )
+        )
+        assertTrue(
+            GithubUpdateChecker.isAllowedAssetRedirectUrl(
+                "https://release-assets.githubusercontent.com/github-production-release-asset/12345"
+            )
+        )
+        assertFalse(
+            GithubUpdateChecker.isAllowedAssetRedirectUrl(
+                "http://objects.githubusercontent.com/github-production-release-asset/12345"
+            )
+        )
+        assertFalse(
+            GithubUpdateChecker.isAllowedAssetRedirectUrl(
+                "https://evil.example/BooxCover.apk"
+            )
+        )
 
         val spoofedJson = """
             [
               { "tag_name": "v2.0.0", "draft": false, "html_url": "https://phishing.example/BooxCover.apk" }
             ]
         """.trimIndent()
-        assertEquals("v2.0.0" to expectedFallback, GithubUpdateChecker.parseLatestReleaseFromJson(spoofedJson))
+        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(spoofedJson)!!
+        assertEquals("v2.0.0", parsed.tagName)
+        assertEquals(expectedFallback, parsed.releaseUrl)
+    }
+
+    @Test
+    fun `parses sha256sum manifest accurately and ignores malformed entries`() {
+        val hashA = "a".repeat(64)
+        val hashB = "0123456789abcdef".repeat(4)
+        val manifest = """
+            # comment line
+            short_hash  BooxCover-v1.1.0-github.apk
+            $hashA  BooxCover-v1.1.0-play.apk
+            $hashB *./BooxCover-v1.1.0-github.apk
+        """.trimIndent()
+
+        assertEquals(hashB, GithubUpdateChecker.parseChecksumForAsset(manifest, "BooxCover-v1.1.0-github.apk"))
+        assertEquals(hashA, GithubUpdateChecker.parseChecksumForAsset(manifest, "BooxCover-v1.1.0-play.apk"))
+        assertNull(GithubUpdateChecker.parseChecksumForAsset(manifest, "BooxCover-v1.2.0-github.apk"))
     }
 
     @Test

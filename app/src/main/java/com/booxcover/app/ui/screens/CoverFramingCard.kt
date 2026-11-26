@@ -33,6 +33,7 @@ import com.booxcover.app.preferences.ScaleMode
 import com.booxcover.app.ui.UiTestTags
 import com.booxcover.app.ui.components.rememberReplaceImageIcon
 import com.booxcover.app.ui.components.rememberTrashRemoveIcon
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.EinkBlack
 import com.booxcover.app.ui.theme.EinkWhite
@@ -53,7 +54,7 @@ internal fun FramingPositionContent(
         color = EinkBlack,
         fontFamily = GoogleSansFlex,
         fontWeight = FontWeight.Bold,
-        fontSize = 14.sp,
+        fontSize = BooxTextSizes.SectionHeader,
         letterSpacing = 0.8.sp,
         modifier = Modifier.padding(bottom = 12.dp)
     )
@@ -194,7 +195,7 @@ private fun FramingSectionLabel(text: String) {
         color = EinkBlack,
         fontFamily = GoogleSansFlex,
         fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
+        fontSize = BooxTextSizes.Control,
         letterSpacing = 0.5.sp,
         modifier = Modifier.padding(bottom = 6.dp)
     )
@@ -241,7 +242,7 @@ private fun CustomWallpaperInlinePanel(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = BooxTextSizes.BodySecondary,
                         letterSpacing = 0.3.sp
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -253,7 +254,7 @@ private fun CustomWallpaperInlinePanel(
                         ),
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 12.sp
+                        fontSize = BooxTextSizes.Caption
                     )
                 }
             }
@@ -279,8 +280,8 @@ private fun CustomWallpaperInlinePanel(
             Text(
                 text = stringResource(R.string.framing_custom_empty),
                 color = EinkBlack,
-                fontSize = 13.sp,
-                lineHeight = 18.sp
+                fontSize = BooxTextSizes.BodySecondary,
+                lineHeight = 20.sp
             )
             CoverShadowButton(
                 text = stringResource(R.string.framing_custom_pick),

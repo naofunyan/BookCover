@@ -322,4 +322,27 @@ class MultiDeviceLayoutTest {
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_AUTOSYNC_ROW).assertIsDisplayed()
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION).performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xhdpi")
+    fun topBarUpdateBadge_fitsCleanlyOnPalmaAt125Scale() {
+        var scaledViewportWidthDp = 0.dp
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                scaledViewportWidthDp = LocalBooxUiProfile.current.effectiveWidthDp.dp
+                BooxCoverTopBar(
+                    isAppEnabled = true,
+                    onToggleAppEnabled = {},
+                    hasAvailableUpdate = true,
+                    onOpenUpdateModal = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val badgeBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_UPDATE_BADGE)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Badge width too small (${badgeBounds.width})", badgeBounds.width >= 40.dp)
+        assertTrue("Badge clipped outside right edge (${badgeBounds.right} > $scaledViewportWidthDp)", badgeBounds.right <= scaledViewportWidthDp)
+    }
 }

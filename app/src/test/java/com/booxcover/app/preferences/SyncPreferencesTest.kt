@@ -303,4 +303,36 @@ class SyncPreferencesTest {
         )
         BatterySessionMonitor.resetAll(context)
     }
+
+    @Test
+    fun updateCheckCacheAndThrottle_roundTripsAndRespects24HourWindow() {
+        val t0 = 1_700_000_000_000L
+        assertTrue(prefs.shouldAutoCheckForUpdates(nowMillis = t0))
+        assertNull(prefs.loadCachedUpdateRelease())
+
+        val release = com.booxcover.app.updates.GithubReleaseInfo(
+            tagName = "v1.2.0",
+            releaseUrl = "https://github.com/naofunyan/BooxCover/releases/tag/v1.2.0",
+            releaseNotes = "• Added updater",
+            apkAssetName = "BooxCover-v1.2.0-github.apk",
+            apkDownloadUrl = "https://github.com/naofunyan/BooxCover/releases/download/v1.2.0/BooxCover-v1.2.0-github.apk",
+            apkSizeBytes = 4_500_000L,
+            checksumUrl = "https://github.com/naofunyan/BooxCover/releases/download/v1.2.0/checksums-sha256.txt"
+        )
+        prefs.lastUpdateCheckMillis = t0
+        prefs.lastUpdateCheckEtag = "W/\"etag-123\""
+        prefs.saveCachedUpdateRelease(release)
+
+        assertFalse(prefs.shouldAutoCheckForUpdates(nowMillis = t0 + 1_000L))
+        assertTrue(
+            prefs.shouldAutoCheckForUpdates(
+                nowMillis = t0 + SyncPreferences.AUTO_UPDATE_CHECK_INTERVAL_MS
+            )
+        )
+        assertEquals("W/\"etag-123\"", prefs.lastUpdateCheckEtag)
+        assertEquals(release, prefs.loadCachedUpdateRelease())
+
+        prefs.clearCachedUpdateRelease()
+        assertNull(prefs.loadCachedUpdateRelease())
+    }
 }

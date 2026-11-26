@@ -54,20 +54,28 @@ android {
         named("github") {
             java.directories.add("src/sentry/java")
             kotlin.directories.add("src/sentry/java")
+            java.directories.add("src/githubUpdater/java")
+            kotlin.directories.add("src/githubUpdater/java")
         }
         named("play") {
             java.directories.add("src/sentry/java")
             kotlin.directories.add("src/sentry/java")
+            java.directories.add("src/noUpdater/java")
+            kotlin.directories.add("src/noUpdater/java")
         }
         named("fdroid") {
             java.directories.add("src/github/java")
             kotlin.directories.add("src/github/java")
+            java.directories.add("src/noUpdater/java")
+            kotlin.directories.add("src/noUpdater/java")
         }
         named("testGithub") {
             java.directories.add("src/testSentry/java")
             kotlin.directories.add("src/testSentry/java")
             java.directories.add("src/testDirectSync/java")
             kotlin.directories.add("src/testDirectSync/java")
+            java.directories.add("src/testGithubUpdater/java")
+            kotlin.directories.add("src/testGithubUpdater/java")
         }
         named("testFdroid") {
             java.directories.add("src/testDirectSync/java")

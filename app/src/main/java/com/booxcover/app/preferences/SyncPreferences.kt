@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import com.booxcover.app.R
+import com.booxcover.app.updates.GithubReleaseInfo
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -197,7 +198,17 @@ class SyncPreferences(private val context: Context) {
         private const val KEY_WALLPAPER_CROP_X = "crop_x_wallpaper"
         private const val KEY_WALLPAPER_CROP_Y = "crop_y_wallpaper"
         private const val KEY_WALLPAPER_ROTATION = "rotation_wallpaper"
+        private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+        private const val KEY_LAST_UPDATE_ETAG = "last_update_etag"
+        private const val KEY_CACHED_UPDATE_TAG = "cached_update_tag"
+        private const val KEY_CACHED_UPDATE_URL = "cached_update_url"
+        private const val KEY_CACHED_UPDATE_NOTES = "cached_update_notes"
+        private const val KEY_CACHED_UPDATE_APK_NAME = "cached_update_apk_name"
+        private const val KEY_CACHED_UPDATE_APK_URL = "cached_update_apk_url"
+        private const val KEY_CACHED_UPDATE_APK_SIZE = "cached_update_apk_size"
+        private const val KEY_CACHED_UPDATE_CHECKSUM_URL = "cached_update_checksum_url"
 
+        const val AUTO_UPDATE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
         private const val WALLPAPER_FILENAME = "fallback_wallpaper.img"
         val APP_UI_SCALE_OPTIONS = listOf(0.9f, 1.0f, 1.15f, 1.25f)
 
@@ -494,6 +505,84 @@ class SyncPreferences(private val context: Context) {
         set(value) {
             prefs.edit(commit = true) { putBoolean(KEY_BATTERY_MONITOR_ENABLED, value) }
         }
+
+    var lastUpdateCheckMillis: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+        set(value) {
+            prefs.edit(commit = true) { putLong(KEY_LAST_UPDATE_CHECK_MS, value) }
+        }
+
+    var lastUpdateCheckEtag: String?
+        get() = prefs.getString(KEY_LAST_UPDATE_ETAG, null)?.takeIf { it.isNotBlank() }
+        set(value) {
+            prefs.edit(commit = true) {
+                if (value.isNullOrBlank()) {
+                    remove(KEY_LAST_UPDATE_ETAG)
+                } else {
+                    putString(KEY_LAST_UPDATE_ETAG, value)
+                }
+            }
+        }
+
+    fun shouldAutoCheckForUpdates(
+        nowMillis: Long = System.currentTimeMillis(),
+        intervalMillis: Long = AUTO_UPDATE_CHECK_INTERVAL_MS
+    ): Boolean {
+        val lastCheck = lastUpdateCheckMillis
+        if (lastCheck <= 0L) return true
+        if (nowMillis < lastCheck) return true
+        return (nowMillis - lastCheck) >= intervalMillis
+    }
+
+    fun saveCachedUpdateRelease(release: GithubReleaseInfo) {
+        prefs.edit(commit = true) {
+            putString(KEY_CACHED_UPDATE_TAG, release.tagName)
+            putString(KEY_CACHED_UPDATE_URL, release.releaseUrl)
+            putString(KEY_CACHED_UPDATE_NOTES, release.releaseNotes)
+            if (release.apkAssetName != null) {
+                putString(KEY_CACHED_UPDATE_APK_NAME, release.apkAssetName)
+            } else {
+                remove(KEY_CACHED_UPDATE_APK_NAME)
+            }
+            if (release.apkDownloadUrl != null) {
+                putString(KEY_CACHED_UPDATE_APK_URL, release.apkDownloadUrl)
+            } else {
+                remove(KEY_CACHED_UPDATE_APK_URL)
+            }
+            putLong(KEY_CACHED_UPDATE_APK_SIZE, release.apkSizeBytes)
+            if (release.checksumUrl != null) {
+                putString(KEY_CACHED_UPDATE_CHECKSUM_URL, release.checksumUrl)
+            } else {
+                remove(KEY_CACHED_UPDATE_CHECKSUM_URL)
+            }
+        }
+    }
+
+    fun loadCachedUpdateRelease(): GithubReleaseInfo? {
+        val tag = prefs.getString(KEY_CACHED_UPDATE_TAG, null)?.takeIf { it.isNotBlank() } ?: return null
+        val url = prefs.getString(KEY_CACHED_UPDATE_URL, null)?.takeIf { it.isNotBlank() } ?: return null
+        return GithubReleaseInfo(
+            tagName = tag,
+            releaseUrl = url,
+            releaseNotes = prefs.getString(KEY_CACHED_UPDATE_NOTES, null).orEmpty(),
+            apkAssetName = prefs.getString(KEY_CACHED_UPDATE_APK_NAME, null)?.takeIf { it.isNotBlank() },
+            apkDownloadUrl = prefs.getString(KEY_CACHED_UPDATE_APK_URL, null)?.takeIf { it.isNotBlank() },
+            apkSizeBytes = prefs.getLong(KEY_CACHED_UPDATE_APK_SIZE, 0L).coerceAtLeast(0L),
+            checksumUrl = prefs.getString(KEY_CACHED_UPDATE_CHECKSUM_URL, null)?.takeIf { it.isNotBlank() }
+        )
+    }
+
+    fun clearCachedUpdateRelease() {
+        prefs.edit(commit = true) {
+            remove(KEY_CACHED_UPDATE_TAG)
+            remove(KEY_CACHED_UPDATE_URL)
+            remove(KEY_CACHED_UPDATE_NOTES)
+            remove(KEY_CACHED_UPDATE_APK_NAME)
+            remove(KEY_CACHED_UPDATE_APK_URL)
+            remove(KEY_CACHED_UPDATE_APK_SIZE)
+            remove(KEY_CACHED_UPDATE_CHECKSUM_URL)
+        }
+    }
 
     fun setCachedPanelDimensions(width: Int, height: Int) {
         if (width > 0 && height > 0) {

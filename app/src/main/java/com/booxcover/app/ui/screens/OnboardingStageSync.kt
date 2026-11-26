@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.ui.UiTestTags
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
@@ -50,6 +51,8 @@ internal fun OnboardingStageSync(
     val offLabel = stringResource(R.string.common_off)
     val batteryCta = stringResource(R.string.onboarding_battery_cta)
     val openAppManagementCta = stringResource(R.string.common_open)
+    val unrestrictedBadgeLabel = stringResource(R.string.onboarding_battery_allowed_badge)
+    val doneBadgeLabel = stringResource(R.string.onboarding_boox_freeze_done_badge)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -62,17 +65,26 @@ internal fun OnboardingStageSync(
             offLabel,
             batteryCta,
             openAppManagementCta,
+            unrestrictedBadgeLabel,
+            doneBadgeLabel,
             density
         ) {
             val buttonTextStyle = TextStyle(
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
+                fontSize = BooxTextSizes.Control,
+                letterSpacing = 0.5.sp
+            )
+            val badgeTextStyle = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Caption,
                 letterSpacing = 0.5.sp
             )
             // Horizontal chrome: 2 * 14.dp padding + 2 * 2.dp border + 3.dp TactileBox shadow + 1.dp rounding slack
             val baseChromeDp = 36.dp
             val iconChromeDp = 21.dp // 6.dp spacer + 15.dp trailing arrow icon
+            val badgeChromeDp = 19.dp // 2 * 7.dp padding + 2 * 1.5.dp border + 2.dp rounding slack
             val toggleMaxPx = maxOf(
                 textMeasurer.measure(onLabel, buttonTextStyle).size.width,
                 textMeasurer.measure(offLabel, buttonTextStyle).size.width
@@ -81,10 +93,15 @@ internal fun OnboardingStageSync(
                 textMeasurer.measure(batteryCta, buttonTextStyle).size.width,
                 textMeasurer.measure(openAppManagementCta, buttonTextStyle).size.width
             )
+            val badgeMaxPx = maxOf(
+                textMeasurer.measure(unrestrictedBadgeLabel, badgeTextStyle).size.width,
+                textMeasurer.measure(doneBadgeLabel, badgeTextStyle).size.width
+            )
             with(density) {
                 maxOf(
                     toggleMaxPx.toDp() + baseChromeDp,
                     ctaMaxPx.toDp() + baseChromeDp + iconChromeDp,
+                    badgeMaxPx.toDp() + badgeChromeDp,
                     108.dp
                 )
             }
@@ -100,7 +117,7 @@ internal fun OnboardingStageSync(
                 color = EinkDarkGray,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = BooxTextSizes.Caption,
                 letterSpacing = 1.2.sp,
                 textAlign = TextAlign.Center
             )
@@ -110,7 +127,7 @@ internal fun OnboardingStageSync(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 23.sp,
+                fontSize = BooxTextSizes.HeroHeader,
                 lineHeight = 28.sp,
                 textAlign = TextAlign.Center
             )
@@ -119,7 +136,7 @@ internal fun OnboardingStageSync(
                 text = stringResource(R.string.onboarding_step3_body),
                 color = EinkDarkGray,
                 fontFamily = GoogleSansFlex,
-                fontSize = 16.sp,
+                fontSize = BooxTextSizes.Title,
                 lineHeight = 23.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = subtextMaxWidthDp.dp)
@@ -145,14 +162,14 @@ internal fun OnboardingStageSync(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        fontSize = BooxTextSizes.Title,
                         letterSpacing = 0.5.sp
                     )
                     Text(
                         text = stringResource(R.string.onboarding_auto_sync_body),
                         color = EinkDarkGray,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 15.sp,
+                        fontSize = BooxTextSizes.Body,
                         lineHeight = 21.sp
                     )
                 }
@@ -222,7 +239,7 @@ internal fun OnboardingStageSync(
                                     color = EinkBlack,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
+                                    fontSize = BooxTextSizes.Title,
                                     letterSpacing = 0.5.sp,
                                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                                 )
@@ -236,15 +253,15 @@ internal fun OnboardingStageSync(
                                 text = booxFreezeBodyText,
                                 color = EinkDarkGray,
                                 fontFamily = GoogleSansFlex,
-                                fontSize = 15.sp,
+                                fontSize = BooxTextSizes.Body,
                                 lineHeight = 21.sp
                             )
                             Text(
                                 text = stringResource(R.string.onboarding_boox_freeze_note),
                                 color = EinkDarkGray,
                                 fontFamily = GoogleSansFlex,
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
+                                fontSize = BooxTextSizes.BodySecondary,
+                                lineHeight = 20.sp
                             )
                         }
                         Column(
@@ -304,7 +321,7 @@ internal fun OnboardingStageSync(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        fontSize = BooxTextSizes.Title,
                         letterSpacing = 0.5.sp,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
@@ -326,7 +343,7 @@ internal fun OnboardingStageSync(
                         text = stringResource(R.string.onboarding_naviball_body),
                         color = EinkDarkGray,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 15.sp,
+                        fontSize = BooxTextSizes.Body,
                         lineHeight = 21.sp,
                         modifier = Modifier.weight(1f)
                     )
@@ -371,7 +388,7 @@ internal fun OnboardingStageSync(
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            fontSize = BooxTextSizes.Title,
                             letterSpacing = 0.5.sp,
                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
@@ -386,7 +403,7 @@ internal fun OnboardingStageSync(
                         text = stringResource(R.string.onboarding_quick_tile_body),
                         color = EinkDarkGray,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 15.sp,
+                        fontSize = BooxTextSizes.Body,
                         lineHeight = 21.sp
                     )
                 }
@@ -471,7 +488,7 @@ private fun Stage3BadgeCard(
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
+                    fontSize = BooxTextSizes.Title,
                     letterSpacing = 0.5.sp,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
@@ -490,7 +507,7 @@ private fun Stage3BadgeCard(
                 text = body,
                 color = EinkDarkGray,
                 fontFamily = GoogleSansFlex,
-                fontSize = 15.sp,
+                fontSize = BooxTextSizes.Body,
                 lineHeight = 21.sp
             )
         }
@@ -515,8 +532,9 @@ private fun Stage3Badge(
             color = if (isInverted) EinkWhite else EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 10.5.sp,
-            letterSpacing = 0.5.sp
+            fontSize = BooxTextSizes.Caption,
+            letterSpacing = 0.5.sp,
+            maxLines = 1
         )
     }
 }
@@ -551,7 +569,7 @@ private fun Stage3RecommendedActionCard(
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
+                    fontSize = BooxTextSizes.Title,
                     letterSpacing = 0.5.sp,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 )
@@ -574,7 +592,7 @@ private fun Stage3RecommendedActionCard(
                         text = body,
                         color = EinkDarkGray,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 15.sp,
+                        fontSize = BooxTextSizes.Body,
                         lineHeight = 21.sp
                     )
                     if (!note.isNullOrBlank()) {
@@ -582,8 +600,8 @@ private fun Stage3RecommendedActionCard(
                             text = note,
                             color = EinkDarkGray,
                             fontFamily = GoogleSansFlex,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp
+                            fontSize = BooxTextSizes.BodySecondary,
+                            lineHeight = 20.sp
                         )
                     }
                 }

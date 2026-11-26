@@ -1,0 +1,96 @@
+name: 🐛 Report a bug or unexpected behavior
+description: Spot an issue? Help us improve BooxCover by reporting it here.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please share as much detail as possible below so we can track down the issue and get it fixed!
+ 
+        > **🔒 Found a security vulnerability?** Please **do not** open a public issue—report it privately via [GitHub Security Advisories](https://github.com/naofunyan/BooxCover/security/advisories/new).
+  - type: dropdown
+    id: build-flavor
+    attributes:
+      label: 📦 Distribution Build
+      description: Which build of BooxCover are you using?
+      options:
+        - GitHub APK (Direct Storage)
+        - Google Play (SAF)
+        - F-Droid (Offline)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: device-info
+    attributes:
+      label: ℹ️ Device & App Information
+      description: |
+        You can copy these diagnostics in one tap inside BooxCover under <kbd>Settings</kbd> > <kbd>Bug Report &amp; Feedback</kbd> > <kbd>Copy</kbd>.
+      placeholder: |
+        - BooxCover version & flavor: e.g. v1.0.0 (github)
+        - Boox device model: e.g. Boox Go Color 7 / Palma / Note Air 3
+        - Firmware / Android version: e.g. Boox OS 3.5.4 / Android 12 (API 31)
+        - Display resolution / DPI (optional): e.g. 1264 × 1680 px @ 300 DPI
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 🧩 Affected Area (Optional)
+      description: Which part of BooxCover is affected?
+      options:
+        - Cover extraction (EPUB / PDF / MOBI / AZW3 / CBZ)
+        - Background Auto-Sync / Boox App Freeze
+        - Quick Settings Tile / NaviBall sync
+        - Screensaver rendering / framing / progress overlay
+        - Storage permissions (All Files / SAF / Pictures/cover.png)
+        - In-app updater (GitHub build)
+        - UI / Layout / Localization
+        - Other
+  - type: textarea
+    id: description
+    attributes:
+      label: 📝 Describe your issue
+      description: Describe the unexpected behavior you encountered.
+      placeholder: |
+        Example: "When I open an EPUB in NeoReader and put my Boox device to sleep, the screensaver still shows the previous book's cover."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 🪜 Steps to reproduce
+      description: What steps do we need to follow to see this issue ourselves?
+      placeholder: |
+        Example:
+        1. Open a book in NeoReader
+        2. Enable Auto-Sync (or tap Sync Now / Quick Settings tile)
+        3. Put the Boox device to sleep
+        4. Observe the screensaver or error message
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 🎯 Expected behavior
+      description: Tell us what should have happened if the bug didn't occur.
+      placeholder: |
+        Example: I expected BooxCover to extract the book's cover and update Pictures/cover.png automatically.
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 📸 Screenshots or screen recordings (Optional)
+      description: Please attach screenshots or photos of your E-Ink screen showing the unexpected behavior or error banner. Please do not upload copyrighted full book files.
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Extra checks
+      options:
+        - label: "I have searched existing issues to check if this bug has already been reported."
+          required: true
+        - label: "(If reporting Background Auto-Sync stopping) I have excluded BooxCover from BOOX App Freeze in Settings."
+          required: false
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this issue! We will get back to you as soon as possible ❤️

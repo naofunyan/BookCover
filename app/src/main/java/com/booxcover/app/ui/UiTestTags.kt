@@ -40,6 +40,14 @@ object UiTestTags {
     const val COVER_PROGRESS_POSITION_TRIGGER = "cover_progress_position_trigger"
     fun coverProgressPositionOption(name: String) = "cover_progress_position_option_$name"
 
+    // Top bar & updates
+    const val TOP_BAR_UPDATE_BADGE = "top_bar_update_badge"
+    const val SETTINGS_UPDATE_ACTION_BTN = "settings_update_action_btn"
+    const val UPDATE_MODAL_FRAME = "update_modal_frame"
+    const val UPDATE_MODAL_NOTES = "update_modal_notes"
+    const val UPDATE_MODAL_PRIMARY_CTA = "update_modal_primary_cta"
+    const val UPDATE_MODAL_GITHUB_CTA = "update_modal_github_cta"
+
     // Settings screen & modals
     const val SETTINGS_AUTOSYNC_ROW = "settings_autosync_row"
     const val SETTINGS_NAVIBALL_ROW = "settings_naviball_row"

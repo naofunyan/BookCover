@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.ui.UiTestTags
+import com.booxcover.app.ui.theme.BooxTextSizes
 import com.booxcover.app.ui.theme.GoogleSansFlex
 import com.booxcover.app.ui.theme.BrutalistShadowBox
 import com.booxcover.app.ui.theme.EinkBlack
@@ -129,14 +130,14 @@ private fun InitialCoverStatusStrip(
                         color = EinkWhite,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = BooxTextSizes.BodySecondary,
                         letterSpacing = 0.6.sp
                     )
                     Text(
                         text = stringResource(R.string.onboarding_creating_subtitle, ScreensaverWriter.DISPLAY_RELATIVE_PATH),
                         color = EinkLightGray,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 13.sp,
+                        fontSize = BooxTextSizes.BodySecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -159,7 +160,7 @@ private fun InitialCoverStatusStrip(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = BooxTextSizes.BodySecondary,
                         lineHeight = 20.sp
                     )
                     TactileActionButton(
@@ -198,7 +199,7 @@ private fun InitialCoverStatusStrip(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = BooxTextSizes.BodySecondary,
                         letterSpacing = 0.5.sp
                     )
                     Text(
@@ -209,7 +210,7 @@ private fun InitialCoverStatusStrip(
                         },
                         color = EinkDarkGray,
                         fontFamily = GoogleSansFlex,
-                        fontSize = 14.sp,
+                        fontSize = BooxTextSizes.BodySecondary,
                         lineHeight = 20.sp
                     )
                     if (isNotOwnerConflict) {
@@ -314,7 +315,7 @@ private fun InitialCoverStatusStrip(
                                             color = EinkWhite,
                                             fontFamily = GoogleSansFlex,
                                             fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 13.sp,
+                                            fontSize = BooxTextSizes.BodySecondary,
                                             letterSpacing = 0.5.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -324,8 +325,8 @@ private fun InitialCoverStatusStrip(
                                         text = stringResource(R.string.onboarding_wallpaper_detected_body),
                                         color = EinkLightGray,
                                         fontFamily = GoogleSansFlex,
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp
+                                        fontSize = BooxTextSizes.BodySecondary,
+                                        lineHeight = 19.sp
                                     )
                                 }
                                 Box(
@@ -337,7 +338,7 @@ private fun InitialCoverStatusStrip(
                                         text = kbLabel,
                                         color = EinkWhite,
                                         fontFamily = GoogleSansFlex,
-                                        fontSize = 11.sp
+                                        fontSize = BooxTextSizes.Caption
                                     )
                                 }
                             }
@@ -357,7 +358,7 @@ private fun InitialCoverStatusStrip(
                                     color = EinkBlack,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 13.sp,
+                                    fontSize = BooxTextSizes.BodySecondary,
                                     letterSpacing = 0.5.sp
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -365,8 +366,8 @@ private fun InitialCoverStatusStrip(
                                     text = stringResource(R.string.onboarding_wallpaper_not_detected_body),
                                     color = EinkDarkGray,
                                     fontFamily = GoogleSansFlex,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp
+                                    fontSize = BooxTextSizes.BodySecondary,
+                                    lineHeight = 19.sp
                                 )
                             }
                         }
@@ -394,7 +395,7 @@ private fun InitialCoverStatusStrip(
                                         color = EinkBlack,
                                         fontFamily = GoogleSansFlex,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
+                                        fontSize = BooxTextSizes.BodySecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -403,7 +404,7 @@ private fun InitialCoverStatusStrip(
                                             text = stringResource(R.string.onboarding_synced_book_subtitle),
                                             color = EinkDarkGray,
                                             fontFamily = GoogleSansFlex,
-                                            fontSize = 13.sp,
+                                            fontSize = BooxTextSizes.BodySecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -414,7 +415,7 @@ private fun InitialCoverStatusStrip(
                                     color = EinkDarkGray,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
+                                    fontSize = BooxTextSizes.Caption
                                 )
                             }
                         }
@@ -458,7 +459,7 @@ private fun LinkBooxInstructionsContent(
             color = EinkDarkGray,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = BooxTextSizes.Caption,
             letterSpacing = 1.2.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
@@ -469,8 +470,8 @@ private fun LinkBooxInstructionsContent(
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = 22.sp,
-            lineHeight = 27.sp,
+            fontSize = BooxTextSizes.HeroHeader,
+            lineHeight = 28.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
@@ -544,15 +545,15 @@ private fun NumberedInstructionRow(number: String, text: String) {
                 color = EinkWhite,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = BooxTextSizes.BodySecondary
             )
         }
         Text(
             text = text,
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
-            fontSize = 17.sp,
-            lineHeight = 23.sp,
+            fontSize = BooxTextSizes.Title,
+            lineHeight = 22.sp,
             modifier = Modifier.weight(1f)
         )
     }
