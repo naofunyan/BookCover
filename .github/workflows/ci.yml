@@ -49,6 +49,9 @@ jobs:
       - name: Verify Release Compilation (All Flavors)
         run: ./gradlew assembleGithubRelease assemblePlayRelease assembleFdroidRelease
 
+      - name: Verify Shipped Dependency Licenses (All Flavors)
+        run: ./gradlew verifyShippedLicenses
+
       - name: Upload Quality Reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -77,6 +80,44 @@ jobs:
         with:
           fail-on-severity: high
           comment-summary-in-pr: on-failure
+
+  sca-scan:
+    name: Full-Tree Dependency Vulnerability Scan (Trivy)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Run Trivy Vulnerability Scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
+
+  secret-scan:
+    name: Full-History Secret Scan (Gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout full git history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run Gitleaks Secret Scanner
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   codeql:
     name: CodeQL Static Analysis (Kotlin/Java)
@@ -110,10 +151,10 @@ jobs:
           languages: java-kotlin
           build-mode: manual
 
-      - name: Build Debug Target for CodeQL
+      - name: Build Debug Targets for CodeQL (GitHub + Play)
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleGithubDebug
+          ./gradlew assembleGithubDebug assemblePlayDebug
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

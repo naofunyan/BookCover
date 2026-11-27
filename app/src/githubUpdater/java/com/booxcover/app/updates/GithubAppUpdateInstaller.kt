@@ -146,12 +146,14 @@ object GithubAppUpdateInstaller : AppUpdateInstaller {
                 )
                 val expectedSha256 = GithubUpdateChecker.parseChecksumForAsset(checksumsText, apkName)
                     ?: throw UpdateVerificationException(
-                        localizedContext.getString(R.string.update_install_error_checksum_missing)
+                        reasonCode = "CHECKSUM_MISSING",
+                        message = localizedContext.getString(R.string.update_install_error_checksum_missing)
                     )
 
                 if (!actualSha256.equals(expectedSha256, ignoreCase = true)) {
                     throw UpdateVerificationException(
-                        localizedContext.getString(R.string.update_install_error_checksum_mismatch)
+                        reasonCode = "CHECKSUM_MISMATCH",
+                        message = localizedContext.getString(R.string.update_install_error_checksum_mismatch)
                     )
                 }
 
@@ -167,6 +169,7 @@ object GithubAppUpdateInstaller : AppUpdateInstaller {
                 _state.value = UpdateInstallState.Idle
                 throw e
             } catch (e: UpdateVerificationException) {
+                Log.w(TAG, "In-app update rejected by verification gate: ${e.reasonCode}")
                 _state.value = UpdateInstallState.Error(e.message.orEmpty())
             } catch (e: Exception) {
                 Log.w(TAG, "In-app update failed: ${e.message}", e)
@@ -248,7 +251,8 @@ object GithubAppUpdateInstaller : AppUpdateInstaller {
     ): HttpURLConnection = withContext(Dispatchers.IO) {
         var currentUrl = GithubUpdateChecker.sanitizeAssetDownloadUrl(initialUrl)
             ?: throw UpdateVerificationException(
-                localizedContext.getString(R.string.update_install_error_untrusted_url)
+                reasonCode = "UNTRUSTED_URL",
+                message = localizedContext.getString(R.string.update_install_error_untrusted_url)
             )
 
         repeat(MAX_REDIRECTS + 1) {
@@ -269,7 +273,8 @@ object GithubAppUpdateInstaller : AppUpdateInstaller {
                 activeConnection = null
                 if (location.isNullOrEmpty() || !GithubUpdateChecker.isAllowedAssetRedirectUrl(location)) {
                     throw UpdateVerificationException(
-                        localizedContext.getString(R.string.update_install_error_untrusted_url)
+                        reasonCode = "UNTRUSTED_URL",
+                        message = localizedContext.getString(R.string.update_install_error_untrusted_url)
                     )
                 }
                 currentUrl = location
@@ -296,7 +301,8 @@ object GithubAppUpdateInstaller : AppUpdateInstaller {
             val contentLength = conn.contentLengthLong
             if (contentLength > GithubUpdateChecker.MAX_APK_BYTES) {
                 throw UpdateVerificationException(
-                    localizedContext.getString(R.string.update_install_error_too_large)
+                    reasonCode = "TOO_LARGE",
+                    message = localizedContext.getString(R.string.update_install_error_too_large)
                 )
             }
             val effectiveTotal = when {
@@ -322,7 +328,8 @@ object GithubAppUpdateInstaller : AppUpdateInstaller {
                         downloaded += read
                         if (downloaded > GithubUpdateChecker.MAX_APK_BYTES) {
                             throw UpdateVerificationException(
-                                localizedContext.getString(R.string.update_install_error_too_large)
+                                reasonCode = "TOO_LARGE",
+                                message = localizedContext.getString(R.string.update_install_error_too_large)
                             )
                         }
                         output.write(buffer, 0, read)
@@ -392,23 +399,27 @@ object GithubAppUpdateInstaller : AppUpdateInstaller {
         val pm = context.packageManager
         val archiveInfo = getArchivePackageInfo(pm, apkFile.absolutePath)
             ?: throw UpdateVerificationException(
-                localizedContext.getString(R.string.update_install_error_invalid_apk)
+                reasonCode = "INVALID_APK",
+                message = localizedContext.getString(R.string.update_install_error_invalid_apk)
             )
 
         if (archiveInfo.packageName != context.packageName) {
             throw UpdateVerificationException(
-                localizedContext.getString(R.string.update_install_error_invalid_apk)
+                reasonCode = "INVALID_APK",
+                message = localizedContext.getString(R.string.update_install_error_invalid_apk)
             )
         }
 
         val installedInfo = getInstalledPackageInfo(pm, context.packageName)
             ?: throw UpdateVerificationException(
-                localizedContext.getString(R.string.update_install_error_signature_mismatch)
+                reasonCode = "SIGNATURE_MISMATCH",
+                message = localizedContext.getString(R.string.update_install_error_signature_mismatch)
             )
 
         if (archiveInfo.longVersionCode < installedInfo.longVersionCode) {
             throw UpdateVerificationException(
-                localizedContext.getString(R.string.update_install_error_downgrade)
+                reasonCode = "DOWNGRADE_BLOCKED",
+                message = localizedContext.getString(R.string.update_install_error_downgrade)
             )
         }
 
@@ -416,7 +427,8 @@ object GithubAppUpdateInstaller : AppUpdateInstaller {
         val archiveCerts = extractSigningCertSha256s(archiveInfo)
         if (installedCerts.isEmpty() || archiveCerts.isEmpty() || archiveCerts.none { it in installedCerts }) {
             throw UpdateVerificationException(
-                localizedContext.getString(R.string.update_install_error_signature_mismatch)
+                reasonCode = "SIGNATURE_MISMATCH",
+                message = localizedContext.getString(R.string.update_install_error_signature_mismatch)
             )
         }
     }
@@ -548,5 +560,5 @@ object GithubAppUpdateInstaller : AppUpdateInstaller {
     private fun ByteArray.toLowerHex(): String =
         joinToString(separator = "") { b -> String.format(Locale.ROOT, "%02x", b.toInt() and 0xFF) }
 
-    private class UpdateVerificationException(message: String) : Exception(message)
+    private class UpdateVerificationException(val reasonCode: String, message: String) : Exception(message)
 }

@@ -28,6 +28,15 @@ class StringResourceParityTest {
             ?: error("Could not locate app/src/main/res from working dir ${File(".").absolutePath}")
     }
 
+    private fun resolveDebugResDir(): File {
+        val candidates = listOf(
+            File("src/debug/res"),
+            File("app/src/debug/res")
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate app/src/debug/res from working dir ${File(".").absolutePath}")
+    }
+
     private fun parseStringsXml(file: File): Map<String, StringEntry> {
         assertTrue("Missing strings resource file: ${file.absolutePath}", file.isFile)
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
@@ -109,5 +118,25 @@ class StringResourceParityTest {
 
         assertEquals("Vietnamese strings must not be blank when English is non-blank", emptyList<String>(), emptyTranslations)
         assertEquals("Format placeholders must match between EN and VI", emptyList<String>(), mismatchedPlaceholders)
+    }
+
+    @Test
+    fun `debug legacy string resources maintain EN and VI parity`() {
+        val debugResDir = resolveDebugResDir()
+        val enStrings = parseStringsXml(File(debugResDir, "values/legacy_strings.xml"))
+        val viStrings = parseStringsXml(File(debugResDir, "values-vi/legacy_strings.xml"))
+
+        assertEquals(enStrings.keys, viStrings.keys)
+        for ((key, enEntry) in enStrings) {
+            val viEntry = viStrings[key]!!
+            assertTrue("Debug VI string $key must not be blank", viEntry.value.isNotBlank())
+            if (enEntry.formatted && viEntry.formatted) {
+                assertEquals(
+                    "Debug format placeholders mismatch for $key",
+                    extractPlaceholders(enEntry.value),
+                    extractPlaceholders(viEntry.value)
+                )
+            }
+        }
     }
 }

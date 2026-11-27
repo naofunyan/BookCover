@@ -75,7 +75,7 @@
     <string name="banner_app_off_body">Auto-sync, Control Center and NaviBall shortcuts, and manual updates are paused while BooxCover is off.</string>
     <string name="banner_app_off_cta">TURN ON</string>
     <string name="banner_conflict_title">OLD COVER.PNG FOUND</string>
-    <string name="banner_conflict_body">An earlier install (such as the GitHub build) left a cover.png in Pictures/. Pick \'cover.png\' below so BooxCover can replace it.</string>
+    <string name="banner_conflict_body">An earlier install left a cover.png in Pictures/. Pick \'cover.png\' below so BooxCover can replace it.</string>
     <string name="banner_conflict_cta">SELECT &amp; REPLACE COVER.PNG -></string>
     <string name="banner_conflict_retrying">RETRYING…</string>
     <string name="banner_conflict_retry_now">RETRY SYNC</string>
@@ -192,17 +192,17 @@
     <string name="onboarding_creating_subtitle">Saving %1$s</string>
     <string name="onboarding_create_error_title">COULD NOT CREATE COVER.PNG</string>
     <string name="onboarding_retry_create_cta">RETRY CREATING COVER.PNG</string>
-    <string name="onboarding_conflict_error_body">An earlier install (such as the GitHub build) left a cover.png in Pictures/. Tap below and pick cover.png so BooxCover can replace it.</string>
+    <string name="onboarding_conflict_error_body">An earlier install left a cover.png in Pictures/. Tap below and pick cover.png so BooxCover can replace it.</string>
     <string name="onboarding_need_step1_notice">Allow storage access in Step 1 first so BooxCover can create cover.png.</string>
     <string name="onboarding_go_step1_cta">GO TO STEP 1</string>
     <string name="onboarding_step2_eyebrow">STEP 2 - LINK BOOX</string>
     <string name="onboarding_step2_title">SET COVER AS LOCK SCREEN</string>
     <string name="onboarding_step2_rule1">Wait until cover.png shows Ready below, then tap Open Boox Wallpaper.</string>
-    <string name="onboarding_step2_rule2">In the Local tab, tap cover (matching the thumbnail below).</string>
+    <string name="onboarding_step2_rule2">In the Local tab, tap the cover (as shown above).</string>
     <string name="onboarding_step2_rule3">On the full-screen preview, tap Apply at the bottom right.</string>
     <string name="onboarding_open_boox_wallpaper_cta">OPEN BOOX WALLPAPER</string>
     <string name="onboarding_open_boox_again_cta">OPEN BOOX WALLPAPER AGAIN</string>
-    <string name="onboarding_selected_done_cta">I\'VE APPLIED COVER.PNG -></string>
+    <string name="onboarding_selected_done_cta">ALREADY APPLIED COVER.PNG -></string>
     <string name="onboarding_already_selected_cta">ALREADY APPLIED COVER.PNG</string>
     <string name="onboarding_continue_step3_cta">CONTINUE TO STEP 3</string>
     <string name="onboarding_ready_badge">READY</string>
@@ -211,7 +211,7 @@
     <string name="onboarding_wallpaper_detected_body">All set - you\'re ready for the next step.</string>
     <string name="onboarding_wallpaper_not_detected_title">WALLPAPER NOT UPDATED YET</string>
     <string name="onboarding_wallpaper_not_detected_body">No change detected yet. Open Boox Wallpaper to apply cover.png.</string>
-    <string name="onboarding_step3_eyebrow">STEP 3 - AUTO-SYNC &amp; BATTERY</string>
+    <string name="onboarding_step3_eyebrow">STEP 3 - AUTO-SYNC &amp; POWER</string>
     <string name="onboarding_step3_title">KEEP YOUR COVER IN SYNC</string>
     <string name="onboarding_step3_body">Turn on auto-sync, prevent Android from pausing the app, or add 1-tap shortcuts to keep your cover up to date.</string>
     <string name="onboarding_battery_allowed_badge">UNRESTRICTED</string>
@@ -230,7 +230,7 @@
     <string name="onboarding_quick_tile_body">Add Sync Cover to your Control Center for 1-tap refreshes.</string>
     <string name="onboarding_add_tile_cta">ADD SYNC TILE</string>
     <string name="onboarding_zoom_style_title">LANDSCAPE LOCK SCREEN</string>
-    <string name="onboarding_zoom_style_body">Open the Screensaver app from your Boox Apps screen → Zoom Style → Centred blank space so covers fill 1:1 in portrait and stay uncropped in landscape.</string>
+    <string name="onboarding_zoom_style_body">BOOX Image Screensaver follows your screen orientation. Open the Screensaver app from your Apps screen and set Zoom Style to "Centred Blank Space" so covers fill the screen cleanly in portrait and stay uncropped in landscape.</string>
     <string name="onboarding_back_cta">BACK</string>
     <string name="onboarding_finish_cta">FINISH SETUP</string>
 
@@ -272,7 +272,7 @@
     <string name="settings_side_buttons_desc_volume">Keep default Android volume behavior while BooxCover is open.</string>
     <string name="settings_side_buttons_desc_scroll">Jump up and down pages cleanly without swipe ghosting.</string>
     <string name="settings_side_buttons_desc_tabs">Top opens Cover tab, bottom opens Settings tab.</string>
-    <string name="settings_side_buttons_desc_rotate">Top rotates left (-90°), bottom rotates right (+90°) on Cover &amp; Fullscreen.</string>
+    <string name="settings_side_buttons_desc_rotate">Top rotates left (-90°), bottom rotates right (+90°) on Cover Preview &amp; Fullscreen Preview.</string>
     <string name="settings_saf_folders_title">BOOK FOLDERS</string>
     <string name="settings_saf_folders_desc">Choose the folders where you keep your books or documents.</string>
     <string name="settings_saf_btn_add_first">ADD FOLDER</string>
@@ -361,7 +361,7 @@
     <string name="privacy_q11">11. CHANGES TO THIS POLICY</string>
     <string name="privacy_a11">We may update this Privacy Policy to reflect changes to BooxCover, its third-party services, or applicable laws. When we do:\n\n• Updates are published in the official project repository\n• The in-app Privacy Policy screen is updated with a revised Effective Date\n• Material changes are highlighted in release notes\n• Updated terms take effect on the revised Effective Date</string>
     <string name="privacy_q12">12. CONTACT US</string>
-    <string name="privacy_a12">If you have questions about this Privacy Policy, our privacy practices, or wish to submit a privacy or data deletion request, contact us:\n\n• Developer: naofunyan\n• Email (Privacy &amp; Support): naofunyan@gmail.com\n• Support &amp; Feedback Form: Available in-app under Settings → Bug Report &amp; Feedback\n• Website / Repository: github.com/naofunyan/BooxCover\n• Issue Tracker (Bug Reports Only): github.com/naofunyan/BooxCover/issues (GitHub Issues are public—please send privacy inquiries or deletion requests via email instead.)\n\nBooxCover is an unofficial, independent app and is not affiliated with or endorsed by Onyx International Inc. ONYX, BOOX, ONYX BOOX, and NeoReader are trademarks of Onyx International Inc.</string>
+    <string name="privacy_a12">If you have questions about this Privacy Policy, our privacy practices, or wish to submit a privacy or data deletion request, contact us:\n\n- Developer: Naofunyan\n- Email (Privacy &amp; Support): naofunyan@gmail.com\n- Support &amp; Feedback Form: Available in-app under Settings → Bug Report &amp; Feedback\n- Website / Repository: https://github.com/naofunyan/BooxCover\n- Issue Tracker (Bug Reports Only): https://github.com/naofunyan/BooxCover/issues (GitHub Issues are public - please send privacy inquiries or deletion requests via email instead.)\n\nThis application is provided “AS IS” and used at your own risk. The developers and contributors are not liable for any claims, damages, or other liability - including any legal consequences - arising from or in connection with the software or its use. All responsibility for outcomes rests entirely with the user.\n\nBooxCover is an unofficial, independent app and is not affiliated with or endorsed by Onyx International Inc. ONYX, BOOX, ONYX BOOX, and NeoReader are trademarks of Onyx International Inc.</string>
 
     <!-- FAQ & Feedback -->
     <string name="faq_modal_subtitle">COMMON QUESTIONS</string>
@@ -509,7 +509,7 @@
     <string name="update_badge_a11y">App update available</string>
     <string name="update_modal_title">UPDATE AVAILABLE</string>
     <string name="update_modal_subtitle">%1$s → %2$s</string>
-    <string name="update_modal_subtitle_with_size">%1$s → %2$s · %3$s</string>
+    <string name="update_modal_subtitle_with_size">%1$s → %2$s - %3$s</string>
     <string name="update_modal_whats_new_header">WHAT\'S NEW</string>
     <string name="update_modal_no_notes">No release notes were included with this version.</string>
     <string name="update_modal_btn_download_install">DOWNLOAD &amp; INSTALL</string>
@@ -538,60 +538,4 @@
     <string name="update_install_error_downgrade" tools:ignore="UnusedResources">Release APK version is older than the currently installed build.</string>
     <string name="update_install_error_signature_mismatch" tools:ignore="UnusedResources">APK signing certificate doesn\'t match your installed BooxCover build. Open GitHub to review before installing.</string>
     <string name="update_install_error_generic" tools:ignore="UnusedResources">Couldn\'t complete the in-app update.</string>
-
-    <!-- Legacy & Diagnostics UI -->
-    <string name="legacy_header_title">BooxCover - Legacy &amp; Dev</string>
-    <string name="legacy_header_subtitle">Diagnostics &amp; Phase 0 Feasibility Suite</string>
-    <string name="legacy_card1_title">1. Storage Access &amp; Permissions</string>
-    <string name="legacy_btn_select_saf">Choose Book Folder (SAF)</string>
-    <string name="legacy_btn_grant_all_files">Allow All Files Access</string>
-    <string name="legacy_saf_active_note">SAF access is active. Covers in allowed folders can be read.</string>
-    <string name="legacy_direct_active_note">Direct filesystem access is active. Sideloaded books and microSD cards can be read directly.</string>
-    <string name="legacy_toast_saf_failed">Couldn\'t save SAF permission: %1$s</string>
-    <string name="legacy_card2_title">2. Hardware &amp; Display Profile</string>
-    <string name="legacy_card3_title">3. Current NeoReader Book</string>
-    <string name="legacy_querying_neoreader">Querying NeoReader ContentProvider…</string>
-    <string name="legacy_unknown">Unknown</string>
-    <string name="legacy_unavailable">Unavailable</string>
-    <string name="legacy_probing_file">Probing file access…</string>
-    <string name="legacy_probe_title">File Access Probe (%1$s):</string>
-    <string name="legacy_btn_refreshing">Refreshing…</string>
-    <string name="legacy_btn_refresh_book">Refresh Book</string>
-    <string name="legacy_card4_title">4. Phase 0 Diagnostics Suite</string>
-    <string name="legacy_card4_desc">Low-level ContentProvider SQL probe, native Boox standby cache test, and copyable hardware report.</string>
-    <string name="legacy_test1_title">Test 1 - Onyx ContentProvider SQL Probe</string>
-    <string name="legacy_test1_initial">Tap \'Run Test 1\' to probe Onyx ContentProviders.</string>
-    <string name="legacy_test1_btn">Run Test 1: ContentProvider Probe</string>
-    <string name="legacy_test2_title">Test 2 - Standby Screensaver Cache Test</string>
-    <string name="legacy_test2_initial">Status: Ready. Tap \'Write Image A\' to write the initial test cover.</string>
-    <string name="legacy_test2_not_tested">Not tested yet</string>
-    <string name="legacy_test2_btn_a">Write Image A (BLACK)</string>
-    <string name="legacy_test2_btn_b">Write Image B (WHITE)</string>
-    <string name="legacy_test2_btn_pass">PASS: Showed B</string>
-    <string name="legacy_test2_btn_fail">FAIL: Stale A</string>
-    <string name="legacy_test2_obs_pass">PASS - Standby screen updated to Image B (White)</string>
-    <string name="legacy_test2_obs_fail">FAIL - Standby screen still showed cached Image A (Black)</string>
-    <string name="legacy_test2_recorded">Recorded: %1$s</string>
-    <string name="legacy_btn_copy_phase0">Copy Phase 0 Report</string>
-    <string name="legacy_toast_copied_phase0">Phase 0 report copied to clipboard</string>
-    <string name="legacy_card5_title">5. Resource &amp; Battery Monitor</string>
-    <string name="legacy_card5_desc">Tracks memory, CPU, storage, and sync activity from unplug to recharge (1 cycle = 1 report).</string>
-    <string name="legacy_btn_monitoring_on">MONITORING: ON (TAP TO TURN OFF)</string>
-    <string name="legacy_btn_monitoring_off">MONITORING: OFF (TAP TO TURN ON)</string>
-    <string name="legacy_monitor_off_hint">Battery &amp; Resource Monitor is OFF (zero background PSS/CPU/disk overhead). Tap MONITORING above to enable.</string>
-    <string name="legacy_monitor_loading">Loading live telemetry…</string>
-    <string name="legacy_live_snapshot_title">Live System &amp; Process Snapshot</string>
-    <string name="legacy_current_session_title">Current Unplugged Session</string>
-    <string name="legacy_current_session_plugged">Device is plugged in.\nUnplug the charger to start tracking a new cycle.</string>
-    <string name="legacy_completed_reports_title">Completed Cycle Reports (%1$d saved)</string>
-    <string name="legacy_completed_reports_empty">No completed cycle reports yet.\nWhen you plug the charger back in, the current session will save here automatically.</string>
-    <string name="legacy_btn_newer">&lt; Newer</string>
-    <string name="legacy_btn_report_index">Report %1$d/%2$d</string>
-    <string name="legacy_btn_older">Older &gt;</string>
-    <string name="legacy_btn_refresh_monitor">Refresh Monitor</string>
-    <string name="legacy_btn_app_battery_info">App Battery Info</string>
-    <string name="legacy_btn_copy_full_report">Copy Full Report</string>
-    <string name="legacy_toast_copied_battery_report">Resource &amp; cycle report copied</string>
-    <string name="legacy_btn_reset_history">Reset History</string>
-    <string name="legacy_toast_history_reset">Monitor history cleared</string>
 </resources>

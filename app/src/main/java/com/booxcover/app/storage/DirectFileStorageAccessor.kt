@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.booxcover.app.R
 import com.booxcover.app.localization.AppLocalization
@@ -20,6 +21,7 @@ class DirectFileStorageAccessor(
 ) : StorageAccessor {
 
     companion object {
+        private const val TAG = "DirectStorageAccessor"
         private val EMULATED_USER_ROOT_REGEX = Regex("""^/storage/emulated/\d+/.+""")
         private val REMOVABLE_VOLUME_ROOT_REGEX = Regex("""^/storage/(?!self/|emulated/)[^/]+/.+""")
         private val MNT_MEDIA_ROOT_REGEX = Regex("""^/mnt/(?:sdcard|media_rw/[^/]+)/.+""")
@@ -74,6 +76,7 @@ class DirectFileStorageAccessor(
             return null
         }
         if (!isCanonicalPathAllowed(canonical.path, explicitRoots = allowedReadRoots)) {
+            runCatching { Log.w(TAG, "Rejected direct file read outside allowed external storage roots") }
             return null
         }
         return if (canonical.exists() && canonical.isFile && canonical.canRead()) canonical else null

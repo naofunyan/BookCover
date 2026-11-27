@@ -23,6 +23,13 @@ class CrashReporterTest {
     }
 
     @Test
+    fun `environment name separates flavor and build type`() {
+        assertEquals("github-release", CrashReporter.resolveEnvironmentName("github", "release"))
+        assertEquals("github-debug", CrashReporter.resolveEnvironmentName("github", "debug"))
+        assertEquals("play-release", CrashReporter.resolveEnvironmentName("play", "release"))
+    }
+
+    @Test
     fun `scrubs storage paths containing spaces and book filenames`() {
         val raw = "Failed to open /storage/emulated/0/Books/The Great Gatsby (2024).epub due to IO error"
         val scrubbed = CrashReporter.scrubText(raw)!!

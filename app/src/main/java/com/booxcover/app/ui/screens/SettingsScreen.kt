@@ -61,6 +61,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.booxcover.app.BuildConfig
+import com.booxcover.app.DebugDiagnosticsLauncher
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.NeoReaderRepository
@@ -1114,7 +1115,13 @@ private fun HelpUpdatesAndAboutCategory(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = callbacks.onVersionBadgeTap),
+                    .let { base ->
+                        if (DebugDiagnosticsLauncher.isAvailable) {
+                            base.clickable(onClick = callbacks.onVersionBadgeTap)
+                        } else {
+                            base
+                        }
+                    },
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1366,8 +1373,8 @@ internal fun SettingsActionLabel(
 private fun SettingsRowFixedButton(
     text: String,
     isInverted: Boolean,
-    showArrow: Boolean = false,
     modifier: Modifier = Modifier,
+    showArrow: Boolean = false,
     onClick: () -> Unit
 ) {
     val bg = if (isInverted) EinkBlack else EinkWhite

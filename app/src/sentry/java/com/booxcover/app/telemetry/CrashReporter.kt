@@ -27,6 +27,9 @@ object CrashReporter {
 
     const val isSupported: Boolean = true
 
+    internal fun resolveEnvironmentName(flavor: String, buildType: String): String =
+        "$flavor-$buildType"
+
     @Synchronized
     fun syncEnabledState(context: Context, enabled: Boolean) {
         val dsn = BuildConfig.SENTRY_DSN.trim()
@@ -42,7 +45,10 @@ object CrashReporter {
         try {
             SentryAndroid.init(context.applicationContext) { options ->
                 options.dsn = dsn
-                options.environment = BuildConfig.FLAVOR_DISTRIBUTION
+                options.environment = resolveEnvironmentName(
+                    BuildConfig.FLAVOR_DISTRIBUTION,
+                    BuildConfig.BUILD_TYPE
+                )
                 options.release = "com.booxcover.app@${BuildConfig.VERSION_NAME}+${BuildConfig.VERSION_CODE}"
                 options.isDebug = BuildConfig.DEBUG
                 options.dataCollection.apply {

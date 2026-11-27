@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Legacy & Diagnostics UI (debug builds only) -->
+    <string name="legacy_header_title">BooxCover - Giao diện cũ &amp; Dev</string>
+    <string name="legacy_header_subtitle">Bộ công cụ chẩn đoán &amp; kiểm thử Phase 0</string>
+    <string name="legacy_card1_title">1. Quyền truy cập bộ nhớ</string>
+    <string name="legacy_btn_select_saf">Chọn thư mục sách (SAF)</string>
+    <string name="legacy_btn_grant_all_files">Cho phép truy cập mọi tệp</string>
+    <string name="legacy_saf_active_note">Quyền SAF đang hoạt động. Có thể đọc bìa trong các thư mục đã cấp quyền.</string>
+    <string name="legacy_direct_active_note">Truy cập bộ nhớ trực tiếp đang hoạt động. Có thể đọc thẳng sách chép ngoài và thẻ microSD.</string>
+    <string name="legacy_toast_saf_failed">Không thể lưu quyền SAF: %1$s</string>
+    <string name="legacy_card2_title">2. Thông số phần cứng &amp; màn hình</string>
+    <string name="legacy_card3_title">3. Sách đang mở trong NeoReader</string>
+    <string name="legacy_querying_neoreader">Đang truy vấn NeoReader ContentProvider…</string>
+    <string name="legacy_unknown">Không xác định</string>
+    <string name="legacy_unavailable">Không khả dụng</string>
+    <string name="legacy_probing_file">Đang kiểm tra quyền đọc tệp…</string>
+    <string name="legacy_probe_title">Kiểm tra đọc tệp (%1$s):</string>
+    <string name="legacy_btn_refreshing">Đang làm mới…</string>
+    <string name="legacy_btn_refresh_book">Làm mới sách</string>
+    <string name="legacy_card4_title">4. Bộ kiểm thử Phase 0</string>
+    <string name="legacy_card4_desc">Truy vấn SQL cấp thấp vào ContentProvider, kiểm tra bộ nhớ đệm màn hình chờ BOOX và xuất báo cáo phần cứng.</string>
+    <string name="legacy_test1_title">Bài kiểm tra 1 - Truy vấn SQL Onyx ContentProvider</string>
+    <string name="legacy_test1_initial">Nhấn \'Chạy kiểm tra 1\' để dò tìm Onyx ContentProvider.</string>
+    <string name="legacy_test1_btn">Chạy kiểm tra 1: Dò ContentProvider</string>
+    <string name="legacy_test2_title">Bài kiểm tra 2 - Bộ nhớ đệm màn hình chờ</string>
+    <string name="legacy_test2_initial">Trạng thái: Sẵn sàng. Nhấn \'Ghi ảnh A\' để tạo ảnh bìa thử nghiệm ban đầu.</string>
+    <string name="legacy_test2_not_tested">Chưa kiểm tra</string>
+    <string name="legacy_test2_btn_a">Ghi ảnh A (ĐEN)</string>
+    <string name="legacy_test2_btn_b">Ghi ảnh B (TRẮNG)</string>
+    <string name="legacy_test2_btn_pass">ĐẠT: Hiện ảnh B</string>
+    <string name="legacy_test2_btn_fail">LỖI: Vẫn hiện ảnh A</string>
+    <string name="legacy_test2_obs_pass">ĐẠT - Màn hình chờ đã cập nhật sang ảnh B (Trắng)</string>
+    <string name="legacy_test2_obs_fail">LỖI - Màn hình chờ vẫn hiển thị ảnh A cũ từ bộ nhớ đệm (Đen)</string>
+    <string name="legacy_test2_recorded">Đã ghi nhận: %1$s</string>
+    <string name="legacy_btn_copy_phase0">Sao chép báo cáo Phase 0</string>
+    <string name="legacy_toast_copied_phase0">Đã sao chép báo cáo Phase 0 vào bộ nhớ tạm</string>
+    <string name="legacy_card5_title">5. Theo dõi tài nguyên &amp; pin</string>
+    <string name="legacy_card5_desc">Theo dõi bộ nhớ, CPU, dung lượng và hoạt động đồng bộ từ lúc rút sạc đến lần sạc tiếp theo (1 chu kỳ = 1 báo cáo).</string>
+    <string name="legacy_btn_monitoring_on">THEO DÕI: ĐANG BẬT (NHẤN ĐỂ TẮT)</string>
+    <string name="legacy_btn_monitoring_off">THEO DÕI: ĐANG TẮT (NHẤN ĐỂ BẬT)</string>
+    <string name="legacy_monitor_off_hint">Trình theo dõi pin &amp; tài nguyên đang TẮT (không tốn PSS/CPU/đĩa chạy nền). Nhấn THEO DÕI ở trên để bật.</string>
+    <string name="legacy_monitor_loading">Đang tải thông số trực tiếp…</string>
+    <string name="legacy_live_snapshot_title">Thông số hệ thống &amp; tiến trình hiện tại</string>
+    <string name="legacy_current_session_title">Phiên dùng pin hiện tại</string>
+    <string name="legacy_current_session_plugged">Thiết bị đang cắm sạc.\nHãy rút sạc để bắt đầu theo dõi một chu kỳ mới.</string>
+    <string name="legacy_completed_reports_title">Báo cáo chu kỳ đã hoàn tất (đã lưu %1$d)</string>
+    <string name="legacy_completed_reports_empty">Chưa có báo cáo chu kỳ nào hoàn tất.\nKhi bạn cắm sạc lại, phiên hiện tại sẽ tự động lưu tại đây.</string>
+    <string name="legacy_btn_newer">&lt; Mới hơn</string>
+    <string name="legacy_btn_report_index">Báo cáo %1$d/%2$d</string>
+    <string name="legacy_btn_older">Cũ hơn &gt;</string>
+    <string name="legacy_btn_refresh_monitor">Làm mới thông số</string>
+    <string name="legacy_btn_app_battery_info">Thông tin pin ứng dụng</string>
+    <string name="legacy_btn_copy_full_report">Sao chép toàn bộ báo cáo</string>
+    <string name="legacy_toast_copied_battery_report">Đã sao chép báo cáo tài nguyên &amp; chu kỳ</string>
+    <string name="legacy_btn_reset_history">Xóa lịch sử</string>
+    <string name="legacy_toast_history_reset">Đã xóa lịch sử theo dõi</string>
+</resources>

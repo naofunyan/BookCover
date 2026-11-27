@@ -51,11 +51,6 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <activity
-            android:name=".LegacyUiActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
-
         <!--
           Invisible transient trampoline activity invoked by QuickSyncTileService.
           Collapses notification shade and guarantees NeoReader Activity pauses,

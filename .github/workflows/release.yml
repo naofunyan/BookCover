@@ -62,6 +62,19 @@ jobs:
       - name: Run Unit Tests (All Flavors)
         run: ./gradlew test --continue
 
+      - name: Verify Shipped Dependency Licenses (All Flavors)
+        run: ./gradlew verifyShippedLicenses
+
+      - name: Run Trivy Vulnerability Scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln'
+          severity: 'CRITICAL,HIGH'
+          ignore-unfixed: true
+          exit-code: '1'
+
       - name: Upload Quality Reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -97,40 +110,39 @@ jobs:
             echo "has_sentry_dsn=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
-            echo "Signing secrets detected. Decoding release keystore in isolated step scope..."
-            chmod 700 "$KEYSTORE_DIR"
-            KEYSTORE_DIR="$KEYSTORE_DIR" python3 -c "import base64, os; data = base64.b64decode(os.environ['KEYSTORE_BASE64'].strip()); open(os.path.join(os.environ['KEYSTORE_DIR'], 'release.jks'), 'wb').write(data)"
-            chmod 600 "$KEYSTORE_DIR/release.jks"
-
-            echo "Verifying keystore credentials..."
-            if ! keytool -list -keystore "$KEYSTORE_DIR/release.jks" -storepass "$KEYSTORE_PASSWORD" > /dev/null 2>&1; then
-              echo "::error::Failed to read keystore: KEYSTORE_PASSWORD does not match the keystore password."
-              exit 1
-            fi
-
-            if ! keytool -list -keystore "$KEYSTORE_DIR/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null 2>&1; then
-              echo "::error::Alias '$KEY_ALIAS' not found in keystore. Check KEY_ALIAS secret."
-              exit 1
-            fi
-
-            CERT_SHA256=$(keytool -list -v -keystore "$KEYSTORE_DIR/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
-              | awk -F'SHA256: ' '/SHA256:/ {print $2; exit}' | tr -d '[:space:]')
-            if [ -n "$CERT_SHA256" ]; then
-              echo "signing_cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
-              echo "Signing certificate SHA-256: $CERT_SHA256"
-            else
-              echo "signing_cert_sha256=" >> "$GITHUB_OUTPUT"
-            fi
-
-            export KEYSTORE_FILE="$KEYSTORE_DIR/release.jks"
-            echo "is_signed=true" >> "$GITHUB_OUTPUT"
-            echo "Keystore verified successfully. Release binaries will be cryptographically signed."
-          else
-            echo "No signing secrets detected. Building unsigned release binaries."
-            echo "is_signed=false" >> "$GITHUB_OUTPUT"
-            echo "signing_cert_sha256=" >> "$GITHUB_OUTPUT"
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ] || [ -z "${KEY_ALIAS:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error::Missing required release signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD). Refusing to publish unsigned release binaries."
+            exit 1
           fi
+
+          echo "Signing secrets detected. Decoding release keystore in isolated step scope..."
+          chmod 700 "$KEYSTORE_DIR"
+          KEYSTORE_DIR="$KEYSTORE_DIR" python3 -c "import base64, os; data = base64.b64decode(os.environ['KEYSTORE_BASE64'].strip()); open(os.path.join(os.environ['KEYSTORE_DIR'], 'release.jks'), 'wb').write(data)"
+          chmod 600 "$KEYSTORE_DIR/release.jks"
+
+          echo "Verifying keystore credentials..."
+          if ! keytool -list -keystore "$KEYSTORE_DIR/release.jks" -storepass "$KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+            echo "::error::Failed to read keystore: KEYSTORE_PASSWORD does not match the keystore password."
+            exit 1
+          fi
+
+          if ! keytool -list -keystore "$KEYSTORE_DIR/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::Alias '$KEY_ALIAS' not found in keystore. Check KEY_ALIAS secret."
+            exit 1
+          fi
+
+          CERT_SHA256=$(keytool -list -v -keystore "$KEYSTORE_DIR/release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
+            | awk -F'SHA256: ' '/SHA256:/ {print $2; exit}' | tr -d '[:space:]')
+          if [ -z "$CERT_SHA256" ]; then
+            echo "::error::Failed to extract signing certificate SHA-256 fingerprint for alias '$KEY_ALIAS'."
+            exit 1
+          fi
+          echo "signing_cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
+          echo "Signing certificate SHA-256: $CERT_SHA256"
+
+          export KEYSTORE_FILE="$KEYSTORE_DIR/release.jks"
+          echo "is_signed=true" >> "$GITHUB_OUTPUT"
+          echo "Keystore verified successfully. Release binaries will be cryptographically signed."
 
           ./gradlew assembleGithubRelease assemblePlayRelease bundlePlayRelease assembleFdroidRelease
 
@@ -138,36 +150,28 @@ jobs:
         id: stage
         env:
           RELEASE_TAG: ${{ steps.tag_step.outputs.release_tag }}
-          IS_SIGNED: ${{ steps.build_sign.outputs.is_signed }}
           SIGNING_CERT_SHA256: ${{ steps.build_sign.outputs.signing_cert_sha256 }}
         run: |
           set -euo pipefail
           STAGE_DIR="release-artifacts"
           mkdir -p "$STAGE_DIR"
 
-          SUFFIX=""
-          if [ "$IS_SIGNED" != "true" ]; then
-            SUFFIX="-unsigned"
-          fi
-
           # GitHub Flavor (Direct storage / Sideload with opt-in Sentry crash reporting)
           GITHUB_SRC=$(ls app/build/outputs/apk/github/release/*.apk | head -n 1)
-          cp "$GITHUB_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-github${SUFFIX}.apk"
+          cp "$GITHUB_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-github.apk"
 
           # Play Flavor (Storage Access Framework compliant)
           PLAY_SRC=$(ls app/build/outputs/apk/play/release/*.apk | head -n 1)
-          cp "$PLAY_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-play${SUFFIX}.apk"
+          cp "$PLAY_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-play.apk"
 
           # Google Play App Bundle (AAB)
           AAB_SRC=$(ls app/build/outputs/bundle/playRelease/*.aab | head -n 1)
-          cp "$AAB_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-play${SUFFIX}.aab"
+          cp "$AAB_SRC" "$STAGE_DIR/BooxCover-${RELEASE_TAG}-play.aab"
 
-          if [ "$IS_SIGNED" = "true" ] && [ -n "${SIGNING_CERT_SHA256:-}" ]; then
-            {
-              echo "SHA-256: $SIGNING_CERT_SHA256"
-              echo "SHA-256 (no colons): $(echo "$SIGNING_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-            } > "$STAGE_DIR/signing-cert-sha256.txt"
-          fi
+          {
+            echo "SHA-256: $SIGNING_CERT_SHA256"
+            echo "SHA-256 (no colons): $(echo "$SIGNING_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          } > "$STAGE_DIR/signing-cert-sha256.txt"
 
           cd "$STAGE_DIR"
           sha256sum * > checksums-sha256.txt
@@ -229,16 +233,11 @@ jobs:
       - name: Prepare Release Notes Verification Footer
         id: release_notes
         env:
-          IS_SIGNED: ${{ needs.build.outputs.is_signed }}
           SIGNING_CERT_SHA256: ${{ needs.build.outputs.signing_cert_sha256 }}
         run: |
           {
             echo "### Verification"
-            if [ "$IS_SIGNED" = "true" ] && [ -n "${SIGNING_CERT_SHA256:-}" ]; then
-              echo "- **APK Signing Certificate SHA-256:** \`${SIGNING_CERT_SHA256}\` (also published in \`signing-cert-sha256.txt\`)"
-            else
-              echo "- **Signing Status:** Unsigned build"
-            fi
+            echo "- **APK Signing Certificate SHA-256:** \`${SIGNING_CERT_SHA256}\` (also published in \`signing-cert-sha256.txt\`)"
             echo "- **Checksums:** Verify \`checksums-sha256.txt\` with \`checksums-sha256.txt.sigstore.json\` (Cosign) and SLSA provenance with \`gh attestation verify\`."
           } > release-notes-header.md
 

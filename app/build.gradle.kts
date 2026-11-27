@@ -1,9 +1,29 @@
+import com.android.build.api.variant.BuildConfigField
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import java.io.File
 import java.util.Properties
+import javax.xml.parsers.DocumentBuilderFactory
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val debugSentryDsn = (
+    System.getenv("SENTRY_DSN_DEBUG")
+        ?: (project.findProperty("SENTRY_DSN_DEBUG") as? String)
+        ?: localProps.getProperty("SENTRY_DSN_DEBUG")
+        ?: ""
+).trim().replace("\"", "\\\"")
+val releaseSentryDsn = (
+    System.getenv("SENTRY_DSN")
+        ?: (project.findProperty("SENTRY_DSN") as? String)
+        ?: ""
+).trim().replace("\"", "\\\"")
 
 android {
     namespace = "com.booxcover.app"
@@ -18,18 +38,6 @@ android {
         versionCode = 10
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        val localProps = Properties().apply {
-            val f = rootProject.file("local.properties")
-            if (f.exists()) f.inputStream().use { load(it) }
-        }
-        val sentryDsn = (
-            System.getenv("SENTRY_DSN")
-                ?: (project.findProperty("SENTRY_DSN") as? String)
-                ?: localProps.getProperty("SENTRY_DSN")
-                ?: ""
-        ).trim().replace("\"", "\\\"")
-        buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
     }
 
     flavorDimensions += "distribution"
@@ -42,7 +50,6 @@ android {
         create("fdroid") {
             dimension = "distribution"
             buildConfigField("String", "FLAVOR_DISTRIBUTION", "\"fdroid\"")
-            buildConfigField("String", "SENTRY_DSN", "\"\"")
         }
         create("play") {
             dimension = "distribution"
@@ -149,6 +156,122 @@ android {
             "AndroidGradlePluginVersion",
             "NewerVersionAvailable"
         )
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val dsn = when {
+            variant.flavorName == "fdroid" -> ""
+            variant.buildType == "release" -> releaseSentryDsn
+            else -> debugSentryDsn
+        }
+        variant.buildConfigFields?.put(
+            "SENTRY_DSN",
+            BuildConfigField("String", "\"$dsn\"", "Flavor and build-type scoped Sentry DSN")
+        )
+    }
+}
+
+tasks.register("verifyShippedLicenses") {
+    group = "verification"
+    description = "Verifies all shipped release runtime dependencies across flavors carry GPL-3.0-compatible OSI licenses."
+
+    val gradleUserHome = gradle.gradleUserHomeDir
+    val releaseFlavorConfigs = listOf(
+        "github" to configurations.named("githubReleaseRuntimeClasspath"),
+        "play" to configurations.named("playReleaseRuntimeClasspath"),
+        "fdroid" to configurations.named("fdroidReleaseRuntimeClasspath")
+    )
+
+    doLast {
+        val approvedLicenseKeywords = listOf(
+            "apache",
+            "mit",
+            "bsd",
+            "isc",
+            "eclipse public license",
+            "epl-2.0",
+            "public domain",
+            "cc0",
+            "unicode",
+            "bouncy castle"
+        )
+        val vettedMetadataOnlyPrefixes = listOf(
+            "androidx.",
+            "org.jetbrains.kotlin",
+            "org.jetbrains.kotlinx",
+            "org.jetbrains:annotations",
+            "com.google.guava:listenablefuture",
+            "io.sentry:"
+        )
+        val xmlFactory = DocumentBuilderFactory.newInstance().apply {
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+        }
+
+        fun extractPomLicenses(group: String, module: String, version: String): List<String> {
+            val verDir = File(gradleUserHome, "caches/modules-2/files-2.1/$group/$module/$version")
+            if (!verDir.isDirectory) return emptyList()
+            val pomFile = verDir.walkTopDown().firstOrNull { it.isFile && it.name.endsWith(".pom") } ?: return emptyList()
+            return runCatching {
+                val doc = xmlFactory.newDocumentBuilder().parse(pomFile)
+                val licensesNodes = doc.getElementsByTagName("licenses")
+                val names = mutableListOf<String>()
+                if (licensesNodes.length > 0) {
+                    val licenseChildren = (licensesNodes.item(0) as? org.w3c.dom.Element)?.getElementsByTagName("license")
+                    if (licenseChildren != null) {
+                        for (i in 0 until licenseChildren.length) {
+                            val el = licenseChildren.item(i) as? org.w3c.dom.Element ?: continue
+                            val nameEl = el.getElementsByTagName("name").item(0)
+                            val name = nameEl?.textContent?.trim().orEmpty()
+                            if (name.isNotEmpty()) names.add(name)
+                        }
+                    }
+                }
+                names
+            }.getOrDefault(emptyList())
+        }
+
+        for ((flavor, configProvider) in releaseFlavorConfigs) {
+            val resolved = configProvider.get().incoming.resolutionResult.allComponents
+            val moduleIds = resolved.mapNotNull { it.id as? ModuleComponentIdentifier }.distinctBy { it.displayName }
+            if (moduleIds.isEmpty()) {
+                throw GradleException("No resolved runtime dependencies found for $flavor release classpath")
+            }
+
+            val violations = mutableListOf<String>()
+            for (id in moduleIds) {
+                if (flavor == "fdroid" && id.group.startsWith("io.sentry")) {
+                    violations.add("${id.displayName}: Sentry must NOT be shipped in fdroid flavor")
+                    continue
+                }
+                val licenses = extractPomLicenses(id.group, id.module, id.version)
+                if (licenses.isNotEmpty()) {
+                    val hasApproved = licenses.any { lic ->
+                        val lower = lic.lowercase()
+                        approvedLicenseKeywords.any { kw -> lower.contains(kw) }
+                    }
+                    if (!hasApproved) {
+                        violations.add("${id.displayName}: unapproved license(s) $licenses")
+                    }
+                } else {
+                    val coord = "${id.group}:${id.module}"
+                    val isVetted = vettedMetadataOnlyPrefixes.any { prefix ->
+                        id.group.startsWith(prefix) || coord.startsWith(prefix)
+                    }
+                    if (!isVetted) {
+                        violations.add("${id.displayName}: missing POM license metadata and not in vetted allowlist")
+                    }
+                }
+            }
+            if (violations.isNotEmpty()) {
+                throw GradleException(
+                    "Shipped license verification failed for '$flavor' release:\n" +
+                        violations.joinToString("\n") { " - $it" }
+                )
+            }
+            println("verifyShippedLicenses [$flavor]: verified ${moduleIds.size} runtime dependencies (0 violations).")
+        }
     }
 }
 

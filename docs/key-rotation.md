@@ -44,3 +44,17 @@ If you suspect the GitHub release keystore or GitHub Actions signing secrets wer
 4. **Publish disclosure & new fingerprint**
    - Publish a GitHub Security Advisory detailing affected versions/hashes.
    - Tag and ship a fresh release — the Release workflow will automatically publish the new `signing-cert-sha256.txt`, SLSA provenance (`gh attestation verify`), and Sigstore Cosign bundle.
+
+## 4. Rotating `SENTRY_DSN`
+If a Sentry project DSN is rotated or compromised:
+1. In **Sentry → Project Settings → Client Keys (DSN)**, generate a new DSN and disable/delete the old key.
+2. Update `SENTRY_DSN` under GitHub **Settings → Secrets and variables → Actions**.
+3. If `SENTRY_DSN_DEBUG` was used locally in `local.properties`, update or remove it separately (never reuse the production DSN for debug builds).
+4. Ship a new release tag so `github` and `play` builds pick up the new DSN.
+
+## 5. Rotation & Rollback Rehearsal Log
+Record periodic dry-run rehearsals of key rotation (test keystore / Play upload key reset flow) and release rollback (`docs/incident-response.md`):
+
+| Date | Drill Type | Scope / Environment | Outcome | Notes |
+|---|---|---|---|---|
+| _YYYY-MM-DD_ | _Key Rotation / Rollback_ | _Test Keystore / Pre-release Tag_ | _Pending initial rehearsal_ | |

@@ -8,10 +8,10 @@
 *.class
 
 # Generated files
-bin/
-gen/
-out/
-release/
+/bin/
+/gen/
+/out/
+/release/
 
 # Gradle files
 .gradle/
@@ -31,9 +31,20 @@ captures/
 .navigation/
 output.json
 
-# Keystore files
+# Keystore, environment, and certificate files
 *.jks
 *.keystore
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.crt
+*.pepk
+keystore.properties
+signing.properties
 
 # OS-specific files
 .DS_Store
@@ -44,6 +55,9 @@ booxcover_implementation_plan.md
 PHASE0_RESULTS.md
 docs/*
 !docs/key-rotation.md
+!docs/threat-model.md
+!docs/incident-response.md
+!docs/logo.svg
 
 # Local manual QA test book corpus
 BooxCoverTest/

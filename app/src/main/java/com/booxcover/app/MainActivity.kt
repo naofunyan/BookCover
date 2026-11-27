@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
                         BooxOptimizationLauncher.openAllFilesAccessSettings(this)
                     },
                     onOpenLegacyUi = {
-                        startActivity(Intent(this, LegacyUiActivity::class.java))
+                        DebugDiagnosticsLauncher.launch(this)
                     },
                     onRegisterSideButtonHandler = { handler ->
                         sideButtonHandler = handler

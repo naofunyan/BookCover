@@ -50,8 +50,8 @@
 
     <!-- Cover Screen -->
     <string name="cover_cta_saving">ĐANG LƯU MÀN HÌNH CHỜ…</string>
-    <string name="cover_cta_applied">ĐÃ ÁP DỤNG CHO MÀN HÌNH CHỜ</string>
-    <string name="cover_cta_save_apply">LƯU &amp; ÁP DỤNG CHO MÀN HÌNH CHỜ</string>
+    <string name="cover_cta_applied">ĐÃ ÁP DỤNG MÀN HÌNH CHỜ</string>
+    <string name="cover_cta_save_apply">LƯU &amp; ÁP DỤNG MÀN HÌNH CHỜ</string>
     <string name="cover_footer_paused">TẠM DỪNG - ỨNG DỤNG ĐANG TẮT</string>
     <string name="cover_footer_last_sync_never">CHƯA ĐỒNG BỘ LẦN NÀO</string>
     <string name="cover_footer_today">HÔM NAY, %1$s</string>
@@ -64,18 +64,18 @@
     <string name="ticker_msg_setup">Cần quyền truy cập bộ nhớ</string>
     <string name="ticker_badge_reading">ĐANG ĐỌC</string>
     <string name="ticker_badge_waiting">ĐANG CHỜ</string>
-    <string name="ticker_msg_waiting">Mở một cuốn sách hay tài liệu trong NeoReader</string>
+    <string name="ticker_msg_waiting">Mở sách hay tài liệu trong NeoReader</string>
     <string name="ticker_badge_syncing">ĐANG ĐỒNG BỘ</string>
     <string name="ticker_msg_syncing">Đang kiểm tra thư viện NeoReader…</string>
     <string name="banner_perm_title">CẦN QUYỀN TRUY CẬP BỘ NHỚ</string>
-    <string name="banner_perm_play_body">Chọn thư mục Books, Documents, WifiTransfer hoặc thư mục con như Download/Books (Android không cho chọn bộ nhớ gốc, thư mục Download gốc hay thư mục Android).</string>
+    <string name="banner_perm_play_body">Chọn thư mục Sách, Tài liệu, WifiTransfer hoặc thư mục con như Tải xuống/Sách (Android không cho chọn bộ nhớ gốc, thư mục Tải xuống gốc hay thư mục Android).</string>
     <string name="banner_perm_play_cta">CHỌN THƯ MỤC</string>
     <string name="banner_perm_direct_cta">CHO PHÉP TRUY CẬP MỌI TỆP</string>
     <string name="banner_app_off_title">BOOXCOVER ĐANG TẮT</string>
     <string name="banner_app_off_body">Tự động đồng bộ, lối tắt Trung tâm điều khiển, NaviBall và cập nhật thủ công sẽ tạm dừng khi BooxCover đang tắt.</string>
     <string name="banner_app_off_cta">BẬT LẠI</string>
     <string name="banner_conflict_title">PHÁT HIỆN TỆP COVER.PNG CŨ</string>
-    <string name="banner_conflict_body">Thư mục Pictures/ đang có sẵn tệp cover.png từ lần cài trước (như bản GitHub). Hãy chọn \'cover.png\' bên dưới để BooxCover thay thế tệp này.</string>
+    <string name="banner_conflict_body">Thư mục Hình ảnh/ đang có sẵn tệp cover.png từ lần cài trước. Hãy chọn \'cover.png\' bên dưới để BooxCover thay thế tệp này.</string>
     <string name="banner_conflict_cta">CHỌN &amp; THAY THẾ COVER.PNG -></string>
     <string name="banner_conflict_retrying">ĐANG THỬ LẠI…</string>
     <string name="banner_conflict_retry_now">THỬ ĐỒNG BỘ LẠI</string>
@@ -84,7 +84,7 @@
     <string name="banner_notice_refresh">KIỂM TRA LẠI</string>
 
     <!-- Cover Framing Card -->
-    <string name="framing_title_fallback">BỐ CỤC ẢNH THAY THẾ</string>
+    <string name="framing_title_fallback">BỐ CỤC BÌA THAY THẾ</string>
     <string name="framing_title_cover">BỐ CỤC BÌA SÁCH</string>
     <string name="framing_scale_label">TỶ LỆ HIỂN THỊ</string>
     <string name="framing_scale_fit">HIỆN TRỌN BÌA</string>
@@ -99,7 +99,7 @@
     <string name="framing_fallback_typographic">BÌA CHỮ</string>
     <string name="framing_fallback_custom">ẢNH TÙY CHỈNH</string>
     <string name="framing_custom_thumbnail_desc">Xem trước ảnh tùy chỉnh</string>
-    <string name="framing_custom_active_title">ĐÃ ĐẶT LÀM ẢNH THAY THẾ</string>
+    <string name="framing_custom_active_title">ĐÃ ĐẶT ẢNH THAY THẾ</string>
     <string name="framing_custom_meta">%1$s - %2$d KB</string>
     <string name="framing_custom_empty">Chưa chọn ảnh nào. Tạm thời dùng bìa chữ.</string>
     <string name="framing_custom_pick">CHỌN ẢNH</string>
@@ -136,7 +136,7 @@
 
     <!-- Reading Progress -->
     <string name="progress_card_title">TIẾN ĐỘ ĐỌC</string>
-    <string name="progress_sample_notice">CHƯA LƯU TIẾN ĐỘ - ĐANG HIỆN MẪU 64%</string>
+    <string name="progress_sample_notice">CHƯA CÓ TIẾN ĐỘ - ĐANG HIỆN VÍ DỤ 64%</string>
     <string name="progress_style_label">KIỂU HIỂN THỊ</string>
     <string name="progress_index_of_total">%1$d / %2$d</string>
     <string name="progress_value_format_label">ĐỊNH DẠNG</string>
@@ -173,16 +173,16 @@
     <string name="onboarding_step3_tab">3 - ĐỒNG BỘ</string>
     <string name="onboarding_step1_github_eyebrow">BƯỚC 1 - CẤP QUYỀN TRUY CẬP</string>
     <string name="onboarding_step1_github_title">ĐỌC BÌA SÁCH TỪ THƯ VIỆN</string>
-    <string name="onboarding_step1_github_body">Cho phép truy cập mọi tệp để BooxCover đọc sách đang mở trong NeoReader và lưu %1$s.</string>
+    <string name="onboarding_step1_github_body">Cho phép truy cập mọi tệp để BooxCover đọc sách đang mở\ntrong NeoReader và lưu %1$s.</string>
     <string name="onboarding_step1_play_eyebrow">BƯỚC 1 - THƯ MỤC SÁCH</string>
     <string name="onboarding_step1_play_title">CHỌN THƯ MỤC CHỨA SÁCH VÀ TÀI LIỆU</string>
     <string name="onboarding_step1_play_body">Để bảo vệ quyền riêng tư, Android yêu cầu bạn chọn các thư mục chứa sách và tài liệu của bạn. Ảnh bìa sẽ tự động được lưu vào %1$s.</string>
     <string name="onboarding_step1_play_allowed_title">THƯ MỤC HỢP LỆ</string>
     <string name="onboarding_step1_play_allowed_badge">ĐƯỢC PHÉP</string>
-    <string name="onboarding_step1_play_allowed_list">Bạn có thể chọn bất kỳ thư mục nào trong bộ nhớ trong hoặc thẻ nhớ, như Books/, Documents/, Calibre/, WifiTransfer/ hay Download/Books/.</string>
+    <string name="onboarding_step1_play_allowed_list">Bạn có thể chọn bất kỳ thư mục nào trong bộ nhớ trong hoặc thẻ nhớ, như Sách/, Tài liệu/, Calibre/, WifiTransfer/ hay Tải xuống/Sách/.</string>
     <string name="onboarding_step1_play_download_title">BỊ ANDROID HẠN CHẾ</string>
     <string name="onboarding_step1_play_download_badge">BỊ CHẶN</string>
-    <string name="onboarding_step1_play_download_body">Bạn không thể chọn thư mục gốc của máy, thư mục Download hay Android. Nếu sách đang nằm ngay trong đó, hãy chuyển vào một thư mục con trước.</string>
+    <string name="onboarding_step1_play_download_body">Bạn không thể chọn thư mục gốc của máy, thư mục Tải xuống hay Android. Nếu sách hoặc tài liệu đang nằm trong các vị trí này, hãy chuyển vào một thư mục con trước.</string>
     <string name="onboarding_granted_folders_header">THƯ MỤC ĐÃ CHỌN (%1$d)</string>
     <string name="onboarding_read_only_tag">CHỈ ĐỌC</string>
     <string name="onboarding_select_book_folder_cta">CHỌN THƯ MỤC</string>
@@ -192,13 +192,13 @@
     <string name="onboarding_creating_subtitle">Đang lưu %1$s</string>
     <string name="onboarding_create_error_title">KHÔNG THỂ TẠO COVER.PNG</string>
     <string name="onboarding_retry_create_cta">THỬ TẠO LẠI COVER.PNG</string>
-    <string name="onboarding_conflict_error_body">Thư mục Pictures/ đang có sẵn tệp cover.png từ lần cài trước (như bản GitHub). Nhấn nút bên dưới rồi chọn cover.png để BooxCover thay thế.</string>
+    <string name="onboarding_conflict_error_body">Thư mục Hình ảnh/ đang có sẵn tệp cover.png từ lần cài trước. Nhấn nút bên dưới rồi chọn cover.png để BooxCover thay thế.</string>
     <string name="onboarding_need_step1_notice">Hãy cấp quyền truy cập bộ nhớ ở Bước 1 trước để BooxCover tạo tệp cover.png.</string>
     <string name="onboarding_go_step1_cta">ĐẾN BƯỚC 1</string>
     <string name="onboarding_step2_eyebrow">BƯỚC 2 - LIÊN KẾT BOOX</string>
     <string name="onboarding_step2_title">ĐẶT BÌA LÀM MÀN HÌNH KHÓA</string>
     <string name="onboarding_step2_rule1">Đợi cover.png bên dưới hiện Sẵn sàng, rồi nhấn Mở Hình nền Boox.</string>
-    <string name="onboarding_step2_rule2">Trong mục Cục bộ (Local), chọn ảnh cover giống ảnh xem trước bên dưới.</string>
+    <string name="onboarding_step2_rule2">Trong mục Cục bộ (Local), chọn ảnh cover như hướng dẫn ở trên.</string>
     <string name="onboarding_step2_rule3">Tại màn hình xem trước, nhấn Áp dụng (Apply) ở góc dưới bên phải.</string>
     <string name="onboarding_open_boox_wallpaper_cta">MỞ HÌNH NỀN BOOX</string>
     <string name="onboarding_open_boox_again_cta">MỞ LẠI HÌNH NỀN BOOX</string>
@@ -219,18 +219,18 @@
     <string name="onboarding_battery_body">Đặt mức dùng pin thành Không hạn chế để Android không tắt ngầm BooxCover khi đang theo dõi NeoReader.</string>
     <string name="onboarding_battery_cta">CHO PHÉP</string>
     <string name="onboarding_boox_freeze_done_badge">ĐÃ LOẠI TRỪ</string>
-    <string name="onboarding_boox_freeze_body">Trong Quản lý ứng dụng (App Management), chọn Đóng băng (App Freeze) và bỏ chọn BooxCover để máy không chặn đồng bộ nền.</string>
-    <string name="onboarding_boox_freeze_note">Lưu ý: BOOX có thể tự đóng ứng dụng một lần ngay khi bạn tắt Đóng băng. Chỉ cần mở lại BooxCover để thiết lập tiếp.</string>
+    <string name="onboarding_boox_freeze_body">Trong Quản lý Ứng dụng (App Management), chọn Đóng băng Ứng dụng (App Freeze) và bỏ chọn BooxCover để máy không chặn đồng bộ nền.</string>
+    <string name="onboarding_boox_freeze_note">Lưu ý: BOOX có thể tự đóng BooxCover ngay khi bạn tắt Đóng băng Ứng dụng. Chỉ cần mở lại BooxCover để thiết lập tiếp.</string>
     <string name="onboarding_boox_freeze_confirm_cta">ĐÃ LOẠI TRỪ BOOXCOVER</string>
     <string name="onboarding_boox_freeze_open_again_cta">MỞ LẠI</string>
     <string name="onboarding_naviball_body">Thêm BooxCover vào NaviBall để làm mới bìa chỉ với 1 chạm mà không cần rời khỏi NeoReader.</string>
     <string name="onboarding_open_naviball_cta">MỞ NAVIBALL</string>
     <string name="onboarding_auto_sync_body">Tự động cập nhật bìa sách mỗi khi bạn mở sách trong NeoReader.</string>
     <string name="onboarding_quick_tile_badge">TÙY CHỌN</string>
-    <string name="onboarding_quick_tile_body">Thêm nút Đồng bộ bìa vào Trung tâm điều khiển để làm mới nhanh bằng 1 chạm.</string>
+    <string name="onboarding_quick_tile_body">Thêm nút Đồng bộ bìa vào Trung tâm điều khiển để làm mới bìa bằng 1 chạm.</string>
     <string name="onboarding_add_tile_cta">THÊM LỐI TẮT ĐỒNG BỘ</string>
     <string name="onboarding_zoom_style_title">MÀN HÌNH KHÓA XOAY NGANG</string>
-    <string name="onboarding_zoom_style_body">Mở ứng dụng Màn hình chờ từ danh sách Ứng dụng BOOX → Kiểu thu phóng (Zoom Style) → Khoảng trắng căn giữa (Centred blank space) để bìa đầy màn hình 1:1 khi để dọc và không bị cắt khi khóa ngang.</string>
+    <string name="onboarding_zoom_style_body">Màn hình chờ của BOOX tự xoay theo hướng màn hình. Mở ứng dụng Màn hình chờ trong mục Ứng dụng và chọn Thu phóng hình ảnh là "Giãn chiều dọc" để ảnh bìa vừa khít màn hình khi để dọc và không bị cắt khi xoay ngang.</string>
     <string name="onboarding_back_cta">QUAY LẠI</string>
     <string name="onboarding_finish_cta">HOÀN TẤT THIẾT LẬP</string>
 
@@ -247,32 +247,32 @@
     <string name="settings_boox_freeze_title">ĐÓNG BĂNG ỨNG DỤNG BOOX</string>
     <string name="settings_boox_freeze_desc">Bỏ chọn BooxCover trong Đóng băng ứng dụng (App Freeze) để BOOX không tạm dừng ứng dụng khi chạy nền.</string>
     <string name="settings_boox_freeze_note_prefix">Lưu ý:</string>
-    <string name="settings_boox_freeze_note_body">BOOX có thể tự đóng ứng dụng một lần ngay khi bạn tắt Đóng băng. Chỉ cần mở lại BooxCover để tiếp tục.</string>
+    <string name="settings_boox_freeze_note_body">BOOX có thể tự đóng BooxCover một lần ngay khi bạn tắt Đóng băng. Chỉ cần mở lại ứng dụng để tiếp tục.</string>
     <string name="settings_cat_integration">LIÊN KẾT &amp; LỐI TẮT</string>
     <string name="settings_standby_image_title">MÀN HÌNH CHỜ</string>
-    <string name="settings_standby_image_desc">Chọn lại Pictures/cover.png nếu màn hình chờ bị đặt lại hoặc ngừng cập nhật.</string>
+    <string name="settings_standby_image_desc">Chọn lại Hình ảnh/cover.png nếu màn hình chờ bị đặt lại hoặc ngừng cập nhật.</string>
     <string name="settings_naviball_title">ĐỒNG BỘ 1 CHẠM QUA NAVIBALL</string>
     <string name="settings_naviball_desc">Đồng bộ ngầm bìa sách ngay khi chạm từ NaviBall.</string>
     <string name="settings_naviball_guide">Mở cài đặt NaviBall, chọn %1$s rồi gán \"BooxCover\".</string>
-    <string name="settings_naviball_open_app">Mở ứng dụng (Open App)</string>
+    <string name="settings_naviball_open_app">Mở ứng dụng</string>
     <string name="settings_naviball_btn">NAVIBALL</string>
     <string name="settings_tile_title">LỐI TẮT TRUNG TÂM ĐIỀU KHIỂN</string>
-    <string name="settings_tile_desc">Thêm lối tắt Đồng bộ bìa vào Trung tâm điều khiển để đồng bộ nhanh bằng 1 chạm.</string>
+    <string name="settings_tile_desc">Thêm lối tắt Đồng bộ bìa vào Trung tâm điều khiển để đồng bộ bìa bằng 1 chạm.</string>
     <string name="settings_tile_btn_added">ĐÃ THÊM LỐI TẮT</string>
     <string name="settings_tile_btn_add">THÊM LỐI TẮT</string>
     <string name="settings_side_buttons_title">PHÍM BÊN HÔNG</string>
     <string name="settings_side_buttons_short_volume">ÂM LƯỢNG</string>
     <string name="settings_side_buttons_short_scroll">CUỘN TRANG</string>
-    <string name="settings_side_buttons_short_tabs">ĐỔI TAB</string>
+    <string name="settings_side_buttons_short_tabs">CHUYỂN MỤC</string>
     <string name="settings_side_buttons_short_rotate">XOAY BÌA</string>
     <string name="settings_side_buttons_opt_volume">ÂM LƯỢNG HỆ THỐNG</string>
     <string name="settings_side_buttons_opt_scroll">CUỘN TRANG</string>
-    <string name="settings_side_buttons_opt_tabs">CHUYỂN TAB</string>
+    <string name="settings_side_buttons_opt_tabs">CHUYỂN MỤC</string>
     <string name="settings_side_buttons_opt_rotate">XOAY BÌA SÁCH</string>
     <string name="settings_side_buttons_desc_volume">Giữ nguyên chức năng tăng giảm âm lượng mặc định của Android khi mở BooxCover.</string>
-    <string name="settings_side_buttons_desc_scroll">Chuyển lên và xuống trang gọn gàng, tránh bóng mờ khi vuốt.</string>
+    <string name="settings_side_buttons_desc_scroll">Chuyển trang lên xuống gọn gàng.</string>
     <string name="settings_side_buttons_desc_tabs">Phím trên mở mục Bìa sách, phím dưới mở mục Cài đặt.</string>
-    <string name="settings_side_buttons_desc_rotate">Phím trên xoay trái (-90°), phím dưới xoay phải (+90°) ở màn hình Bìa &amp; Toàn màn hình.</string>
+    <string name="settings_side_buttons_desc_rotate">Phím trên xoay trái (-90°), phím dưới xoay phải (+90°) ở màn hình Xem trước bìa và Xem trước toàn màn hình.</string>
     <string name="settings_saf_folders_title">THƯ MỤC SÁCH</string>
     <string name="settings_saf_folders_desc">Chọn các thư mục chứa sách hoặc tài liệu của bạn.</string>
     <string name="settings_saf_btn_add_first">THÊM THƯ MỤC</string>
@@ -312,7 +312,7 @@
     <string name="settings_crash_reporting_desc_on">Gửi nhật ký sự cố ẩn danh để nhà phát triển khắc phục lỗi. Không thu thập bất kỳ thông tin cá nhân nào.</string>
     <string name="settings_crash_reporting_desc_off">Đã tắt. Không gửi dữ liệu lỗi ra ngoài.</string>
     <string name="settings_doc_setup_guide">HƯỚNG DẪN THIẾT LẬP</string>
-    <string name="settings_doc_faq">HỎI ĐÁP &amp; KHẮC PHỤC LỖI</string>
+    <string name="settings_doc_faq">VẤN ĐỀ THƯỜNG GẶP</string>
     <string name="settings_doc_licenses">GIẤY PHÉP MÃ NGUỒN MỞ</string>
     <string name="settings_doc_privacy">CHÍNH SÁCH QUYỀN RIÊNG TƯ</string>
     <string name="settings_doc_feedback">BÁO LỖI &amp; GÓP Ý</string>
@@ -359,9 +359,9 @@
     <string name="privacy_q10">10. DỊCH VỤ &amp; SDK CỦA BÊN THỨ BA</string>
     <string name="privacy_a10">Tùy bản phân phối và lựa chọn của bạn, BooxCover tích hợp hoặc liên kết tới:\n\n• Báo cáo sự cố (chỉ bản Google Play &amp; GitHub): Sentry Android SDK (io.sentry:sentry-android), do Functional Software, Inc. (hoạt động dưới tên Sentry) vận hành; mặc định tắt (tự chọn bật); điều chỉnh bất cứ lúc nào tại Cài đặt → Chia sẻ nhật ký sự cố; Chính sách Quyền riêng tư của Sentry (sentry.io/privacy).\n• Kiểm tra &amp; tải bản cập nhật (chỉ bản GitHub): GitHub Releases REST API và nơi lưu trữ tệp bản phát hành, do GitHub, Inc. vận hành; chỉ kết nối khi ứng dụng ở nền trước (tối đa mỗi 24 giờ), khi bạn kiểm tra thủ công hoặc khi nhấn Tải &amp; Cài đặt; Tuyên bố Quyền riêng tư của GitHub (docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).\n• Biểu mẫu hỗ trợ &amp; phản hồi (tùy chọn — trình duyệt ngoài, mọi phiên bản): Google Forms, do Google LLC vận hành; chỉ mở trong trình duyệt bên ngoài khi bạn chủ động gửi hỗ trợ hoặc phản hồi; Chính sách Quyền riêng tư của Google (policies.google.com/privacy).\n• Không tích hợp dịch vụ bên thứ ba (bản F-Droid): Không có Sentry SDK và tự nó không kết nối mạng ra ngoài. Các liên kết hỗ trợ tùy chọn chỉ mở trong trình duyệt hoặc ứng dụng email riêng khi bạn nhấn vào.\n\nBooxCover không sử dụng mạng quảng cáo, SDK phân tích, dịch vụ thông báo đẩy hay thư viện theo dõi chéo ứng dụng.</string>
     <string name="privacy_q11">11. THAY ĐỔI ĐỐI VỚI CHÍNH SÁCH NÀY</string>
-    <string name="privacy_a11">Chúng tôi có thể cập nhật Chính sách Quyền riêng tư này để phản ánh thay đổi của BooxCover, dịch vụ bên thứ ba hoặc quy định pháp luật. Khi đó:\n\n• Bản cập nhật được đăng trên kho mã nguồn chính thức\n• Màn hình Chính sách Quyền riêng tư trong ứng dụng được cập nhật kèm Ngày có hiệu lực mới\n• Thay đổi quan trọng được nêu nổi bật trong ghi chú phát hành\n• Điều khoản mới có hiệu lực từ Ngày có hiệu lực đã sửa đổi</string>
+    <string name="privacy_a11">Chúng tôi có thể cập nhật Chính sách Quyền riêng tư này để phản ánh thay đổi của BooxCover, dịch vụ bên thứ ba hoặc quy định pháp luật. Khi đó:\n\n- Bản cập nhật được đăng trên kho mã nguồn chính thức\n- Màn hình Chính sách Quyền riêng tư trong ứng dụng được cập nhật kèm Ngày có hiệu lực mới\n- Thay đổi quan trọng được nêu nổi bật trong ghi chú phát hành\n- Điều khoản mới có hiệu lực từ Ngày có hiệu lực đã sửa đổi</string>
     <string name="privacy_q12">12. LIÊN HỆ</string>
-    <string name="privacy_a12">Nếu bạn có câu hỏi về Chính sách Quyền riêng tư này, cách chúng tôi bảo vệ quyền riêng tư, hoặc muốn gửi yêu cầu về quyền riêng tư hay xóa dữ liệu, hãy liên hệ:\n\n• Nhà phát triển: naofunyan\n• Email (Quyền riêng tư &amp; Hỗ trợ): naofunyan@gmail.com\n• Biểu mẫu hỗ trợ &amp; phản hồi: Có sẵn trong ứng dụng tại Cài đặt → Báo lỗi &amp; Góp ý\n• Trang web / Kho mã nguồn: github.com/naofunyan/BooxCover\n• Theo dõi lỗi (chỉ dành cho báo lỗi): github.com/naofunyan/BooxCover/issues (GitHub Issue hiển thị công khai — vui lòng gửi câu hỏi về quyền riêng tư hoặc yêu cầu xóa dữ liệu qua email.)\n\nBooxCover là ứng dụng độc lập, không chính thức và không liên kết hay được xác nhận bởi Onyx International Inc. ONYX, BOOX, ONYX BOOX và NeoReader là thương hiệu thuộc sở hữu của Onyx International Inc.</string>
+    <string name="privacy_a12">Nếu bạn có câu hỏi về Chính sách Quyền riêng tư này, cách chúng tôi bảo vệ quyền riêng tư, hoặc muốn gửi yêu cầu về quyền riêng tư hay xóa dữ liệu, hãy liên hệ:\n\n- Nhà phát triển: naofunyan\n- Email (Quyền riêng tư &amp; Hỗ trợ): naofunyan@gmail.com\n- Biểu mẫu hỗ trợ &amp; phản hồi: Có sẵn trong ứng dụng tại Cài đặt → Báo lỗi &amp; Góp ý\n- Trang web / Kho mã nguồn: https://github.com/naofunyan/BooxCover\n- Theo dõi lỗi (chỉ dành cho báo lỗi): https://github.com/naofunyan/BooxCover/issues (GitHub Issue hiển thị công khai - vui lòng gửi câu hỏi về quyền riêng tư hoặc yêu cầu xóa dữ liệu qua email.)\n\nỨng dụng này được cung cấp “NGUYÊN TRẠNG” (AS IS) và bạn tự chịu rủi ro khi sử dụng. Các nhà phát triển và người đóng góp không chịu trách nhiệm đối với bất kỳ khiếu nại, thiệt hại hay trách nhiệm pháp lý nào - bao gồm mọi hậu quả pháp lý - phát sinh từ hoặc liên quan đến phần mềm hoặc việc sử dụng phần mềm. Mọi trách nhiệm về kết quả hoàn toàn thuộc về người dùng.\n\nBooxCover là ứng dụng độc lập, không chính thức và không liên kết hay được xác nhận bởi Onyx International Inc. ONYX, BOOX, ONYX BOOX và NeoReader là thương hiệu thuộc sở hữu của Onyx International Inc.</string>
 
     <!-- FAQ & Feedback -->
     <string name="faq_modal_subtitle">CÂU HỎI THƯỜNG GẶP</string>
@@ -372,7 +372,7 @@
     <string name="faq_q3">NẾU SÁCH KHÔNG CÓ ẢNH BÌA THÌ SAO?</string>
     <string name="faq_a3">BooxCover sẽ tự tạo bìa chữ tối giản, hoặc hiển thị ảnh thay thế tùy chỉnh của bạn.</string>
     <string name="faq_q4">VÌ SAO ẢNH BÌA BỊ CẮT KHI KHÓA MÁY Ở CHẾ ĐỘ NGANG?</string>
-    <string name="faq_a4">Màn hình chờ BOOX tự xoay theo hướng màn hình. Hãy mở ứng dụng Màn hình chờ (Screensaver) trong mục Ứng dụng, chọn Zoom Style là "Centred blank space" để bìa sách hiển thị vừa khít khi xoay dọc và không bị cắt khi xoay ngang.</string>
+    <string name="faq_a4">Màn hình chờ của BOOX tự xoay theo hướng màn hình. Mở ứng dụng Màn hình chờ trong mục Ứng dụng và chọn Thu phóng hình ảnh là "Giãn chiều dọc" để ảnh bìa vừa khít màn hình khi để dọc và không bị cắt khi xoay ngang.</string>
     <string name="feedback_google_form">GOOGLE FORM</string>
     <string name="feedback_device_info_header">THÔNG TIN THIẾT BỊ CHO GOOGLE FORM</string>
     <string name="feedback_toast_copied_for_form">Đã sao chép thông tin thiết bị - hãy dán vào biểu mẫu</string>
@@ -509,7 +509,7 @@
     <string name="update_badge_a11y">Có bản cập nhật ứng dụng mới</string>
     <string name="update_modal_title">CÓ BẢN CẬP NHẬT MỚI</string>
     <string name="update_modal_subtitle">%1$s → %2$s</string>
-    <string name="update_modal_subtitle_with_size">%1$s → %2$s · %3$s</string>
+    <string name="update_modal_subtitle_with_size">%1$s → %2$s - %3$s</string>
     <string name="update_modal_whats_new_header">CÓ GÌ MỚI</string>
     <string name="update_modal_no_notes">Phiên bản này không kèm ghi chú phát hành.</string>
     <string name="update_modal_btn_download_install">TẢI &amp; CÀI ĐẶT</string>
@@ -538,60 +538,4 @@
     <string name="update_install_error_downgrade" tools:ignore="UnusedResources">Phiên bản APK tải về cũ hơn bản đang cài trên máy.</string>
     <string name="update_install_error_signature_mismatch" tools:ignore="UnusedResources">Chứng chỉ ký của tệp APK không khớp với bản BooxCover đang cài. Hãy mở GitHub để kiểm tra trước khi cài đặt.</string>
     <string name="update_install_error_generic" tools:ignore="UnusedResources">Không thể hoàn tất cập nhật trong ứng dụng.</string>
-
-    <!-- Legacy & Diagnostics UI -->
-    <string name="legacy_header_title">BooxCover - Giao diện cũ &amp; Dev</string>
-    <string name="legacy_header_subtitle">Bộ công cụ chẩn đoán &amp; kiểm thử Phase 0</string>
-    <string name="legacy_card1_title">1. Quyền truy cập bộ nhớ</string>
-    <string name="legacy_btn_select_saf">Chọn thư mục sách (SAF)</string>
-    <string name="legacy_btn_grant_all_files">Cho phép truy cập mọi tệp</string>
-    <string name="legacy_saf_active_note">Quyền SAF đang hoạt động. Có thể đọc bìa trong các thư mục đã cấp quyền.</string>
-    <string name="legacy_direct_active_note">Truy cập bộ nhớ trực tiếp đang hoạt động. Có thể đọc thẳng sách chép ngoài và thẻ microSD.</string>
-    <string name="legacy_toast_saf_failed">Không thể lưu quyền SAF: %1$s</string>
-    <string name="legacy_card2_title">2. Thông số phần cứng &amp; màn hình</string>
-    <string name="legacy_card3_title">3. Sách đang mở trong NeoReader</string>
-    <string name="legacy_querying_neoreader">Đang truy vấn NeoReader ContentProvider…</string>
-    <string name="legacy_unknown">Không xác định</string>
-    <string name="legacy_unavailable">Không khả dụng</string>
-    <string name="legacy_probing_file">Đang kiểm tra quyền đọc tệp…</string>
-    <string name="legacy_probe_title">Kiểm tra đọc tệp (%1$s):</string>
-    <string name="legacy_btn_refreshing">Đang làm mới…</string>
-    <string name="legacy_btn_refresh_book">Làm mới sách</string>
-    <string name="legacy_card4_title">4. Bộ kiểm thử Phase 0</string>
-    <string name="legacy_card4_desc">Truy vấn SQL cấp thấp vào ContentProvider, kiểm tra bộ nhớ đệm màn hình chờ BOOX và xuất báo cáo phần cứng.</string>
-    <string name="legacy_test1_title">Bài kiểm tra 1 - Truy vấn SQL Onyx ContentProvider</string>
-    <string name="legacy_test1_initial">Nhấn \'Chạy kiểm tra 1\' để dò tìm Onyx ContentProvider.</string>
-    <string name="legacy_test1_btn">Chạy kiểm tra 1: Dò ContentProvider</string>
-    <string name="legacy_test2_title">Bài kiểm tra 2 - Bộ nhớ đệm màn hình chờ</string>
-    <string name="legacy_test2_initial">Trạng thái: Sẵn sàng. Nhấn \'Ghi ảnh A\' để tạo ảnh bìa thử nghiệm ban đầu.</string>
-    <string name="legacy_test2_not_tested">Chưa kiểm tra</string>
-    <string name="legacy_test2_btn_a">Ghi ảnh A (ĐEN)</string>
-    <string name="legacy_test2_btn_b">Ghi ảnh B (TRẮNG)</string>
-    <string name="legacy_test2_btn_pass">ĐẠT: Hiện ảnh B</string>
-    <string name="legacy_test2_btn_fail">LỖI: Vẫn hiện ảnh A</string>
-    <string name="legacy_test2_obs_pass">ĐẠT - Màn hình chờ đã cập nhật sang ảnh B (Trắng)</string>
-    <string name="legacy_test2_obs_fail">LỖI - Màn hình chờ vẫn hiển thị ảnh A cũ từ bộ nhớ đệm (Đen)</string>
-    <string name="legacy_test2_recorded">Đã ghi nhận: %1$s</string>
-    <string name="legacy_btn_copy_phase0">Sao chép báo cáo Phase 0</string>
-    <string name="legacy_toast_copied_phase0">Đã sao chép báo cáo Phase 0 vào bộ nhớ tạm</string>
-    <string name="legacy_card5_title">5. Theo dõi tài nguyên &amp; pin</string>
-    <string name="legacy_card5_desc">Theo dõi bộ nhớ, CPU, dung lượng và hoạt động đồng bộ từ lúc rút sạc đến lần sạc tiếp theo (1 chu kỳ = 1 báo cáo).</string>
-    <string name="legacy_btn_monitoring_on">THEO DÕI: ĐANG BẬT (NHẤN ĐỂ TẮT)</string>
-    <string name="legacy_btn_monitoring_off">THEO DÕI: ĐANG TẮT (NHẤN ĐỂ BẬT)</string>
-    <string name="legacy_monitor_off_hint">Trình theo dõi pin &amp; tài nguyên đang TẮT (không tốn PSS/CPU/đĩa chạy nền). Nhấn THEO DÕI ở trên để bật.</string>
-    <string name="legacy_monitor_loading">Đang tải thông số trực tiếp…</string>
-    <string name="legacy_live_snapshot_title">Thông số hệ thống &amp; tiến trình hiện tại</string>
-    <string name="legacy_current_session_title">Phiên dùng pin hiện tại</string>
-    <string name="legacy_current_session_plugged">Thiết bị đang cắm sạc.\nHãy rút sạc để bắt đầu theo dõi một chu kỳ mới.</string>
-    <string name="legacy_completed_reports_title">Báo cáo chu kỳ đã hoàn tất (đã lưu %1$d)</string>
-    <string name="legacy_completed_reports_empty">Chưa có báo cáo chu kỳ nào hoàn tất.\nKhi bạn cắm sạc lại, phiên hiện tại sẽ tự động lưu tại đây.</string>
-    <string name="legacy_btn_newer">&lt; Mới hơn</string>
-    <string name="legacy_btn_report_index">Báo cáo %1$d/%2$d</string>
-    <string name="legacy_btn_older">Cũ hơn &gt;</string>
-    <string name="legacy_btn_refresh_monitor">Làm mới thông số</string>
-    <string name="legacy_btn_app_battery_info">Thông tin pin ứng dụng</string>
-    <string name="legacy_btn_copy_full_report">Sao chép toàn bộ báo cáo</string>
-    <string name="legacy_toast_copied_battery_report">Đã sao chép báo cáo tài nguyên &amp; chu kỳ</string>
-    <string name="legacy_btn_reset_history">Xóa lịch sử</string>
-    <string name="legacy_toast_history_reset">Đã xóa lịch sử theo dõi</string>
 </resources>

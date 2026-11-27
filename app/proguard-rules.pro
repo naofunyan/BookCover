@@ -5,7 +5,6 @@
 # Keep Android entry points referenced by manifest or reflection
 -keep class com.booxcover.app.BooxCoverApplication { *; }
 -keep class com.booxcover.app.MainActivity { *; }
--keep class com.booxcover.app.LegacyUiActivity { *; }
 -keep class com.booxcover.app.service.** { *; }
 
 # Keep enum values used with enumValueOf<T>() / valueOf() in SyncPreferences

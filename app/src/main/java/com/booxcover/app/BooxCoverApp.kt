@@ -1544,15 +1544,17 @@ fun BooxCoverApp(
             }
         },
         onVersionBadgeTap = {
-            val now = System.currentTimeMillis()
-            if (now - lastDevTapMillis > 2500L) {
-                devTapCount = 0
-            }
-            lastDevTapMillis = now
-            devTapCount++
-            if (devTapCount >= 5) {
-                devTapCount = 0
-                onOpenLegacyUi()
+            if (DebugDiagnosticsLauncher.isAvailable) {
+                val now = System.currentTimeMillis()
+                if (now - lastDevTapMillis > 2500L) {
+                    devTapCount = 0
+                }
+                lastDevTapMillis = now
+                devTapCount++
+                if (devTapCount >= 5) {
+                    devTapCount = 0
+                    onOpenLegacyUi()
+                }
             }
         }
     )

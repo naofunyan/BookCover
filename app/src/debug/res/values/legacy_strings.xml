@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Legacy & Diagnostics UI (debug builds only) -->
+    <string name="legacy_header_title">BooxCover - Legacy &amp; Dev</string>
+    <string name="legacy_header_subtitle">Diagnostics &amp; Phase 0 Feasibility Suite</string>
+    <string name="legacy_card1_title">1. Storage Access &amp; Permissions</string>
+    <string name="legacy_btn_select_saf">Choose Book Folder (SAF)</string>
+    <string name="legacy_btn_grant_all_files">Allow All Files Access</string>
+    <string name="legacy_saf_active_note">SAF access is active. Covers in allowed folders can be read.</string>
+    <string name="legacy_direct_active_note">Direct filesystem access is active. Sideloaded books and microSD cards can be read directly.</string>
+    <string name="legacy_toast_saf_failed">Couldn\'t save SAF permission: %1$s</string>
+    <string name="legacy_card2_title">2. Hardware &amp; Display Profile</string>
+    <string name="legacy_card3_title">3. Current NeoReader Book</string>
+    <string name="legacy_querying_neoreader">Querying NeoReader ContentProvider…</string>
+    <string name="legacy_unknown">Unknown</string>
+    <string name="legacy_unavailable">Unavailable</string>
+    <string name="legacy_probing_file">Probing file access…</string>
+    <string name="legacy_probe_title">File Access Probe (%1$s):</string>
+    <string name="legacy_btn_refreshing">Refreshing…</string>
+    <string name="legacy_btn_refresh_book">Refresh Book</string>
+    <string name="legacy_card4_title">4. Phase 0 Diagnostics Suite</string>
+    <string name="legacy_card4_desc">Low-level ContentProvider SQL probe, native Boox standby cache test, and copyable hardware report.</string>
+    <string name="legacy_test1_title">Test 1 - Onyx ContentProvider SQL Probe</string>
+    <string name="legacy_test1_initial">Tap \'Run Test 1\' to probe Onyx ContentProviders.</string>
+    <string name="legacy_test1_btn">Run Test 1: ContentProvider Probe</string>
+    <string name="legacy_test2_title">Test 2 - Standby Screensaver Cache Test</string>
+    <string name="legacy_test2_initial">Status: Ready. Tap \'Write Image A\' to write the initial test cover.</string>
+    <string name="legacy_test2_not_tested">Not tested yet</string>
+    <string name="legacy_test2_btn_a">Write Image A (BLACK)</string>
+    <string name="legacy_test2_btn_b">Write Image B (WHITE)</string>
+    <string name="legacy_test2_btn_pass">PASS: Showed B</string>
+    <string name="legacy_test2_btn_fail">FAIL: Stale A</string>
+    <string name="legacy_test2_obs_pass">PASS - Standby screen updated to Image B (White)</string>
+    <string name="legacy_test2_obs_fail">FAIL - Standby screen still showed cached Image A (Black)</string>
+    <string name="legacy_test2_recorded">Recorded: %1$s</string>
+    <string name="legacy_btn_copy_phase0">Copy Phase 0 Report</string>
+    <string name="legacy_toast_copied_phase0">Phase 0 report copied to clipboard</string>
+    <string name="legacy_card5_title">5. Resource &amp; Battery Monitor</string>
+    <string name="legacy_card5_desc">Tracks memory, CPU, storage, and sync activity from unplug to recharge (1 cycle = 1 report).</string>
+    <string name="legacy_btn_monitoring_on">MONITORING: ON (TAP TO TURN OFF)</string>
+    <string name="legacy_btn_monitoring_off">MONITORING: OFF (TAP TO TURN ON)</string>
+    <string name="legacy_monitor_off_hint">Battery &amp; Resource Monitor is OFF (zero background PSS/CPU/disk overhead). Tap MONITORING above to enable.</string>
+    <string name="legacy_monitor_loading">Loading live telemetry…</string>
+    <string name="legacy_live_snapshot_title">Live System &amp; Process Snapshot</string>
+    <string name="legacy_current_session_title">Current Unplugged Session</string>
+    <string name="legacy_current_session_plugged">Device is plugged in.\nUnplug the charger to start tracking a new cycle.</string>
+    <string name="legacy_completed_reports_title">Completed Cycle Reports (%1$d saved)</string>
+    <string name="legacy_completed_reports_empty">No completed cycle reports yet.\nWhen you plug the charger back in, the current session will save here automatically.</string>
+    <string name="legacy_btn_newer">&lt; Newer</string>
+    <string name="legacy_btn_report_index">Report %1$d/%2$d</string>
+    <string name="legacy_btn_older">Older &gt;</string>
+    <string name="legacy_btn_refresh_monitor">Refresh Monitor</string>
+    <string name="legacy_btn_app_battery_info">App Battery Info</string>
+    <string name="legacy_btn_copy_full_report">Copy Full Report</string>
+    <string name="legacy_toast_copied_battery_report">Resource &amp; cycle report copied</string>
+    <string name="legacy_btn_reset_history">Reset History</string>
+    <string name="legacy_toast_history_reset">Monitor history cleared</string>
+</resources>

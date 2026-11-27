@@ -186,6 +186,25 @@ class FlavorComplianceTest {
         assertEquals("false", appEl.androidAttr("allowBackup"))
         assertEquals("@xml/network_security_config", appEl.androidAttr("networkSecurityConfig"))
 
+        // Dev diagnostics UI must never ship in release manifests or ProGuard keep rules
+        for (flavor in listOf("main", "github", "fdroid", "play")) {
+            val doc = parseManifest(flavor)
+            val activities = doc.getElementsByTagName("activity")
+            for (i in 0 until activities.length) {
+                val el = activities.item(i) as? Element ?: continue
+                assertFalse(
+                    "$flavor manifest must NOT declare .LegacyUiActivity",
+                    el.androidAttr("name").endsWith("LegacyUiActivity")
+                )
+            }
+        }
+        val proguardFile = File(resolveAppSrcDir().parentFile, "proguard-rules.pro")
+        assertTrue("Missing proguard-rules.pro", proguardFile.isFile)
+        assertFalse(
+            "proguard-rules.pro must NOT keep LegacyUiActivity",
+            proguardFile.readText().contains("LegacyUiActivity")
+        )
+
         // Verify network_security_config.xml blocks cleartext globally
         val nscDoc = parseXmlFile(File(resolveAppSrcDir(), "main/res/xml/network_security_config.xml"))
         val baseConfigs = nscDoc.getElementsByTagName("base-config")
