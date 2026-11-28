@@ -36,7 +36,7 @@ android {
         //noinspection OldTargetApi
         targetSdk = 36
         versionCode = 10
-        versionName = "1.0.0"
+        versionName = "1.0.0-rc.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

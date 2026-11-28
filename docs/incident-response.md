@@ -78,7 +78,7 @@ Configure the following alert rules in the **Sentry Project Settings → Alerts*
 - **Crash Spike Alert (Issue / Metric Alert):**
   - **Filter:** `environment:[github-release, play-release]`
   - **Condition:** Trigger notification to maintainer email when fatal unhandled errors exceed **10 events in 1 hour** or **> 2% crash-free session drop** (or when **any new unhandled issue** is first seen on a newly tagged release).
-- **Pre-Release Verification:** Confirm Sentry Project retention remains set to **90 days** (matching `PRIVACY_POLICY.md`) and that Sentry's **Data Processing Agreement (DPA)** is accepted in Sentry Organization Settings → Legal & Compliance.
+- **Pre-Release Verification:** Confirm Sentry plan retention remains **30 days** (Developer plan, matching `PRIVACY_POLICY.md`) and that Sentry's **Data Processing Agreement (DPA)** is accepted in Sentry Organization Settings → Legal & Compliance.
 
 ---
 
