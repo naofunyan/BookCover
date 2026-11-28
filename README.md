@@ -136,7 +136,7 @@ To report a security vulnerability privately, please use [GitHub Security Adviso
 
 The repository includes two SHA-pinned GitHub Actions workflows:
 
-- **Continuous Integration ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Runs Gradle Wrapper validation, Android Lint (`lintGithubDebug lintPlayDebug lintFdroidDebug`), unit tests & flavor compliance guardrails across all flavors (`./gradlew test`), release compilation checks, Dependency Review, and CodeQL (`java-kotlin`) on JDK 21 (bytecode target Java 17).
+- **Continuous Integration ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):** Runs Gradle Wrapper validation, Android Lint (`lintGithubDebug lintPlayDebug lintFdroidDebug`), unit tests & flavor compliance guardrails across all flavors (`./gradlew test`), `verifyShippedLicenses`, release compilation checks, Trivy SCA (`sca-scan`), Gitleaks full-history secret scan (`secret-scan`), Dependency Review, and CodeQL (`github` + `play`) on JDK 21 (bytecode target Java 17).
 - **Release & Publish ([`.github/workflows/release.yml`](.github/workflows/release.yml)):** Triggers on SemVer `v*` tags, builds & signs `BooxCover-<tag>-github.apk`, `BooxCover-<tag>-play.apk`, and `BooxCover-<tag>-play.aab` (plus verifies `assembleFdroidRelease`), generates SLSA build provenance attestations, signs `checksums-sha256.txt` with keyless Sigstore Cosign, and publishes the GitHub Release.
 
 Configure these repository secrets under **Settings → Secrets and variables → Actions** for signed releases:
@@ -149,13 +149,13 @@ Configure these repository secrets under **Settings → Secrets and variables �
 | `KEY_PASSWORD` | Password for the key alias | `myKeyPassword` |
 | `SENTRY_DSN` | Optional Sentry DSN for opt-in crash reporting on `github` and `play` builds (`fdroid` ignores it) | `https://<key>@<org>.ingest.sentry.io/<project>` |
 
-> If keystore secrets are not configured, the release workflow still builds and publishes unsigned binaries (`*-unsigned.apk` / `*-unsigned.aab`).
+> All four keystore secrets are **mandatory** for tagged releases—if any signing secret is missing or invalid, `.github/workflows/release.yml` fails closed and refuses to publish unsigned binaries.
 
 </details>
 
 ## 🔒 Privacy & Security
 
-BooxCover is local-first—your books, titles, authors, and reading progress stay strictly on your device. See [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) for full details per distribution flavor, [`docs/threat-model.md`](docs/threat-model.md) for the threat model, [`docs/incident-response.md`](docs/incident-response.md) for rollback & incident procedures, and report security vulnerabilities privately via [GitHub Security Advisories](https://github.com/naofunyan/BooxCover/security/advisories/new).
+BooxCover is local-first—your books, titles, authors, and reading progress stay strictly on your device. See [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) for full details per distribution flavor, [`.github/SECURITY.md`](.github/SECURITY.md) for our vulnerability disclosure policy, [`docs/threat-model.md`](docs/threat-model.md) for the threat model, [`docs/incident-response.md`](docs/incident-response.md) for rollback & incident procedures, and report security vulnerabilities privately via [GitHub Security Advisories](https://github.com/naofunyan/BooxCover/security/advisories/new).
 
 ## 📄 License
 

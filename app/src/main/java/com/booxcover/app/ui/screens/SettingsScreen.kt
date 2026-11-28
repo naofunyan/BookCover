@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -1306,7 +1307,7 @@ private fun SettingsActionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onButtonClick)
+            .clickable(role = Role.Button, onClick = onButtonClick)
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1386,7 +1387,7 @@ private fun SettingsRowFixedButton(
                 .defaultMinSize(minHeight = 42.dp)
                 .background(bg, RectangleShape)
                 .border(2.dp, EinkBlack, RectangleShape)
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -1413,7 +1414,7 @@ internal fun DocGridButton(
                 .defaultMinSize(minHeight = 46.dp)
                 .border(2.dp, EinkBlack, RectangleShape)
                 .background(EinkWhite)
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically

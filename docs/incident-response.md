@@ -79,3 +79,43 @@ Configure the following alert rules in the **Sentry Project Settings → Alerts*
   - **Filter:** `environment:[github-release, play-release]`
   - **Condition:** Trigger notification to maintainer email when fatal unhandled errors exceed **10 events in 1 hour** or **> 2% crash-free session drop** (or when **any new unhandled issue** is first seen on a newly tagged release).
 - **Pre-Release Verification:** Confirm Sentry Project retention remains set to **90 days** (matching `PRIVACY_POLICY.md`) and that Sentry's **Data Processing Agreement (DPA)** is accepted in Sentry Organization Settings → Legal & Compliance.
+
+---
+
+## 5. Blameless Post-Mortem Template
+
+Copy this template into a GitHub Issue or release follow-up note after resolving any severity incident:
+
+```markdown
+## Post-Mortem: <Short Incident Title>
+
+- **Incident ID / Release Tag:** <e.g., v1.0.x / INC-YYYY-MM-DD>
+- **Date & Time Detected (UTC):** <YYYY-MM-DD HH:MM UTC>
+- **Date & Time Resolved (UTC):** <YYYY-MM-DD HH:MM UTC>
+- **Severity:** <Critical / High / Medium / Low>
+- **Affected Flavors:** <github / play / fdroid>
+- **Incident Owner:** <Maintainer>
+
+### 1. User Impact & Detection Signal
+- What users experienced and approximate scope.
+- How it was detected (Sentry alert, CI scanner, user report, Security Advisory).
+
+### 2. Timeline (UTC)
+- `HH:MM` — Event or regression introduced (commit/tag).
+- `HH:MM` — Anomaly detected.
+- `HH:MM` — Containment executed (e.g., GitHub Release set to draft / Play rollout halted / key revoked).
+- `HH:MM` — Forward-bumped fix verified and shipped (`vX.Y.Z`).
+
+### 3. Root Cause & Contributing Factors (Blameless)
+- Technical root cause and why existing tests or guardrails did not catch it earlier.
+
+### 4. What Went Well / What Can Improve
+- **Went well:** ...
+- **Needs improvement:** ...
+
+### 5. Action Items
+
+| Action Item | Automated Guardrail / Test | Owner | Target Version | Status |
+|---|---|---|---|---|
+| <e.g., Add regression case to ParserSecurityTest> | `ParserSecurityTest.kt` | Maintainer | `vX.Y.Z` | `Open` |
+```

@@ -44,6 +44,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -366,7 +370,7 @@ internal fun TactilePrimaryButton(
                 .defaultMinSize(minHeight = 52.dp)
                 .background(bg, RectangleShape)
                 .border(2.dp, borderColor, RectangleShape)
-                .clickable(enabled = enabled, onClick = onClick)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
@@ -411,7 +415,7 @@ internal fun TactileActionButton(
                 .defaultMinSize(minHeight = 44.dp)
                 .background(bg, RectangleShape)
                 .border(2.dp, EinkBlack, RectangleShape)
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
@@ -472,6 +476,13 @@ private fun OnboardingHeader(
             ) {
                 val langBg = if (isLanguageMenuOpen) EinkBlack else EinkWhite
                 val langFg = if (isLanguageMenuOpen) EinkWhite else EinkBlack
+                val activeLang = AppLocalization.optionForCode(selectedLanguageCode)
+                val langChipText = if (activeLang.code == "SYSTEM") {
+                    stringResource(R.string.language_system_chip)
+                } else {
+                    activeLang.code
+                }
+                val langA11y = "${stringResource(R.string.settings_language_title)}: $langChipText"
                 BrutalistShadowBox(shadowOffset = 2.dp) {
                     Row(
                         modifier = Modifier
@@ -479,19 +490,17 @@ private fun OnboardingHeader(
                             .defaultMinSize(minHeight = 36.dp)
                             .background(langBg, RectangleShape)
                             .border(1.5.dp, EinkBlack, RectangleShape)
-                            .clickable(onClick = onToggleLanguageMenu)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = langA11y
+                            }
+                            .clickable(role = Role.Button, onClick = onToggleLanguageMenu)
                             .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         GlobeVectorIcon(tint = langFg, size = 14.dp)
-                        val activeLang = AppLocalization.optionForCode(selectedLanguageCode)
                         Text(
-                            text = if (activeLang.code == "SYSTEM") {
-                                stringResource(R.string.language_system_chip)
-                            } else {
-                                activeLang.code
-                            },
+                            text = langChipText,
                             color = langFg,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
@@ -508,7 +517,7 @@ private fun OnboardingHeader(
                             .defaultMinSize(minHeight = 36.dp)
                             .background(EinkWhite, RectangleShape)
                             .border(1.5.dp, EinkBlack, RectangleShape)
-                            .clickable(onClick = onSkip)
+                            .clickable(role = Role.Button, onClick = onSkip)
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -795,7 +804,12 @@ private fun OnboardingStepperBar(
                     .weight(1f)
                     .fillMaxHeight()
                     .background(bg, RectangleShape)
-                    .clickable(enabled = !isActive && isUnlocked) { onSelectStage(stage) }
+                    .semantics(mergeDescendants = true) {
+                        selected = isActive
+                    }
+                    .clickable(enabled = !isActive && isUnlocked, role = Role.Tab) {
+                        onSelectStage(stage)
+                    }
                     .padding(horizontal = 8.dp, vertical = 11.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically

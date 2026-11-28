@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -229,6 +231,7 @@ fun BrutalistSectionCard(
                 .fillMaxWidth()
                 .background(EinkBlack)
                 .border(2.dp, EinkBlack, RectangleShape)
+                .semantics { heading() }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -291,7 +294,7 @@ fun BrutalistPrimaryButton(
             .defaultMinSize(minHeight = 54.dp)
             .background(containerColor, RectangleShape)
             .border(2.dp, borderColor, RectangleShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -387,7 +390,7 @@ fun BrutalistActionButton(
                 .defaultMinSize(minHeight = 46.dp)
                 .background(EinkWhite, RectangleShape)
                 .border(2.dp, EinkBlack, RectangleShape)
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically

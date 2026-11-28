@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -472,7 +474,7 @@ private fun PreviewQuickActionBar(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable(onClick = onRotateRight)
+                        .clickable(role = Role.Button, onClick = onRotateRight)
                         .testTag(UiTestTags.COVER_ROTATE_RIGHT),
                     contentAlignment = Alignment.Center
                 ) {
@@ -494,7 +496,7 @@ private fun PreviewQuickActionBar(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable(onClick = onOpenFullscreen)
+                    .clickable(role = Role.Button, onClick = onOpenFullscreen)
                     .testTag(UiTestTags.COVER_FULLSCREEN_TRIGGER),
                 contentAlignment = Alignment.Center
             ) {
@@ -629,7 +631,11 @@ private fun LandscapeAlignRowItem(
             .fillMaxWidth()
             .height(rowHeight)
             .background(if (isSelected) EinkBlack else EinkWhite)
-            .clickable(onClick = onClick)
+            .selectable(
+                selected = isSelected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
             .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -707,7 +713,7 @@ internal fun FullscreenPreviewOverlay(
                         modifier = Modifier
                             .border(2.dp, EinkBlack, RectangleShape)
                             .background(EinkWhite)
-                            .clickable(onClick = onDismiss)
+                            .clickable(role = Role.Button, onClick = onDismiss)
                             .padding(horizontal = 16.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1065,7 +1071,7 @@ private fun PreviewSideIconButton(
                 .size(buttonSize)
                 .border(2.dp, EinkBlack, RectangleShape)
                 .background(EinkWhite)
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
                 .testTag(testTag),
             contentAlignment = Alignment.Center
         ) {
@@ -1099,7 +1105,7 @@ private fun PreviewQuickActionRail(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clickable(onClick = onRotateRight)
+                        .clickable(role = Role.Button, onClick = onRotateRight)
                         .testTag(UiTestTags.COVER_ROTATE_RIGHT),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1119,7 +1125,7 @@ private fun PreviewQuickActionRail(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clickable(onClick = onOpenFullscreen)
+                    .clickable(role = Role.Button, onClick = onOpenFullscreen)
                     .testTag(UiTestTags.COVER_FULLSCREEN_TRIGGER),
                 contentAlignment = Alignment.Center
             ) {

@@ -91,6 +91,10 @@ You remain in control of your data and can exercise these choices at any time:
 - **Use the Offline-Only Build (F-Droid):** Excludes the Sentry SDK and omits the Android `INTERNET` permission entirely.
 - **Revoke Permissions & Delete Local Data (all builds):** In Android System Settings you can: revoke storage, folder (SAF), or notification permissions; clear local app data; uninstall BooxCover. To also remove the exported `Pictures/cover.png`, delete it manually from your `Pictures` folder.
 - **Statutory Privacy Rights (EEA, UK, Switzerland, California, and other jurisdictions):** Depending on your location, you may have the right to: Access, correct, or delete personal data we hold about you; restrict or object to certain processing; withdraw consent; lodge a complaint with your local data protection authority. California and applicable U.S. state residents are also protected from discrimination for exercising these rights.
+- **Legal Basis for Processing (EEA, UK, and Switzerland):** Where the GDPR or UK GDPR applies:
+  - **Consent (Art. 6(1)(a)):** Optional **Share Crash Logs** telemetry sent to Sentry (off by default; withdraw consent anytime in **Settings → Share Crash Logs**) and voluntary support/feedback communications you submit.
+  - **Legitimate Interests (Art. 6(1)(f)):** Checking public GitHub Releases for app updates and security fixes in the **GitHub** build (and performing user-initiated downloads), balanced by a 24-hour throttle, ETag caching, and the zero-network **F-Droid** alternative.
+  - **Performance of a Contract / Core Local Functionality (Art. 6(1)(b)):** Local on-device book metadata and cover processing (never transmitted off your device).
 
 Because BooxCover has no user accounts and scrubs identifying information from crash reports on-device, we cannot link crash logs to an individual. Statutory requests therefore apply mainly to direct communications you have sent us (such as support emails or Google Form responses where you gave an email address). To exercise any right, contact us using the details in **Contact Us** below.
 

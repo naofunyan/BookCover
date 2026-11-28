@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -316,7 +317,7 @@ private fun SettingsSubScreenHeader(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
             .background(EinkWhite)
-            .clickable(onClick = onBack)
+            .clickable(role = Role.Button, onClick = onBack)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
