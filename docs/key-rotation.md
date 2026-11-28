@@ -57,4 +57,5 @@ Record periodic dry-run rehearsals of key rotation (test keystore / Play upload 
 
 | Date | Drill Type | Scope / Environment | Outcome | Notes |
 |---|---|---|---|---|
-| _YYYY-MM-DD_ | _Key Rotation / Rollback_ | _Test Keystore / Pre-release Tag_ | _Pending initial rehearsal_ | |
+| 2026-11-28 | Release Pipeline + Rollback | `v1.0.0-rc.1` Pre-release (`github`/`play`) | Passed | Verified signed `release.yml` build, Cosign checksums, SLSA provenance; updated `docs/incident-response.md` to match GitHub Web UI (`Pre-release` / `Delete`) and `gh release edit --draft`. |
+| 2026-11-28 | Key Rotation | Throwaway 4096-bit RSA `.jks` in `%TEMP%` | Passed | Verified `keytool -genkeypair`, base64 encode/decode round-trip, SHA-256 fingerprint extraction, and secure cleanup. |

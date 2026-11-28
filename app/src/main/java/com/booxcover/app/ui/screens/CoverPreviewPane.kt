@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -227,9 +228,13 @@ internal fun ColumnScope.PreviewSectionContent(
         val keepCoverCentered = dockActionsOutside && sideSlack >= 116.dp
 
         if (splitSideButtons) {
-            val sideBtnSize = 38.dp
             val sideGap = 8.dp
-            val sideTotalReserve = (sideBtnSize + 2.dp + sideGap) * 2
+            val perSideFreeWidth = ((maxWidth - baseFinalWidth) / 2f) - sideGap - 2.dp
+            val desiredLabeledWidth = perSideFreeWidth.coerceIn(76.dp, 96.dp)
+            val showSideLabels = perSideFreeWidth >= 52.dp &&
+                (maxWidth - (desiredLabeledWidth + 2.dp + sideGap) * 2) >= 180.dp
+            val sideBtnWidth = if (showSideLabels) desiredLabeledWidth else 38.dp
+            val sideTotalReserve = (sideBtnWidth + 2.dp + sideGap) * 2
             val maxCoverWidthForSplit = (maxWidth - sideTotalReserve).coerceAtLeast(120.dp)
             val splitCandidateWidth = min(candidateWidth, maxCoverWidthForSplit)
             val splitHeight = min(splitCandidateWidth / panelAspect, baseAvailableHeight).coerceAtLeast(100.dp)
@@ -244,11 +249,12 @@ internal fun ColumnScope.PreviewSectionContent(
                         iconRes = R.drawable.ic_rotate_right,
                         contentDescription = stringResource(R.string.preview_rotate_right_cd),
                         testTag = UiTestTags.COVER_ROTATE_RIGHT,
-                        buttonSize = sideBtnSize,
+                        buttonWidth = sideBtnWidth,
+                        label = if (showSideLabels) stringResource(R.string.preview_action_rotate) else null,
                         onClick = { callbacks.onRotateCover(90) }
                     )
                 } else {
-                    Spacer(modifier = Modifier.width(sideBtnSize + 2.dp))
+                    Spacer(modifier = Modifier.width(sideBtnWidth + 2.dp))
                 }
                 PreviewCanvasBox(
                     state = state,
@@ -263,7 +269,8 @@ internal fun ColumnScope.PreviewSectionContent(
                     iconRes = R.drawable.ic_fullscreen,
                     contentDescription = stringResource(R.string.preview_fullscreen_cd),
                     testTag = UiTestTags.COVER_FULLSCREEN_TRIGGER,
-                    buttonSize = sideBtnSize,
+                    buttonWidth = sideBtnWidth,
+                    label = if (showSideLabels) stringResource(R.string.preview_action_fullscreen) else null,
                     onClick = onOpenFullscreen
                 )
             }
@@ -1058,29 +1065,64 @@ private fun PreviewSideIconButton(
     iconRes: Int,
     contentDescription: String,
     testTag: String,
-    buttonSize: Dp,
+    buttonWidth: Dp,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String? = null
 ) {
     BrutalistShadowBox(
         modifier = modifier,
         shadowOffset = 2.dp
     ) {
-        Box(
-            modifier = Modifier
-                .size(buttonSize)
-                .border(2.dp, EinkBlack, RectangleShape)
-                .background(EinkWhite)
-                .clickable(role = Role.Button, onClick = onClick)
-                .testTag(testTag),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = painterResource(id = iconRes),
-                contentDescription = contentDescription,
-                tint = EinkBlack,
-                modifier = Modifier.size(20.dp)
-            )
+        if (label != null) {
+            Column(
+                modifier = Modifier
+                    .width(buttonWidth)
+                    .defaultMinSize(minHeight = 52.dp)
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .background(EinkWhite)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .testTag(testTag)
+                    .padding(horizontal = 4.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+            ) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = contentDescription,
+                    tint = EinkBlack,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = label,
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (buttonWidth >= 86.dp) 11.5.sp else 10.sp,
+                    letterSpacing = if (buttonWidth >= 86.dp) 0.3.sp else 0.1.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(buttonWidth)
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .background(EinkWhite)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .testTag(testTag),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = contentDescription,
+                    tint = EinkBlack,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }

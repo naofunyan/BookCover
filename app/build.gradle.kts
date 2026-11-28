@@ -35,8 +35,8 @@ android {
         // Intentionally pinned to Android 16 (API 36) to meet Google Play's August 2026 targetSdk requirement
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.0-rc.1"
+        versionCode = 11
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

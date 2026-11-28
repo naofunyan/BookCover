@@ -41,8 +41,8 @@ Monitor these signals continuously and after every release:
 
 ### A. GitHub Releases (`github` flavor — target < 2 minutes)
 1. **Stop `GithubUpdateChecker` from advertising the broken release:**
-   - Open **GitHub → Releases** for the bad tag (`vX.Y.Z`) → click **Edit** → check **Save as draft** (or delete the release/tag if no users should download it).
-   - `GithubUpdateChecker.parseLatestReleaseFromJson` skips `draft: true` releases, so devices polling the GitHub API immediately fall back to the previous published non-draft release.
+   - **GitHub Web UI:** Open **GitHub → Releases** for the bad tag (`vX.Y.Z`) → click **Edit** → switch **Release label** to **Pre-release** (hides it immediately from all stable installs, since `GithubUpdateChecker` ignores `prerelease: true` on non-`-` versions), or click **Delete** to remove the release and its APK assets completely (the git tag/commit remain intact).
+   - **GitHub CLI (`gh`) / API (unpublish to draft without deleting assets):** Run `gh release edit vX.Y.Z --draft` (`GithubUpdateChecker.parseLatestReleaseFromJson` skips `draft: true` releases, so devices polling the GitHub API immediately fall back to the previous published release).
 2. **Ship a forward-bumped revert build (if users already installed the bad version):**
    - Revert the offending commit(s) locally on `main`: `git revert <bad-commit-sha>`
    - Bump `versionCode` (`+1`) and `versionName` (e.g., `1.0.1`) in `app/build.gradle.kts`.
