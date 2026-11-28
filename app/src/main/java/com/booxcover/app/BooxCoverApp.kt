@@ -167,10 +167,9 @@ fun BooxCoverApp(
     val isCustomWallpaperActive = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
         (forceFallbackPreview || renderedResult?.isFallback == true)
 
-    val initialDefaultCrop = remember { syncPrefs.getDefaultCropOffset() }
-    var cropOffsetX by remember { mutableFloatStateOf(initialDefaultCrop.first) }
-    var cropOffsetY by remember { mutableFloatStateOf(initialDefaultCrop.second) }
-    var savedBookCropOffset by remember { mutableStateOf(initialDefaultCrop) }
+    var savedBookCropOffset by remember { mutableStateOf(syncPrefs.getDefaultCropOffset()) }
+    var cropOffsetX by remember { mutableFloatStateOf(savedBookCropOffset.first) }
+    var cropOffsetY by remember { mutableFloatStateOf(savedBookCropOffset.second) }
     var savedWallpaperCropOffset by remember { mutableStateOf(syncPrefs.getWallpaperCropOffset()) }
     var rotationDegrees by remember { mutableIntStateOf(0) }
     var savedBookRotation by remember { mutableIntStateOf(0) }
@@ -225,7 +224,9 @@ fun BooxCoverApp(
             }
             val cached = syncPrefs.loadCachedUpdateRelease()
             if (cached != null) {
-                if (GithubUpdateChecker.compareReleaseVersions(BuildConfig.VERSION_NAME, cached.tagName) < 0) {
+                if (cached.supportsInAppUpdate &&
+                    GithubUpdateChecker.compareReleaseVersions(BuildConfig.VERSION_NAME, cached.tagName) < 0
+                ) {
                     updateCheckState = UpdateCheckState.UpdateAvailable(cached)
                 } else {
                     syncPrefs.clearCachedUpdateRelease()

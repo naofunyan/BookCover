@@ -91,6 +91,7 @@ object GithubUpdateChecker {
 
             if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
                 val state = if (cachedRelease != null &&
+                    cachedRelease.supportsInAppUpdate &&
                     compareReleaseVersions(currentVersion, cachedRelease.tagName) < 0
                 ) {
                     UpdateCheckState.UpdateAvailable(cachedRelease)
@@ -305,7 +306,8 @@ object GithubUpdateChecker {
 
     internal fun parseLatestReleaseFromJson(
         jsonText: String,
-        includePreReleases: Boolean = true
+        includePreReleases: Boolean = true,
+        requireInstallableAssets: Boolean = true
     ): GithubReleaseInfo? {
         val objects = splitTopLevelJsonObjects(jsonText)
         for (obj in objects) {
@@ -329,7 +331,7 @@ object GithubUpdateChecker {
                 }
                 val safeApkUrl = apkAsset?.let { sanitizeAssetDownloadUrl(it.downloadUrl) }
                 val safeChecksumUrl = checksumAsset?.let { sanitizeAssetDownloadUrl(it.downloadUrl) }
-                return GithubReleaseInfo(
+                val releaseInfo = GithubReleaseInfo(
                     tagName = tag,
                     releaseUrl = safeUrl,
                     releaseNotes = notes,
@@ -338,6 +340,10 @@ object GithubUpdateChecker {
                     apkSizeBytes = if (safeApkUrl != null) apkAsset.sizeBytes.coerceAtLeast(0L) else 0L,
                     checksumUrl = safeChecksumUrl
                 )
+                // Wait until GitHub Actions finishes attaching both the signed APK and checksum manifest
+                // before advertising a release to users.
+                if (requireInstallableAssets && !releaseInfo.supportsInAppUpdate) continue
+                return releaseInfo
             }
         }
         return null

@@ -98,10 +98,78 @@ class GithubUpdateCheckerTest {
               }
             ]
         """.trimIndent()
-        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(sampleJson, includePreReleases = false)!!
+        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(
+            sampleJson,
+            includePreReleases = false,
+            requireInstallableAssets = false
+        )!!
         assertEquals("v0.9.0", parsed.tagName)
         assertEquals("https://github.com/naofunyan/BooxCover/releases/tag/v0.9.0", parsed.releaseUrl)
         assertFalse(parsed.supportsInAppUpdate)
+    }
+
+    @Test
+    fun `skips releases still uploading assets in CI until both github apk and checksums exist`() {
+        val inProgressJson = """
+            [
+              {
+                "tag_name": "v1.2.0",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.2.0",
+                "assets": []
+              },
+              {
+                "tag_name": "v1.1.5",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.1.5",
+                "assets": [
+                  {
+                    "name": "BooxCover-v1.1.5-github.apk",
+                    "size": 8400000,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.1.5/BooxCover-v1.1.5-github.apk"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v1.1.0",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0",
+                "assets": [
+                  {
+                    "name": "BooxCover-v1.1.0-github.apk",
+                    "size": 8300000,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/BooxCover-v1.1.0-github.apk"
+                  },
+                  {
+                    "name": "checksums-sha256.txt",
+                    "size": 368,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0/checksums-sha256.txt"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        // Default requireInstallableAssets = true skips v1.2.0 (empty assets) and v1.1.5 (missing checksums)
+        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(inProgressJson)!!
+        assertEquals("v1.1.0", parsed.tagName)
+        assertTrue(parsed.supportsInAppUpdate)
+
+        val onlyEmptyJson = """
+            [
+              {
+                "tag_name": "v1.2.0",
+                "draft": false,
+                "prerelease": false,
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.2.0",
+                "assets": []
+              }
+            ]
+        """.trimIndent()
+        assertNull(GithubUpdateChecker.parseLatestReleaseFromJson(onlyEmptyJson))
     }
 
     @Test
@@ -112,13 +180,37 @@ class GithubUpdateCheckerTest {
                 "tag_name": "v1.1.0-beta.1",
                 "draft": false,
                 "prerelease": true,
-                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0-beta.1"
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.1.0-beta.1",
+                "assets": [
+                  {
+                    "name": "BooxCover-v1.1.0-beta.1-github.apk",
+                    "size": 8100000,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0-beta.1/BooxCover-v1.1.0-beta.1-github.apk"
+                  },
+                  {
+                    "name": "checksums-sha256.txt",
+                    "size": 368,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.1.0-beta.1/checksums-sha256.txt"
+                  }
+                ]
               },
               {
                 "tag_name": "v1.0.2",
                 "draft": false,
                 "prerelease": false,
-                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.0.2"
+                "html_url": "https://github.com/naofunyan/BooxCover/releases/tag/v1.0.2",
+                "assets": [
+                  {
+                    "name": "BooxCover-v1.0.2-github.apk",
+                    "size": 8100000,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.0.2/BooxCover-v1.0.2-github.apk"
+                  },
+                  {
+                    "name": "checksums-sha256.txt",
+                    "size": 368,
+                    "browser_download_url": "https://github.com/naofunyan/BooxCover/releases/download/v1.0.2/checksums-sha256.txt"
+                  }
+                ]
               }
             ]
         """.trimIndent()
@@ -184,7 +276,10 @@ class GithubUpdateCheckerTest {
               { "tag_name": "v2.0.0", "draft": false, "html_url": "https://phishing.example/BooxCover.apk" }
             ]
         """.trimIndent()
-        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(spoofedJson)!!
+        val parsed = GithubUpdateChecker.parseLatestReleaseFromJson(
+            spoofedJson,
+            requireInstallableAssets = false
+        )!!
         assertEquals("v2.0.0", parsed.tagName)
         assertEquals(expectedFallback, parsed.releaseUrl)
     }

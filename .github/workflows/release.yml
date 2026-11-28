@@ -241,7 +241,7 @@ jobs:
             echo "- **Checksums:** Verify \`checksums-sha256.txt\` with \`checksums-sha256.txt.sigstore.json\` (Cosign) and SLSA provenance with \`gh attestation verify\`."
           } > release-notes-header.md
 
-      - name: Create GitHub Release
+      - name: Stage Draft GitHub Release & Upload Assets
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ needs.build.outputs.release_tag }}
@@ -249,8 +249,21 @@ jobs:
           body_path: release-notes-header.md
           files: release-artifacts/*
           generate_release_notes: true
-          draft: false
+          draft: true
           prerelease: ${{ steps.prerelease_check.outputs.is_prerelease == 'true' }}
+
+      - name: Publish GitHub Release (Atomic Flip After Asset Upload)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
+          IS_PRERELEASE: ${{ steps.prerelease_check.outputs.is_prerelease }}
+        run: |
+          set -euo pipefail
+          if [ "${IS_PRERELEASE}" = "true" ]; then
+            gh release edit "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false --prerelease=true
+          else
+            gh release edit "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" --draft=false --prerelease=false --latest
+          fi
 
       - name: Report Release Summary
         env:
