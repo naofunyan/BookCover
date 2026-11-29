@@ -1,5 +1,6 @@
 package com.booxcover.app.renderer
 
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.ScaleMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -306,5 +307,85 @@ class EinkCanvasRendererTest {
         )
         assertEquals(1264f, rotMinus90.width, 0.01f)
         assertEquals(1680f, rotMinus90.height, 0.01f)
+    }
+
+    private fun assertCanvasSize(expectedWidth: Int, expectedHeight: Int, actual: Pair<Int, Int>) {
+        assertEquals(expectedWidth, actual.first)
+        assertEquals(expectedHeight, actual.second)
+    }
+
+    @Test
+    fun testResolveCanvasDimensionsAutoPortraitAndLandscape() {
+        // AUTO: portrait & square sources resolve to portrait canvas; landscape sources resolve to landscape canvas
+        assertCanvasSize(
+            1264,
+            1680,
+            EinkCanvasRenderer.resolveCanvasDimensions(1264, 1680, CanvasOrientation.AUTO, srcWidth = 1000, srcHeight = 1500)
+        )
+        assertCanvasSize(
+            1264,
+            1680,
+            EinkCanvasRenderer.resolveCanvasDimensions(1264, 1680, CanvasOrientation.AUTO, srcWidth = 1000, srcHeight = 1000)
+        )
+        assertCanvasSize(
+            1680,
+            1264,
+            EinkCanvasRenderer.resolveCanvasDimensions(1264, 1680, CanvasOrientation.AUTO, srcWidth = 1600, srcHeight = 1000)
+        )
+        // AUTO respects rotation: rotating a landscape cover 90° turns effective artwork portrait -> portrait canvas
+        assertCanvasSize(
+            1264,
+            1680,
+            EinkCanvasRenderer.resolveCanvasDimensions(1264, 1680, CanvasOrientation.AUTO, srcWidth = 1600, srcHeight = 1000, rotationDegrees = 90)
+        )
+        // Rotating a portrait cover 90° turns effective artwork landscape -> landscape canvas
+        assertCanvasSize(
+            1680,
+            1264,
+            EinkCanvasRenderer.resolveCanvasDimensions(1264, 1680, CanvasOrientation.AUTO, srcWidth = 1000, srcHeight = 1500, rotationDegrees = 270)
+        )
+        // AUTO with unknown/typographic source falls back to portrait
+        assertCanvasSize(
+            1264,
+            1680,
+            EinkCanvasRenderer.resolveCanvasDimensions(1264, 1680, CanvasOrientation.AUTO)
+        )
+
+        // Explicit PORTRAIT and LANDSCAPE override cover orientation
+        assertCanvasSize(
+            1264,
+            1680,
+            EinkCanvasRenderer.resolveCanvasDimensions(1264, 1680, CanvasOrientation.PORTRAIT, srcWidth = 1600, srcHeight = 1000)
+        )
+        assertCanvasSize(
+            1680,
+            1264,
+            EinkCanvasRenderer.resolveCanvasDimensions(1264, 1680, CanvasOrientation.LANDSCAPE, srcWidth = 1000, srcHeight = 1500)
+        )
+    }
+
+    @Test
+    fun testLandscapeCoverOnLandscapeCanvasFillsWidthAndCropsCleanly() {
+        val (dstW, dstH) = EinkCanvasRenderer.resolveCanvasDimensions(
+            panelWidth = 1264,
+            panelHeight = 1680,
+            canvasOrientation = CanvasOrientation.AUTO,
+            srcWidth = 1600,
+            srcHeight = 1000
+        )
+        assertEquals(1680, dstW)
+        assertEquals(1264, dstH)
+
+        // Fit Cover fills full landscape width (1680x1050)
+        val fit = EinkCanvasRenderer.computeDestinationRect(1600, 1000, dstW, dstH, ScaleMode.FIT_CENTER)
+        assertEquals(1680f, fit.width, 0.05f)
+        assertEquals(1050f, fit.height, 0.05f)
+        assertEquals(0f, fit.left, 0.05f)
+
+        // Fill Screen fills full landscape height (2022.4x1264) with horizontal crop slack
+        val fillLeft = EinkCanvasRenderer.computeDestinationRect(1600, 1000, dstW, dstH, ScaleMode.CENTER_CROP, cropOffsetX = 0f)
+        assertEquals(1264f, fillLeft.height, 0.05f)
+        assertEquals(0f, fillLeft.left, 0.05f)
+        assertTrue(fillLeft.width > dstW)
     }
 }

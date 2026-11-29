@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ScaleMode
@@ -44,6 +45,7 @@ internal fun FramingPositionContent(
     isFallbackFraming: Boolean,
     activeScaleMode: ScaleMode,
     activeMarginColor: MarginColor,
+    activeCanvasOrientation: CanvasOrientation,
     callbacks: BooxCoverCallbacks
 ) {
     val sectionTitle = stringResource(
@@ -156,6 +158,40 @@ internal fun FramingPositionContent(
                 modifier = Modifier.weight(1f)
             )
         }
+    }
+
+    FramingSectionLabel(text = stringResource(R.string.framing_orientation_label))
+    BrutalistConnectedTrack(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+    ) {
+        BrutalistSegmentItem(
+            text = stringResource(R.string.framing_orientation_auto),
+            isSelected = activeCanvasOrientation == CanvasOrientation.AUTO,
+            onClick = { callbacks.onCanvasOrientationChange(CanvasOrientation.AUTO, isFallbackFraming) },
+            modifier = Modifier
+                .weight(1f)
+                .testTag(UiTestTags.COVER_ORIENTATION_AUTO)
+        )
+        BrutalistTrackDivider()
+        BrutalistSegmentItem(
+            text = stringResource(R.string.framing_orientation_portrait),
+            isSelected = activeCanvasOrientation == CanvasOrientation.PORTRAIT,
+            onClick = { callbacks.onCanvasOrientationChange(CanvasOrientation.PORTRAIT, isFallbackFraming) },
+            modifier = Modifier
+                .weight(1f)
+                .testTag(UiTestTags.COVER_ORIENTATION_PORTRAIT)
+        )
+        BrutalistTrackDivider()
+        BrutalistSegmentItem(
+            text = stringResource(R.string.framing_orientation_landscape),
+            isSelected = activeCanvasOrientation == CanvasOrientation.LANDSCAPE,
+            onClick = { callbacks.onCanvasOrientationChange(CanvasOrientation.LANDSCAPE, isFallbackFraming) },
+            modifier = Modifier
+                .weight(1f)
+                .testTag(UiTestTags.COVER_ORIENTATION_LANDSCAPE)
+        )
     }
 
     FramingSectionLabel(text = stringResource(R.string.framing_fallback_label))

@@ -48,8 +48,10 @@ class SyncPreferencesTest {
         val config = prefs.loadConfig()
         assertEquals(ScaleMode.FIT_CENTER, config.scaleMode)
         assertEquals(MarginColor.WHITE, config.marginColor)
+        assertEquals(CanvasOrientation.AUTO, config.canvasOrientation)
         assertEquals(ScaleMode.FIT_CENTER, config.fallbackScaleMode)
         assertEquals(MarginColor.WHITE, config.fallbackMarginColor)
+        assertEquals(CanvasOrientation.AUTO, config.fallbackCanvasOrientation)
         assertEquals(FallbackMode.TYPOGRAPHIC_COVER, config.fallbackMode)
         assertFalse(config.hasCustomWallpaper)
         assertEquals(0L, config.customWallpaperRevision)
@@ -64,8 +66,10 @@ class SyncPreferencesTest {
         raw.edit(commit = true) {
             putString(SyncPreferences.KEY_SCALE_MODE, "BOGUS_SCALE")
             putString(SyncPreferences.KEY_MARGIN_COLOR, "PURPLE_HAZE")
+            putString(SyncPreferences.KEY_CANVAS_ORIENTATION, "DIAGONAL")
             putString(SyncPreferences.KEY_FALLBACK_SCALE_MODE, "INVALID")
             putString(SyncPreferences.KEY_FALLBACK_MARGIN_COLOR, "NEON")
+            putString(SyncPreferences.KEY_FALLBACK_CANVAS_ORIENTATION, "SIDEWAYS")
             putString(SyncPreferences.KEY_FALLBACK_MODE, "UNKNOWN_FALLBACK")
             putString(SyncPreferences.KEY_PROGRESS_OVERLAY_STYLE, "NON_EXISTENT_STYLE")
             putString(SyncPreferences.KEY_PROGRESS_FORMAT, "ROMAN_NUMERALS")
@@ -77,8 +81,10 @@ class SyncPreferencesTest {
         val config = prefs.loadConfig()
         assertEquals(ScaleMode.FIT_CENTER, config.scaleMode)
         assertEquals(MarginColor.WHITE, config.marginColor)
+        assertEquals(CanvasOrientation.AUTO, config.canvasOrientation)
         assertEquals(ScaleMode.FIT_CENTER, config.fallbackScaleMode)
         assertEquals(MarginColor.WHITE, config.fallbackMarginColor)
+        assertEquals(CanvasOrientation.AUTO, config.fallbackCanvasOrientation)
         assertEquals(FallbackMode.TYPOGRAPHIC_COVER, config.fallbackMode)
         assertEquals(ProgressOverlayStyle.EDGE_BAR, config.progressOverlayStyle)
         assertEquals(ProgressFormat.PERCENT, config.progressFormat)
@@ -90,24 +96,31 @@ class SyncPreferencesTest {
     fun fallbackFraming_defaultsScaleToFitCenterAndInheritsMarginColorUntilExplicitlySet() {
         prefs.setScaleMode(ScaleMode.CENTER_CROP)
         prefs.setMarginColor(MarginColor.BLACK)
+        prefs.setCanvasOrientation(CanvasOrientation.LANDSCAPE)
 
         val inherited = prefs.loadConfig()
         assertEquals(ScaleMode.CENTER_CROP, inherited.scaleMode)
         assertEquals(MarginColor.BLACK, inherited.marginColor)
+        assertEquals(CanvasOrientation.LANDSCAPE, inherited.canvasOrientation)
         assertEquals(ScaleMode.FIT_CENTER, inherited.fallbackScaleMode)
         assertEquals(MarginColor.BLACK, inherited.fallbackMarginColor)
+        assertEquals(CanvasOrientation.LANDSCAPE, inherited.fallbackCanvasOrientation)
 
         // Once explicitly configured, fallback framing stays independent from cover framing
         prefs.setFallbackScaleMode(ScaleMode.CENTER_CROP)
         prefs.setFallbackMarginColor(MarginColor.WHITE)
+        prefs.setFallbackCanvasOrientation(CanvasOrientation.PORTRAIT)
         prefs.setScaleMode(ScaleMode.FIT_CENTER)
         prefs.setMarginColor(MarginColor.BLACK)
+        prefs.setCanvasOrientation(CanvasOrientation.AUTO)
 
         val independent = prefs.loadConfig()
         assertEquals(ScaleMode.FIT_CENTER, independent.scaleMode)
         assertEquals(MarginColor.BLACK, independent.marginColor)
+        assertEquals(CanvasOrientation.AUTO, independent.canvasOrientation)
         assertEquals(ScaleMode.CENTER_CROP, independent.fallbackScaleMode)
         assertEquals(MarginColor.WHITE, independent.fallbackMarginColor)
+        assertEquals(CanvasOrientation.PORTRAIT, independent.fallbackCanvasOrientation)
     }
 
     @Test

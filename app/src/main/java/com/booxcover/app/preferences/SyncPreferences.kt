@@ -21,6 +21,12 @@ enum class MarginColor {
     BLACK
 }
 
+enum class CanvasOrientation {
+    AUTO,
+    PORTRAIT,
+    LANDSCAPE
+}
+
 enum class FallbackMode {
     TYPOGRAPHIC_COVER,
     CUSTOM_WALLPAPER
@@ -121,8 +127,10 @@ enum class ProgressOverlayPosition(@param:StringRes val displayNameRes: Int) {
 data class RenderConfig(
     val scaleMode: ScaleMode = ScaleMode.FIT_CENTER,
     val marginColor: MarginColor = MarginColor.WHITE,
+    val canvasOrientation: CanvasOrientation = CanvasOrientation.AUTO,
     val fallbackScaleMode: ScaleMode = ScaleMode.FIT_CENTER,
     val fallbackMarginColor: MarginColor = marginColor,
+    val fallbackCanvasOrientation: CanvasOrientation = canvasOrientation,
     val fallbackMode: FallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
     val hasCustomWallpaper: Boolean = false,
     val customWallpaperRevision: Long = 0L,
@@ -136,6 +144,9 @@ data class RenderConfig(
 
     fun effectiveMarginColor(isFallback: Boolean): MarginColor =
         if (isFallback) fallbackMarginColor else marginColor
+
+    fun effectiveCanvasOrientation(isFallback: Boolean): CanvasOrientation =
+        if (isFallback) fallbackCanvasOrientation else canvasOrientation
 
     fun effectiveProgressPosition(style: ProgressOverlayStyle = progressOverlayStyle): ProgressOverlayPosition {
         val allowed = ProgressOverlayPosition.optionsFor(style)
@@ -160,8 +171,10 @@ class SyncPreferences(private val context: Context) {
         const val PREFS_NAME = "booxcover_sync_prefs"
         const val KEY_SCALE_MODE = "scale_mode"
         const val KEY_MARGIN_COLOR = "margin_color"
+        const val KEY_CANVAS_ORIENTATION = "canvas_orientation"
         const val KEY_FALLBACK_SCALE_MODE = "fallback_scale_mode"
         const val KEY_FALLBACK_MARGIN_COLOR = "fallback_margin_color"
+        const val KEY_FALLBACK_CANVAS_ORIENTATION = "fallback_canvas_orientation"
         const val KEY_FALLBACK_MODE = "fallback_mode"
         private const val KEY_HAS_CUSTOM_WALLPAPER = "has_custom_wallpaper"
         private const val KEY_CUSTOM_WALLPAPER_REVISION = "custom_wallpaper_revision"
@@ -251,11 +264,13 @@ class SyncPreferences(private val context: Context) {
 
         val scaleMode = readEnum(KEY_SCALE_MODE, ScaleMode.FIT_CENTER)
         val marginColor = readEnum(KEY_MARGIN_COLOR, MarginColor.WHITE)
+        val canvasOrientation = readEnum(KEY_CANVAS_ORIENTATION, CanvasOrientation.AUTO)
 
         // Default fallback scaling to FIT_CENTER ("Fit Cover") so switching to Custom Image
         // shows the full image without cropping unless the user explicitly chooses Fill Screen.
         val fallbackScaleMode = readEnum(KEY_FALLBACK_SCALE_MODE, ScaleMode.FIT_CENTER)
         val fallbackMarginColor = readEnum(KEY_FALLBACK_MARGIN_COLOR, marginColor)
+        val fallbackCanvasOrientation = readEnum(KEY_FALLBACK_CANVAS_ORIENTATION, canvasOrientation)
         val fallbackMode = readEnum(KEY_FALLBACK_MODE, FallbackMode.TYPOGRAPHIC_COVER)
 
         val showProgressOverlay = prefs.getBoolean(KEY_SHOW_PROGRESS_OVERLAY, false)
@@ -271,8 +286,10 @@ class SyncPreferences(private val context: Context) {
         return RenderConfig(
             scaleMode = scaleMode,
             marginColor = marginColor,
+            canvasOrientation = canvasOrientation,
             fallbackScaleMode = fallbackScaleMode,
             fallbackMarginColor = fallbackMarginColor,
+            fallbackCanvasOrientation = fallbackCanvasOrientation,
             fallbackMode = fallbackMode,
             hasCustomWallpaper = hasValidWallpaper,
             customWallpaperRevision = wallpaperRevision,
@@ -291,12 +308,20 @@ class SyncPreferences(private val context: Context) {
         prefs.edit(commit = true) { putString(KEY_MARGIN_COLOR, color.name) }
     }
 
+    fun setCanvasOrientation(orientation: CanvasOrientation) {
+        prefs.edit(commit = true) { putString(KEY_CANVAS_ORIENTATION, orientation.name) }
+    }
+
     fun setFallbackScaleMode(mode: ScaleMode) {
         prefs.edit(commit = true) { putString(KEY_FALLBACK_SCALE_MODE, mode.name) }
     }
 
     fun setFallbackMarginColor(color: MarginColor) {
         prefs.edit(commit = true) { putString(KEY_FALLBACK_MARGIN_COLOR, color.name) }
+    }
+
+    fun setFallbackCanvasOrientation(orientation: CanvasOrientation) {
+        prefs.edit(commit = true) { putString(KEY_FALLBACK_CANVAS_ORIENTATION, orientation.name) }
     }
 
     fun setFallbackMode(mode: FallbackMode) {

@@ -14,6 +14,7 @@ import com.booxcover.app.hardware.DeviceProfile
 import com.booxcover.app.hardware.DeviceProfileResolver
 import com.booxcover.app.localization.AppLocalization
 import com.booxcover.app.R
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressOverlayStyle
@@ -158,7 +159,9 @@ class ScreensaverPipeline(
             fallbackMarginColor: MarginColor = marginColor,
             progressSignature: String = "",
             customWallpaperRevision: Long = 0L,
-            rotationDegrees: Int = 0
+            rotationDegrees: Int = 0,
+            canvasOrientation: CanvasOrientation = CanvasOrientation.AUTO,
+            fallbackCanvasOrientation: CanvasOrientation = canvasOrientation
         ): String {
             val raw = buildString {
                 append(uuid).append('|')
@@ -184,6 +187,8 @@ class ScreensaverPipeline(
                 if (normalizedRotation != 0) {
                     append("|rot=").append(normalizedRotation)
                 }
+                append("|orient=").append(canvasOrientation.name)
+                append("|fborient=").append(fallbackCanvasOrientation.name)
             }
             val md = MessageDigest.getInstance("SHA-256")
             val bytes = md.digest(raw.toByteArray(Charsets.UTF_8))
@@ -220,7 +225,9 @@ class ScreensaverPipeline(
             fallbackMarginColor = config.fallbackMarginColor,
             progressSignature = progressSignature,
             customWallpaperRevision = config.customWallpaperRevision,
-            rotationDegrees = rotationDegrees
+            rotationDegrees = rotationDegrees,
+            canvasOrientation = config.canvasOrientation,
+            fallbackCanvasOrientation = config.fallbackCanvasOrientation
         )
 
         fun createPreviewBitmap(fullBitmap: Bitmap, longEdge: Int = PREVIEW_LONG_EDGE_PX): Bitmap {
@@ -352,6 +359,7 @@ class ScreensaverPipeline(
         profile: DeviceProfile,
         scaleMode: ScaleMode,
         marginColor: MarginColor,
+        canvasOrientation: CanvasOrientation,
         cropOffsetX: Float,
         cropOffsetY: Float,
         rotationDegrees: Int,
@@ -383,10 +391,18 @@ class ScreensaverPipeline(
                 fullBitmap = previewBmp
                 preview = previewBmp
             } else {
-                val renderedFull = EinkCanvasRenderer.renderCover(
-                    sourceBitmap = sourceBitmap,
+                val (canvasW, canvasH) = EinkCanvasRenderer.resolveCanvasDimensions(
                     panelWidth = profile.panelWidth,
                     panelHeight = profile.panelHeight,
+                    canvasOrientation = canvasOrientation,
+                    srcWidth = originalWidth,
+                    srcHeight = originalHeight,
+                    rotationDegrees = rotationDegrees
+                )
+                val renderedFull = EinkCanvasRenderer.renderCover(
+                    sourceBitmap = sourceBitmap,
+                    panelWidth = canvasW,
+                    panelHeight = canvasH,
                     scaleMode = scaleMode,
                     marginColor = marginColor,
                     cropOffsetX = cropOffsetX,
@@ -505,6 +521,7 @@ class ScreensaverPipeline(
                 profile = profile,
                 scaleMode = config.scaleMode,
                 marginColor = config.marginColor,
+                canvasOrientation = config.canvasOrientation,
                 cropOffsetX = effectiveCropX,
                 cropOffsetY = effectiveCropY,
                 rotationDegrees = effectiveRotation,
@@ -561,6 +578,7 @@ class ScreensaverPipeline(
                                 profile = profile,
                                 scaleMode = config.fallbackScaleMode,
                                 marginColor = config.fallbackMarginColor,
+                                canvasOrientation = config.fallbackCanvasOrientation,
                                 cropOffsetX = wallpaperCropX,
                                 cropOffsetY = wallpaperCropY,
                                 rotationDegrees = wallpaperRotation,
@@ -588,12 +606,17 @@ class ScreensaverPipeline(
                 var fullBitmap: Bitmap? = null
                 var preview: Bitmap? = null
                 try {
+                    val (typoW, typoH) = EinkCanvasRenderer.resolveCanvasDimensions(
+                        panelWidth = profile.panelWidth,
+                        panelHeight = profile.panelHeight,
+                        canvasOrientation = config.fallbackCanvasOrientation
+                    )
                     val renderedFull = EinkCanvasRenderer.renderTypographicCover(
                         title = book.title,
                         author = resolvedAuthor,
                         formatBadge = book.extension.ifEmpty { standbyFallback },
-                        panelWidth = profile.panelWidth,
-                        panelHeight = profile.panelHeight,
+                        panelWidth = typoW,
+                        panelHeight = typoH,
                         marginColor = config.fallbackMarginColor,
                         regularTypeface = regularTf,
                         boldTypeface = boldTf,
@@ -623,8 +646,8 @@ class ScreensaverPipeline(
                         previewBitmap = previewBmp,
                         sourceFormat = "TYPOGRAPHIC_COVER",
                         strategyDescription = "Typographic Fallback (${extractionResult.reason})",
-                        originalWidth = profile.panelWidth,
-                        originalHeight = profile.panelHeight,
+                        originalWidth = typoW,
+                        originalHeight = typoH,
                         extractedAuthor = resolvedAuthor,
                         isFallback = true,
                         cacheKey = cacheKey,

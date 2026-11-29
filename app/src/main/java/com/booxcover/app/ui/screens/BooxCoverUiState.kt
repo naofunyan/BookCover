@@ -5,6 +5,7 @@ import android.net.Uri
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.hardware.DeviceProfile
 import com.booxcover.app.pipeline.RenderedScreensaverResult
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressFormat
@@ -78,6 +79,7 @@ data class BooxCoverCallbacks(
     val onRotateCover: (Int) -> Unit = {},
     val onScaleModeChange: (ScaleMode, Boolean) -> Unit,
     val onMarginColorChange: (MarginColor, Boolean) -> Unit,
+    val onCanvasOrientationChange: (CanvasOrientation, Boolean) -> Unit = { _, _ -> },
     val onFallbackModeChange: (FallbackMode) -> Unit,
     val onToggleProgressOverlay: (Boolean) -> Unit,
     val onProgressStyleChange: (ProgressOverlayStyle) -> Unit,

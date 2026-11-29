@@ -1,6 +1,7 @@
 package com.booxcover.app.pipeline
 
 import com.booxcover.app.data.ReadingProgress
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressFormat
@@ -357,5 +358,70 @@ class ScreensaverPipelineCacheKeyTest {
         )
         assertNotEquals("90-degree rotation must produce a distinct cache key", rot0, rot90)
         assertEquals("360-degree rotation must normalize to 0-degree cache key", rot0, rot360)
+    }
+
+    @Test
+    fun testCacheKeySensitivityToCanvasOrientation() {
+        val autoKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-orient",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            canvasOrientation = CanvasOrientation.AUTO
+        )
+        val portraitKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-orient",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            canvasOrientation = CanvasOrientation.PORTRAIT
+        )
+        val landscapeKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-orient",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            canvasOrientation = CanvasOrientation.LANDSCAPE
+        )
+        val fallbackLandscapeKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-orient",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            canvasOrientation = CanvasOrientation.AUTO,
+            fallbackCanvasOrientation = CanvasOrientation.LANDSCAPE
+        )
+        assertNotEquals(autoKey, portraitKey)
+        assertNotEquals(autoKey, landscapeKey)
+        assertNotEquals(portraitKey, landscapeKey)
+        assertNotEquals(autoKey, fallbackLandscapeKey)
     }
 }

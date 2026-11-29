@@ -10,6 +10,7 @@ import com.booxcover.app.data.ActiveBook
 import com.booxcover.app.data.NeoReaderRepository
 import com.booxcover.app.data.ReadingProgress
 import com.booxcover.app.hardware.DeviceProfile
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressFormat
@@ -113,7 +114,12 @@ class ScreensaverPipelineTest {
         return baos.toByteArray()
     }
 
-    private fun createSyntheticEpub(fileName: String, includeCover: Boolean): File {
+    private fun createSyntheticEpub(
+        fileName: String,
+        includeCover: Boolean,
+        coverWidth: Int = 120,
+        coverHeight: Int = 160
+    ): File {
         val epubFile = File(tempDir, fileName)
         val containerXml = """
             <?xml version="1.0"?>
@@ -158,7 +164,7 @@ class ScreensaverPipelineTest {
 
             if (includeCover) {
                 zos.putNextEntry(ZipEntry("OEBPS/images/cover.png"))
-                zos.write(createValidPngBytes())
+                zos.write(createValidPngBytes(width = coverWidth, height = coverHeight))
                 zos.closeEntry()
             }
         }
@@ -538,5 +544,69 @@ class ScreensaverPipelineTest {
         assertTrue(afterZeroByte is ScreensaverSyncOutcome.Success)
         assertFalse("Zero-byte cover.png must trigger a fresh write", (afterZeroByte as ScreensaverSyncOutcome.Success).isSkipped)
         assertTrue(coverFile.length() > 0L)
+    }
+
+    @Test
+    fun render_resolvesLandscapeAndPortraitCanvasFromOrientationAndRotation() = runTest {
+        val landscapeEpub = createSyntheticEpub(
+            fileName = "artbook_landscape.epub",
+            includeCover = true,
+            coverWidth = 240,
+            coverHeight = 150
+        )
+        val textOnlyEpub = createSyntheticEpub("text_only_orient.epub", includeCover = false)
+        val storage = FakeStorageAccessor(
+            filesByPath = mapOf(
+                landscapeEpub.absolutePath to landscapeEpub,
+                textOnlyEpub.absolutePath to textOnlyEpub
+            )
+        )
+        val landscapeBook = bookFor(landscapeEpub)
+
+        // 1. AUTO + landscape cover -> landscape canvas (400x300)
+        val autoLandscape = pipeline.render(
+            storageAccessor = storage,
+            book = landscapeBook,
+            config = RenderConfig(canvasOrientation = CanvasOrientation.AUTO),
+            profile = testProfile
+        )
+        assertEquals(testProfile.panelHeight, autoLandscape.fullBitmap.width)
+        assertEquals(testProfile.panelWidth, autoLandscape.fullBitmap.height)
+        autoLandscape.fullBitmap.recycle()
+
+        // 2. AUTO + landscape cover rotated 90° -> portrait canvas (300x400)
+        val autoRotated = pipeline.render(
+            storageAccessor = storage,
+            book = landscapeBook,
+            config = RenderConfig(canvasOrientation = CanvasOrientation.AUTO),
+            profile = testProfile,
+            rotationDegrees = 90
+        )
+        assertEquals(testProfile.panelWidth, autoRotated.fullBitmap.width)
+        assertEquals(testProfile.panelHeight, autoRotated.fullBitmap.height)
+        autoRotated.fullBitmap.recycle()
+
+        // 3. Explicit PORTRAIT forces portrait canvas even for landscape cover
+        val forcedPortrait = pipeline.render(
+            storageAccessor = storage,
+            book = landscapeBook,
+            config = RenderConfig(canvasOrientation = CanvasOrientation.PORTRAIT),
+            profile = testProfile
+        )
+        assertEquals(testProfile.panelWidth, forcedPortrait.fullBitmap.width)
+        assertEquals(testProfile.panelHeight, forcedPortrait.fullBitmap.height)
+        forcedPortrait.fullBitmap.recycle()
+
+        // 4. Explicit LANDSCAPE works for typographic fallback covers as well
+        val typoLandscape = pipeline.render(
+            storageAccessor = storage,
+            book = bookFor(textOnlyEpub),
+            config = RenderConfig(fallbackCanvasOrientation = CanvasOrientation.LANDSCAPE),
+            profile = testProfile
+        )
+        assertTrue(typoLandscape.isFallback)
+        assertEquals(testProfile.panelHeight, typoLandscape.fullBitmap.width)
+        assertEquals(testProfile.panelWidth, typoLandscape.fullBitmap.height)
+        typoLandscape.fullBitmap.recycle()
     }
 }

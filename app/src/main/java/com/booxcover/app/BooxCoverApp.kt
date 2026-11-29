@@ -601,16 +601,25 @@ fun BooxCoverApp(
                             starterCoverIsNotOwner = false
                             starterCoverError = null
                             val effectiveScaleMode = renderConfig.effectiveScaleMode(outcome.renderedMetadata.isFallback)
+                            val effectiveOrientation = renderConfig.effectiveCanvasOrientation(outcome.renderedMetadata.isFallback)
+                            val (canvasW, canvasH) = EinkCanvasRenderer.resolveCanvasDimensions(
+                                panelWidth = profile.panelWidth,
+                                panelHeight = profile.panelHeight,
+                                canvasOrientation = effectiveOrientation,
+                                srcWidth = outcome.renderedMetadata.originalWidth,
+                                srcHeight = outcome.renderedMetadata.originalHeight,
+                                rotationDegrees = syncRotation
+                            )
                             val placement = EinkCanvasRenderer.computeDestinationRect(
                                 srcWidth = outcome.renderedMetadata.originalWidth,
                                 srcHeight = outcome.renderedMetadata.originalHeight,
-                                dstWidth = profile.panelWidth,
-                                dstHeight = profile.panelHeight,
+                                dstWidth = canvasW,
+                                dstHeight = canvasH,
                                 scaleMode = effectiveScaleMode,
                                 rotationDegrees = syncRotation
                             )
-                            val slackX = kotlin.math.abs(profile.panelWidth - placement.width)
-                            val slackY = kotlin.math.abs(profile.panelHeight - placement.height)
+                            val slackX = kotlin.math.abs(canvasW - placement.width)
+                            val slackY = kotlin.math.abs(canvasH - placement.height)
                             val isVerticalAxis = slackY >= slackX
                             val activeVal = if (isVerticalAxis) syncCropY else syncCropX
                             val modeLabel = localizedContext.getString(
@@ -989,8 +998,10 @@ fun BooxCoverApp(
         bookResult,
         renderConfig.scaleMode,
         renderConfig.marginColor,
+        renderConfig.canvasOrientation,
         renderConfig.fallbackScaleMode,
         renderConfig.fallbackMarginColor,
+        renderConfig.fallbackCanvasOrientation,
         renderConfig.fallbackMode,
         renderConfig.hasCustomWallpaper,
         renderConfig.customWallpaperRevision,
@@ -1018,8 +1029,8 @@ fun BooxCoverApp(
         val sourceKey = "${book.uuid}|$forceFallbackPreview|$isShowingCustomWallpaper|${renderConfig.fallbackMode}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}"
         val isNewSource = sourceKey != lastRenderedSourceKey
 
-        val illustrationKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.lastAccessMillis}|${renderConfig.scaleMode}|${renderConfig.marginColor}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
-        val fallbackKey = "${book.uuid}|${book.title}|${book.lastAccessMillis}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
+        val illustrationKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.lastAccessMillis}|${renderConfig.scaleMode}|${renderConfig.marginColor}|${renderConfig.canvasOrientation}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
+        val fallbackKey = "${book.uuid}|${book.title}|${book.lastAccessMillis}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
 
         if (!forceFallbackPreview && cachedIllustrationKey == illustrationKey && cachedIllustrationResult != null) {
             val cached = cachedIllustrationResult!!
@@ -1332,6 +1343,14 @@ fun BooxCoverApp(
                 syncPrefs.setFallbackMarginColor(color)
             } else {
                 syncPrefs.setMarginColor(color)
+            }
+            renderConfig = syncPrefs.loadConfig()
+        },
+        onCanvasOrientationChange = { orientation, isFallback ->
+            if (isFallback) {
+                syncPrefs.setFallbackCanvasOrientation(orientation)
+            } else {
+                syncPrefs.setCanvasOrientation(orientation)
             }
             renderConfig = syncPrefs.loadConfig()
         },

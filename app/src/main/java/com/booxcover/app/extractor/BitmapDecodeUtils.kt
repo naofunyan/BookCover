@@ -199,7 +199,10 @@ object BitmapDecodeUtils {
         val swapped = isSwappedDimensionsOrientation(orientation)
         val orientedWidth = if (swapped) dims.height else dims.width
         val orientedHeight = if (swapped) dims.width else dims.height
-        val sampleSize = calculateInSampleSize(orientedWidth, orientedHeight, reqWidth, reqHeight)
+        val isLandscapeSource = orientedWidth > orientedHeight
+        val effReqW = if (isLandscapeSource) maxOf(reqWidth, reqHeight) else minOf(reqWidth, reqHeight)
+        val effReqH = if (isLandscapeSource) minOf(reqWidth, reqHeight) else maxOf(reqWidth, reqHeight)
+        val sampleSize = calculateInSampleSize(orientedWidth, orientedHeight, effReqW, effReqH)
 
         return try {
             decodeOrientedPass(openStream, sampleSize, Bitmap.Config.ARGB_8888, orientation, orientedWidth, orientedHeight)

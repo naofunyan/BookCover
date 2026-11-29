@@ -17,6 +17,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withTranslation
 import com.booxcover.app.R
 import com.booxcover.app.data.ReadingProgress
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressFormat
 import com.booxcover.app.preferences.ProgressOverlayPosition
@@ -49,6 +50,40 @@ object EinkCanvasRenderer {
     ): Pair<Int, Int> {
         val rot = normalizeRotationDegrees(rotationDegrees)
         return if (rot == 90 || rot == 270) srcHeight to srcWidth else srcWidth to srcHeight
+    }
+
+    /**
+     * Resolves the output canvas dimensions (width x height) for the device panel given the
+     * user's [CanvasOrientation] preference and optional source artwork dimensions + rotation.
+     *
+     * - [CanvasOrientation.PORTRAIT]: always shortEdge x longEdge
+     * - [CanvasOrientation.LANDSCAPE]: always longEdge x shortEdge
+     * - [CanvasOrientation.AUTO]: matches the effective (post-rotation) cover orientation
+     *   (landscape when effective width > height, portrait otherwise).
+     */
+    fun resolveCanvasDimensions(
+        panelWidth: Int,
+        panelHeight: Int,
+        canvasOrientation: CanvasOrientation = CanvasOrientation.AUTO,
+        srcWidth: Int = 0,
+        srcHeight: Int = 0,
+        rotationDegrees: Int = 0
+    ): Pair<Int, Int> {
+        val shortEdge = minOf(panelWidth, panelHeight).coerceAtLeast(1)
+        val longEdge = maxOf(panelWidth, panelHeight).coerceAtLeast(1)
+        val isLandscape = when (canvasOrientation) {
+            CanvasOrientation.PORTRAIT -> false
+            CanvasOrientation.LANDSCAPE -> true
+            CanvasOrientation.AUTO -> {
+                if (srcWidth > 0 && srcHeight > 0) {
+                    val (effW, effH) = effectiveSourceDimensions(srcWidth, srcHeight, rotationDegrees)
+                    effW > effH
+                } else {
+                    false
+                }
+            }
+        }
+        return if (isLandscape) longEdge to shortEdge else shortEdge to longEdge
     }
 
     /**
@@ -120,7 +155,7 @@ object EinkCanvasRenderer {
     }
 
     /**
-     * Renders a source bitmap onto a normalized portrait canvas of panelWidth x panelHeight.
+     * Renders a source bitmap onto a target canvas of panelWidth x panelHeight.
      */
     fun renderCover(
         sourceBitmap: Bitmap,
@@ -246,11 +281,12 @@ object EinkCanvasRenderer {
 
         canvas.drawColor(bgColor)
 
-        // Architectural borders
-        val outerMargin = panelWidth * 0.05f
-        val innerMargin = panelWidth * 0.07f
-        val outerStroke = (panelWidth * 0.007f).coerceAtLeast(2f)
-        val innerStroke = (panelWidth * 0.002f).coerceAtLeast(1f)
+        // Architectural borders (scaled by short edge so portrait and landscape stay balanced)
+        val unit = minOf(panelWidth, panelHeight).toFloat()
+        val outerMargin = unit * 0.05f
+        val innerMargin = unit * 0.07f
+        val outerStroke = (unit * 0.007f).coerceAtLeast(2f)
+        val innerStroke = (unit * 0.002f).coerceAtLeast(1f)
 
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = fgColor
@@ -278,14 +314,14 @@ object EinkCanvasRenderer {
         )
 
         // Usable content area inside inner frame
-        val contentLeft = innerMargin + panelWidth * 0.06f
+        val contentLeft = innerMargin + unit * 0.06f
         val contentRight = panelWidth - contentLeft
         val contentWidth = (contentRight - contentLeft).toInt().coerceAtLeast(100)
 
         // 1. Top Format Badge
         val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = grayColor
-            textSize = panelWidth * 0.024f
+            textSize = unit * 0.024f
             typeface = boldTypeface ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
@@ -299,9 +335,9 @@ object EinkCanvasRenderer {
         // Decorative short header line
         borderPaint.strokeWidth = innerStroke
         canvas.drawLine(
-            panelWidth / 2f - panelWidth * 0.12f,
+            panelWidth / 2f - unit * 0.12f,
             badgeY + panelHeight * 0.02f,
-            panelWidth / 2f + panelWidth * 0.12f,
+            panelWidth / 2f + unit * 0.12f,
             badgeY + panelHeight * 0.02f,
             borderPaint
         )
@@ -309,10 +345,10 @@ object EinkCanvasRenderer {
         // 2. Title Text Layout
         val cleanTitle = title.trim().ifEmpty { untitledDocumentLabel }
         val titleTextSize = when {
-            cleanTitle.length < 25 -> panelWidth * 0.060f
-            cleanTitle.length < 60 -> panelWidth * 0.048f
-            cleanTitle.length < 100 -> panelWidth * 0.038f
-            else -> panelWidth * 0.032f
+            cleanTitle.length < 25 -> unit * 0.060f
+            cleanTitle.length < 60 -> unit * 0.048f
+            cleanTitle.length < 100 -> unit * 0.038f
+            else -> unit * 0.032f
         }
 
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -333,11 +369,11 @@ object EinkCanvasRenderer {
 
         // 3. Central Divider
         val dividerY = (titleBottom + panelHeight * 0.04f).coerceAtMost(panelHeight * 0.70f)
-        borderPaint.strokeWidth = (panelWidth * 0.003f).coerceAtLeast(1f)
+        borderPaint.strokeWidth = (unit * 0.003f).coerceAtLeast(1f)
         canvas.drawLine(
-            panelWidth / 2f - panelWidth * 0.18f,
+            panelWidth / 2f - unit * 0.18f,
             dividerY,
-            panelWidth / 2f + panelWidth * 0.18f,
+            panelWidth / 2f + unit * 0.18f,
             dividerY,
             borderPaint
         )
@@ -347,7 +383,7 @@ object EinkCanvasRenderer {
         if (cleanAuthor.isNotEmpty()) {
             val authorPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = fgColor
-                textSize = panelWidth * 0.034f
+                textSize = unit * 0.034f
                 typeface = italicTypeface ?: Typeface.create(Typeface.SERIF, Typeface.ITALIC)
             }
             val authorLayout = createStaticLayout(cleanAuthor, authorPaint, contentWidth, maxLines = 3)
@@ -360,7 +396,7 @@ object EinkCanvasRenderer {
         // 5. Bottom Footer Mark
         val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = grayColor
-            textSize = panelWidth * 0.020f
+            textSize = unit * 0.020f
             typeface = regularTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
             textAlign = Paint.Align.CENTER
         }
@@ -635,20 +671,19 @@ object EinkCanvasRenderer {
 
         when (style) {
             ProgressOverlayStyle.EDGE_BAR -> {
+                val barThickness = (unit * 0.018f).coerceAtLeast(16f)
                 if (position == ProgressOverlayPosition.LEFT || position == ProgressOverlayPosition.RIGHT) {
-                    val barW = (w * 0.018f).coerceAtLeast(16f)
                     val isLeft = position == ProgressOverlayPosition.LEFT
-                    val left = if (isLeft) 0f else w - barW
-                    val right = if (isLeft) barW else w
+                    val left = if (isLeft) 0f else w - barThickness
+                    val right = if (isLeft) barThickness else w
                     canvas.drawRect(left, 0f, right, h, fillWhite)
                     canvas.drawRect(left, h * (1f - fraction), right, h, fillBlack)
                     val borderX = if (isLeft) right - stroke / 2f else left + stroke / 2f
                     canvas.drawLine(borderX, 0f, borderX, h, borderBlack)
                 } else {
-                    val barH = (h * 0.018f).coerceAtLeast(16f)
                     val isTop = position == ProgressOverlayPosition.TOP
-                    val top = if (isTop) 0f else h - barH
-                    val bottom = if (isTop) barH else h
+                    val top = if (isTop) 0f else h - barThickness
+                    val bottom = if (isTop) barThickness else h
                     canvas.drawRect(0f, top, w, bottom, fillWhite)
                     canvas.drawRect(0f, top, w * fraction, bottom, fillBlack)
                     val borderY = if (isTop) bottom - stroke / 2f else top + stroke / 2f
@@ -698,7 +733,7 @@ object EinkCanvasRenderer {
                 canvas.drawText(label, textX, textY, textPaint)
             }
             ProgressOverlayStyle.FOOTER -> {
-                val footerH = (h * 0.046f).coerceAtLeast(44f)
+                val footerH = maxOf(h * 0.046f, unit * 0.061f).coerceAtLeast(44f)
                 val isTop = position == ProgressOverlayPosition.TOP
                 val top = if (isTop) 0f else h - footerH
                 val bottom = if (isTop) footerH else h

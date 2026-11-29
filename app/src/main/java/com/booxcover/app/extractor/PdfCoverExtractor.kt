@@ -50,22 +50,26 @@ class PdfCoverExtractor {
             }
 
             // Scale page proportionally to match the active framing mode so FIT_CENTER / FRAMED
-            // don't waste CPU rendering 2x oversized bitmaps on heavy artbook/scanned PDFs.
+            // don't waste CPU rendering 2x oversized bitmaps on heavy artbook/scanned PDFs, while
+            // matching landscape pages against the panel's long edge so landscape covers stay crisp.
             val isFitLike = scaleMode == ScaleMode.FIT_CENTER || scaleMode == ScaleMode.FRAMED
+            val isLandscapePage = pageWidth > pageHeight
+            val effReqW = if (isLandscapePage) maxOf(reqWidth, reqHeight) else minOf(reqWidth, reqHeight)
+            val effReqH = if (isLandscapePage) minOf(reqWidth, reqHeight) else maxOf(reqWidth, reqHeight)
             val maxTargetDim = if (isFitLike) {
-                maxOf(reqWidth, reqHeight).coerceAtLeast(1)
+                maxOf(effReqW, effReqH).coerceAtLeast(1)
             } else {
-                (maxOf(reqWidth, reqHeight).coerceAtLeast(1) * 3) / 2
+                (maxOf(effReqW, effReqH).coerceAtLeast(1) * 3) / 2
             }
             val desiredScale = if (isFitLike) {
                 minOf(
-                    reqWidth.toFloat() / pageWidth.toFloat(),
-                    reqHeight.toFloat() / pageHeight.toFloat()
+                    effReqW.toFloat() / pageWidth.toFloat(),
+                    effReqH.toFloat() / pageHeight.toFloat()
                 )
             } else {
                 maxOf(
-                    reqWidth.toFloat() / pageWidth.toFloat(),
-                    reqHeight.toFloat() / pageHeight.toFloat()
+                    effReqW.toFloat() / pageWidth.toFloat(),
+                    effReqH.toFloat() / pageHeight.toFloat()
                 )
             }
             val ceilingScale = minOf(

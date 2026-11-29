@@ -9,6 +9,7 @@ import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.ReadingProgress
 import com.booxcover.app.hardware.DeviceProfile
 import com.booxcover.app.pipeline.RenderedScreensaverResult
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressFormat
@@ -154,6 +155,7 @@ internal object UiTestFixtures {
         onRotateCover: (Int) -> Unit = {},
         onScaleModeChange: (ScaleMode, Boolean) -> Unit = { _, _ -> },
         onMarginColorChange: (MarginColor, Boolean) -> Unit = { _, _ -> },
+        onCanvasOrientationChange: (CanvasOrientation, Boolean) -> Unit = { _, _ -> },
         onFallbackModeChange: (FallbackMode) -> Unit = {},
         onToggleProgressOverlay: (Boolean) -> Unit = {},
         onProgressStyleChange: (ProgressOverlayStyle) -> Unit = {},
@@ -181,6 +183,7 @@ internal object UiTestFixtures {
         onRotateCover = onRotateCover,
         onScaleModeChange = onScaleModeChange,
         onMarginColorChange = onMarginColorChange,
+        onCanvasOrientationChange = onCanvasOrientationChange,
         onFallbackModeChange = onFallbackModeChange,
         onToggleProgressOverlay = onToggleProgressOverlay,
         onProgressStyleChange = onProgressStyleChange,

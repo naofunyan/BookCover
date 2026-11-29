@@ -62,6 +62,7 @@ fun CoverScreen(
     val isFallbackFraming = alignment.isFallbackFraming
     val activeScaleMode = alignment.activeScaleMode
     val activeMarginColor = alignment.activeMarginColor
+    val activeCanvasOrientation = alignment.activeCanvasOrientation
     val isVerticalAxis = alignment.isVerticalAxis
     val isAlignAdjustable = alignment.isAlignAdjustable
 
@@ -201,6 +202,7 @@ fun CoverScreen(
                                     isFallbackFraming = isFallbackFraming,
                                     activeScaleMode = activeScaleMode,
                                     activeMarginColor = activeMarginColor,
+                                    activeCanvasOrientation = activeCanvasOrientation,
                                     callbacks = callbacks
                                 )
                             }
@@ -274,6 +276,7 @@ fun CoverScreen(
                                 isFallbackFraming = isFallbackFraming,
                                 activeScaleMode = activeScaleMode,
                                 activeMarginColor = activeMarginColor,
+                                activeCanvasOrientation = activeCanvasOrientation,
                                 callbacks = callbacks
                             )
                         }

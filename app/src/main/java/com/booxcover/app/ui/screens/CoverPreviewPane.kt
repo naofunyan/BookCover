@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.booxcover.app.R
 import com.booxcover.app.data.BookQueryResult
 import com.booxcover.app.data.ReadingProgress
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.FallbackMode
 import com.booxcover.app.preferences.MarginColor
 import com.booxcover.app.preferences.ProgressFormat
@@ -92,6 +93,7 @@ internal data class PreviewAlignmentState(
     val isFallbackFraming: Boolean,
     val activeScaleMode: ScaleMode,
     val activeMarginColor: MarginColor,
+    val activeCanvasOrientation: CanvasOrientation,
     val isVerticalAxis: Boolean,
     val isAlignAdjustable: Boolean,
     val isRotatable: Boolean
@@ -102,27 +104,55 @@ internal fun isCoverRotatable(state: BooxCoverUiState): Boolean {
     return !rendered.isFallback || state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
 }
 
-private fun panelAspectRatio(state: BooxCoverUiState): Float =
-    state.profile.panelWidth.toFloat() / state.profile.panelHeight.toFloat().coerceAtLeast(1f)
+internal fun resolvePreviewCanvasDimensions(state: BooxCoverUiState): Pair<Int, Int> {
+    val rendered = state.renderedResult
+    val isFallbackFraming = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
+    val activeOrientation = state.renderConfig.effectiveCanvasOrientation(isFallbackFraming)
+    val isTypoFallback = isFallbackFraming &&
+        state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER
+    return if (rendered != null && !isTypoFallback) {
+        EinkCanvasRenderer.resolveCanvasDimensions(
+            panelWidth = state.profile.panelWidth,
+            panelHeight = state.profile.panelHeight,
+            canvasOrientation = activeOrientation,
+            srcWidth = rendered.originalWidth,
+            srcHeight = rendered.originalHeight,
+            rotationDegrees = state.rotationDegrees
+        )
+    } else {
+        EinkCanvasRenderer.resolveCanvasDimensions(
+            panelWidth = state.profile.panelWidth,
+            panelHeight = state.profile.panelHeight,
+            canvasOrientation = activeOrientation
+        )
+    }
+}
+
+private fun panelAspectRatio(state: BooxCoverUiState): Float {
+    val (canvasW, canvasH) = resolvePreviewCanvasDimensions(state)
+    return canvasW.toFloat() / canvasH.toFloat().coerceAtLeast(1f)
+}
 
 internal fun computePreviewAlignmentState(state: BooxCoverUiState): PreviewAlignmentState {
     val rendered = state.renderedResult
     val isFallbackFraming = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
     val activeScaleMode = state.renderConfig.effectiveScaleMode(isFallbackFraming)
     val activeMarginColor = state.renderConfig.effectiveMarginColor(isFallbackFraming)
+    val activeCanvasOrientation = state.renderConfig.effectiveCanvasOrientation(isFallbackFraming)
+    val (canvasW, canvasH) = resolvePreviewCanvasDimensions(state)
     val isRotatable = isCoverRotatable(state)
     val alignmentPlacement = rendered?.let {
         EinkCanvasRenderer.computeDestinationRect(
             srcWidth = it.originalWidth,
             srcHeight = it.originalHeight,
-            dstWidth = state.profile.panelWidth,
-            dstHeight = state.profile.panelHeight,
+            dstWidth = canvasW,
+            dstHeight = canvasH,
             scaleMode = activeScaleMode,
             rotationDegrees = state.rotationDegrees
         )
     }
-    val slackX = alignmentPlacement?.let { abs(state.profile.panelWidth - it.width) } ?: 0f
-    val slackY = alignmentPlacement?.let { abs(state.profile.panelHeight - it.height) } ?: 0f
+    val slackX = alignmentPlacement?.let { abs(canvasW - it.width) } ?: 0f
+    val slackY = alignmentPlacement?.let { abs(canvasH - it.height) } ?: 0f
     val isVerticalAxis = slackY >= slackX
     val hasAlignmentSlack = slackX >= 2f || slackY >= 2f
     val isAlignableMode = activeScaleMode == ScaleMode.FIT_CENTER ||
@@ -134,6 +164,7 @@ internal fun computePreviewAlignmentState(state: BooxCoverUiState): PreviewAlign
         isFallbackFraming = isFallbackFraming,
         activeScaleMode = activeScaleMode,
         activeMarginColor = activeMarginColor,
+        activeCanvasOrientation = activeCanvasOrientation,
         isVerticalAxis = isVerticalAxis,
         isAlignAdjustable = isAlignAdjustable,
         isRotatable = isRotatable
@@ -214,20 +245,51 @@ internal fun ColumnScope.PreviewSectionContent(
         modifier = previewContainerModifier,
         contentAlignment = Alignment.Center
     ) {
-        val baseAvailableHeight = if (fillAvailableHeight) min(maxHeight, maxPreviewHeight) else maxPreviewHeight
+        val isLandscapeCanvas = panelAspect > 1f
+        val dockBarBelowLandscape = rendered != null && isLandscapeCanvas
+        val barReserve = if (dockBarBelowLandscape) 48.dp else 0.dp
+        val baseAvailableHeight = if (fillAvailableHeight) {
+            min((maxHeight - barReserve).coerceAtLeast(100.dp), maxPreviewHeight)
+        } else {
+            maxPreviewHeight
+        }
         val candidateWidth = min(maxWidth * maxPreviewWidthFraction, 420.dp)
-        val widthLimitedHeight = candidateWidth / panelAspect
-        val baseFinalHeight = min(widthLimitedHeight, baseAvailableHeight).coerceAtLeast(100.dp)
+        val cappedWidth = min(candidateWidth, maxWidth)
+        val widthLimitedHeight = cappedWidth / panelAspect
+        val baseFinalHeight = min(widthLimitedHeight, baseAvailableHeight)
+            .coerceAtLeast(min(100.dp, widthLimitedHeight))
         val baseFinalWidth = baseFinalHeight * panelAspect
         val sideSlack = maxWidth - baseFinalWidth
         // At 115%/125% UI scale, use both blank side spaces (Rotate bottom-left, Fullscreen bottom-right)
         // so the cover stays centered with zero extra row. At 90%/100%, keep the original layout untouched.
         val isLargeUiScale = state.appUiScale >= 1.15f
-        val splitSideButtons = rendered != null && isLargeUiScale && maxWidth >= 236.dp
-        val dockActionsOutside = rendered != null && !isLargeUiScale && sideSlack >= 58.dp
+        val splitSideButtons = !dockBarBelowLandscape && rendered != null && isLargeUiScale && maxWidth >= 236.dp
+        val dockActionsOutside = !dockBarBelowLandscape && rendered != null && !isLargeUiScale && sideSlack >= 58.dp
         val keepCoverCentered = dockActionsOutside && sideSlack >= 116.dp
 
-        if (splitSideButtons) {
+        if (dockBarBelowLandscape) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PreviewCanvasBox(
+                    state = state,
+                    callbacks = callbacks,
+                    isAlignAdjustable = isAlignAdjustable,
+                    isVerticalAxis = isVerticalAxis,
+                    width = baseFinalWidth,
+                    height = baseFinalHeight,
+                    onOpenFullscreen = null
+                )
+                PreviewQuickActionBar(
+                    showRotateAction = showRotateAction,
+                    onRotateRight = { callbacks.onRotateCover(90) },
+                    onOpenFullscreen = onOpenFullscreen,
+                    barHeight = 38.dp,
+                    modifier = Modifier.width(baseFinalWidth)
+                )
+            }
+        } else if (splitSideButtons) {
             val sideGap = 8.dp
             val perSideFreeWidth = ((maxWidth - baseFinalWidth) / 2f) - sideGap - 2.dp
             val desiredLabeledWidth = perSideFreeWidth.coerceIn(76.dp, 96.dp)
@@ -364,7 +426,8 @@ internal fun LandscapeSideBySidePreviewContent(
             contentAlignment = Alignment.Center
         ) {
             val widthLimitedHeight = maxWidth / panelAspect
-            val finalHeight = min(widthLimitedHeight, maxHeight).coerceAtLeast(120.dp)
+            val finalHeight = min(widthLimitedHeight, maxHeight)
+                .coerceAtLeast(min(120.dp, widthLimitedHeight))
             val finalWidth = finalHeight * panelAspect
 
             PreviewCanvasBox(

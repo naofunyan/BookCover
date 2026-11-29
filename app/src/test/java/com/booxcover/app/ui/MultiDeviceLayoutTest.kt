@@ -345,4 +345,89 @@ class MultiDeviceLayoutTest {
         assertTrue("Badge width too small (${badgeBounds.width})", badgeBounds.width >= 40.dp)
         assertTrue("Badge clipped outside right edge (${badgeBounds.right} > $scaledViewportWidthDp)", badgeBounds.right <= scaledViewportWidthDp)
     }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun landscapeCover_autoCanvas_rendersWidePreviewWithNonOverlappingActionsInPortraitTablet() {
+        val profile = UiTestFixtures.sampleProfile(model = "GoColor7", panelWidth = 1264, panelHeight = 1680)
+        val landscapeBmp = UiTestFixtures.samplePreviewBitmap(width = 480, height = 300)
+        val state = UiTestFixtures.sampleUiState(
+            profile = profile,
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.FIT_CENTER,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(landscapeBmp)
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(state = state, callbacks = UiTestFixtures.noopCallbacks())
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val expectedAspect = 1680f / 1264f
+        val actualAspect = canvasBounds.width.value / canvasBounds.height.value
+        assertTrue(
+            "Expected 4:3 landscape canvas aspect ($expectedAspect), got $actualAspect",
+            kotlin.math.abs(actualAspect - expectedAspect) <= 0.05f
+        )
+
+        val rotateBounds = composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fullscreenBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Rotate button must not overlap landscape preview canvas", !rectsOverlap(canvasBounds, rotateBounds))
+        assertTrue("Fullscreen button must not overlap landscape preview canvas", !rectsOverlap(canvasBounds, fullscreenBounds))
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h560dp-xhdpi")
+    fun landscapeCover_autoCanvas_rendersCleanlyInLandscapeTabletAt125Scale() {
+        val profile = UiTestFixtures.sampleProfile(model = "GoColor7", panelWidth = 1264, panelHeight = 1680)
+        val landscapeBmp = UiTestFixtures.samplePreviewBitmap(width = 480, height = 300)
+        val state = UiTestFixtures.sampleUiState(
+            profile = profile,
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.FIT_CENTER,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(landscapeBmp),
+            appUiScale = 1.25f
+        )
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                CoverScreen(state = state, callbacks = UiTestFixtures.noopCallbacks())
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val expectedAspect = 1680f / 1264f
+        val actualAspect = canvasBounds.width.value / canvasBounds.height.value
+        assertTrue(
+            "Expected 4:3 landscape canvas aspect ($expectedAspect), got $actualAspect",
+            kotlin.math.abs(actualAspect - expectedAspect) <= 0.05f
+        )
+
+        val rotateBounds = composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fullscreenBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Rotate button must not overlap landscape preview canvas", !rectsOverlap(canvasBounds, rotateBounds))
+        assertTrue("Fullscreen button must not overlap landscape preview canvas", !rectsOverlap(canvasBounds, fullscreenBounds))
+    }
 }

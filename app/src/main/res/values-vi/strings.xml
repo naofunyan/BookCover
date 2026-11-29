@@ -95,6 +95,10 @@
     <string name="framing_margin_label_cover">MÀU VIỀN</string>
     <string name="framing_margin_white">TRẮNG</string>
     <string name="framing_margin_black">ĐEN</string>
+    <string name="framing_orientation_label">HƯỚNG HIỂN THỊ</string>
+    <string name="framing_orientation_auto">TỰ ĐỘNG</string>
+    <string name="framing_orientation_portrait">DỌC</string>
+    <string name="framing_orientation_landscape">NGANG</string>
     <string name="framing_fallback_label">KIỂU BÌA THAY THẾ</string>
     <string name="framing_fallback_typographic">BÌA CHỮ</string>
     <string name="framing_fallback_custom">ẢNH TÙY CHỈNH</string>

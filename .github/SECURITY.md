@@ -42,5 +42,3 @@ Please include:
 - **In-App Updater (`github` flavor):** GitHub Releases URL/redirect allowlists, SHA-256 verification, signing certificate pinning, and anti-downgrade checks (`GithubUpdateChecker` & `GithubAppUpdateInstaller`).
 - **Exported Android Components & IPC:** `MainActivity`, `QuickSyncTileService`, `BootCompletedReceiver`, and Onyx `ContentProvider` queries.
 - **Crash-Reporting Privacy Scrubbing (`github` & `play` flavors):** Opt-in Sentry configuration and on-device path/title/URI redaction.
-
-For architecture and operational procedures, see [`docs/threat-model.md`](../docs/threat-model.md) and [`docs/incident-response.md`](../docs/incident-response.md).

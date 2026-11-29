@@ -12,14 +12,18 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import com.booxcover.app.R
+import com.booxcover.app.preferences.CanvasOrientation
 import com.booxcover.app.preferences.ProgressOverlayPosition
 import com.booxcover.app.preferences.ProgressOverlayStyle
 import com.booxcover.app.preferences.RenderConfig
@@ -317,5 +321,66 @@ class CoverScreenTest {
         composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(true, fullscreenOpened)
+    }
+
+    @Test
+    fun orientationControl_switchesPreviewCanvasBetweenLandscapeAndPortrait() {
+        var orientation by mutableStateOf(CanvasOrientation.AUTO)
+        val landscapeBmp = UiTestFixtures.samplePreviewBitmap(width = 320, height = 200)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(canvasOrientation = orientation),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(landscapeBmp)
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onCanvasOrientationChange = { next, _ -> orientation = next }
+                    )
+                )
+            }
+        }
+
+        // AUTO with landscape cover renders a landscape (width > height) preview canvas
+        val autoBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        org.junit.Assert.assertTrue(
+            "Expected landscape preview canvas in AUTO mode, got ${autoBounds.width}x${autoBounds.height}",
+            autoBounds.width > autoBounds.height
+        )
+
+        // Switching to PORTRAIT flips preview canvas back to portrait (height > width)
+        composeRule.onNodeWithTag(UiTestTags.COVER_ORIENTATION_PORTRAIT)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(CanvasOrientation.PORTRAIT, orientation)
+
+        val portraitBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        org.junit.Assert.assertTrue(
+            "Expected portrait preview canvas in PORTRAIT mode, got ${portraitBounds.width}x${portraitBounds.height}",
+            portraitBounds.height > portraitBounds.width
+        )
+
+        // Switching to LANDSCAPE flips preview canvas to landscape again
+        composeRule.onNodeWithTag(UiTestTags.COVER_ORIENTATION_LANDSCAPE)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(CanvasOrientation.LANDSCAPE, orientation)
+
+        val landscapeBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        org.junit.Assert.assertTrue(
+            "Expected landscape preview canvas in LANDSCAPE mode, got ${landscapeBounds.width}x${landscapeBounds.height}",
+            landscapeBounds.width > landscapeBounds.height
+        )
     }
 }
