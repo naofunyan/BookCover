@@ -89,6 +89,10 @@
     <string name="framing_margin_label_cover">MARGIN COLOR</string>
     <string name="framing_margin_white">WHITE</string>
     <string name="framing_margin_black">BLACK</string>
+    <string name="framing_orientation_label">ORIENTATION</string>
+    <string name="framing_orientation_auto">AUTO</string>
+    <string name="framing_orientation_portrait">PORTRAIT</string>
+    <string name="framing_orientation_landscape">LANDSCAPE</string>
     <string name="framing_fallback_label">WHEN COVER IS MISSING</string>
     <string name="framing_fallback_typographic">TYPOGRAPHIC</string>
     <string name="framing_fallback_custom">CUSTOM IMAGE</string>
