@@ -1,0 +1,110 @@
+package com.naofunyan.bookcover.ui.screens
+
+import android.graphics.Bitmap
+import android.net.Uri
+import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.hardware.DeviceProfile
+import com.naofunyan.bookcover.pipeline.RenderedScreensaverResult
+import com.naofunyan.bookcover.preferences.CanvasOrientation
+import com.naofunyan.bookcover.preferences.FallbackMode
+import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.ProgressFormat
+import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
+import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
+import androidx.compose.foundation.ScrollState
+import com.naofunyan.bookcover.preferences.RenderConfig
+import com.naofunyan.bookcover.preferences.ScaleMode
+import com.naofunyan.bookcover.preferences.SideButtonAction
+import com.naofunyan.bookcover.preferences.SyncHistoryRecord
+import com.naofunyan.bookcover.storage.SafGrantedFolder
+import com.naofunyan.bookcover.updates.UpdateCheckState
+
+data class SideButtonScrollEvent(
+    val id: Long,
+    val direction: Int
+)
+
+internal suspend fun ScrollState.jumpPage(direction: Int) {
+    val step = (viewportSize * 0.75f).toInt().coerceAtLeast(300)
+    val target = (value + direction * step).coerceIn(0, maxValue)
+    scrollTo(target)
+}
+
+data class BookCoverUiState(
+    val isAppEnabled: Boolean,
+    val profile: DeviceProfile,
+    val hasPermission: Boolean,
+    val permissionSummary: String,
+    val storageFlavor: String,
+    val bookResult: BookQueryResult?,
+    val isRefreshing: Boolean,
+    val renderConfig: RenderConfig,
+    val forceFallbackPreview: Boolean,
+    val renderedResult: RenderedScreensaverResult?,
+    val isRenderingPreview: Boolean,
+    val cropOffsetX: Float,
+    val cropOffsetY: Float,
+    val rotationDegrees: Int = 0,
+    val customWallpaperThumbnail: Bitmap?,
+    val customWallpaperDimensions: String?,
+    val customWallpaperSizeKb: Long,
+    val syncHistory: SyncHistoryRecord,
+    val fileExists: Boolean,
+    val fileSizeBytes: Long = 0L,
+    val isInSync: Boolean = false,
+    val isSyncing: Boolean,
+    val isNotOwnerConflict: Boolean,
+    val isAutoSyncEnabled: Boolean,
+    val isBatteryOptimizedWhitelisted: Boolean,
+    val hasOpenedBooxFreeze: Boolean = false,
+    val isBooxFreezeConfirmed: Boolean = false,
+    val isNaviBallSyncEnabled: Boolean = false,
+    val isQuickTileAdded: Boolean = false,
+    val sideButtonAction: SideButtonAction = SideButtonAction.SCROLL_PAGE,
+    val grantedBookFolders: List<SafGrantedFolder> = emptyList(),
+    val selectedLanguageCode: String = "EN",
+    val appUiScale: Float = 1.0f,
+    val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
+    val isCrashReportingSupported: Boolean = false,
+    val isCrashReportingEnabled: Boolean = false
+)
+
+data class BookCoverCallbacks(
+    val onToggleAppEnabled: (Boolean) -> Unit,
+    val onRefresh: () -> Unit,
+    val onRequestStoragePermission: () -> Unit,
+    val onToggleFallbackPreview: (Boolean) -> Unit,
+    val onCropOffsetChange: (Float, Float) -> Unit,
+    val onCropOffsetCommit: (Float, Float) -> Unit,
+    val onRotateCover: (Int) -> Unit = {},
+    val onScaleModeChange: (ScaleMode, Boolean) -> Unit,
+    val onMarginColorChange: (MarginColor, Boolean) -> Unit,
+    val onCanvasOrientationChange: (CanvasOrientation, Boolean) -> Unit = { _, _ -> },
+    val onFallbackModeChange: (FallbackMode) -> Unit,
+    val onToggleProgressOverlay: (Boolean) -> Unit,
+    val onProgressStyleChange: (ProgressOverlayStyle) -> Unit,
+    val onProgressFormatChange: (ProgressFormat) -> Unit,
+    val onProgressPositionChange: (ProgressOverlayStyle, ProgressOverlayPosition) -> Unit = { _, _ -> },
+    val onPickWallpaper: () -> Unit,
+    val onRemoveWallpaper: () -> Unit,
+    val onSyncNow: () -> Unit,
+    val onClearConflictingCover: () -> Unit = {},
+    val onToggleAutoSync: (Boolean) -> Unit,
+    val onAddQuickTile: () -> Unit,
+    val onOpenBooxScreensaverSettings: () -> Unit,
+    val onOpenBatteryWhitelist: () -> Unit,
+    val onOpenBooxAppManagement: () -> Unit = {},
+    val onConfirmBooxFreezeExcluded: () -> Unit = {},
+    val onToggleNaviBallSync: (Boolean) -> Unit = {},
+    val onOpenNaviBallSettings: () -> Unit = {},
+    val onSideButtonActionChange: (SideButtonAction) -> Unit = {},
+    val onOpenOnboarding: () -> Unit = {},
+    val onRemoveSafFolder: (Uri) -> Unit = {},
+    val onSelectLanguage: (String) -> Unit = {},
+    val onAppUiScaleChange: (Float) -> Unit = {},
+    val onCheckUpdate: () -> Unit = {},
+    val onOpenUpdateModal: () -> Unit = {},
+    val onOpenReleaseUrl: (String) -> Unit = {},
+    val onToggleCrashReporting: (Boolean) -> Unit = {},
+    val onVersionBadgeTap: () -> Unit
+)

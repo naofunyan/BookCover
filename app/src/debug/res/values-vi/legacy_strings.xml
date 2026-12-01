@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Legacy & Diagnostics UI (debug builds only) -->
-    <string name="legacy_header_title">BooxCover - Giao diện cũ &amp; Dev</string>
+    <string name="legacy_header_title">BookCover - Giao diện cũ &amp; Dev</string>
     <string name="legacy_header_subtitle">Bộ công cụ chẩn đoán &amp; kiểm thử Phase 0</string>
     <string name="legacy_card1_title">1. Quyền truy cập bộ nhớ</string>
     <string name="legacy_btn_select_saf">Chọn thư mục sách (SAF)</string>

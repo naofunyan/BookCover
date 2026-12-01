@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Legacy & Diagnostics UI (debug builds only) -->
-    <string name="legacy_header_title">BooxCover - Legacy &amp; Dev</string>
+    <string name="legacy_header_title">BookCover - Legacy &amp; Dev</string>
     <string name="legacy_header_subtitle">Diagnostics &amp; Phase 0 Feasibility Suite</string>
     <string name="legacy_card1_title">1. Storage Access &amp; Permissions</string>
     <string name="legacy_btn_select_saf">Choose Book Folder (SAF)</string>

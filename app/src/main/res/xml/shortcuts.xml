@@ -7,8 +7,8 @@
         android:shortcutShortLabel="@string/shortcut_open_settings_short"
         android:shortcutLongLabel="@string/shortcut_open_settings_long">
         <intent
-            android:action="com.booxcover.app.action.OPEN_SETTINGS"
-            android:targetPackage="com.booxcover.app"
-            android:targetClass="com.booxcover.app.MainActivity" />
+            android:action="com.naofunyan.bookcover.action.OPEN_SETTINGS"
+            android:targetPackage="com.naofunyan.bookcover"
+            android:targetClass="com.naofunyan.bookcover.MainActivity" />
     </shortcut>
 </shortcuts>

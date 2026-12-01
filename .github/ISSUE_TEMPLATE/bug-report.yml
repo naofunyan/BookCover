@@ -1,5 +1,5 @@
 name: 🐛 Report a bug or unexpected behavior
-description: Spot an issue? Help us improve BooxCover by reporting it here.
+description: Spot an issue? Help us improve BookCover by reporting it here.
 labels: ["bug"]
 body:
   - type: markdown
@@ -7,12 +7,12 @@ body:
       value: |
         Please share as much detail as possible below so we can track down the issue and get it fixed!
  
-        > **🔒 Found a security vulnerability?** Please **do not** open a public issue—report it privately via [GitHub Security Advisories](https://github.com/naofunyan/BooxCover/security/advisories/new).
+        > **🔒 Found a security vulnerability?** Please **do not** open a public issue—report it privately via [GitHub Security Advisories](https://github.com/naofunyan/BookCover/security/advisories/new).
   - type: dropdown
     id: build-flavor
     attributes:
       label: 📦 Distribution Build
-      description: Which build of BooxCover are you using?
+      description: Which build of BookCover are you using?
       options:
         - GitHub APK (Direct Storage)
         - Google Play (SAF)
@@ -25,9 +25,9 @@ body:
     attributes:
       label: ℹ️ Device & App Information
       description: |
-        You can copy these diagnostics in one tap inside BooxCover under <kbd>Settings</kbd> > <kbd>Bug Report &amp; Feedback</kbd> > <kbd>Copy</kbd>.
+        You can copy these diagnostics in one tap inside BookCover under <kbd>Settings</kbd> > <kbd>Bug Report &amp; Feedback</kbd> > <kbd>Copy</kbd>.
       placeholder: |
-        - BooxCover version & flavor: e.g. v1.0.0 (github)
+        - BookCover version & flavor: e.g. v1.0.0 (github)
         - Boox device model: e.g. Boox Go Color 7 / Palma / Note Air 3
         - Firmware / Android version: e.g. Boox OS 3.5.4 / Android 12 (API 31)
         - Display resolution / DPI (optional): e.g. 1264 × 1680 px @ 300 DPI
@@ -37,7 +37,7 @@ body:
     id: area
     attributes:
       label: 🧩 Affected Area (Optional)
-      description: Which part of BooxCover is affected?
+      description: Which part of BookCover is affected?
       options:
         - Cover extraction (EPUB / PDF / MOBI / AZW3 / CBZ)
         - Background Auto-Sync / Boox App Freeze
@@ -75,7 +75,7 @@ body:
       label: 🎯 Expected behavior
       description: Tell us what should have happened if the bug didn't occur.
       placeholder: |
-        Example: I expected BooxCover to extract the book's cover and update Pictures/cover.png automatically.
+        Example: I expected BookCover to extract the book's cover and update Pictures/cover.png automatically.
   - type: textarea
     id: screenshots
     attributes:
@@ -88,7 +88,7 @@ body:
       options:
         - label: "I have searched existing issues to check if this bug has already been reported."
           required: true
-        - label: "(If reporting Background Auto-Sync stopping) I have excluded BooxCover from BOOX App Freeze in Settings."
+        - label: "(If reporting Background Auto-Sync stopping) I have excluded BookCover from BOOX App Freeze in Settings."
           required: false
   - type: markdown
     attributes:

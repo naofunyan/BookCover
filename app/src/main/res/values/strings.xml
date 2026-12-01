@@ -2,7 +2,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- App & System -->
     <!-- 9 characters: prevents truncation across all Boox launcher grids -->
-    <string name="app_name">BooxCover</string>
+    <string name="app_name">BookCover</string>
     <string name="qs_tile_label">Sync Cover</string>
     <string name="notification_channel_name" tools:ignore="UnusedResources">Auto-Sync</string>
     <string name="notification_channel_desc" tools:ignore="UnusedResources">Automatically update your screensaver when you open or close a book in NeoReader.</string>
@@ -10,7 +10,7 @@
     <string name="notification_active_text" tools:ignore="UnusedResources">Watching NeoReader for book updates.</string>
     <string name="notification_screensaver_book" tools:ignore="UnusedResources">Screensaver: %1$s</string>
     <string name="shortcut_open_settings_short">Settings</string>
-    <string name="shortcut_open_settings_long">BooxCover Settings</string>
+    <string name="shortcut_open_settings_long">BookCover Settings</string>
 
     <!-- Common -->
     <string name="common_on">ON</string>
@@ -44,8 +44,8 @@
     <!-- Chrome & Navigation -->
     <string name="tab_cover">COVER</string>
     <string name="tab_settings">SETTINGS</string>
-    <string name="power_switch_state_on">BooxCover is ON</string>
-    <string name="power_switch_state_off">BooxCover is OFF</string>
+    <string name="power_switch_state_on">BookCover is ON</string>
+    <string name="power_switch_state_off">BookCover is OFF</string>
     <string name="power_switch_a11y">%1$s. Double tap to toggle.</string>
 
     <!-- Cover Screen -->
@@ -71,11 +71,11 @@
     <string name="banner_perm_play_body">Select Books, Documents, WifiTransfer, or a subfolder like Download/Books (Android blocks root storage and the main Download or Android folders).</string>
     <string name="banner_perm_play_cta">CHOOSE LIBRARY FOLDER</string>
     <string name="banner_perm_direct_cta">ALLOW ALL FILES ACCESS</string>
-    <string name="banner_app_off_title">BOOXCOVER IS OFF</string>
-    <string name="banner_app_off_body">Auto-sync, Control Center and NaviBall shortcuts, and manual updates are paused while BooxCover is off.</string>
+    <string name="banner_app_off_title">BOOKCOVER IS OFF</string>
+    <string name="banner_app_off_body">Auto-sync, Control Center and NaviBall shortcuts, and manual updates are paused while BookCover is off.</string>
     <string name="banner_app_off_cta">TURN ON</string>
     <string name="banner_conflict_title">OLD COVER.PNG FOUND</string>
-    <string name="banner_conflict_body">An earlier install left a cover.png in Pictures/. Pick \'cover.png\' below so BooxCover can replace it.</string>
+    <string name="banner_conflict_body">An earlier install left a cover.png in Pictures/. Pick \'cover.png\' below so BookCover can replace it.</string>
     <string name="banner_conflict_cta">SELECT &amp; REPLACE COVER.PNG -></string>
     <string name="banner_conflict_retrying">RETRYING…</string>
     <string name="banner_conflict_retry_now">RETRY SYNC</string>
@@ -179,7 +179,7 @@
     <string name="onboarding_step3_tab">3 - SYNC</string>
     <string name="onboarding_step1_github_eyebrow">STEP 1 - STORAGE ACCESS</string>
     <string name="onboarding_step1_github_title">READ COVERS FROM YOUR LIBRARY</string>
-    <string name="onboarding_step1_github_body">Allow All Files access so BooxCover can read your open\nNeoReader book and save %1$s.</string>
+    <string name="onboarding_step1_github_body">Allow All Files access so BookCover can read your open\nNeoReader book and save %1$s.</string>
     <string name="onboarding_step1_play_eyebrow">STEP 1 - BOOK FOLDERS</string>
     <string name="onboarding_step1_play_title">CHOOSE WHERE YOUR BOOKS AND DOCUMENTS LIVE</string>
     <string name="onboarding_step1_play_body">To protect your privacy, Android asks you to choose the folders where you keep your books and documents. Covers are saved automatically to %1$s.</string>
@@ -198,8 +198,8 @@
     <string name="onboarding_creating_subtitle">Saving %1$s</string>
     <string name="onboarding_create_error_title">COULD NOT CREATE COVER.PNG</string>
     <string name="onboarding_retry_create_cta">RETRY CREATING COVER.PNG</string>
-    <string name="onboarding_conflict_error_body">An earlier install left a cover.png in Pictures/. Tap below and pick cover.png so BooxCover can replace it.</string>
-    <string name="onboarding_need_step1_notice">Allow storage access in Step 1 first so BooxCover can create cover.png.</string>
+    <string name="onboarding_conflict_error_body">An earlier install left a cover.png in Pictures/. Tap below and pick cover.png so BookCover can replace it.</string>
+    <string name="onboarding_need_step1_notice">Allow storage access in Step 1 first so BookCover can create cover.png.</string>
     <string name="onboarding_go_step1_cta">GO TO STEP 1</string>
     <string name="onboarding_step2_eyebrow">STEP 2 - LINK BOOX</string>
     <string name="onboarding_step2_title">SET COVER AS LOCK SCREEN</string>
@@ -222,14 +222,14 @@
     <string name="onboarding_step3_body">Turn on auto-sync, prevent Android from pausing the app, or add 1-tap shortcuts to keep your cover up to date.</string>
     <string name="onboarding_battery_allowed_badge">UNRESTRICTED</string>
     <string name="onboarding_battery_recommended_badge">RECOMMENDED</string>
-    <string name="onboarding_battery_body">Set battery usage to Unrestricted so Android doesn\'t put BooxCover to sleep while watching NeoReader.</string>
+    <string name="onboarding_battery_body">Set battery usage to Unrestricted so Android doesn\'t put BookCover to sleep while watching NeoReader.</string>
     <string name="onboarding_battery_cta">ALLOW</string>
     <string name="onboarding_boox_freeze_done_badge">EXCLUDED</string>
-    <string name="onboarding_boox_freeze_body">In Boox App Management, select App Freeze and exclude BooxCover so BOOX doesn\'t stop background sync.</string>
-    <string name="onboarding_boox_freeze_note">Note: BOOX may close the app once when you first turn off Freeze. Just reopen BooxCover to pick up where you left off.</string>
-    <string name="onboarding_boox_freeze_confirm_cta">ALREADY EXCLUDED BOOXCOVER</string>
+    <string name="onboarding_boox_freeze_body">In Boox App Management, select App Freeze and exclude BookCover so BOOX doesn\'t stop background sync.</string>
+    <string name="onboarding_boox_freeze_note">Note: BOOX may close the app once when you first turn off Freeze. Just reopen BookCover to pick up where you left off.</string>
+    <string name="onboarding_boox_freeze_confirm_cta">ALREADY EXCLUDED BOOKCOVER</string>
     <string name="onboarding_boox_freeze_open_again_cta">OPEN AGAIN</string>
-    <string name="onboarding_naviball_body">Add BooxCover to NaviBall to refresh your cover in 1 tap without leaving NeoReader.</string>
+    <string name="onboarding_naviball_body">Add BookCover to NaviBall to refresh your cover in 1 tap without leaving NeoReader.</string>
     <string name="onboarding_open_naviball_cta">OPEN NAVIBALL</string>
     <string name="onboarding_auto_sync_body">Automatically updates your cover whenever you open a book in NeoReader.</string>
     <string name="onboarding_quick_tile_badge">OPTIONAL</string>
@@ -251,15 +251,15 @@
     <string name="settings_battery_btn_allowed">ALLOWED</string>
     <string name="settings_battery_btn_restricted">RESTRICTED</string>
     <string name="settings_boox_freeze_title">BOOX APP FREEZE</string>
-    <string name="settings_boox_freeze_desc">Exclude BooxCover in App Freeze so BOOX doesn\'t pause it in the background.</string>
+    <string name="settings_boox_freeze_desc">Exclude BookCover in App Freeze so BOOX doesn\'t pause it in the background.</string>
     <string name="settings_boox_freeze_note_prefix">Note:</string>
-    <string name="settings_boox_freeze_note_body">BOOX may close the app once when you first turn off Freeze. Just reopen BooxCover to pick up where you left off.</string>
+    <string name="settings_boox_freeze_note_body">BOOX may close the app once when you first turn off Freeze. Just reopen BookCover to pick up where you left off.</string>
     <string name="settings_cat_integration">INTEGRATIONS &amp; SHORTCUTS</string>
     <string name="settings_standby_image_title">SCREENSAVER</string>
     <string name="settings_standby_image_desc">Pick Pictures/cover.png again if your screensaver resets or stops updating.</string>
     <string name="settings_naviball_title">NAVIBALL 1-TAP SYNC</string>
     <string name="settings_naviball_desc">Silently sync your cover in the background when tapped from NaviBall.</string>
-    <string name="settings_naviball_guide">Open NaviBall settings, choose %1$s and assign \"BooxCover\".</string>
+    <string name="settings_naviball_guide">Open NaviBall settings, choose %1$s and assign \"BookCover\".</string>
     <string name="settings_naviball_open_app">Open App</string>
     <string name="settings_naviball_btn">NAVIBALL</string>
     <string name="settings_tile_title">CONTROL CENTER TILE</string>
@@ -275,7 +275,7 @@
     <string name="settings_side_buttons_opt_scroll">SCROLL PAGE</string>
     <string name="settings_side_buttons_opt_tabs">SWITCH TABS</string>
     <string name="settings_side_buttons_opt_rotate">ROTATE COVER</string>
-    <string name="settings_side_buttons_desc_volume">Keep default Android volume behavior while BooxCover is open.</string>
+    <string name="settings_side_buttons_desc_volume">Keep default Android volume behavior while BookCover is open.</string>
     <string name="settings_side_buttons_desc_scroll">Jump up and down pages cleanly without swipe ghosting.</string>
     <string name="settings_side_buttons_desc_tabs">Top opens Cover tab, bottom opens Settings tab.</string>
     <string name="settings_side_buttons_desc_rotate">Top rotates left (-90°), bottom rotates right (+90°) on Cover Preview &amp; Fullscreen Preview.</string>
@@ -287,9 +287,9 @@
     <string name="settings_saf_read_only_access">READ-ONLY ACCESS</string>
     <string name="settings_cat_display_device">DISPLAY &amp; DEVICE</string>
     <string name="settings_language_title">LANGUAGE</string>
-    <string name="settings_language_desc">Choose the display language for BooxCover.</string>
+    <string name="settings_language_desc">Choose the display language for BookCover.</string>
     <string name="settings_ui_scale_title">INTERFACE SCALE</string>
-    <string name="settings_ui_scale_desc">Adjust text and button size across BooxCover.</string>
+    <string name="settings_ui_scale_desc">Adjust text and button size across BookCover.</string>
     <string name="settings_ui_scale_default">DEFAULT (100%)</string>
     <string name="settings_ui_scale_custom">CUSTOM (%1$d%%)</string>
     <string name="settings_ui_scale_percent">%1$d%%</string>
@@ -305,7 +305,7 @@
     <string name="settings_cat_help_about">HELP, UPDATES &amp; ABOUT</string>
     <string name="settings_dist_play">PLAY STORE BUILD</string>
     <string name="settings_dist_other">%1$s BUILD</string>
-    <string name="settings_version_header">BOOXCOVER V%1$s (%2$s)</string>
+    <string name="settings_version_header">BOOKCOVER V%1$s (%2$s)</string>
     <string name="settings_updates_play">UPDATES MANAGED BY PLAY STORE</string>
     <string name="settings_updates_fdroid">UPDATES MANAGED BY F-DROID</string>
     <string name="settings_updates_github_idle">CHECK GITHUB FOR UPDATES</string>
@@ -329,7 +329,7 @@
     <string name="settings_license_website">Website</string>
     <string name="settings_license_view">View license</string>
     <string name="settings_license_summary_activity_compose">Jetpack Compose integration for Android activities, back navigation, and result launchers.</string>
-    <string name="settings_license_summary_google_sans_flex">Variable geometric sans-serif typeface by Google used across BooxCover\'s E-Ink UI and rendered covers.</string>
+    <string name="settings_license_summary_google_sans_flex">Variable geometric sans-serif typeface by Google used across BookCover\'s E-Ink UI and rendered covers.</string>
     <string name="settings_license_summary_core_ktx">Kotlin extensions for core Android APIs, SharedPreferences, and URI utilities.</string>
     <string name="settings_license_summary_documentfile">Storage Access Framework utilities for browsing book folders in the Play Store build.</string>
     <string name="settings_license_summary_compose_bom">Bill of Materials (BOM) that keeps Jetpack Compose library versions aligned</string>
@@ -343,40 +343,40 @@
     <!-- Privacy Policy -->
     <string name="settings_privacy_screen_title">Privacy policy</string>
     <string name="privacy_effective_date">EFFECTIVE DATE - NOVEMBER 30, 2026</string>
-    <string name="privacy_intro">BooxCover is provided by Naofunyan. This Privacy Policy explains how we collect, use, and share information when you use the app.\n\nAt a glance:\n- Your books, reading data, and covers stay on your device.\n- No accounts, no ads, and no analytics.\n- Crash log sharing is off by default and strictly opt-in.\n- The F-Droid build has no internet permission at all.</string>
+    <string name="privacy_intro">BookCover is provided by Naofunyan. This Privacy Policy explains how we collect, use, and share information when you use the app.\n\nAt a glance:\n- Your books, reading data, and covers stay on your device.\n- No accounts, no ads, and no analytics.\n- Crash log sharing is off by default and strictly opt-in.\n- The F-Droid build has no internet permission at all.</string>
     <string name="privacy_q1">1. INFORMATION WE COLLECT</string>
-    <string name="privacy_a1">BooxCover is built with a local-first architecture. It does not require user accounts, collect directly identifiable personal information (such as your name or email address), or track your reading habits. Depending on your distribution (Play Store, GitHub, or F-Droid) and settings, BooxCover processes the following:\n\n- On-Device Reading &amp; Book Metadata (processed locally only): BooxCover queries Onyx NeoReader’s on-device ContentProviders solely to read: your currently active book’s file path; its title and author; your reading progress. This data and your local book files are never transmitted off your device.\n- Crash Reports (optional, off by default - Play Store &amp; GitHub builds only): Share Crash Logs is off by default and strictly opt-in under Settings → Share Crash Logs. If you turn it on, BooxCover sends to Sentry: crash stack traces; basic technical metadata: device model, Android OS version, app version, and build distribution; never included: book titles, authors, user or device names, or reading content; on-device scrubbers also strip local file paths, content:// / file:// URIs, and internal IDs before anything is sent.\n- Release Update Checks &amp; Downloads (GitHub build only): When you open BooxCover (at most once every 24 hours) or manually check for updates in Settings: your device requests the public GitHub Releases API, which sees your IP address and the app’s User-Agent (BooxCover/&lt;version&gt;); an ETag is sent so unchanged release data isn’t downloaded again; if you choose Download &amp; Install, the signed release APK and its SHA-256 checksum manifest are downloaded from GitHub.\n- User-Initiated Support &amp; Feedback (optional - all builds): If you voluntarily send a bug report or feedback via our Google Form, email, or GitHub Issues, we receive only what you choose to send: your message; an optional email address; any pre-filled device and display diagnostics that you can review before sending.\n- No Automatic Data Collection (F-Droid build): The fdroid distribution does not request the Android INTERNET permission and cannot collect or transmit any data off your device on its own.</string>
+    <string name="privacy_a1">BookCover is built with a local-first architecture. It does not require user accounts, collect directly identifiable personal information (such as your name or email address), or track your reading habits. Depending on your distribution (Play Store, GitHub, or F-Droid) and settings, BookCover processes the following:\n\n- On-Device Reading &amp; Book Metadata (processed locally only): BookCover queries Onyx NeoReader’s on-device ContentProviders solely to read: your currently active book’s file path; its title and author; your reading progress. This data and your local book files are never transmitted off your device.\n- Crash Reports (optional, off by default - Play Store &amp; GitHub builds only): Share Crash Logs is off by default and strictly opt-in under Settings → Share Crash Logs. If you turn it on, BookCover sends to Sentry: crash stack traces; basic technical metadata: device model, Android OS version, app version, and build distribution; never included: book titles, authors, user or device names, or reading content; on-device scrubbers also strip local file paths, content:// / file:// URIs, and internal IDs before anything is sent.\n- Release Update Checks &amp; Downloads (GitHub build only): When you open BookCover (at most once every 24 hours) or manually check for updates in Settings: your device requests the public GitHub Releases API, which sees your IP address and the app’s User-Agent (BookCover/&lt;version&gt;); an ETag is sent so unchanged release data isn’t downloaded again; if you choose Download &amp; Install, the signed release APK and its SHA-256 checksum manifest are downloaded from GitHub.\n- User-Initiated Support &amp; Feedback (optional - all builds): If you voluntarily send a bug report or feedback via our Google Form, email, or GitHub Issues, we receive only what you choose to send: your message; an optional email address; any pre-filled device and display diagnostics that you can review before sending.\n- No Automatic Data Collection (F-Droid build): The fdroid distribution does not request the Android INTERNET permission and cannot collect or transmit any data off your device on its own.</string>
     <string name="privacy_q2">2. PERMISSIONS AND PURPOSE</string>
-    <string name="privacy_a2">BooxCover requests only the permissions required for its core functionality, scoped by distribution build:\n\n- Files &amp; Storage - MANAGE_EXTERNAL_STORAGE, READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE (GitHub &amp; F-Droid); Storage Access Framework &amp; MediaStore (Play Store): Used strictly on-device to: read your active book file (e.g., EPUB, PDF, CBZ, MOBI, AZW3); extract its cover and cache previews locally; save the rendered standby image to Pictures/cover.png. Your files are never uploaded or transmitted off your device.\n- Package Visibility - &lt;queries&gt; for Onyx Boox packages &amp; NeoReader providers (all builds): Used on Android 11+ solely to: detect the currently open book and reading progress in NeoReader; open Onyx Boox system screens (Screensaver, App Freeze/Management, and NaviBall settings). BooxCover does not query, collect, or inventory your other installed apps.\n- Internet - INTERNET (Play Store &amp; GitHub builds only): Used exclusively for: sending optional crash reports to Sentry, only while Share Crash Logs is on; checking for and downloading verified updates from GitHub Releases (GitHub build only). Network traffic is HTTPS only. The F-Droid build omits this permission entirely.\n- Install Updates - REQUEST_INSTALL_PACKAGES (GitHub build only): Used solely when you tap Download &amp; Install in the What’s New dialog to: hand a SHA-256- and signing-certificate-verified release APK to Android’s system package installer; let you confirm the installation in Android’s own system dialog. Omitted from Play Store and F-Droid builds.\n- Background Sync &amp; Foreground Service - FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (GitHub &amp; F-Droid builds only): Used to: run the background NeoReader observer (CoverSyncService); briefly prevent sleep while Pictures/cover.png finishes rendering before the E-Ink display enters standby; let you exempt BooxCover from battery restrictions so auto-sync keeps running.\n- Notifications - POST_NOTIFICATIONS (GitHub &amp; F-Droid builds only): Used solely on Android 13+ to show the foreground-service status notification that Android requires while background auto-sync is active. BooxCover does not send push or marketing notifications.\n- Boot Completed - RECEIVE_BOOT_COMPLETED (all builds): Used to restore background cover synchronization after a device reboot or app update: Play Store: re-arms a JobScheduler job; GitHub &amp; F-Droid: restarts CoverSyncService; GitHub: also removes leftover update files after the app is updated.</string>
+    <string name="privacy_a2">BookCover requests only the permissions required for its core functionality, scoped by distribution build:\n\n- Files &amp; Storage - MANAGE_EXTERNAL_STORAGE, READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE (GitHub &amp; F-Droid); Storage Access Framework &amp; MediaStore (Play Store): Used strictly on-device to: read your active book file (e.g., EPUB, PDF, CBZ, MOBI, AZW3); extract its cover and cache previews locally; save the rendered standby image to Pictures/cover.png. Your files are never uploaded or transmitted off your device.\n- Package Visibility - &lt;queries&gt; for Onyx Boox packages &amp; NeoReader providers (all builds): Used on Android 11+ solely to: detect the currently open book and reading progress in NeoReader; open Onyx Boox system screens (Screensaver, App Freeze/Management, and NaviBall settings). BookCover does not query, collect, or inventory your other installed apps.\n- Internet - INTERNET (Play Store &amp; GitHub builds only): Used exclusively for: sending optional crash reports to Sentry, only while Share Crash Logs is on; checking for and downloading verified updates from GitHub Releases (GitHub build only). Network traffic is HTTPS only. The F-Droid build omits this permission entirely.\n- Install Updates - REQUEST_INSTALL_PACKAGES (GitHub build only): Used solely when you tap Download &amp; Install in the What’s New dialog to: hand a SHA-256- and signing-certificate-verified release APK to Android’s system package installer; let you confirm the installation in Android’s own system dialog. Omitted from Play Store and F-Droid builds.\n- Background Sync &amp; Foreground Service - FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (GitHub &amp; F-Droid builds only): Used to: run the background NeoReader observer (CoverSyncService); briefly prevent sleep while Pictures/cover.png finishes rendering before the E-Ink display enters standby; let you exempt BookCover from battery restrictions so auto-sync keeps running.\n- Notifications - POST_NOTIFICATIONS (GitHub &amp; F-Droid builds only): Used solely on Android 13+ to show the foreground-service status notification that Android requires while background auto-sync is active. BookCover does not send push or marketing notifications.\n- Boot Completed - RECEIVE_BOOT_COMPLETED (all builds): Used to restore background cover synchronization after a device reboot or app update: Play Store: re-arms a JobScheduler job; GitHub &amp; F-Droid: restarts CoverSyncService; GitHub: also removes leftover update files after the app is updated.</string>
     <string name="privacy_q3">3. HOW WE USE INFORMATION</string>
-    <string name="privacy_a3">BooxCover uses information strictly for the following purposes:\n\n- Provide Core App Functionality (all builds): Process book metadata and files entirely on-device to: extract book covers; render E-Ink-optimized standby screensavers (scaling, dithering, optional reading progress overlays); update Pictures/cover.png.\n- Diagnose Crashes and Improve Stability (Play Store &amp; GitHub builds only): Analyze scrubbed crash reports and basic technical metadata, only while Share Crash Logs is on, to fix bugs across Onyx Boox devices and firmware versions.\n- Check &amp; Install App Updates (GitHub build only): Compare your installed version with the latest public release on GitHub Releases: in the foreground, at most once every 24 hours; or when you manually check in Settings; download a verified release APK only when you choose to update.\n- Respond to Support &amp; Feedback (optional - all builds): Review bug reports, device profile requests, and inquiries you voluntarily submit via email, Google Forms, or GitHub Issues.\n\nBooxCover does not use any information for advertising, analytics, user profiling, or cross-app tracking.</string>
+    <string name="privacy_a3">BookCover uses information strictly for the following purposes:\n\n- Provide Core App Functionality (all builds): Process book metadata and files entirely on-device to: extract book covers; render E-Ink-optimized standby screensavers (scaling, dithering, optional reading progress overlays); update Pictures/cover.png.\n- Diagnose Crashes and Improve Stability (Play Store &amp; GitHub builds only): Analyze scrubbed crash reports and basic technical metadata, only while Share Crash Logs is on, to fix bugs across Onyx Boox devices and firmware versions.\n- Check &amp; Install App Updates (GitHub build only): Compare your installed version with the latest public release on GitHub Releases: in the foreground, at most once every 24 hours; or when you manually check in Settings; download a verified release APK only when you choose to update.\n- Respond to Support &amp; Feedback (optional - all builds): Review bug reports, device profile requests, and inquiries you voluntarily submit via email, Google Forms, or GitHub Issues.\n\nBookCover does not use any information for advertising, analytics, user profiling, or cross-app tracking.</string>
     <string name="privacy_q4">4. SHARING OF INFORMATION</string>
     <string name="privacy_a4">We do not sell, rent, or trade your data, nor do we share it for advertising or cross-context behavioral tracking. Information is transmitted externally only in these limited circumstances:\n\n- Crash Reporting Provider (Play Store &amp; GitHub builds only): Functional Software, Inc. (Sentry): receives scrubbed crash reports and basic technical metadata, only if you opt in to Share Crash Logs; you can turn it on or off anytime in Settings → Share Crash Logs; governed by the Sentry Privacy Policy (sentry.io/privacy).\n- Update Hosting Provider (GitHub build only): GitHub, Inc.: receives your IP address and standard HTTP request headers (including User-Agent) during foreground update checks, manual checks, or in-app release downloads; governed by the GitHub Privacy Statement (docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).\n- User-Initiated Feedback (optional - all builds): If you contact support via email, our Google Form, or a GitHub Issue from within the app: basic device and display diagnostics (app version, device model, Android version, screen resolution/DPI) may be pre-filled for you to review and edit; nothing is transmitted until you submit the form, send the email, or post the issue; Google Form submissions are processed by Google LLC under the Google Privacy Policy (policies.google.com/privacy); GitHub Issues are publicly visible and governed by the GitHub Privacy Statement.\n- Legal Requirements: To the limited extent we hold any information, we may disclose it if required by applicable law or valid legal process, or to protect legal rights and security.\n\nThe F-Droid build has no internet permission and never transmits data automatically. External sharing happens only if you manually open an email client or browser link (such as our Google Form or GitHub Issues) to submit feedback.</string>
     <string name="privacy_q5">5. DATA RETENTION</string>
-    <string name="privacy_a5">BooxCover retains data only for as long as necessary for the purposes described in this Policy:\n\n- On-Device App Data (all builds): Stored strictly on your device in Android SharedPreferences and app-private cache directories: app preferences and per-book framing and crop offsets; cached cover previews; granted Storage Access Framework (SAF) folder permissions (Play Store build); cached update info - last check time, ETag, and latest release tag, link, notes, and asset URLs (GitHub build). Clearing app data or uninstalling BooxCover permanently removes these records. Android cloud backup and device-to-device transfer are disabled for this data.\n- Exported Standby Screensaver (all builds): The generated Pictures/cover.png is saved to your shared Pictures directory so the Onyx Boox standby screen can display it: it stays on your device after uninstallation; delete or overwrite it manually if you no longer want it.\n- Temporary Update Downloads (GitHub build only): Downloaded APK files are kept only in app-private cache and are deleted: immediately after handoff to Android’s installer; on failure or cancellation; after the app is updated.\n- Crash Reports (Play Store &amp; GitHub builds only): Scrubbed reports sent to Sentry are retained for up to 30 days (per our Sentry Developer plan retention window), then automatically deleted.\n- User-Initiated Support &amp; Feedback (optional - all builds): Email and Google Form submissions: kept only as long as needed to resolve your inquiry (typically up to 12 months); deleted sooner if you ask, or kept longer only if required by law; public GitHub Issues remain hosted on GitHub under GitHub’s own retention policies.</string>
+    <string name="privacy_a5">BookCover retains data only for as long as necessary for the purposes described in this Policy:\n\n- On-Device App Data (all builds): Stored strictly on your device in Android SharedPreferences and app-private cache directories: app preferences and per-book framing and crop offsets; cached cover previews; granted Storage Access Framework (SAF) folder permissions (Play Store build); cached update info - last check time, ETag, and latest release tag, link, notes, and asset URLs (GitHub build). Clearing app data or uninstalling BookCover permanently removes these records. Android cloud backup and device-to-device transfer are disabled for this data.\n- Exported Standby Screensaver (all builds): The generated Pictures/cover.png is saved to your shared Pictures directory so the Onyx Boox standby screen can display it: it stays on your device after uninstallation; delete or overwrite it manually if you no longer want it.\n- Temporary Update Downloads (GitHub build only): Downloaded APK files are kept only in app-private cache and are deleted: immediately after handoff to Android’s installer; on failure or cancellation; after the app is updated.\n- Crash Reports (Play Store &amp; GitHub builds only): Scrubbed reports sent to Sentry are retained for up to 30 days (per our Sentry Developer plan retention window), then automatically deleted.\n- User-Initiated Support &amp; Feedback (optional - all builds): Email and Google Form submissions: kept only as long as needed to resolve your inquiry (typically up to 12 months); deleted sooner if you ask, or kept longer only if required by law; public GitHub Issues remain hosted on GitHub under GitHub’s own retention policies.</string>
     <string name="privacy_q6">6. SECURITY</string>
     <string name="privacy_a6" formatted="false">We implement technical and architectural safeguards designed to protect your data and privacy:\n\n- Local-First Processing (all builds): Book files and reading metadata are processed on your device and never uploaded; preferences and cover caches stay in Android’s sandboxed app-private storage.\n- Backups Disabled (all builds): Android auto-backup and device-transfer of app data are turned off, so preferences and caches aren’t copied to cloud backups.\n- Encryption &amp; Verification in Transit (Play Store &amp; GitHub builds only): All network requests use HTTPS/TLS; cleartext HTTP is blocked and only system-trusted certificates are accepted; GitHub in-app updates are limited to HTTPS release URLs hosted on GitHub; APKs are checked against their SHA-256 checksum and your installed app’s signing certificate before installation; older (downgrade) or oversized APKs are rejected.\n- Minimized &amp; Scrubbed Crash Reports (Play Store &amp; GitHub builds only): Sentry is configured with: default PII and data collection disabled (options.dataCollection); performance tracing off (tracesSampleRate = 0.0); automatic session tracking, screenshots, and view hierarchies off; on-device scrubbing of local file paths and content:// / file:// URIs.\n- OS-Level Network Isolation (F-Droid build): The F-Droid distribution omits the Android INTERNET permission, blocking external network transmission at the operating-system level.\n\nWhile we apply these safeguards, no method of electronic transmission or device storage is 100% secure, and we cannot guarantee absolute security.</string>
     <string name="privacy_q7">7. CHILDREN’S PRIVACY</string>
-    <string name="privacy_a7">- Age: BooxCover is not directed to children under 13 (or the applicable minimum age of digital consent in your jurisdiction).\n- No collection: The app does not require accounts or collect directly identifiable personal information, and we do not knowingly collect personal information from children.\n- If you’re a parent or guardian: If you believe a child has provided personal information to us (for example, via a support email, a Google Form submission, or a GitHub Issue), contact us using the details in Contact Us below so we can promptly delete it.</string>
+    <string name="privacy_a7">- Age: BookCover is not directed to children under 13 (or the applicable minimum age of digital consent in your jurisdiction).\n- No collection: The app does not require accounts or collect directly identifiable personal information, and we do not knowingly collect personal information from children.\n- If you’re a parent or guardian: If you believe a child has provided personal information to us (for example, via a support email, a Google Form submission, or a GitHub Issue), contact us using the details in Contact Us below so we can promptly delete it.</string>
     <string name="privacy_q8">8. YOUR RIGHTS &amp; CHOICES</string>
-    <string name="privacy_a8">You remain in control of your data and can exercise these choices at any time:\n\n- Control Share Crash Logs (Play Store &amp; GitHub builds only): Off by default; turn it on or off anytime in Settings → Share Crash Logs; turning it off immediately shuts down the Sentry client so no further reports are sent.\n- Use the Offline-Only Build (F-Droid): Excludes the Sentry SDK and omits the Android INTERNET permission entirely.\n- Revoke Permissions &amp; Delete Local Data (all builds): In Android System Settings you can: revoke storage, folder (SAF), or notification permissions; clear local app data; uninstall BooxCover. To also remove the exported Pictures/cover.png, delete it manually from your Pictures folder.\n- Statutory Privacy Rights (EEA, UK, Switzerland, California, and other jurisdictions): Depending on your location, you may have the right to: Access, correct, or delete personal data we hold about you; restrict or object to certain processing; withdraw consent; lodge a complaint with your local data protection authority. California and applicable U.S. state residents are also protected from discrimination for exercising these rights.\n- Legal Basis for Processing (EEA, UK, and Switzerland): Where the GDPR or UK GDPR applies: Consent (Art. 6(1)(a)) for optional Share Crash Logs sent to Sentry (off by default; withdraw anytime in Settings → Share Crash Logs) and voluntary support/feedback you submit; Legitimate Interests (Art. 6(1)(f)) for checking public GitHub Releases for updates/security fixes in the GitHub build (24-hour throttled, ETag cached, with the offline F-Droid alternative); Performance of a Contract / Core Local Functionality (Art. 6(1)(b)) for local on-device book metadata and cover processing (never transmitted off your device).\n\nBecause BooxCover has no user accounts and scrubs identifying information from crash reports on-device, we cannot link crash logs to an individual. Statutory requests therefore apply mainly to direct communications you have sent us (such as support emails or Google Form responses where you gave an email address). To exercise any right, contact us using the details in Contact Us below.</string>
+    <string name="privacy_a8">You remain in control of your data and can exercise these choices at any time:\n\n- Control Share Crash Logs (Play Store &amp; GitHub builds only): Off by default; turn it on or off anytime in Settings → Share Crash Logs; turning it off immediately shuts down the Sentry client so no further reports are sent.\n- Use the Offline-Only Build (F-Droid): Excludes the Sentry SDK and omits the Android INTERNET permission entirely.\n- Revoke Permissions &amp; Delete Local Data (all builds): In Android System Settings you can: revoke storage, folder (SAF), or notification permissions; clear local app data; uninstall BookCover. To also remove the exported Pictures/cover.png, delete it manually from your Pictures folder.\n- Statutory Privacy Rights (EEA, UK, Switzerland, California, and other jurisdictions): Depending on your location, you may have the right to: Access, correct, or delete personal data we hold about you; restrict or object to certain processing; withdraw consent; lodge a complaint with your local data protection authority. California and applicable U.S. state residents are also protected from discrimination for exercising these rights.\n- Legal Basis for Processing (EEA, UK, and Switzerland): Where the GDPR or UK GDPR applies: Consent (Art. 6(1)(a)) for optional Share Crash Logs sent to Sentry (off by default; withdraw anytime in Settings → Share Crash Logs) and voluntary support/feedback you submit; Legitimate Interests (Art. 6(1)(f)) for checking public GitHub Releases for updates/security fixes in the GitHub build (24-hour throttled, ETag cached, with the offline F-Droid alternative); Performance of a Contract / Core Local Functionality (Art. 6(1)(b)) for local on-device book metadata and cover processing (never transmitted off your device).\n\nBecause BookCover has no user accounts and scrubs identifying information from crash reports on-device, we cannot link crash logs to an individual. Statutory requests therefore apply mainly to direct communications you have sent us (such as support emails or Google Form responses where you gave an email address). To exercise any right, contact us using the details in Contact Us below.</string>
     <string name="privacy_q9">9. INTERNATIONAL TRANSFERS</string>
     <string name="privacy_a9">Book files, cover images, and reading metadata stay on your device and are never transferred internationally. Optional network features and voluntary communications may involve cross-border processing:\n\n- Crash Reports &amp; Update Checks (Play Store &amp; GitHub builds only): While Share Crash Logs is on, or during GitHub update checks and downloads (GitHub build only), requests may be processed on servers operated by Functional Software, Inc. (Sentry) or GitHub, Inc. outside your country, including in the United States.\n- User-Initiated Support &amp; Feedback (optional - all builds): Emails, Google Form submissions (Google LLC), and public GitHub Issues may be stored on servers outside your country, including in the United States.\n- Offline-Only Build (F-Droid): Omits the Android INTERNET permission and performs no international data transfers on its own.\n\nWhere data moves from the EEA, United Kingdom, or Switzerland to countries without an adequacy decision, Sentry, GitHub, and Google LLC rely on recognized safeguards, including the EU-U.S. Data Privacy Framework (DPF) (with UK and Swiss extensions) and European Commission Standard Contractual Clauses (SCCs).</string>
     <string name="privacy_q10">10. THIRD-PARTY SERVICES &amp; SDKS</string>
-    <string name="privacy_a10">Depending on your build distribution and optional choices, BooxCover integrates or links to:\n\n- Crash Reporting (Play Store &amp; GitHub builds only): Sentry Android SDK (io.sentry:sentry-android), operated by Functional Software, Inc. (d/b/a Sentry); off by default (opt-in); controllable anytime in Settings → Share Crash Logs; Sentry Privacy Policy (sentry.io/privacy).\n- Release Update Checks &amp; Downloads (GitHub build only): Contacted in the foreground at most once every 24 hours, on manual check, or when you tap Download &amp; Install; GitHub Privacy Statement (docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). GitHub Releases REST API and release asset hosting, operated by GitHub, Inc.\n- Support &amp; Feedback Form (optional - external browser, all builds): Google Forms, operated by Google LLC; opened only in your external browser when you choose to send support or feedback; Google Privacy Policy (policies.google.com/privacy).\n- No Embedded Third-Party Services (F-Droid build): Excludes the Sentry SDK and makes no external network connections on its own. Optional support links open only in your separate browser or email app if you tap them.\n\nBooxCover does not use any advertising networks, analytics SDKs, push notification services, or cross-app tracking libraries.</string>
+    <string name="privacy_a10">Depending on your build distribution and optional choices, BookCover integrates or links to:\n\n- Crash Reporting (Play Store &amp; GitHub builds only): Sentry Android SDK (io.sentry:sentry-android), operated by Functional Software, Inc. (d/b/a Sentry); off by default (opt-in); controllable anytime in Settings → Share Crash Logs; Sentry Privacy Policy (sentry.io/privacy).\n- Release Update Checks &amp; Downloads (GitHub build only): Contacted in the foreground at most once every 24 hours, on manual check, or when you tap Download &amp; Install; GitHub Privacy Statement (docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement). GitHub Releases REST API and release asset hosting, operated by GitHub, Inc.\n- Support &amp; Feedback Form (optional - external browser, all builds): Google Forms, operated by Google LLC; opened only in your external browser when you choose to send support or feedback; Google Privacy Policy (policies.google.com/privacy).\n- No Embedded Third-Party Services (F-Droid build): Excludes the Sentry SDK and makes no external network connections on its own. Optional support links open only in your separate browser or email app if you tap them.\n\nBookCover does not use any advertising networks, analytics SDKs, push notification services, or cross-app tracking libraries.</string>
     <string name="privacy_q11">11. CHANGES TO THIS POLICY</string>
-    <string name="privacy_a11">We may update this Privacy Policy to reflect changes to BooxCover, its third-party services, or applicable laws. When we do:\n\n- Updates are published in the official project repository\n- The in-app Privacy Policy screen is updated with a revised Effective Date\n- Material changes are highlighted in release notes\n- Updated terms take effect on the revised Effective Date</string>
+    <string name="privacy_a11">We may update this Privacy Policy to reflect changes to BookCover, its third-party services, or applicable laws. When we do:\n\n- Updates are published in the official project repository\n- The in-app Privacy Policy screen is updated with a revised Effective Date\n- Material changes are highlighted in release notes\n- Updated terms take effect on the revised Effective Date</string>
     <string name="privacy_q12">12. CONTACT US</string>
-    <string name="privacy_a12">If you have questions about this Privacy Policy, our privacy practices, or wish to submit a privacy or data deletion request, contact us:\n\n- Developer: Naofunyan\n- Email (Privacy &amp; Support): naofunyan@gmail.com\n- Support &amp; Feedback Form: Available in-app under Settings → Bug Report &amp; Feedback\n- Website / Repository: https://github.com/naofunyan/BooxCover\n- Issue Tracker (Bug Reports Only): https://github.com/naofunyan/BooxCover/issues (GitHub Issues are public - please send privacy inquiries or deletion requests via email instead.)\n\nThis application is provided “AS IS” and used at your own risk. The developers and contributors are not liable for any claims, damages, or other liability - including any legal consequences - arising from or in connection with the software or its use. All responsibility for outcomes rests entirely with the user.\n\nBooxCover is an unofficial, independent app and is not affiliated with or endorsed by Onyx International Inc. ONYX, BOOX, ONYX BOOX, and NeoReader are trademarks of Onyx International Inc.</string>
+    <string name="privacy_a12">If you have questions about this Privacy Policy, our privacy practices, or wish to submit a privacy or data deletion request, contact us:\n\n- Developer: Naofunyan\n- Email (Privacy &amp; Support): naofunyan@gmail.com\n- Support &amp; Feedback Form: Available in-app under Settings → Bug Report &amp; Feedback\n- Website / Repository: https://github.com/naofunyan/BookCover\n- Issue Tracker (Bug Reports Only): https://github.com/naofunyan/BookCover/issues (GitHub Issues are public - please send privacy inquiries or deletion requests via email instead.)\n\nThis application is provided “AS IS” and used at your own risk. The developers and contributors are not liable for any claims, damages, or other liability - including any legal consequences - arising from or in connection with the software or its use. All responsibility for outcomes rests entirely with the user.\n\nBookCover is an unofficial, independent app and is not affiliated with or endorsed by Onyx International Inc. ONYX, BOOX, ONYX BOOX, and NeoReader are trademarks of Onyx International Inc.</string>
 
     <!-- FAQ & Feedback -->
     <string name="faq_modal_subtitle">COMMON QUESTIONS</string>
     <string name="faq_q1">WHY DOES AUTO-SYNC STOP AFTER SLEEP?</string>
-    <string name="faq_a1">BOOX freezes background apps by default. Open BOOX App Freeze in Settings and exclude BooxCover.</string>
+    <string name="faq_a1">BOOX freezes background apps by default. Open BOOX App Freeze in Settings and exclude BookCover.</string>
     <string name="faq_q2">WHICH FILE FORMATS ARE SUPPORTED?</string>
-    <string name="faq_a2">BooxCover extracts embedded covers from EPUB, PDF, MOBI, AZW3, and CBZ files. Other NeoReader formats such as FB2 and CBR are also detected and shown using your Typographic or Custom Image cover.</string>
+    <string name="faq_a2">BookCover extracts embedded covers from EPUB, PDF, MOBI, AZW3, and CBZ files. Other NeoReader formats such as FB2 and CBR are also detected and shown using your Typographic or Custom Image cover.</string>
     <string name="faq_q3">WHAT IF A BOOK HAS NO COVER?</string>
-    <string name="faq_a3">BooxCover creates a clean typographic title card, or shows your custom fallback image instead.</string>
+    <string name="faq_a3">BookCover creates a clean typographic title card, or shows your custom fallback image instead.</string>
     <string name="faq_q4">WHY IS MY COVER CROPPED WHEN LOCKING IN LANDSCAPE?</string>
     <string name="faq_a4">BOOX Image Screensaver follows your screen orientation. Open the Screensaver app from your Apps screen and set Zoom Style to "Centred Blank Space" so covers fill the screen cleanly in portrait and stay uncropped in landscape.</string>
     <string name="feedback_google_form">GOOGLE FORM</string>
@@ -384,16 +384,16 @@
     <string name="feedback_toast_copied_for_form">Device info copied - paste it into the form</string>
     <string name="feedback_toast_copied_clipboard">Device info copied to clipboard</string>
     <string name="feedback_toast_form_missing">Google Form isn\'t set up yet for %1$s.</string>
-    <string name="feedback_clipboard_label">BooxCover Device Info</string>
+    <string name="feedback_clipboard_label">BookCover Device Info</string>
     <string name="feedback_github_issues">GITHUB ISSUES</string>
     <string name="feedback_email">EMAIL</string>
-    <string name="feedback_diag_app">App: BooxCover v%1$s (%2$s)</string>
+    <string name="feedback_diag_app">App: BookCover v%1$s (%2$s)</string>
     <string name="feedback_diag_device">Device: %1$s</string>
     <string name="feedback_diag_android">Android: %1$s (API %2$d)</string>
     <string name="feedback_diag_display">Display: %1$d x %2$d px (%3$d DPI)</string>
     <string name="feedback_diag_header">--- Device Diagnostics ---</string>
     <string name="feedback_diag_prompt">Describe the bug or suggestion:</string>
-    <string name="feedback_email_subject">BooxCover v%1$s Feedback</string>
+    <string name="feedback_email_subject">BookCover v%1$s Feedback</string>
 
     <!-- Toasts, Quick Tile & Services -->
     <string name="toast_cannot_open_settings">Couldn\'t open settings: %1$s</string>
@@ -402,10 +402,10 @@
     <string name="toast_wallpaper_save_failed">Couldn\'t save custom image</string>
     <string name="toast_wallpaper_save_error">Couldn\'t save custom image: %1$s</string>
     <string name="toast_autosync_enabled">Background auto-sync turned on</string>
-    <string name="toast_autosync_enabled_paused">Background auto-sync turned on (paused while BooxCover is off)</string>
+    <string name="toast_autosync_enabled_paused">Background auto-sync turned on (paused while BookCover is off)</string>
     <string name="toast_notification_perm_required">Allow notifications to use background auto-sync</string>
-    <string name="toast_app_enabled">BooxCover turned on</string>
-    <string name="toast_app_disabled">BooxCover turned off</string>
+    <string name="toast_app_enabled">BookCover turned on</string>
+    <string name="toast_app_disabled">BookCover turned off</string>
     <string name="toast_autosync_disabled">Background auto-sync turned off</string>
     <string name="toast_crash_reporting_enabled">Crash log sharing turned on</string>
     <string name="toast_crash_reporting_disabled">Crash log sharing turned off</string>
@@ -423,19 +423,19 @@
     <string name="toast_select_cover_png">Choose cover.png inside Pictures/</string>
     <string name="toast_could_not_remove_cover">Couldn\'t remove the old cover.png. Delete Pictures/cover.png in your file manager, then try again.</string>
     <string name="toast_boox_app_mgmt_fallback">Couldn\'t open App Management. Go to Apps → App Management → App Freeze.</string>
-    <string name="toast_naviball_sync_on">NaviBall sync is on. Assign Open App → BooxCover in NaviBall. Use the app icon anytime for Settings.</string>
-    <string name="toast_naviball_sync_off">NaviBall sync is off. Tapping BooxCover in NaviBall will open the app normally.</string>
+    <string name="toast_naviball_sync_on">NaviBall sync is on. Assign Open App → BookCover in NaviBall. Use the app icon anytime for Settings.</string>
+    <string name="toast_naviball_sync_off">NaviBall sync is off. Tapping BookCover in NaviBall will open the app normally.</string>
     <string name="toast_naviball_settings_fallback">Couldn\'t open NaviBall settings. Go to Boox Settings → NaviBall</string>
-    <string name="toast_update_up_to_date">BooxCover v%1$s is up to date</string>
+    <string name="toast_update_up_to_date">BookCover v%1$s is up to date</string>
     <string name="toast_update_available">Update available: %1$s</string>
     <string name="toast_update_check_failed">Couldn\'t check for updates: %1$s</string>
     <string name="toast_cannot_open_browser">Couldn\'t open browser: %1$s</string>
     <string name="toast_cannot_open_email">No email app installed on this device</string>
     <string name="starter_error_create_failed">Couldn\'t create cover.png</string>
-    <string name="error_cover_not_owner">An earlier install created \'cover.png\' in Pictures/, so BooxCover can\'t overwrite it.</string>
+    <string name="error_cover_not_owner">An earlier install created \'cover.png\' in Pictures/, so BookCover can\'t overwrite it.</string>
 
     <!-- Quick Settings Tile & Trampoline & Launchers -->
-    <string name="qs_tile_off_label">BooxCover Off</string>
+    <string name="qs_tile_off_label">BookCover Off</string>
     <string name="qs_tile_off_subtitle">Turn on in app</string>
     <string name="qs_tile_syncing_label">Syncing…</string>
     <string name="qs_tile_syncing_subtitle">Updating cover…</string>
@@ -447,13 +447,13 @@
     <string name="qs_tile_no_book_subtitle">Open NeoReader first</string>
     <string name="qs_tile_failed_label">Sync Failed</string>
     <string name="qs_tile_tap_to_update">Tap to update</string>
-    <string name="toast_sync_app_off">BooxCover is off. Turn it on in the app.</string>
+    <string name="toast_sync_app_off">BookCover is off. Turn it on in the app.</string>
     <string name="toast_sync_updated">Screensaver updated: %1$s</string>
     <string name="toast_sync_up_to_date">Already up to date: %1$s</string>
     <string name="toast_sync_permission_required">Storage access needed to read books</string>
     <string name="toast_sync_no_active_book">Open a book in NeoReader first</string>
     <string name="toast_sync_overwrite_blocked">Can\'t replace cover.png. Delete the old file first.</string>
-    <string name="toast_sync_overwrite_blocked_app">Can\'t update cover.png. Open BooxCover to replace the old file.</string>
+    <string name="toast_sync_overwrite_blocked_app">Can\'t update cover.png. Open BookCover to replace the old file.</string>
     <string name="toast_sync_failed">Sync failed: %1$s</string>
     <string name="toast_sync_error">Sync error: %1$s</string>
     <string name="tile_add_unavailable">This device doesn\'t support adding tiles automatically.</string>
@@ -494,7 +494,7 @@
     <string name="storage_direct_probe_verified">Direct file access verified: %1$d bytes, fd=%2$d</string>
     <string name="storage_direct_probe_pfd_failed">File is readable, but opening PFD failed: %1$s</string>
     <string name="renderer_typo_format_fallback">STANDBY</string>
-    <string name="renderer_typo_badge">BOOXCOVER - %1$s</string>
+    <string name="renderer_typo_badge">BOOKCOVER - %1$s</string>
     <string name="renderer_typo_untitled">Untitled Document</string>
     <string name="renderer_typo_footer">OPEN IN NEOREADER</string>
     <string name="renderer_starter_title">Ready to Sync</string>
@@ -504,10 +504,10 @@
     <string name="writer_error_mediastore_query">MediaStore query failed: %1$s</string>
     <string name="writer_error_mediastore_insert">MediaStore insert failed: %1$s</string>
     <string name="writer_error_mediastore_null_uri">MediaStore insert returned null URI</string>
-    <string name="writer_error_mediastore_not_owner">Existing \'%1$s\' isn\'t owned by BooxCover (owned by \'%2$s\')</string>
+    <string name="writer_error_mediastore_not_owner">Existing \'%1$s\' isn\'t owned by BookCover (owned by \'%2$s\')</string>
     <string name="writer_error_compression_failed">Couldn\'t compress cover image</string>
     <string name="writer_error_open_stream_failed">Couldn\'t open output stream for %1$s</string>
-    <string name="writer_error_mediastore_rse">Existing \'%1$s\' isn\'t owned by BooxCover: %2$s</string>
+    <string name="writer_error_mediastore_rse">Existing \'%1$s\' isn\'t owned by BookCover: %2$s</string>
     <string name="writer_error_mediastore_sec">SecurityException accessing \'%1$s\': %2$s</string>
     <string name="writer_error_mediastore_write">MediaStore write failed: %1$s</string>
     <string name="update_error_http">GitHub returned HTTP %1$d</string>
@@ -524,8 +524,8 @@
     <string name="update_modal_btn_cancel">CANCEL DOWNLOAD</string>
     <string name="update_modal_btn_retry">RETRY UPDATE</string>
     <string name="update_perm_title">INSTALL PERMISSION NEEDED</string>
-    <string name="update_perm_body">Allow BooxCover to install app updates in Android Settings, then return here to continue automatically.</string>
-    <string name="update_perm_open_failed">Couldn\'t open install permission settings. Open Android Settings → Apps → BooxCover → Install unknown apps.</string>
+    <string name="update_perm_body">Allow BookCover to install app updates in Android Settings, then return here to continue automatically.</string>
+    <string name="update_perm_open_failed">Couldn\'t open install permission settings. Open Android Settings → Apps → BookCover → Install unknown apps.</string>
     <string name="update_status_downloading_pct">DOWNLOADING… %1$d%% (%2$s / %3$s)</string>
     <string name="update_status_downloading_bytes">DOWNLOADING… %1$s</string>
     <string name="update_status_verifying">VERIFYING UPDATE…</string>
@@ -540,8 +540,8 @@
     <string name="update_install_error_checksum_mismatch" tools:ignore="UnusedResources">Downloaded APK failed SHA-256 verification and was deleted.</string>
     <string name="update_install_error_untrusted_url" tools:ignore="UnusedResources">Blocked download from an untrusted or non-HTTPS release URL.</string>
     <string name="update_install_error_too_large" tools:ignore="UnusedResources">Release APK exceeded the safety size limit.</string>
-    <string name="update_install_error_invalid_apk" tools:ignore="UnusedResources">Downloaded file isn\'t a valid BooxCover APK package.</string>
+    <string name="update_install_error_invalid_apk" tools:ignore="UnusedResources">Downloaded file isn\'t a valid BookCover APK package.</string>
     <string name="update_install_error_downgrade" tools:ignore="UnusedResources">Release APK version is older than the currently installed build.</string>
-    <string name="update_install_error_signature_mismatch" tools:ignore="UnusedResources">APK signing certificate doesn\'t match your installed BooxCover build. Open GitHub to review before installing.</string>
+    <string name="update_install_error_signature_mismatch" tools:ignore="UnusedResources">APK signing certificate doesn\'t match your installed BookCover build. Open GitHub to review before installing.</string>
     <string name="update_install_error_generic" tools:ignore="UnusedResources">Couldn\'t complete the in-app update.</string>
 </resources>

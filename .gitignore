@@ -51,11 +51,11 @@ signing.properties
 Thumbs.db
 
 # Documentation & Spike results
-booxcover_implementation_plan.md
+bookcover_implementation_plan.md
 PHASE0_RESULTS.md
 docs/
 
 # Local manual QA test book corpus
-BooxCoverTest/
+BookCoverTest/
 
 

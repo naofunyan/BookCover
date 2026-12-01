@@ -1,0 +1,1749 @@
+package com.naofunyan.bookcover.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
+import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.data.ReadingProgress
+import com.naofunyan.bookcover.preferences.CanvasOrientation
+import com.naofunyan.bookcover.preferences.FallbackMode
+import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.ProgressFormat
+import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
+import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
+import com.naofunyan.bookcover.preferences.ScaleMode
+import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
+import com.naofunyan.bookcover.ui.UiTestTags
+import com.naofunyan.bookcover.ui.theme.BooxTextSizes
+import com.naofunyan.bookcover.ui.theme.BrutalistShadowBox
+import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
+import com.naofunyan.bookcover.ui.theme.EinkBlack
+import com.naofunyan.bookcover.ui.theme.EinkDarkGray
+import com.naofunyan.bookcover.ui.theme.EinkLightGray
+import com.naofunyan.bookcover.ui.theme.EinkWhite
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+internal data class PreviewAlignmentState(
+    val isFallbackFraming: Boolean,
+    val activeScaleMode: ScaleMode,
+    val activeMarginColor: MarginColor,
+    val activeCanvasOrientation: CanvasOrientation,
+    val isVerticalAxis: Boolean,
+    val isAlignAdjustable: Boolean,
+    val isRotatable: Boolean
+)
+
+internal fun isCoverRotatable(state: BookCoverUiState): Boolean {
+    val rendered = state.renderedResult ?: return false
+    return !rendered.isFallback || state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
+}
+
+internal fun resolvePreviewCanvasDimensions(state: BookCoverUiState): Pair<Int, Int> {
+    val rendered = state.renderedResult
+    val isFallbackFraming = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
+    val activeOrientation = state.renderConfig.effectiveCanvasOrientation(isFallbackFraming)
+    val isTypoFallback = isFallbackFraming &&
+        state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER
+    return if (rendered != null && !isTypoFallback) {
+        EinkCanvasRenderer.resolveCanvasDimensions(
+            panelWidth = state.profile.panelWidth,
+            panelHeight = state.profile.panelHeight,
+            canvasOrientation = activeOrientation,
+            srcWidth = rendered.originalWidth,
+            srcHeight = rendered.originalHeight,
+            rotationDegrees = state.rotationDegrees
+        )
+    } else {
+        EinkCanvasRenderer.resolveCanvasDimensions(
+            panelWidth = state.profile.panelWidth,
+            panelHeight = state.profile.panelHeight,
+            canvasOrientation = activeOrientation
+        )
+    }
+}
+
+private fun panelAspectRatio(state: BookCoverUiState): Float {
+    val (canvasW, canvasH) = resolvePreviewCanvasDimensions(state)
+    return canvasW.toFloat() / canvasH.toFloat().coerceAtLeast(1f)
+}
+
+internal fun computePreviewAlignmentState(state: BookCoverUiState): PreviewAlignmentState {
+    val rendered = state.renderedResult
+    val isFallbackFraming = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
+    val activeScaleMode = state.renderConfig.effectiveScaleMode(isFallbackFraming)
+    val activeMarginColor = state.renderConfig.effectiveMarginColor(isFallbackFraming)
+    val activeCanvasOrientation = state.renderConfig.effectiveCanvasOrientation(isFallbackFraming)
+    val (canvasW, canvasH) = resolvePreviewCanvasDimensions(state)
+    val isRotatable = isCoverRotatable(state)
+    val alignmentPlacement = rendered?.let {
+        EinkCanvasRenderer.computeDestinationRect(
+            srcWidth = it.originalWidth,
+            srcHeight = it.originalHeight,
+            dstWidth = canvasW,
+            dstHeight = canvasH,
+            scaleMode = activeScaleMode,
+            rotationDegrees = state.rotationDegrees
+        )
+    }
+    val slackX = alignmentPlacement?.let { abs(canvasW - it.width) } ?: 0f
+    val slackY = alignmentPlacement?.let { abs(canvasH - it.height) } ?: 0f
+    val isVerticalAxis = slackY >= slackX
+    val hasAlignmentSlack = slackX >= 2f || slackY >= 2f
+    val isAlignableMode = activeScaleMode == ScaleMode.FIT_CENTER ||
+            activeScaleMode == ScaleMode.CENTER_CROP
+    val isAlignAdjustable = isRotatable &&
+            isAlignableMode &&
+            hasAlignmentSlack
+    return PreviewAlignmentState(
+        isFallbackFraming = isFallbackFraming,
+        activeScaleMode = activeScaleMode,
+        activeMarginColor = activeMarginColor,
+        activeCanvasOrientation = activeCanvasOrientation,
+        isVerticalAxis = isVerticalAxis,
+        isAlignAdjustable = isAlignAdjustable,
+        isRotatable = isRotatable
+    )
+}
+
+@Suppress("UnusedBoxWithConstraintsScope")
+@Composable
+internal fun ColumnScope.PreviewSectionContent(
+    state: BookCoverUiState,
+    callbacks: BookCoverCallbacks,
+    activeScaleMode: ScaleMode,
+    isAlignAdjustable: Boolean,
+    isVerticalAxis: Boolean,
+    maxPreviewHeight: Dp,
+    maxPreviewWidthFraction: Float,
+    fillAvailableHeight: Boolean = false,
+    onOpenFullscreen: () -> Unit
+) {
+    val rendered = state.renderedResult
+    val illustrationAvailable = rendered == null || state.isRenderingPreview || !rendered.isFallback || state.forceFallbackPreview
+    val showingFallbackChip = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
+
+    // Header: single horizontal row on medium/wide cards (>= 300.dp), stacked on very narrow cards
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+    ) {
+        val stackHeader = maxWidth < 300.dp
+        if (stackHeader) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CanvasPreviewHeaderTitle()
+                PreviewSourceChips(
+                    showingFallback = showingFallbackChip,
+                    illustrationAvailable = illustrationAvailable,
+                    onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                    equalWidth = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CanvasPreviewHeaderTitle()
+                PreviewSourceChips(
+                    showingFallback = showingFallbackChip,
+                    illustrationAvailable = illustrationAvailable,
+                    onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                    equalWidth = false
+                )
+            }
+        }
+    }
+
+    // Strict aspect-ratio-exact responsive preview frame (true 3:4 match to device panel)
+    val panelAspect = panelAspectRatio(state)
+    val showRotateAction = isCoverRotatable(state)
+
+    val previewContainerModifier = if (fillAvailableHeight) {
+        Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .padding(vertical = 4.dp)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+    }
+
+    BoxWithConstraints(
+        modifier = previewContainerModifier,
+        contentAlignment = Alignment.Center
+    ) {
+        val isLandscapeCanvas = panelAspect > 1f
+        val dockBarBelowLandscape = rendered != null && isLandscapeCanvas
+        val barReserve = if (dockBarBelowLandscape) 48.dp else 0.dp
+        val baseAvailableHeight = if (fillAvailableHeight) {
+            min((maxHeight - barReserve).coerceAtLeast(100.dp), maxPreviewHeight)
+        } else {
+            maxPreviewHeight
+        }
+        val candidateWidth = min(maxWidth * maxPreviewWidthFraction, 420.dp)
+        val cappedWidth = min(candidateWidth, maxWidth)
+        val widthLimitedHeight = cappedWidth / panelAspect
+        val baseFinalHeight = min(widthLimitedHeight, baseAvailableHeight)
+            .coerceAtLeast(min(100.dp, widthLimitedHeight))
+        val baseFinalWidth = baseFinalHeight * panelAspect
+        val sideSlack = maxWidth - baseFinalWidth
+        // At 115%/125% UI scale, use both blank side spaces (Rotate bottom-left, Fullscreen bottom-right)
+        // so the cover stays centered with zero extra row. At 90%/100%, keep the original layout untouched.
+        val isLargeUiScale = state.appUiScale >= 1.15f
+        val splitSideButtons = !dockBarBelowLandscape && rendered != null && isLargeUiScale && maxWidth >= 236.dp
+        val dockActionsOutside = !dockBarBelowLandscape && rendered != null && !isLargeUiScale && sideSlack >= 58.dp
+        val keepCoverCentered = dockActionsOutside && sideSlack >= 116.dp
+
+        if (dockBarBelowLandscape) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PreviewCanvasBox(
+                    state = state,
+                    callbacks = callbacks,
+                    isAlignAdjustable = isAlignAdjustable,
+                    isVerticalAxis = isVerticalAxis,
+                    width = baseFinalWidth,
+                    height = baseFinalHeight,
+                    onOpenFullscreen = null
+                )
+                PreviewQuickActionBar(
+                    showRotateAction = showRotateAction,
+                    onRotateRight = { callbacks.onRotateCover(90) },
+                    onOpenFullscreen = onOpenFullscreen,
+                    barHeight = 38.dp,
+                    modifier = Modifier.width(baseFinalWidth)
+                )
+            }
+        } else if (splitSideButtons) {
+            val sideGap = 8.dp
+            val perSideFreeWidth = ((maxWidth - baseFinalWidth) / 2f) - sideGap - 2.dp
+            val desiredLabeledWidth = perSideFreeWidth.coerceIn(76.dp, 96.dp)
+            val showSideLabels = perSideFreeWidth >= 52.dp &&
+                (maxWidth - (desiredLabeledWidth + 2.dp + sideGap) * 2) >= 180.dp
+            val sideBtnWidth = if (showSideLabels) desiredLabeledWidth else 38.dp
+            val sideTotalReserve = (sideBtnWidth + 2.dp + sideGap) * 2
+            val maxCoverWidthForSplit = (maxWidth - sideTotalReserve).coerceAtLeast(120.dp)
+            val splitCandidateWidth = min(candidateWidth, maxCoverWidthForSplit)
+            val splitHeight = min(splitCandidateWidth / panelAspect, baseAvailableHeight).coerceAtLeast(100.dp)
+            val splitWidth = splitHeight * panelAspect
+
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(sideGap)
+            ) {
+                if (showRotateAction) {
+                    PreviewSideIconButton(
+                        iconRes = R.drawable.ic_rotate_right,
+                        contentDescription = stringResource(R.string.preview_rotate_right_cd),
+                        testTag = UiTestTags.COVER_ROTATE_RIGHT,
+                        buttonWidth = sideBtnWidth,
+                        label = if (showSideLabels) stringResource(R.string.preview_action_rotate) else null,
+                        onClick = { callbacks.onRotateCover(90) }
+                    )
+                } else {
+                    Spacer(modifier = Modifier.width(sideBtnWidth + 2.dp))
+                }
+                PreviewCanvasBox(
+                    state = state,
+                    callbacks = callbacks,
+                    isAlignAdjustable = isAlignAdjustable,
+                    isVerticalAxis = isVerticalAxis,
+                    width = splitWidth,
+                    height = splitHeight,
+                    onOpenFullscreen = null
+                )
+                PreviewSideIconButton(
+                    iconRes = R.drawable.ic_fullscreen,
+                    contentDescription = stringResource(R.string.preview_fullscreen_cd),
+                    testTag = UiTestTags.COVER_FULLSCREEN_TRIGGER,
+                    buttonWidth = sideBtnWidth,
+                    label = if (showSideLabels) stringResource(R.string.preview_action_fullscreen) else null,
+                    onClick = onOpenFullscreen
+                )
+            }
+        } else if (dockActionsOutside) {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (keepCoverCentered) {
+                    Spacer(modifier = Modifier.width(52.dp))
+                }
+                PreviewCanvasBox(
+                    state = state,
+                    callbacks = callbacks,
+                    isAlignAdjustable = isAlignAdjustable,
+                    isVerticalAxis = isVerticalAxis,
+                    width = baseFinalWidth,
+                    height = baseFinalHeight,
+                    onOpenFullscreen = null
+                )
+                PreviewQuickActionRail(
+                    showRotateAction = showRotateAction,
+                    onRotateRight = { callbacks.onRotateCover(90) },
+                    onOpenFullscreen = onOpenFullscreen
+                )
+            }
+        } else {
+            PreviewCanvasBox(
+                state = state,
+                callbacks = callbacks,
+                isAlignAdjustable = isAlignAdjustable,
+                isVerticalAxis = isVerticalAxis,
+                width = baseFinalWidth,
+                height = baseFinalHeight,
+                onOpenFullscreen = if (rendered != null) onOpenFullscreen else null
+            )
+        }
+    }
+
+    if (isAlignAdjustable) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp)
+        ) {
+            QuickAlignmentSection(
+                state = state,
+                callbacks = callbacks,
+                activeScaleMode = activeScaleMode,
+                isVerticalAxis = isVerticalAxis
+            )
+        }
+    }
+}
+
+/**
+ * Side-by-side Preview card tailored for short-height landscape screens (e.g. 7"-10.3" E-Ink
+ * tablets in landscape): gives the 3:4 portrait cover full vertical height on the left and
+ * places source toggle, vertical alignment controls, and Rotate/Fullscreen actions cleanly
+ * beside it on the right with zero overlap on the cover artwork.
+ */
+@Suppress("UnusedBoxWithConstraintsScope")
+@Composable
+internal fun LandscapeSideBySidePreviewContent(
+    state: BookCoverUiState,
+    callbacks: BookCoverCallbacks,
+    activeScaleMode: ScaleMode,
+    isAlignAdjustable: Boolean,
+    isVerticalAxis: Boolean,
+    onOpenFullscreen: () -> Unit
+) {
+    val rendered = state.renderedResult
+    val illustrationAvailable = rendered == null || state.isRenderingPreview || !rendered.isFallback || state.forceFallbackPreview
+    val showingFallbackChip = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
+    val showRotateAction = isCoverRotatable(state)
+    val panelAspect = panelAspectRatio(state)
+    val railScrollState = rememberScrollState()
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag(UiTestTags.COVER_LANDSCAPE_SIDE_BY_SIDE),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Left: Full-height unobstructed hero cover preview
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(0.54f)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center
+        ) {
+            val widthLimitedHeight = maxWidth / panelAspect
+            val finalHeight = min(widthLimitedHeight, maxHeight)
+                .coerceAtLeast(min(120.dp, widthLimitedHeight))
+            val finalWidth = finalHeight * panelAspect
+
+            PreviewCanvasBox(
+                state = state,
+                callbacks = callbacks,
+                isAlignAdjustable = isAlignAdjustable,
+                isVerticalAxis = isVerticalAxis,
+                width = finalWidth,
+                height = finalHeight,
+                onOpenFullscreen = null
+            )
+        }
+
+        // Right: Stacked controls rail (Source Toggle + Vertical Alignment + Rotate/Fullscreen Bar)
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(0.46f)
+                .fillMaxHeight()
+        ) {
+            val stackSourceChips = maxWidth < 120.dp
+            val compactSourceChips = maxWidth < 210.dp
+            val compactRail = maxHeight < 255.dp
+            val alignRowHeight = if (compactRail) 27.dp else 34.dp
+            val actionBarHeight = if (compactRail) 33.dp else 40.dp
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(railScrollState),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(if (compactRail) 3.dp else 8.dp)
+                ) {
+                    CanvasPreviewHeaderTitle(compact = compactRail)
+                    if (stackSourceChips) {
+                        StackedPreviewSourceChips(
+                            showingFallback = showingFallbackChip,
+                            illustrationAvailable = illustrationAvailable,
+                            onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                            rowHeight = if (compactRail) 24.dp else 30.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        PreviewSourceChips(
+                            showingFallback = showingFallbackChip,
+                            illustrationAvailable = illustrationAvailable,
+                            onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                            equalWidth = true,
+                            compact = compactSourceChips,
+                            tightVertical = compactRail,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                if (isAlignAdjustable) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = if (compactRail) 2.dp else 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (compactRail) 3.dp else 6.dp)
+                    ) {
+                        LandscapeQuickAlignmentSection(
+                            state = state,
+                            callbacks = callbacks,
+                            activeScaleMode = activeScaleMode,
+                            isVerticalAxis = isVerticalAxis,
+                            rowHeight = alignRowHeight,
+                            showDragHint = !compactRail
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(if (compactRail) 4.dp else 8.dp))
+                }
+
+                if (rendered != null) {
+                    PreviewQuickActionBar(
+                        showRotateAction = showRotateAction,
+                        onRotateRight = { callbacks.onRotateCover(90) },
+                        onOpenFullscreen = onOpenFullscreen,
+                        barHeight = actionBarHeight,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewQuickActionBar(
+    showRotateAction: Boolean,
+    onRotateRight: () -> Unit,
+    onOpenFullscreen: () -> Unit,
+    modifier: Modifier = Modifier,
+    barHeight: Dp = 40.dp
+) {
+    BrutalistShadowBox(
+        modifier = modifier,
+        shadowOffset = 2.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(barHeight)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .background(EinkWhite),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showRotateAction) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(role = Role.Button, onClick = onRotateRight)
+                        .testTag(UiTestTags.COVER_ROTATE_RIGHT),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_rotate_right),
+                        contentDescription = stringResource(R.string.preview_rotate_right_cd),
+                        tint = EinkBlack,
+                        modifier = Modifier.size(if (barHeight < 38.dp) 19.dp else 21.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .fillMaxHeight()
+                        .background(EinkBlack)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(role = Role.Button, onClick = onOpenFullscreen)
+                    .testTag(UiTestTags.COVER_FULLSCREEN_TRIGGER),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_fullscreen),
+                    contentDescription = stringResource(R.string.preview_fullscreen_cd),
+                    tint = EinkBlack,
+                    modifier = Modifier.size(if (barHeight < 38.dp) 19.dp else 21.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LandscapeQuickAlignmentSection(
+    state: BookCoverUiState,
+    callbacks: BookCoverCallbacks,
+    activeScaleMode: ScaleMode,
+    isVerticalAxis: Boolean,
+    rowHeight: Dp = 34.dp,
+    showDragHint: Boolean = true
+) {
+    val activeVal = if (isVerticalAxis) state.cropOffsetY else state.cropOffsetX
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = stringResource(
+                if (activeScaleMode == ScaleMode.CENTER_CROP) {
+                    R.string.preview_quick_crop_alignment
+                } else {
+                    R.string.preview_quick_alignment
+                }
+            ),
+            color = EinkBlack,
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Caption,
+            letterSpacing = 0.5.sp,
+            maxLines = 1
+        )
+        if (showDragHint) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(
+                        id = if (isVerticalAxis) R.drawable.ic_drag_vertical else R.drawable.ic_drag_horizontal
+                    ),
+                    contentDescription = null,
+                    tint = EinkDarkGray,
+                    modifier = Modifier.size(12.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = stringResource(
+                        if (isVerticalAxis) R.string.preview_drag_vertical else R.string.preview_drag_horizontal
+                    ),
+                    color = EinkDarkGray,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Caption,
+                    letterSpacing = 0.3.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    val firstLabel = stringResource(
+        if (isVerticalAxis) R.string.preview_align_top_short else R.string.preview_align_left_short
+    )
+    val lastLabel = stringResource(
+        if (isVerticalAxis) R.string.preview_align_bottom_short else R.string.preview_align_right_short
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(2.dp, EinkBlack, RectangleShape)
+            .background(EinkWhite)
+    ) {
+        LandscapeAlignRowItem(
+            text = firstLabel,
+            iconRes = if (isVerticalAxis) R.drawable.ic_align_top else R.drawable.ic_align_left,
+            isSelected = activeVal <= 0.05f,
+            rowHeight = rowHeight,
+            onClick = {
+                val nextX = if (isVerticalAxis) state.cropOffsetX else 0f
+                val nextY = if (isVerticalAxis) 0f else state.cropOffsetY
+                callbacks.onCropOffsetChange(nextX, nextY)
+                callbacks.onCropOffsetCommit(nextX, nextY)
+            }
+        )
+        HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
+        LandscapeAlignRowItem(
+            text = stringResource(R.string.preview_align_center),
+            iconRes = if (isVerticalAxis) R.drawable.ic_align_center else R.drawable.ic_align_center_horizontal,
+            isSelected = activeVal in 0.45f..0.55f,
+            rowHeight = rowHeight,
+            onClick = {
+                callbacks.onCropOffsetChange(0.5f, 0.5f)
+                callbacks.onCropOffsetCommit(0.5f, 0.5f)
+            }
+        )
+        HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
+        LandscapeAlignRowItem(
+            text = lastLabel,
+            iconRes = if (isVerticalAxis) R.drawable.ic_align_bottom else R.drawable.ic_align_right,
+            isSelected = activeVal >= 0.95f,
+            rowHeight = rowHeight,
+            onClick = {
+                val nextX = if (isVerticalAxis) state.cropOffsetX else 1f
+                val nextY = if (isVerticalAxis) 1f else state.cropOffsetY
+                callbacks.onCropOffsetChange(nextX, nextY)
+                callbacks.onCropOffsetCommit(nextX, nextY)
+            }
+        )
+    }
+}
+
+@Composable
+private fun LandscapeAlignRowItem(
+    text: String,
+    iconRes: Int,
+    isSelected: Boolean,
+    rowHeight: Dp = 34.dp,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(rowHeight)
+            .background(if (isSelected) EinkBlack else EinkWhite)
+            .selectable(
+                selected = isSelected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = if (isSelected) EinkWhite else EinkBlack,
+            modifier = Modifier.size(if (rowHeight < 32.dp) 13.dp else 14.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = text,
+            color = if (isSelected) EinkWhite else EinkBlack,
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Caption,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Suppress("UnusedBoxWithConstraintsScope")
+@Composable
+internal fun FullscreenPreviewOverlay(
+    state: BookCoverUiState,
+    callbacks: BookCoverCallbacks,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val alignment = computePreviewAlignmentState(state)
+    BackHandler(onBack = onDismiss)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(EinkWhite)
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {}
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(EinkWhite)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(EinkWhite)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.preview_fullscreen_title),
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.SectionHeader,
+                    letterSpacing = 0.8.sp,
+                    maxLines = 1
+                )
+
+                // Compact brutalist DONE button with tactile offset shadow
+                BrutalistShadowBox(shadowOffset = 2.dp) {
+                    Box(
+                        modifier = Modifier
+                            .border(2.dp, EinkBlack, RectangleShape)
+                            .background(EinkWhite)
+                            .clickable(role = Role.Button, onClick = onDismiss)
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.common_done),
+                            color = EinkBlack,
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.BodySecondary,
+                            letterSpacing = 0.6.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+
+            val panelAspect = panelAspectRatio(state)
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .background(EinkWhite)
+                    .padding(10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val widthLimitedHeight = maxWidth / panelAspect
+                val finalHeight = min(widthLimitedHeight, maxHeight)
+                val finalWidth = finalHeight * panelAspect
+
+                PreviewCanvasBox(
+                    state = state,
+                    callbacks = callbacks,
+                    isAlignAdjustable = alignment.isAlignAdjustable,
+                    isVerticalAxis = alignment.isVerticalAxis,
+                    width = finalWidth,
+                    height = finalHeight,
+                    onOpenFullscreen = null
+                )
+            }
+
+            if (alignment.isAlignAdjustable || alignment.isRotatable) {
+                HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(EinkWhite)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (alignment.isAlignAdjustable) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            QuickAlignmentSection(
+                                state = state,
+                                callbacks = callbacks,
+                                activeScaleMode = alignment.activeScaleMode,
+                                isVerticalAxis = alignment.isVerticalAxis
+                            )
+                        }
+                    }
+                    if (alignment.isRotatable) {
+                        FullscreenRotationSection(
+                            rotationDegrees = state.rotationDegrees,
+                            onRotateCover = callbacks.onRotateCover
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewCanvasBox(
+    state: BookCoverUiState,
+    callbacks: BookCoverCallbacks,
+    isAlignAdjustable: Boolean,
+    isVerticalAxis: Boolean,
+    width: Dp,
+    height: Dp,
+    onOpenFullscreen: (() -> Unit)?
+) {
+    val rendered = state.renderedResult
+    Box(
+        modifier = Modifier
+            .size(width = width, height = height)
+            .testTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .border(2.dp, EinkBlack, RectangleShape)
+            .background(EinkWhite),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            state.isRenderingPreview && (rendered == null || state.forceFallbackPreview != rendered.isFallback) -> {
+                Text(
+                    text = stringResource(R.string.preview_rendering_canvas),
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Caption
+                )
+            }
+            rendered != null -> {
+                val effectiveScaleMode = state.renderConfig.effectiveScaleMode(rendered.isFallback)
+                val latestCropX by rememberUpdatedState(state.cropOffsetX)
+                val latestCropY by rememberUpdatedState(state.cropOffsetY)
+                val latestScaleMode by rememberUpdatedState(effectiveScaleMode)
+                val latestRotationDegrees by rememberUpdatedState(state.rotationDegrees)
+                val latestIsVerticalAxis by rememberUpdatedState(isVerticalAxis)
+                val latestSrcWidth by rememberUpdatedState(rendered.originalWidth)
+                val latestSrcHeight by rememberUpdatedState(rendered.originalHeight)
+                val latestOnCropChange by rememberUpdatedState(callbacks.onCropOffsetChange)
+                val latestOnCropCommit by rememberUpdatedState(callbacks.onCropOffsetCommit)
+                var isDragging by remember(isAlignAdjustable) { mutableStateOf(false) }
+                var localDragX by remember(isAlignAdjustable) { mutableFloatStateOf(state.cropOffsetX) }
+                var localDragY by remember(isAlignAdjustable) { mutableFloatStateOf(state.cropOffsetY) }
+
+                val dragModifier = Modifier.pointerInput(isAlignAdjustable) {
+                    if (!isAlignAdjustable) return@pointerInput
+                    var curX = latestCropX
+                    var curY = latestCropY
+                    detectDragGestures(
+                        onDragStart = {
+                            curX = latestCropX
+                            curY = latestCropY
+                            localDragX = curX
+                            localDragY = curY
+                            isDragging = true
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            latestOnCropChange(curX, curY)
+                            latestOnCropCommit(curX, curY)
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            latestOnCropChange(curX, curY)
+                            latestOnCropCommit(curX, curY)
+                        }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val dstW = size.width.toFloat().coerceAtLeast(1f)
+                        val dstH = size.height.toFloat().coerceAtLeast(1f)
+                        val boxPlacement = EinkCanvasRenderer.computeDestinationRect(
+                            srcWidth = latestSrcWidth.coerceAtLeast(1),
+                            srcHeight = latestSrcHeight.coerceAtLeast(1),
+                            dstWidth = dstW.roundToInt(),
+                            dstHeight = dstH.roundToInt(),
+                            scaleMode = latestScaleMode,
+                            rotationDegrees = latestRotationDegrees
+                        )
+                        if (latestIsVerticalAxis) {
+                            val slackY = dstH - boxPlacement.height
+                            val denomY = if (slackY >= 0f) maxOf(slackY, 24f) else minOf(slackY, -24f)
+                            curY = (curY + dragAmount.y / denomY).coerceIn(0f, 1f)
+                        } else {
+                            val slackX = dstW - boxPlacement.width
+                            val denomX = if (slackX >= 0f) maxOf(slackX, 24f) else minOf(slackX, -24f)
+                            curX = (curX + dragAmount.x / denomX).coerceIn(0f, 1f)
+                        }
+                        localDragX = curX
+                        localDragY = curY
+                    }
+                }
+
+                val sourcePreview = rendered.sourcePreviewBitmap
+                val effectiveMarginColor = state.renderConfig.effectiveMarginColor(rendered.isFallback)
+                if (sourcePreview != null) {
+                    val sourceImageBitmap = remember(sourcePreview) {
+                        sourcePreview.asImageBitmap()
+                    }
+                    val canvasBgColor = if (effectiveMarginColor == MarginColor.WHITE) {
+                        EinkWhite
+                    } else {
+                        EinkBlack
+                    }
+                    val previewContentDesc = stringResource(R.string.preview_image_cd)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(canvasBgColor)
+                            .clipToBounds()
+                            .semantics { contentDescription = previewContentDesc }
+                            .then(dragModifier)
+                    ) {
+                        val drawCropX = if (isDragging) localDragX else state.cropOffsetX
+                        val drawCropY = if (isDragging) localDragY else state.cropOffsetY
+                        val normalizedRot = EinkCanvasRenderer.normalizeRotationDegrees(state.rotationDegrees)
+                        val placement = EinkCanvasRenderer.computeDestinationRect(
+                            srcWidth = sourceImageBitmap.width,
+                            srcHeight = sourceImageBitmap.height,
+                            dstWidth = size.width.roundToInt().coerceAtLeast(1),
+                            dstHeight = size.height.roundToInt().coerceAtLeast(1),
+                            scaleMode = effectiveScaleMode,
+                            cropOffsetX = drawCropX,
+                            cropOffsetY = drawCropY,
+                            rotationDegrees = normalizedRot
+                        )
+                        if (normalizedRot == 0) {
+                            drawImage(
+                                image = sourceImageBitmap,
+                                dstOffset = IntOffset(
+                                    placement.left.roundToInt(),
+                                    placement.top.roundToInt()
+                                ),
+                                dstSize = IntSize(
+                                    placement.width.roundToInt().coerceAtLeast(1),
+                                    placement.height.roundToInt().coerceAtLeast(1)
+                                ),
+                                filterQuality = FilterQuality.Medium
+                            )
+                        } else {
+                            val cx = (placement.left + placement.right) / 2f
+                            val cy = (placement.top + placement.bottom) / 2f
+                            val isSideways = normalizedRot == 90 || normalizedRot == 270
+                            val preW = if (isSideways) placement.height else placement.width
+                            val preH = if (isSideways) placement.width else placement.height
+                            withTransform({
+                                rotate(degrees = normalizedRot.toFloat(), pivot = Offset(cx, cy))
+                            }) {
+                                drawImage(
+                                    image = sourceImageBitmap,
+                                    dstOffset = IntOffset(
+                                        (cx - preW / 2f).roundToInt(),
+                                        (cy - preH / 2f).roundToInt()
+                                    ),
+                                    dstSize = IntSize(
+                                        preW.roundToInt().coerceAtLeast(1),
+                                        preH.roundToInt().coerceAtLeast(1)
+                                    ),
+                                    filterQuality = FilterQuality.Medium
+                                )
+                            }
+                        }
+                        if (effectiveScaleMode == ScaleMode.FRAMED) {
+                            val unit = minOf(size.width, size.height)
+                            val strokePx = (unit * 0.003f).coerceAtLeast(2.dp.toPx())
+                            val offset = strokePx * 1.5f
+                            val frameColor = if (effectiveMarginColor == MarginColor.WHITE) {
+                                EinkBlack
+                            } else {
+                                EinkWhite
+                            }
+                            drawRect(
+                                color = frameColor,
+                                topLeft = Offset(
+                                    placement.left - offset,
+                                    placement.top - offset
+                                ),
+                                size = Size(
+                                    placement.width + offset * 2f,
+                                    placement.height + offset * 2f
+                                ),
+                                style = Stroke(width = strokePx)
+                            )
+                        }
+                    }
+                } else {
+                    val previewImageBitmap = remember(rendered.previewBitmap) {
+                        rendered.previewBitmap.asImageBitmap()
+                    }
+                    Image(
+                        bitmap = previewImageBitmap,
+                        contentDescription = stringResource(R.string.preview_image_cd),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(dragModifier)
+                    )
+                }
+            }
+            else -> {
+                Text(
+                    text = stringResource(
+                        if (!state.hasPermission) {
+                            R.string.preview_empty_permission
+                        } else {
+                            R.string.preview_empty_no_book
+                        }
+                    ),
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontSize = BooxTextSizes.Caption,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
+        }
+
+        val activeProgressPos = state.renderConfig.effectiveProgressPosition()
+        if (rendered != null && state.renderConfig.showProgressOverlay) {
+            val activeBookProgress = (state.bookResult as? BookQueryResult.Success)?.book?.readingProgress
+            val previewProgress = activeBookProgress ?: SAMPLE_READING_PROGRESS
+            ReadingProgressPreviewOverlay(
+                progress = previewProgress,
+                style = state.renderConfig.progressOverlayStyle,
+                format = state.renderConfig.progressFormat,
+                position = activeProgressPos,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+
+        if (onOpenFullscreen != null) {
+            val bottomOffset = when {
+                state.renderConfig.showProgressOverlay &&
+                        state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.FOOTER &&
+                        activeProgressPos == ProgressOverlayPosition.BOTTOM -> 44.dp
+                state.renderConfig.showProgressOverlay &&
+                        state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.CORNER_PILL &&
+                        activeProgressPos == ProgressOverlayPosition.BOTTOM_LEFT -> 54.dp
+                state.renderConfig.showProgressOverlay &&
+                        state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
+                        activeProgressPos == ProgressOverlayPosition.BOTTOM -> 24.dp
+                else -> 10.dp
+            }
+            val startOffset = if (
+                state.renderConfig.showProgressOverlay &&
+                state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
+                activeProgressPos == ProgressOverlayPosition.LEFT
+            ) {
+                24.dp
+            } else {
+                10.dp
+            }
+            val showRotateAction = isCoverRotatable(state)
+            PreviewQuickActionRail(
+                showRotateAction = showRotateAction,
+                onRotateRight = { callbacks.onRotateCover(90) },
+                onOpenFullscreen = onOpenFullscreen,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = startOffset, bottom = bottomOffset)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewSideIconButton(
+    iconRes: Int,
+    contentDescription: String,
+    testTag: String,
+    buttonWidth: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null
+) {
+    BrutalistShadowBox(
+        modifier = modifier,
+        shadowOffset = 2.dp
+    ) {
+        if (label != null) {
+            Column(
+                modifier = Modifier
+                    .width(buttonWidth)
+                    .defaultMinSize(minHeight = 52.dp)
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .background(EinkWhite)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .testTag(testTag)
+                    .padding(horizontal = 4.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+            ) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = contentDescription,
+                    tint = EinkBlack,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = label,
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (buttonWidth >= 86.dp) 11.5.sp else 10.sp,
+                    letterSpacing = if (buttonWidth >= 86.dp) 0.3.sp else 0.1.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(buttonWidth)
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .background(EinkWhite)
+                    .clickable(role = Role.Button, onClick = onClick)
+                    .testTag(testTag),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = contentDescription,
+                    tint = EinkBlack,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewQuickActionRail(
+    showRotateAction: Boolean,
+    onRotateRight: () -> Unit,
+    onOpenFullscreen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BrutalistShadowBox(
+        modifier = modifier,
+        shadowOffset = 2.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .border(2.dp, EinkBlack, RectangleShape)
+                .background(EinkWhite)
+        ) {
+            if (showRotateAction) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clickable(role = Role.Button, onClick = onRotateRight)
+                        .testTag(UiTestTags.COVER_ROTATE_RIGHT),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_rotate_right),
+                        contentDescription = stringResource(R.string.preview_rotate_right_cd),
+                        tint = EinkBlack,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                HorizontalDivider(
+                    modifier = Modifier.width(40.dp),
+                    thickness = 2.dp,
+                    color = EinkBlack
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clickable(role = Role.Button, onClick = onOpenFullscreen)
+                    .testTag(UiTestTags.COVER_FULLSCREEN_TRIGGER),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_fullscreen),
+                    contentDescription = stringResource(R.string.preview_fullscreen_cd),
+                    tint = EinkBlack,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+@Suppress("UnusedBoxWithConstraintsScope")
+@Composable
+private fun QuickAlignmentSection(
+    state: BookCoverUiState,
+    callbacks: BookCoverCallbacks,
+    activeScaleMode: ScaleMode,
+    isVerticalAxis: Boolean
+) {
+    val activeVal = if (isVerticalAxis) state.cropOffsetY else state.cropOffsetX
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = stringResource(
+                if (activeScaleMode == ScaleMode.CENTER_CROP) {
+                    R.string.preview_quick_crop_alignment
+                } else {
+                    R.string.preview_quick_alignment
+                }
+            ),
+            color = EinkBlack,
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Caption,
+            letterSpacing = 0.5.sp
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                painter = painterResource(
+                    id = if (isVerticalAxis) R.drawable.ic_drag_vertical else R.drawable.ic_drag_horizontal
+                ),
+                contentDescription = null,
+                tint = EinkBlack,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = stringResource(
+                    if (isVerticalAxis) R.string.preview_drag_vertical else R.string.preview_drag_horizontal
+                ),
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Caption,
+                letterSpacing = 0.3.sp,
+                maxLines = 1
+            )
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isVeryNarrow = maxWidth < 390.dp
+        val firstLabel = stringResource(
+            when {
+                isVerticalAxis && isVeryNarrow -> R.string.preview_align_top_short
+                isVerticalAxis -> R.string.preview_align_top
+                isVeryNarrow -> R.string.preview_align_left_short
+                else -> R.string.preview_align_left
+            }
+        )
+        val lastLabel = stringResource(
+            when {
+                isVerticalAxis && isVeryNarrow -> R.string.preview_align_bottom_short
+                isVerticalAxis -> R.string.preview_align_bottom
+                isVeryNarrow -> R.string.preview_align_right_short
+                else -> R.string.preview_align_right
+            }
+        )
+
+        BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
+            BrutalistSegmentItem(
+                text = firstLabel,
+                iconRes = if (isVerticalAxis) R.drawable.ic_align_top else R.drawable.ic_align_left,
+                isSelected = activeVal <= 0.05f,
+                onClick = {
+                    val nextX = if (isVerticalAxis) state.cropOffsetX else 0f
+                    val nextY = if (isVerticalAxis) 0f else state.cropOffsetY
+                    callbacks.onCropOffsetChange(nextX, nextY)
+                    callbacks.onCropOffsetCommit(nextX, nextY)
+                },
+                modifier = Modifier.weight(1f)
+            )
+            BrutalistTrackDivider()
+            BrutalistSegmentItem(
+                text = stringResource(R.string.preview_align_center),
+                iconRes = if (isVerticalAxis) R.drawable.ic_align_center else R.drawable.ic_align_center_horizontal,
+                isSelected = activeVal in 0.45f..0.55f,
+                onClick = {
+                    callbacks.onCropOffsetChange(0.5f, 0.5f)
+                    callbacks.onCropOffsetCommit(0.5f, 0.5f)
+                },
+                modifier = Modifier.weight(1f)
+            )
+            BrutalistTrackDivider()
+            BrutalistSegmentItem(
+                text = lastLabel,
+                iconRes = if (isVerticalAxis) R.drawable.ic_align_bottom else R.drawable.ic_align_right,
+                isSelected = activeVal >= 0.95f,
+                onClick = {
+                    val nextX = if (isVerticalAxis) state.cropOffsetX else 1f
+                    val nextY = if (isVerticalAxis) 1f else state.cropOffsetY
+                    callbacks.onCropOffsetChange(nextX, nextY)
+                    callbacks.onCropOffsetCommit(nextX, nextY)
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FullscreenRotationSection(
+    rotationDegrees: Int,
+    onRotateCover: (Int) -> Unit
+) {
+    val normalized = EinkCanvasRenderer.normalizeRotationDegrees(rotationDegrees)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.preview_rotation_label),
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Caption,
+                letterSpacing = 0.5.sp
+            )
+            Text(
+                text = stringResource(R.string.preview_rotation_degrees, normalized),
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Caption,
+                letterSpacing = 0.3.sp
+            )
+        }
+        BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
+            BrutalistSegmentItem(
+                text = stringResource(R.string.preview_rotate_left),
+                iconRes = R.drawable.ic_rotate_left,
+                isSelected = false,
+                onClick = { onRotateCover(-90) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(UiTestTags.FULLSCREEN_ROTATE_LEFT)
+            )
+            BrutalistTrackDivider()
+            BrutalistSegmentItem(
+                text = stringResource(R.string.preview_rotate_right),
+                iconRes = R.drawable.ic_rotate_right,
+                isSelected = false,
+                onClick = { onRotateCover(90) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(UiTestTags.FULLSCREEN_ROTATE_RIGHT)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CanvasPreviewHeaderTitle(compact: Boolean = false) {
+    Text(
+        text = stringResource(R.string.preview_header_title),
+        color = EinkBlack,
+        fontFamily = GoogleSansFlex,
+        fontWeight = FontWeight.Bold,
+        fontSize = if (compact) BooxTextSizes.Control else BooxTextSizes.SectionHeader,
+        letterSpacing = 0.8.sp,
+        maxLines = 1
+    )
+}
+
+@Composable
+private fun PreviewSourceChips(
+    showingFallback: Boolean,
+    illustrationAvailable: Boolean,
+    onToggleFallbackPreview: (Boolean) -> Unit,
+    equalWidth: Boolean,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    tightVertical: Boolean = false
+) {
+    BrutalistConnectedTrack(modifier = modifier) {
+        val chipModifier = if (equalWidth) Modifier.weight(1f) else Modifier
+        PreviewSourceChip(
+            label = stringResource(
+                if (illustrationAvailable) R.string.preview_chip_illustration else R.string.preview_chip_no_cover
+            ),
+            isSelected = !showingFallback && illustrationAvailable,
+            enabled = illustrationAvailable,
+            compact = compact,
+            tightVertical = tightVertical,
+            onClick = { onToggleFallbackPreview(false) },
+            modifier = chipModifier
+        )
+        BrutalistTrackDivider()
+        PreviewSourceChip(
+            label = stringResource(R.string.preview_chip_fallback),
+            isSelected = showingFallback,
+            enabled = true,
+            compact = compact,
+            tightVertical = tightVertical,
+            onClick = { onToggleFallbackPreview(true) },
+            modifier = chipModifier
+        )
+    }
+}
+
+@Composable
+private fun StackedPreviewSourceChips(
+    showingFallback: Boolean,
+    illustrationAvailable: Boolean,
+    onToggleFallbackPreview: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    rowHeight: Dp = 28.dp
+) {
+    Column(
+        modifier = modifier
+            .border(2.dp, EinkBlack, RectangleShape)
+            .background(EinkWhite)
+    ) {
+        PreviewSourceChip(
+            label = stringResource(
+                if (illustrationAvailable) R.string.preview_chip_illustration else R.string.preview_chip_no_cover
+            ),
+            isSelected = !showingFallback && illustrationAvailable,
+            enabled = illustrationAvailable,
+            compact = true,
+            onClick = { onToggleFallbackPreview(false) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(rowHeight)
+        )
+        HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
+        PreviewSourceChip(
+            label = stringResource(R.string.preview_chip_fallback),
+            isSelected = showingFallback,
+            enabled = true,
+            compact = true,
+            onClick = { onToggleFallbackPreview(true) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(rowHeight)
+        )
+    }
+}
+
+@Composable
+private fun PreviewSourceChip(
+    label: String,
+    isSelected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    tightVertical: Boolean = false
+) {
+    val bg = when {
+        !enabled -> EinkLightGray
+        isSelected -> EinkBlack
+        else -> EinkWhite
+    }
+    val fg = when {
+        !enabled -> EinkDarkGray
+        isSelected -> EinkWhite
+        else -> EinkBlack
+    }
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .background(bg)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(
+                horizontal = if (compact) 3.dp else 10.dp,
+                vertical = when {
+                    tightVertical -> 5.dp
+                    compact -> 7.dp
+                    else -> 9.dp
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Caption,
+            letterSpacing = if (compact) 0.sp else 0.2.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ReadingProgressPreviewOverlay(
+    progress: ReadingProgress,
+    style: ProgressOverlayStyle,
+    format: ProgressFormat,
+    position: ProgressOverlayPosition,
+    modifier: Modifier = Modifier
+) {
+    val label = progress.formatted(format)
+    val fraction = progress.fraction
+
+    Box(modifier = modifier) {
+        when (style) {
+            ProgressOverlayStyle.EDGE_BAR -> {
+                if (position == ProgressOverlayPosition.LEFT || position == ProgressOverlayPosition.RIGHT) {
+                    val isLeft = position == ProgressOverlayPosition.LEFT
+                    Box(
+                        modifier = Modifier
+                            .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(12.dp)
+                            .background(EinkWhite)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .fillMaxHeight(fraction)
+                                .background(EinkBlack)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(if (isLeft) Alignment.CenterEnd else Alignment.CenterStart)
+                                .fillMaxHeight()
+                                .width(2.dp)
+                                .background(EinkBlack)
+                        )
+                    }
+                } else {
+                    val isTop = position == ProgressOverlayPosition.TOP
+                    Box(
+                        modifier = Modifier
+                            .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(12.dp)
+                            .background(EinkWhite)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .background(EinkBlack)
+                        )
+                        HorizontalDivider(
+                            thickness = 2.dp,
+                            color = EinkBlack,
+                            modifier = Modifier.align(if (isTop) Alignment.BottomCenter else Alignment.TopCenter)
+                        )
+                    }
+                }
+            }
+            ProgressOverlayStyle.CORNER_PILL -> {
+                val pillAlignment = when (position) {
+                    ProgressOverlayPosition.TOP_LEFT -> Alignment.TopStart
+                    ProgressOverlayPosition.TOP_RIGHT -> Alignment.TopEnd
+                    ProgressOverlayPosition.MID_LEFT -> Alignment.CenterStart
+                    ProgressOverlayPosition.MID_RIGHT -> Alignment.CenterEnd
+                    ProgressOverlayPosition.BOTTOM_LEFT -> Alignment.BottomStart
+                    else -> Alignment.BottomEnd
+                }
+                Box(
+                    modifier = Modifier
+                        .align(pillAlignment)
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .offset(x = 2.dp, y = 2.dp)
+                            .background(EinkBlack)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .border(2.dp, EinkBlack, RectangleShape)
+                            .background(EinkWhite)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            color = EinkBlack,
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.Control,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            ProgressOverlayStyle.FOOTER -> {
+                val isTop = position == ProgressOverlayPosition.TOP
+                Column(
+                    modifier = Modifier
+                        .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(EinkWhite)
+                ) {
+                    if (!isTop) {
+                        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(9.dp)
+                                .border(1.5.dp, EinkBlack, RectangleShape)
+                                .background(EinkWhite)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(fraction)
+                                    .background(EinkBlack)
+                            )
+                        }
+                        Text(
+                            text = label,
+                            color = EinkBlack,
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.Caption,
+                            maxLines = 1
+                        )
+                        if (isTop) {
+                            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                        }
+                    }
+                }
+            }
+            ProgressOverlayStyle.BOOKMARK -> {
+                val isLeft = position == ProgressOverlayPosition.TOP_LEFT
+                Box(
+                    modifier = Modifier
+                        .align(if (isLeft) Alignment.TopStart else Alignment.TopEnd)
+                        .padding(start = if (isLeft) 14.dp else 0.dp, end = if (isLeft) 0.dp else 14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .offset(x = 2.dp, y = 2.dp)
+                            .background(EinkBlack)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .widthIn(min = 48.dp)
+                            .background(EinkWhite)
+                            .border(2.dp, EinkBlack, RectangleShape)
+                            .padding(horizontal = 9.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            color = EinkBlack,
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.Caption,
+                            maxLines = 1
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(32.dp)
+                                .height(5.dp)
+                                .border(1.dp, EinkBlack, RectangleShape)
+                                .background(EinkWhite)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(fraction)
+                                    .background(EinkBlack)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

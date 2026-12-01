@@ -1,0 +1,427 @@
+package com.naofunyan.bookcover.pipeline
+
+import com.naofunyan.bookcover.data.ReadingProgress
+import com.naofunyan.bookcover.preferences.CanvasOrientation
+import com.naofunyan.bookcover.preferences.FallbackMode
+import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.ProgressFormat
+import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
+import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
+import com.naofunyan.bookcover.preferences.RenderConfig
+import com.naofunyan.bookcover.preferences.ScaleMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+
+class ScreensaverPipelineCacheKeyTest {
+
+    @Test
+    fun testCacheKeyConsistencyAndSensitivity() {
+        val key1 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false
+        )
+
+        val key2 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false
+        )
+
+        // Idempotent and 64-character SHA-256
+        assertEquals(key1, key2)
+        assertEquals(64, key1.length)
+
+        // Sensitive to scale mode
+        val keyScaleCrop = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.CENTER_CROP,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false
+        )
+        assertNotEquals(key1, keyScaleCrop)
+
+        // Sensitive to margin color
+        val keyBlackMargin = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.BLACK,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false
+        )
+        assertNotEquals(key1, keyBlackMargin)
+
+        // Sensitive to forceFallback
+        val keyForceFallback = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = true
+        )
+        assertNotEquals(key1, keyForceFallback)
+
+        // Sensitive to cropOffset
+        val keyCropTop = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.CENTER_CROP,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 0.0f
+        )
+        val keyCropBottom = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.CENTER_CROP,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 1.0f
+        )
+        assertNotEquals(keyCropTop, keyCropBottom)
+
+        // Sensitive to independent fallback framing (fallbackScaleMode & fallbackMarginColor)
+        val keyFallbackFill = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+            customWallpaperModified = 5000L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = true,
+            fallbackScaleMode = ScaleMode.CENTER_CROP,
+            fallbackMarginColor = MarginColor.WHITE
+        )
+        val keyFallbackFit = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+            customWallpaperModified = 5000L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = true,
+            fallbackScaleMode = ScaleMode.FIT_CENTER,
+            fallbackMarginColor = MarginColor.WHITE
+        )
+        val keyFallbackBlack = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+            customWallpaperModified = 5000L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = true,
+            fallbackScaleMode = ScaleMode.FIT_CENTER,
+            fallbackMarginColor = MarginColor.BLACK
+        )
+        assertNotEquals(keyFallbackFill, keyFallbackFit)
+        assertNotEquals(keyFallbackFit, keyFallbackBlack)
+
+        // Sensitive to reading progress overlay toggle, style, format, and value
+        val progress = ReadingProgress(currentPage = 93, totalPages = 539, percentage = 17)
+        val sigPercent = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                progressFormat = ProgressFormat.PERCENT
+            )
+        )
+        val sigPage = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                progressFormat = ProgressFormat.PAGE
+            )
+        )
+        val keyOverlayPercent = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            progressSignature = sigPercent
+        )
+        val keyOverlayPage = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-1234",
+            filePath = "/storage/emulated/0/Books/novel.epub",
+            fileLastModified = 1700000000000L,
+            fileSize = 1048576L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            progressSignature = sigPage
+        )
+        assertNotEquals(key1, keyOverlayPercent)
+        assertNotEquals(keyOverlayPercent, keyOverlayPage)
+    }
+
+    @Test
+    fun testProgressPositionOptionsAndSignatureSensitivity() {
+        val progress = ReadingProgress(currentPage = 93, totalPages = 539, percentage = 17)
+
+        val sigBarBottom = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
+                progressPositions = mapOf(ProgressOverlayStyle.EDGE_BAR to ProgressOverlayPosition.BOTTOM)
+            )
+        )
+        val sigBarTop = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
+                progressPositions = mapOf(ProgressOverlayStyle.EDGE_BAR to ProgressOverlayPosition.TOP)
+            )
+        )
+        assertNotEquals(sigBarBottom, sigBarTop)
+
+        val sigPillBotRight = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                progressPositions = mapOf(ProgressOverlayStyle.CORNER_PILL to ProgressOverlayPosition.BOTTOM_RIGHT)
+            )
+        )
+        val sigPillMidLeft = ScreensaverPipeline.computeProgressSignature(
+            progress,
+            RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                progressPositions = mapOf(ProgressOverlayStyle.CORNER_PILL to ProgressOverlayPosition.MID_LEFT)
+            )
+        )
+        assertNotEquals(sigPillBotRight, sigPillMidLeft)
+
+        // Invalid position for style falls back cleanly to that style's default
+        val invalidConfig = RenderConfig(
+            showProgressOverlay = true,
+            progressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
+            progressPositions = mapOf(ProgressOverlayStyle.EDGE_BAR to ProgressOverlayPosition.BOTTOM_LEFT)
+        )
+        assertEquals(ProgressOverlayPosition.BOTTOM, invalidConfig.effectiveProgressPosition())
+        assertEquals(6, ProgressOverlayPosition.optionsFor(ProgressOverlayStyle.CORNER_PILL).size)
+    }
+
+    @Test
+    fun testCacheKeySensitivityToCustomWallpaperRevision() {
+        val rev1 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-wp",
+            filePath = "/storage/emulated/0/Books/no_cover.epub",
+            fileLastModified = 0L,
+            fileSize = 0L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+            customWallpaperModified = 1700000000000L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            customWallpaperRevision = 1L
+        )
+        val rev2 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-wp",
+            filePath = "/storage/emulated/0/Books/no_cover.epub",
+            fileLastModified = 0L,
+            fileSize = 0L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+            customWallpaperModified = 1700000000000L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            customWallpaperRevision = 2L
+        )
+        assertNotEquals("Replacing custom wallpaper with identical mtime must bust cache via revision", rev1, rev2)
+    }
+
+    @Test
+    fun testCacheKeySensitivityToRotationDegrees() {
+        val rot0 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-rot",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            rotationDegrees = 0
+        )
+        val rot90 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-rot",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            rotationDegrees = 90
+        )
+        val rot360 = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-rot",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            rotationDegrees = 360
+        )
+        assertNotEquals("90-degree rotation must produce a distinct cache key", rot0, rot90)
+        assertEquals("360-degree rotation must normalize to 0-degree cache key", rot0, rot360)
+    }
+
+    @Test
+    fun testCacheKeySensitivityToCanvasOrientation() {
+        val autoKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-orient",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            canvasOrientation = CanvasOrientation.AUTO
+        )
+        val portraitKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-orient",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            canvasOrientation = CanvasOrientation.PORTRAIT
+        )
+        val landscapeKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-orient",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            canvasOrientation = CanvasOrientation.LANDSCAPE
+        )
+        val fallbackLandscapeKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-orient",
+            filePath = "/storage/emulated/0/Books/artbook.pdf",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            canvasOrientation = CanvasOrientation.AUTO,
+            fallbackCanvasOrientation = CanvasOrientation.LANDSCAPE
+        )
+        assertNotEquals(autoKey, portraitKey)
+        assertNotEquals(autoKey, landscapeKey)
+        assertNotEquals(portraitKey, landscapeKey)
+        assertNotEquals(autoKey, fallbackLandscapeKey)
+    }
+}

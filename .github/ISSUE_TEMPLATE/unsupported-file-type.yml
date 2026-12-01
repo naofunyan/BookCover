@@ -1,22 +1,22 @@
 name: 💾 Report an unsupported file format
-description: Help us expand BooxCover's cover extraction compatibility by reporting a book or document format that isn't working for you.
+description: Help us expand BookCover's cover extraction compatibility by reporting a book or document format that isn't working for you.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Tell us more about the book or document format you'd like BooxCover to extract covers from!
+        Tell us more about the book or document format you'd like BookCover to extract covers from!
 
         - **Currently supported embedded covers:** `EPUB`, `PDF`, `MOBI`, `AZW3`, `AZW`, `CBZ` / `ZIP`
         - **Currently handled with Typographic / Custom Image fallback:** `FB2`, `CBR`, `TXT`, `DJVU`, and other NeoReader formats
   - type: textarea
-    id: booxcover-info
+    id: bookcover-info
     attributes:
-      label: ℹ️ BooxCover & Device Version
+      label: ℹ️ BookCover & Device Version
       description: |
         You can copy these details from <kbd>Settings</kbd> > <kbd>Bug Report &amp; Feedback</kbd> > <kbd>Copy</kbd>.
       placeholder: |
-        - BooxCover version & flavor: e.g. v1.0.0 (github)
+        - BookCover version & flavor: e.g. v1.0.0 (github)
         - Boox device model & firmware: e.g. Boox Go 6 / Boox OS 3.5
     validations:
       required: true
@@ -24,7 +24,7 @@ body:
     id: description
     attributes:
       label: 📝 About the file format
-      description: What file extension or e-book format would you like BooxCover to support?
+      description: What file extension or e-book format would you like BookCover to support?
       placeholder: |
         Example: "I'd like embedded cover extraction support for .fb2 (FictionBook) or .cbr (RAR comic archive) files."
     validations:
@@ -32,10 +32,10 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: 🎯 How does BooxCover currently handle this file format?
-      description: Let us know what happens when you open this file in NeoReader—does BooxCover show the typographic fallback, fail to detect the book, or display an error?
+      label: 🎯 How does BookCover currently handle this file format?
+      description: Let us know what happens when you open this file in NeoReader—does BookCover show the typographic fallback, fail to detect the book, or display an error?
       placeholder: |
-        Example: "BooxCover detects the book title from NeoReader and shows the typographic fallback cover, but does not extract the embedded cover image."
+        Example: "BookCover detects the book title from NeoReader and shows the typographic fallback cover, but does not extract the embedded cover image."
     validations:
       required: true
   - type: textarea
@@ -55,4 +55,4 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for helping us improve BooxCover! We'll review your suggestion and get back to you soon ❤️
+        Thanks for helping us improve BookCover! We'll review your suggestion and get back to you soon ❤️

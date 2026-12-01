@@ -15,9 +15,9 @@ Security updates are provided for the latest release series across all three dis
 
 **Please do not report security vulnerabilities through public GitHub Issues.**
 
-If you discover a security or privacy issue in BooxCover, report it privately using one of these channels:
+If you discover a security or privacy issue in BookCover, report it privately using one of these channels:
 
-- **Preferred:** [GitHub Security Advisories](https://github.com/naofunyan/BooxCover/security/advisories/new)
+- **Preferred:** [GitHub Security Advisories](https://github.com/naofunyan/BookCover/security/advisories/new)
 - **Email:** [naofunyan@gmail.com](mailto:naofunyan@gmail.com)
 
 Please include:

@@ -26,11 +26,11 @@ val releaseSentryDsn = (
 ).trim().replace("\"", "\\\"")
 
 android {
-    namespace = "com.booxcover.app"
+    namespace = "com.naofunyan.bookcover"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.booxcover.app"
+        applicationId = "com.naofunyan.bookcover"
         minSdk = 29
         // Intentionally pinned to Android 16 (API 36) to meet Google Play's August 2026 targetSdk requirement
         //noinspection OldTargetApi

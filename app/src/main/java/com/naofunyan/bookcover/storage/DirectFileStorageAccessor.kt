@@ -1,0 +1,203 @@
+package com.naofunyan.bookcover.storage
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Environment
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import androidx.core.content.ContextCompat
+import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.localization.AppLocalization
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
+
+class DirectFileStorageAccessor(
+    private val context: Context,
+    override val flavorName: String = "github",
+    private val allowedReadRoots: List<File>? = null
+) : StorageAccessor {
+
+    companion object {
+        private const val TAG = "DirectStorageAccessor"
+        private val EMULATED_USER_ROOT_REGEX = Regex("""^/storage/emulated/\d+/.+""")
+        private val REMOVABLE_VOLUME_ROOT_REGEX = Regex("""^/storage/(?!self/|emulated/)[^/]+/.+""")
+        private val MNT_MEDIA_ROOT_REGEX = Regex("""^/mnt/(?:sdcard|media_rw/[^/]+)/.+""")
+
+        private fun normalizeDirPrefix(dir: File): String? {
+            val canonical = try {
+                dir.canonicalPath
+            } catch (_: Exception) {
+                return null
+            }
+            return if (canonical.endsWith(File.separator)) canonical else canonical + File.separator
+        }
+
+        internal fun isCanonicalPathAllowed(
+            canonicalPath: String,
+            explicitRoots: List<File>? = null,
+            primaryExternalRoot: File? = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        ): Boolean {
+            if (canonicalPath.isBlank() || canonicalPath.indexOf('\u0000') >= 0) return false
+
+            if (explicitRoots != null) {
+                return explicitRoots.any { root ->
+                    val prefix = normalizeDirPrefix(root) ?: return@any false
+                    canonicalPath.startsWith(prefix)
+                }
+            }
+
+            // Primary shared external storage (e.g. /storage/emulated/0/...)
+            primaryExternalRoot?.let { extRoot ->
+                val prefix = normalizeDirPrefix(extRoot)
+                if (prefix != null && canonicalPath.startsWith(prefix)) {
+                    return true
+                }
+            }
+
+            // Standard Android external storage & removable SD / OTG volumes (blocks /data, /proc, /etc, /sys, etc.)
+            return EMULATED_USER_ROOT_REGEX.matches(canonicalPath) ||
+                REMOVABLE_VOLUME_ROOT_REGEX.matches(canonicalPath) ||
+                MNT_MEDIA_ROOT_REGEX.matches(canonicalPath)
+        }
+    }
+
+    /**
+     * Resolves and canonicalizes [path], rejecting symlinks or traversal paths that escape
+     * allowed external storage roots (e.g., `/data/data/...`, `/proc/...`, `/etc/...`).
+     */
+    internal fun resolveAllowedReadableFile(path: String): File? {
+        if (path.isBlank() || path.indexOf('\u0000') >= 0) return null
+        val canonical = try {
+            File(path).canonicalFile
+        } catch (_: Exception) {
+            return null
+        }
+        if (!isCanonicalPathAllowed(canonical.path, explicitRoots = allowedReadRoots)) {
+            runCatching { Log.w(TAG, "Rejected direct file read outside allowed external storage roots") }
+            return null
+        }
+        return if (canonical.exists() && canonical.isFile && canonical.canRead()) canonical else null
+    }
+
+    override fun hasStoragePermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            val readPerm = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+            val writePerm = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+            readPerm && writePerm
+        }
+    }
+
+    override fun getPermissionSummary(): String {
+        val localized = AppLocalization.localizedContext(context)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Environment.isExternalStorageManager()) {
+                localized.getString(R.string.storage_direct_all_granted)
+            } else {
+                localized.getString(R.string.storage_direct_all_denied)
+            }
+        } else {
+            if (hasStoragePermission()) {
+                localized.getString(R.string.storage_direct_legacy_granted)
+            } else {
+                localized.getString(R.string.storage_direct_legacy_denied)
+            }
+        }
+    }
+
+    override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? {
+        val file = resolveAllowedReadableFile(path) ?: return null
+        return try {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override fun openInputStream(path: String): InputStream? {
+        val file = resolveAllowedReadableFile(path) ?: return null
+        return try {
+            FileInputStream(file)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override fun resolveDirectFile(path: String): File? = resolveAllowedReadableFile(path)
+
+    override fun probeFileAccess(path: String): FileProbeResult {
+        val localized = AppLocalization.localizedContext(context)
+        if (!hasStoragePermission()) {
+            return FileProbeResult(
+                isReadable = false,
+                fileSizeBytes = -1L,
+                canOpenDescriptor = false,
+                statusMessage = localized.getString(R.string.storage_direct_probe_no_perm)
+            )
+        }
+
+        val canonical = try {
+            if (path.isBlank() || path.indexOf('\u0000') >= 0) null else File(path).canonicalFile
+        } catch (_: Exception) {
+            null
+        }
+        if (canonical == null || !isCanonicalPathAllowed(canonical.path, explicitRoots = allowedReadRoots)) {
+            return FileProbeResult(
+                isReadable = false,
+                fileSizeBytes = -1L,
+                canOpenDescriptor = false,
+                statusMessage = localized.getString(R.string.storage_direct_probe_unreadable, path)
+            )
+        }
+
+        if (!canonical.exists() || !canonical.isFile) {
+            return FileProbeResult(
+                isReadable = false,
+                fileSizeBytes = -1L,
+                canOpenDescriptor = false,
+                statusMessage = localized.getString(R.string.storage_direct_probe_not_exist, path)
+            )
+        }
+
+        if (!canonical.canRead()) {
+            return FileProbeResult(
+                isReadable = false,
+                fileSizeBytes = canonical.length(),
+                canOpenDescriptor = false,
+                statusMessage = localized.getString(R.string.storage_direct_probe_unreadable, path)
+            )
+        }
+
+        return try {
+            ParcelFileDescriptor.open(canonical, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                FileProbeResult(
+                    isReadable = true,
+                    fileSizeBytes = canonical.length(),
+                    canOpenDescriptor = pfd.fd >= 0,
+                    statusMessage = localized.getString(
+                        R.string.storage_direct_probe_verified,
+                        canonical.length(),
+                        pfd.fd
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            FileProbeResult(
+                isReadable = true,
+                fileSizeBytes = canonical.length(),
+                canOpenDescriptor = false,
+                statusMessage = localized.getString(R.string.storage_direct_probe_pfd_failed, e.message.orEmpty())
+            )
+        }
+    }
+}
