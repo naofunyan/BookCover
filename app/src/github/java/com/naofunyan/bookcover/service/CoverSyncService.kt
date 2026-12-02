@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -116,13 +117,15 @@ class CoverSyncService : Service() {
     private lateinit var neoReaderRepository: NeoReaderRepository
     private lateinit var screensaverWriter: ScreensaverWriter
     private lateinit var debouncedTrigger: DebouncedSyncTrigger
+    private lateinit var readingProgressDebouncer: DebouncedSyncTrigger
+    private lateinit var sleepObserverDebouncer: DebouncedSyncTrigger
 
     private var contentObserver: ContentObserver? = null
     private var statisticsObserver: ContentObserver? = null
     private var screenEventReceiver: BroadcastReceiver? = null
     private var lastSleepTriggerElapsedMs: Long = 0L
-    @Volatile
-    private var lastDreamRefreshedSyncTimestamp: Long = 0L
+    private var lastSleepAction: String? = null
+    private val lastDreamRefreshedSyncTimestamp = AtomicLong(0L)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -144,7 +147,7 @@ class CoverSyncService : Service() {
         if (lastProcessedProgressSignature == null) {
             lastProcessedProgressSignature = history.lastSyncedProgressSignature
         }
-        lastDreamRefreshedSyncTimestamp = history.lastSyncedTimestampMillis
+        lastDreamRefreshedSyncTimestamp.set(history.lastSyncedTimestampMillis)
         serviceScope.launch {
             BatterySessionMonitor.syncPowerState(applicationContext)
         }
@@ -155,6 +158,34 @@ class CoverSyncService : Service() {
             debounceMs = 150L
         ) {
             evaluateAndSync(triggerSource = "Auto-Sync (ContentObserver)")
+        }
+
+        // Debounced live progress sync during active reading so cover.png is updated before sleep
+        readingProgressDebouncer = DebouncedSyncTrigger(
+            scope = serviceScope,
+            debounceMs = AutoSyncRuntime.READING_PROGRESS_DEBOUNCE_MS
+        ) {
+            if (!SyncPreferences(this@CoverSyncService).loadConfig().showProgressOverlay) {
+                return@DebouncedSyncTrigger
+            }
+            evaluateAndSync(
+                triggerSource = "Auto-Sync (Reading Progress)",
+                allowProgressRefreshOnSameBook = true
+            )
+        }
+
+        // Coalesces rapid bursts of OnyxStatisticsModel/Metadata changes when entering sleep
+        sleepObserverDebouncer = DebouncedSyncTrigger(
+            scope = serviceScope,
+            debounceMs = AutoSyncRuntime.SLEEP_OBSERVER_COALESCE_MS
+        ) {
+            if (!isInSleepProgressWindow()) {
+                return@DebouncedSyncTrigger
+            }
+            launchSleepProgressSync(
+                triggerSource = "Auto-Sync (Screen Off Observer)",
+                withFollowUps = false
+            )
         }
 
         registerContentObserver()
@@ -259,6 +290,10 @@ class CoverSyncService : Service() {
         }
 
         debouncedTrigger.cancel()
+        readingProgressDebouncer.cancel()
+        sleepObserverDebouncer.cancel()
+        followUpJob?.cancel()
+        sleepSyncJob?.cancel()
         serviceScope.cancel()
 
         val prefs = SyncPreferences(this)
@@ -307,29 +342,112 @@ class CoverSyncService : Service() {
     }
 
     private var followUpJob: kotlinx.coroutines.Job? = null
+    private var sleepSyncJob: kotlinx.coroutines.Job? = null
+
+    private fun isInSleepProgressWindow(): Boolean {
+        val isInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        return AutoSyncRuntime.isInSleepProgressWindow(
+            isScreenInteractive = isInteractive,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            lastSleepTriggerElapsedMs = lastSleepTriggerElapsedMs
+        )
+    }
+
+    private fun launchSleepProgressSync(
+        triggerSource: String,
+        withFollowUps: Boolean
+    ) {
+        val powerManager = getSystemService(PowerManager::class.java)
+        val wakeLock = powerManager?.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "BookCover:ScreenOffSync"
+        )?.apply {
+            setReferenceCounted(false)
+            acquire(10000L) // 10s safety timeout
+        }
+
+        val sleepStartWallMs = System.currentTimeMillis()
+        val launchedJob = serviceScope.launch {
+            try {
+                val didSync = if (withFollowUps) {
+                    AutoSyncRuntime.runSleepProgressSync(
+                        shouldRunFollowUps = {
+                            SyncPreferences(this@CoverSyncService).loadConfig().showProgressOverlay
+                        },
+                        isStillSleeping = { isInSleepProgressWindow() },
+                        syncAttempt = {
+                            evaluateAndSync(
+                                triggerSource = triggerSource,
+                                allowProgressRefreshOnSameBook = true
+                            )
+                        },
+                        wasSyncedSinceSleepStart = {
+                            SyncPreferences(this@CoverSyncService)
+                                .loadSyncHistory()
+                                .lastSyncedTimestampMillis >= sleepStartWallMs
+                        }
+                    )
+                } else {
+                    evaluateAndSync(
+                        triggerSource = triggerSource,
+                        allowProgressRefreshOnSameBook = true
+                    )
+                }
+                AutoSyncRuntime.maybeBroadcastDreamRefresh(
+                    context = this@CoverSyncService,
+                    didSync = didSync,
+                    lastDreamRefreshedSyncTimestamp = lastDreamRefreshedSyncTimestamp
+                )
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.e(TAG, "Error in screen off sync ($triggerSource): ${e.message}", e)
+            } finally {
+                try {
+                    if (wakeLock?.isHeld == true) {
+                        wakeLock.release()
+                        Log.d(TAG, "WakeLock released after Screen Off sync ($triggerSource)")
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+        if (withFollowUps) {
+            sleepSyncJob = launchedJob
+        }
+    }
 
     private fun registerContentObserver() {
         val (statsObs, metaObs) = AutoSyncRuntime.registerNeoReaderObservers(
             context = this,
             tag = TAG,
             onStatsChanged = { uri ->
-                Log.d(TAG, "OnyxStatisticsModel onChange fired ($uri) - New book opened in NeoReader!")
-                debouncedTrigger.trigger()
-                followUpJob?.cancel()
-                followUpJob = serviceScope.launch {
-                    delay(1000.milliseconds)
-                    evaluateAndSync(triggerSource = "Auto-Sync (Stats Follow-up)")
+                Log.d(TAG, "OnyxStatisticsModel onChange fired ($uri)")
+                if (isInSleepProgressWindow()) {
+                    sleepObserverDebouncer.trigger()
+                } else {
+                    debouncedTrigger.trigger()
+                    readingProgressDebouncer.trigger()
+                    followUpJob?.cancel()
+                    followUpJob = serviceScope.launch {
+                        delay(1000.milliseconds)
+                        evaluateAndSync(triggerSource = "Auto-Sync (Stats Follow-up)")
+                    }
                 }
             },
             onMetadataChanged = { uri ->
                 Log.d(TAG, "Metadata ContentObserver onChange fired for $uri")
-                debouncedTrigger.trigger()
-                // Secondary follow-up check in case OpenRequest fired first and
-                // OpenWithOptionsRequest (insertReaderOptions + saveMetadata) commits ~800ms later
-                followUpJob?.cancel()
-                followUpJob = serviceScope.launch {
-                    delay(1200.milliseconds)
-                    evaluateAndSync(triggerSource = "Auto-Sync (ContentObserver Follow-up)")
+                if (isInSleepProgressWindow()) {
+                    sleepObserverDebouncer.trigger()
+                } else {
+                    debouncedTrigger.trigger()
+                    readingProgressDebouncer.trigger()
+                    // Secondary follow-up check in case OpenRequest fired first and
+                    // OpenWithOptionsRequest (insertReaderOptions + saveMetadata) commits ~800ms later
+                    followUpJob?.cancel()
+                    followUpJob = serviceScope.launch {
+                        delay(1200.milliseconds)
+                        evaluateAndSync(triggerSource = "Auto-Sync (ContentObserver Follow-up)")
+                    }
                 }
             }
         )
@@ -343,59 +461,56 @@ class CoverSyncService : Service() {
                 val action = intent?.action
                 when {
                     AutoSyncRuntime.isNeoReaderBookAction(action) -> {
-                        Log.i(TAG, "NeoReader book event received ($action). Synchronizing active book...")
-                        debouncedTrigger.trigger()
-                        followUpJob?.cancel()
-                        followUpJob = serviceScope.launch {
-                            delay(650.milliseconds)
-                            evaluateAndSync(triggerSource = "Auto-Sync (Broadcast Follow-up)")
-                            delay(750.milliseconds)
-                            evaluateAndSync(triggerSource = "Auto-Sync (Broadcast Follow-up)")
+                        if (action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED && isInSleepProgressWindow()) {
+                            Log.i(TAG, "NeoReader DOCUMENT_SAVED during sleep window; refreshing progress immediately...")
+                            launchSleepProgressSync(
+                                triggerSource = "Auto-Sync (Screen Off Save)",
+                                withFollowUps = false
+                            )
+                        } else {
+                            Log.i(TAG, "NeoReader book event received ($action). Synchronizing active book...")
+                            debouncedTrigger.trigger()
+                            if (action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED) {
+                                readingProgressDebouncer.trigger()
+                            }
+                            followUpJob?.cancel()
+                            followUpJob = serviceScope.launch {
+                                delay(650.milliseconds)
+                                evaluateAndSync(triggerSource = "Auto-Sync (Broadcast Follow-up)")
+                                delay(750.milliseconds)
+                                evaluateAndSync(triggerSource = "Auto-Sync (Broadcast Follow-up)")
+                            }
                         }
                     }
                     AutoSyncRuntime.isSleepAction(action) -> {
                         val nowElapsed = SystemClock.elapsedRealtime()
-                        if (nowElapsed - lastSleepTriggerElapsedMs < AutoSyncRuntime.SLEEP_EVENT_COALESCE_MS) {
+                        if (AutoSyncRuntime.shouldCoalesceSleepEvent(
+                                action = action,
+                                lastSleepAction = lastSleepAction,
+                                nowElapsedMs = nowElapsed,
+                                lastSleepTriggerElapsedMs = lastSleepTriggerElapsedMs,
+                                isSleepSyncActive = sleepSyncJob?.isActive == true
+                            )
+                        ) {
                             Log.d(TAG, "Coalescing duplicate sleep broadcast ($action)")
                             return
                         }
                         lastSleepTriggerElapsedMs = nowElapsed
+                        lastSleepAction = action
+                        readingProgressDebouncer.cancel()
                         Log.i(TAG, "$action received. Acquiring WakeLock and synchronizing active book...")
-
-                        val powerManager = getSystemService(PowerManager::class.java)
-                        val wakeLock = powerManager?.newWakeLock(
-                            PowerManager.PARTIAL_WAKE_LOCK,
-                            "BookCover:ScreenOffSync"
-                        )?.apply {
-                            setReferenceCounted(false)
-                            acquire(10000L) // 10s safety timeout
-                        }
-
-                        serviceScope.launch {
-                            try {
-                                val didSync = evaluateAndSync(
-                                    triggerSource = "Auto-Sync (Screen Off)",
-                                    allowProgressRefreshOnSameBook = true
-                                )
-                                lastDreamRefreshedSyncTimestamp = AutoSyncRuntime.maybeBroadcastDreamRefresh(
-                                    context = this@CoverSyncService,
-                                    didSync = didSync,
-                                    lastDreamRefreshedSyncTimestamp = lastDreamRefreshedSyncTimestamp
-                                )
-                            } catch (e: Exception) {
-                                Log.e(TAG, "Error in screen off sync: ${e.message}", e)
-                            } finally {
-                                try {
-                                    if (wakeLock?.isHeld == true) {
-                                        wakeLock.release()
-                                        Log.d(TAG, "WakeLock released after Screen Off sync")
-                                    }
-                                } catch (_: Exception) {}
-                            }
-                        }
+                        launchSleepProgressSync(
+                            triggerSource = "Auto-Sync (Screen Off)",
+                            withFollowUps = true
+                        )
                     }
                     action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT -> {
                         Log.i(TAG, "Device wake received ($action). Refreshing notification state...")
+                        sleepObserverDebouncer.cancel()
+                        sleepSyncJob?.cancel()
+                        sleepSyncJob = null
+                        lastSleepTriggerElapsedMs = 0L
+                        lastSleepAction = null
                         serviceScope.launch {
                             BatterySessionMonitor.syncPowerState(applicationContext)
                         }

@@ -1092,10 +1092,10 @@ private fun PreviewCanvasBox(
             val bottomOffset = when {
                 state.renderConfig.showProgressOverlay &&
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.FOOTER &&
-                        activeProgressPos == ProgressOverlayPosition.BOTTOM -> 44.dp
+                        activeProgressPos == ProgressOverlayPosition.BOTTOM -> 48.dp
                 state.renderConfig.showProgressOverlay &&
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.CORNER_PILL &&
-                        activeProgressPos == ProgressOverlayPosition.BOTTOM_LEFT -> 54.dp
+                        activeProgressPos == ProgressOverlayPosition.BOTTOM_LEFT -> 58.dp
                 state.renderConfig.showProgressOverlay &&
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
                         activeProgressPos == ProgressOverlayPosition.BOTTOM -> 24.dp
@@ -1623,10 +1623,18 @@ private fun ReadingProgressPreviewOverlay(
                     ProgressOverlayPosition.BOTTOM_LEFT -> Alignment.BottomStart
                     else -> Alignment.BottomEnd
                 }
+                val bottomPad = if (
+                    position == ProgressOverlayPosition.BOTTOM_LEFT ||
+                    position == ProgressOverlayPosition.BOTTOM_RIGHT
+                ) {
+                    14.dp
+                } else {
+                    10.dp
+                }
                 Box(
                     modifier = Modifier
                         .align(pillAlignment)
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                        .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = bottomPad)
                 ) {
                     Box(
                         modifier = Modifier
@@ -1653,47 +1661,60 @@ private fun ReadingProgressPreviewOverlay(
             }
             ProgressOverlayStyle.FOOTER -> {
                 val isTop = position == ProgressOverlayPosition.TOP
-                Column(
-                    modifier = Modifier
-                        .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .background(EinkWhite)
-                ) {
-                    if (!isTop) {
-                        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-                    }
-                    Row(
+                val drawOuterDivider: @Composable () -> Unit = {
+                    HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                }
+                val drawTrackBand: @Composable () -> Unit = {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .height(6.dp)
+                            .background(EinkWhite)
                     ) {
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(9.dp)
-                                .border(1.5.dp, EinkBlack, RectangleShape)
-                                .background(EinkWhite)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(fraction)
-                                    .background(EinkBlack)
-                            )
-                        }
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .background(EinkBlack)
+                        )
+                    }
+                }
+                val drawInnerDivider: @Composable () -> Unit = {
+                    HorizontalDivider(thickness = 1.dp, color = EinkBlack)
+                }
+                val drawLabelStrip: @Composable () -> Unit = {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
                         Text(
                             text = label,
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
                             fontSize = BooxTextSizes.Caption,
-                            maxLines = 1
+                            maxLines = 1,
+                            modifier = Modifier.align(Alignment.CenterEnd)
                         )
-                        if (isTop) {
-                            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(EinkWhite)
+                ) {
+                    if (isTop) {
+                        drawLabelStrip()
+                        drawInnerDivider()
+                        drawTrackBand()
+                        drawOuterDivider()
+                    } else {
+                        drawOuterDivider()
+                        drawTrackBand()
+                        drawInnerDivider()
+                        drawLabelStrip()
                     }
                 }
             }

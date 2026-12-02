@@ -699,6 +699,7 @@ object EinkCanvasRenderer {
                 val padX = unit * 0.028f
                 val padY = unit * 0.016f
                 val margin = unit * 0.035f
+                val bottomMargin = maxOf(margin, h * 0.052f)
                 val textBounds = Rect()
                 textPaint.getTextBounds(label, 0, label.length, textBounds)
                 val boxW = textBounds.width() + padX * 2f
@@ -715,7 +716,7 @@ object EinkCanvasRenderer {
                     ProgressOverlayPosition.TOP_RIGHT -> margin
                     ProgressOverlayPosition.MID_LEFT,
                     ProgressOverlayPosition.MID_RIGHT -> (h - boxH) / 2f
-                    else -> h - margin - boxH
+                    else -> h - bottomMargin - boxH
                 }
                 val bottom = top + boxH
 
@@ -733,13 +734,15 @@ object EinkCanvasRenderer {
                 canvas.drawText(label, textX, textY, textPaint)
             }
             ProgressOverlayStyle.FOOTER -> {
-                val footerH = maxOf(h * 0.046f, unit * 0.061f).coerceAtLeast(44f)
                 val isTop = position == ProgressOverlayPosition.TOP
-                val top = if (isTop) 0f else h - footerH
-                val bottom = if (isTop) footerH else h
-                canvas.drawRect(0f, top, w, bottom, fillWhite)
-                val borderY = if (isTop) bottom - stroke / 2f else top + stroke / 2f
-                canvas.drawLine(0f, borderY, w, borderY, borderBlack)
+                val layout = computeFooterOverlayLayout(w, h, isTop)
+                canvas.drawRect(0f, layout.footerTop, w, layout.footerBottom, fillWhite)
+                if (fraction > 0f) {
+                    canvas.drawRect(0f, layout.trackTop, w * fraction, layout.trackBottom, fillBlack)
+                }
+                canvas.drawLine(0f, layout.outerBorderY, w, layout.outerBorderY, borderBlack)
+                val dividerPaint = Paint(borderBlack).apply { strokeWidth = layout.dividerStroke }
+                canvas.drawLine(0f, layout.dividerY, w, layout.dividerY, dividerPaint)
 
                 val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.BLACK
@@ -747,30 +750,13 @@ object EinkCanvasRenderer {
                     typeface = typefaceMonoBold
                 }
                 val padX = unit * 0.035f
-                val gap = unit * 0.025f
                 val textBounds = Rect()
                 textPaint.getTextBounds(label, 0, label.length, textBounds)
                 val textWidth = textPaint.measureText(label)
                 val textX = w - padX - textWidth
-                val textY = top + footerH / 2f - (textBounds.top + textBounds.bottom) / 2f
+                val labelCenterY = (layout.labelTop + layout.labelBottom) / 2f
+                val textY = labelCenterY - (textBounds.top + textBounds.bottom) / 2f
                 canvas.drawText(label, textX, textY, textPaint)
-
-                val trackRight = textX - gap
-                val trackLeft = padX
-                if (trackRight > trackLeft + unit * 0.05f) {
-                    val trackH = (unit * 0.015f).coerceAtLeast(12f)
-                    val trackTop = top + (footerH - trackH) / 2f
-                    val trackBottom = trackTop + trackH
-                    canvas.drawRect(trackLeft, trackTop, trackRight, trackBottom, fillWhite)
-                    canvas.drawRect(
-                        trackLeft,
-                        trackTop,
-                        trackLeft + (trackRight - trackLeft) * fraction,
-                        trackBottom,
-                        fillBlack
-                    )
-                    drawInsetBorder(canvas, trackLeft, trackTop, trackRight, trackBottom, borderBlack)
-                }
             }
             ProgressOverlayStyle.BOOKMARK -> {
                 val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -822,6 +808,81 @@ object EinkCanvasRenderer {
                 canvas.drawRect(barLeft, barTop, barLeft + (barRight - barLeft) * fraction, barBottom, fillBlack)
                 drawInsetBorder(canvas, barLeft, barTop, barRight, barBottom, miniBorder)
             }
+        }
+    }
+
+    internal data class FooterOverlayLayout(
+        val outerStroke: Float,
+        val dividerStroke: Float,
+        val labelBandHeight: Float,
+        val trackHeight: Float,
+        val totalHeight: Float,
+        val footerTop: Float,
+        val footerBottom: Float,
+        val trackTop: Float,
+        val trackBottom: Float,
+        val labelTop: Float,
+        val labelBottom: Float,
+        val outerBorderY: Float,
+        val dividerY: Float
+    )
+
+    internal fun computeFooterOverlayLayout(
+        width: Float,
+        height: Float,
+        isTop: Boolean
+    ): FooterOverlayLayout {
+        val unit = minOf(width, height)
+        val outerStroke = (unit * 0.003f).coerceAtLeast(2f)
+        val dividerStroke = (outerStroke * 0.65f).coerceAtLeast(1.5f)
+        val labelBandHeight = maxOf(height * 0.044f, unit * 0.058f).coerceAtLeast(42f)
+        val trackHeight = (unit * 0.0115f).coerceAtLeast(12f)
+        val totalHeight = trackHeight + labelBandHeight
+
+        return if (isTop) {
+            val footerTop = 0f
+            val footerBottom = totalHeight
+            val labelTop = 0f
+            val labelBottom = labelBandHeight
+            val trackTop = labelBottom
+            val trackBottom = footerBottom
+            FooterOverlayLayout(
+                outerStroke = outerStroke,
+                dividerStroke = dividerStroke,
+                labelBandHeight = labelBandHeight,
+                trackHeight = trackHeight,
+                totalHeight = totalHeight,
+                footerTop = footerTop,
+                footerBottom = footerBottom,
+                trackTop = trackTop,
+                trackBottom = trackBottom,
+                labelTop = labelTop,
+                labelBottom = labelBottom,
+                outerBorderY = trackBottom - outerStroke / 2f,
+                dividerY = trackTop + dividerStroke / 2f
+            )
+        } else {
+            val footerTop = height - totalHeight
+            val footerBottom = height
+            val trackTop = footerTop
+            val trackBottom = footerTop + trackHeight
+            val labelTop = trackBottom
+            val labelBottom = height
+            FooterOverlayLayout(
+                outerStroke = outerStroke,
+                dividerStroke = dividerStroke,
+                labelBandHeight = labelBandHeight,
+                trackHeight = trackHeight,
+                totalHeight = totalHeight,
+                footerTop = footerTop,
+                footerBottom = footerBottom,
+                trackTop = trackTop,
+                trackBottom = trackBottom,
+                labelTop = labelTop,
+                labelBottom = labelBottom,
+                outerBorderY = trackTop + outerStroke / 2f,
+                dividerY = trackBottom - dividerStroke / 2f
+            )
         }
     }
 

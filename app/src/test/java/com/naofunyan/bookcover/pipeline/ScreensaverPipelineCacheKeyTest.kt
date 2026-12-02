@@ -424,4 +424,55 @@ class ScreensaverPipelineCacheKeyTest {
         assertNotEquals(portraitKey, landscapeKey)
         assertNotEquals(autoKey, fallbackLandscapeKey)
     }
+
+    @Test
+    fun testComputeProgressSignatureIgnoresUnrenderedFields() {
+        val staleMetadataPercent = ReadingProgress(currentPage = 310, totalPages = 539, percentage = 56)
+        val flushedMetadataPercent = ReadingProgress(currentPage = 310, totalPages = 539, percentage = 57)
+        val nextPage = ReadingProgress(currentPage = 311, totalPages = 539, percentage = 57)
+
+        for (style in listOf(
+            ProgressOverlayStyle.CORNER_PILL,
+            ProgressOverlayStyle.FOOTER,
+            ProgressOverlayStyle.BOOKMARK
+        )) {
+            val pageConfig = RenderConfig(
+                showProgressOverlay = true,
+                progressOverlayStyle = style,
+                progressFormat = ProgressFormat.PAGE
+            )
+            assertEquals(
+                "PAGE signature for $style must ignore percentage changes when page is unchanged",
+                ScreensaverPipeline.computeProgressSignature(staleMetadataPercent, pageConfig),
+                ScreensaverPipeline.computeProgressSignature(flushedMetadataPercent, pageConfig)
+            )
+            assertNotEquals(
+                "PAGE signature for $style must change when currentPage changes",
+                ScreensaverPipeline.computeProgressSignature(flushedMetadataPercent, pageConfig),
+                ScreensaverPipeline.computeProgressSignature(nextPage, pageConfig)
+            )
+
+            val percentConfig = pageConfig.copy(progressFormat = ProgressFormat.PERCENT)
+            assertNotEquals(
+                "PERCENT signature for $style must change when percentage changes",
+                ScreensaverPipeline.computeProgressSignature(staleMetadataPercent, percentConfig),
+                ScreensaverPipeline.computeProgressSignature(flushedMetadataPercent, percentConfig)
+            )
+        }
+
+        val edgeBarConfig = RenderConfig(
+            showProgressOverlay = true,
+            progressOverlayStyle = ProgressOverlayStyle.EDGE_BAR
+        )
+        assertEquals(
+            "EDGE_BAR signature must ignore percentage changes when page fraction is unchanged",
+            ScreensaverPipeline.computeProgressSignature(staleMetadataPercent, edgeBarConfig),
+            ScreensaverPipeline.computeProgressSignature(flushedMetadataPercent, edgeBarConfig)
+        )
+        assertNotEquals(
+            "EDGE_BAR signature must change when currentPage changes",
+            ScreensaverPipeline.computeProgressSignature(flushedMetadataPercent, edgeBarConfig),
+            ScreensaverPipeline.computeProgressSignature(nextPage, edgeBarConfig)
+        )
+    }
 }

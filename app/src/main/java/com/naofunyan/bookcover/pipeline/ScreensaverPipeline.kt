@@ -17,6 +17,7 @@ import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.preferences.CanvasOrientation
 import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.ProgressFormat
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
@@ -131,10 +132,13 @@ class ScreensaverPipeline(
         ): String {
             if (!config.showProgressOverlay || progress == null) return ""
             val pos = config.effectiveProgressPosition()
-            return if (config.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR) {
-                "${config.progressOverlayStyle.name}:${pos.name}:${progress.percentage}"
-            } else {
-                "${config.progressOverlayStyle.name}:${pos.name}:${config.progressFormat.name}:${progress.formatted(config.progressFormat)}:${progress.percentage}"
+            return when {
+                config.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR ->
+                    "${config.progressOverlayStyle.name}:${pos.name}:${progress.currentPage}/${progress.totalPages}"
+                config.progressFormat == ProgressFormat.PAGE ->
+                    "${config.progressOverlayStyle.name}:${pos.name}:${config.progressFormat.name}:${progress.formatted(ProgressFormat.PAGE)}"
+                else ->
+                    "${config.progressOverlayStyle.name}:${pos.name}:${config.progressFormat.name}:${progress.formatted(ProgressFormat.PERCENT)}"
             }
         }
 

@@ -20,6 +20,7 @@ import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.writer.ScreensaverWriter
 import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -30,6 +31,10 @@ import kotlin.time.Duration.Companion.milliseconds
 internal object AutoSyncRuntime {
 
     const val SLEEP_EVENT_COALESCE_MS = 1500L
+    const val SLEEP_FLUSH_WINDOW_MS = 3500L
+    const val READING_PROGRESS_DEBOUNCE_MS = 250L
+    const val SLEEP_OBSERVER_COALESCE_MS = 80L
+    val SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS = longArrayOf(450L, 1100L)
     const val ACTION_BEFORE_GOING_TO_SLEEP = "com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP"
     const val ACTION_ONYX_DREAM_REFRESH = "onyx_dream_refresh"
     const val ACTION_DOCUMENT_SAVED = "com.onyx.kreader.action.DOCUMENT_SAVED"
@@ -55,6 +60,61 @@ internal object AutoSyncRuntime {
 
     fun isSleepAction(action: String?): Boolean =
         action == Intent.ACTION_SCREEN_OFF || action == ACTION_BEFORE_GOING_TO_SLEEP
+
+    fun isInSleepProgressWindow(
+        isScreenInteractive: Boolean,
+        nowElapsedMs: Long,
+        lastSleepTriggerElapsedMs: Long
+    ): Boolean {
+        if (!isScreenInteractive) return true
+        if (lastSleepTriggerElapsedMs <= 0L) return false
+        return (nowElapsedMs - lastSleepTriggerElapsedMs) in 0L..SLEEP_FLUSH_WINDOW_MS
+    }
+
+    fun shouldCoalesceSleepEvent(
+        action: String?,
+        lastSleepAction: String?,
+        nowElapsedMs: Long,
+        lastSleepTriggerElapsedMs: Long,
+        isSleepSyncActive: Boolean
+    ): Boolean {
+        if (isSleepSyncActive) return true
+        if (action == null || action != lastSleepAction || lastSleepTriggerElapsedMs <= 0L) return false
+        return (nowElapsedMs - lastSleepTriggerElapsedMs) in 0L until SLEEP_EVENT_COALESCE_MS
+    }
+
+    suspend fun runSleepProgressSync(
+        shouldRunFollowUps: () -> Boolean,
+        isStillSleeping: () -> Boolean,
+        syncAttempt: suspend () -> Boolean,
+        wasSyncedSinceSleepStart: () -> Boolean,
+        followUpDelaysMs: LongArray = SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS
+    ): Boolean {
+        var didSync = syncAttempt()
+        if (didSync || !shouldRunFollowUps()) {
+            return didSync
+        }
+
+        var elapsed = 0L
+        for (targetDelay in followUpDelaysMs) {
+            val waitMs = (targetDelay - elapsed).coerceAtLeast(0L)
+            if (waitMs > 0L) {
+                delay(waitMs.milliseconds)
+            }
+            elapsed = targetDelay
+            if (!isStillSleeping()) {
+                return false
+            }
+            if (syncAttempt()) {
+                didSync = true
+                break
+            }
+            if (wasSyncedSinceSleepStart()) {
+                break
+            }
+        }
+        return didSync
+    }
 
     fun buildAutoSyncEventIntentFilter(): IntentFilter = IntentFilter().apply {
         addAction(Intent.ACTION_SCREEN_OFF)
@@ -105,21 +165,47 @@ internal object AutoSyncRuntime {
     }
 
     /**
-     * Broadcasts `onyx_dream_refresh` after a 150ms settle delay if a cover was just synced or
-     * changed since [lastDreamRefreshedSyncTimestamp]. Returns the updated timestamp to store.
+     * Atomically claims [latestSyncTimestamp] before broadcasting `onyx_dream_refresh`.
+     * When [didSync] is `true`, `ScreensaverPipeline.syncActiveBook` already dispatched
+     * `onyx_dream_refresh`, so this advances [lastRefreshedTimestamp] and returns `false`
+     * to prevent redundant broadcasts across concurrent sleep-window coroutines.
+     * When [didSync] is `false`, returns `true` once if [latestSyncTimestamp] is newer
+     * than [lastRefreshedTimestamp] (e.g. a cover updated while awake prior to sleep).
+     */
+    internal fun claimDreamRefreshTimestamp(
+        didSync: Boolean,
+        latestSyncTimestamp: Long,
+        lastRefreshedTimestamp: AtomicLong
+    ): Boolean {
+        if (latestSyncTimestamp <= 0L) return false
+        while (true) {
+            val previous = lastRefreshedTimestamp.get()
+            if (latestSyncTimestamp <= previous) {
+                return false
+            }
+            if (lastRefreshedTimestamp.compareAndSet(previous, latestSyncTimestamp)) {
+                return !didSync
+            }
+        }
+    }
+
+    /**
+     * Broadcasts `onyx_dream_refresh` after a 150ms settle delay if a cover changed while awake
+     * since [lastDreamRefreshedSyncTimestamp] and this caller did not just sync ([didSync] == false).
+     * Returns `true` when a broadcast was sent.
      */
     suspend fun maybeBroadcastDreamRefresh(
         context: Context,
         didSync: Boolean,
-        lastDreamRefreshedSyncTimestamp: Long
-    ): Long {
+        lastDreamRefreshedSyncTimestamp: AtomicLong
+    ): Boolean {
         val latestSyncTs = SyncPreferences(context).loadSyncHistory().lastSyncedTimestampMillis
-        if (didSync || (latestSyncTs > 0L && latestSyncTs != lastDreamRefreshedSyncTimestamp)) {
+        if (claimDreamRefreshTimestamp(didSync, latestSyncTs, lastDreamRefreshedSyncTimestamp)) {
             delay(150.milliseconds)
             context.sendBroadcast(Intent(ACTION_ONYX_DREAM_REFRESH))
-            return latestSyncTs
+            return true
         }
-        return lastDreamRefreshedSyncTimestamp
+        return false
     }
 
     /**

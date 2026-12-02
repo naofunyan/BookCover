@@ -388,4 +388,45 @@ class EinkCanvasRendererTest {
         assertEquals(0f, fillLeft.left, 0.05f)
         assertTrue(fillLeft.width > dstW)
     }
+
+    @Test
+    fun testFooterOverlayLayoutBottomClearsStatusStripAcrossHardwareMatrix() {
+        for ((panelW, panelH) in hardwareMatrixResolutions) {
+            for ((w, h) in listOf(panelW to panelH, panelH to panelW)) {
+                val wf = w.toFloat()
+                val hf = h.toFloat()
+                val layout = EinkCanvasRenderer.computeFooterOverlayLayout(wf, hf, isTop = false)
+
+                assertEquals(layout.footerTop, layout.trackTop, 0.001f)
+                assertEquals(layout.trackBottom, layout.labelTop, 0.001f)
+                assertEquals(hf, layout.labelBottom, 0.001f)
+                assertTrue(
+                    "labelBandHeight ${layout.labelBandHeight} should clear Boox status strip on ${w}x${h}",
+                    layout.labelBandHeight >= hf * 0.044f - 0.01f
+                )
+                assertTrue(
+                    "trackHeight ${layout.trackHeight} must leave visible fill interior on ${w}x${h}",
+                    layout.trackHeight > layout.outerStroke + layout.dividerStroke
+                )
+                assertTrue(
+                    "totalHeight ${layout.totalHeight} should stay compact on ${w}x${h}",
+                    layout.totalHeight <= hf * 0.08f
+                )
+                assertTrue(layout.outerBorderY < layout.dividerY)
+            }
+        }
+    }
+
+    @Test
+    fun testFooterOverlayLayoutTopMirrorsBottomCleanly() {
+        for ((w, h) in listOf(1264 to 1680, 1680 to 1264)) {
+            val layout = EinkCanvasRenderer.computeFooterOverlayLayout(w.toFloat(), h.toFloat(), isTop = true)
+
+            assertEquals(0f, layout.footerTop, 0.001f)
+            assertEquals(0f, layout.labelTop, 0.001f)
+            assertEquals(layout.labelBottom, layout.trackTop, 0.001f)
+            assertEquals(layout.trackBottom, layout.footerBottom, 0.001f)
+            assertTrue(layout.dividerY < layout.outerBorderY)
+        }
+    }
 }

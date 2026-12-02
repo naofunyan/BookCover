@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -57,10 +58,22 @@ object PlayLiveAutoSyncObserver {
     private var metadataObserver: ContentObserver? = null
     private var eventReceiver: BroadcastReceiver? = null
     private var debouncedTrigger: DebouncedSyncTrigger? = null
+    private var readingProgressDebouncer: DebouncedSyncTrigger? = null
+    private var sleepObserverDebouncer: DebouncedSyncTrigger? = null
     private var followUpJob: Job? = null
+    private var sleepSyncJob: Job? = null
     private var lastSleepTriggerElapsedMs: Long = 0L
-    @Volatile
-    private var lastDreamRefreshedSyncTimestamp: Long = 0L
+    private var lastSleepAction: String? = null
+    private val lastDreamRefreshedSyncTimestamp = AtomicLong(0L)
+
+    private fun isInSleepProgressWindow(appContext: Context): Boolean {
+        val isInteractive = appContext.getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        return AutoSyncRuntime.isInSleepProgressWindow(
+            isScreenInteractive = isInteractive,
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            lastSleepTriggerElapsedMs = lastSleepTriggerElapsedMs
+        )
+    }
 
     fun updateProcessedState(uuid: String, progressSignature: String?) {
         lastProcessedUuid = uuid
@@ -87,9 +100,7 @@ object PlayLiveAutoSyncObserver {
                 if (lastProcessedProgressSignature == null) {
                     lastProcessedProgressSignature = history.lastSyncedProgressSignature
                 }
-                if (lastDreamRefreshedSyncTimestamp == 0L) {
-                    lastDreamRefreshedSyncTimestamp = history.lastSyncedTimestampMillis
-                }
+                lastDreamRefreshedSyncTimestamp.compareAndSet(0L, history.lastSyncedTimestampMillis)
 
                 debouncedTrigger = DebouncedSyncTrigger(
                     scope = observerScope,
@@ -98,6 +109,39 @@ object PlayLiveAutoSyncObserver {
                     evaluateAndSync(
                         context = appContext,
                         triggerSource = "Auto-Sync (Play Live Observer)"
+                    )
+                }
+
+                readingProgressDebouncer = DebouncedSyncTrigger(
+                    scope = observerScope,
+                    debounceMs = AutoSyncRuntime.READING_PROGRESS_DEBOUNCE_MS
+                ) {
+                    if (!SyncPreferences(appContext).loadConfig().showProgressOverlay) {
+                        return@DebouncedSyncTrigger
+                    }
+                    evaluateAndSync(
+                        context = appContext,
+                        triggerSource = "Auto-Sync (Play Reading Progress)",
+                        allowProgressRefreshOnSameBook = true
+                    )
+                }
+
+                sleepObserverDebouncer = DebouncedSyncTrigger(
+                    scope = observerScope,
+                    debounceMs = AutoSyncRuntime.SLEEP_OBSERVER_COALESCE_MS
+                ) {
+                    if (!isInSleepProgressWindow(appContext)) {
+                        return@DebouncedSyncTrigger
+                    }
+                    val didSync = evaluateAndSync(
+                        context = appContext,
+                        triggerSource = "Auto-Sync (Play Screen Off Observer)",
+                        allowProgressRefreshOnSameBook = true
+                    )
+                    AutoSyncRuntime.maybeBroadcastDreamRefresh(
+                        context = appContext,
+                        didSync = didSync,
+                        lastDreamRefreshedSyncTimestamp = lastDreamRefreshedSyncTimestamp
                     )
                 }
 
@@ -143,8 +187,16 @@ object PlayLiveAutoSyncObserver {
 
             debouncedTrigger?.cancel()
             debouncedTrigger = null
+            readingProgressDebouncer?.cancel()
+            readingProgressDebouncer = null
+            sleepObserverDebouncer?.cancel()
+            sleepObserverDebouncer = null
             followUpJob?.cancel()
             followUpJob = null
+            sleepSyncJob?.cancel()
+            sleepSyncJob = null
+            lastSleepTriggerElapsedMs = 0L
+            lastSleepAction = null
             isActive = false
             Log.i(TAG, "Play in-process live auto-sync observer stopped.")
         }
@@ -174,13 +226,23 @@ object PlayLiveAutoSyncObserver {
             tag = TAG,
             onStatsChanged = { uri ->
                 Log.d(TAG, "OnyxStatisticsModel onChange fired ($uri)")
-                debouncedTrigger?.trigger()
-                scheduleFollowUps(appContext, longArrayOf(650L, 1400L), "Auto-Sync (Play Live Stats Follow-up)")
+                if (isInSleepProgressWindow(appContext)) {
+                    sleepObserverDebouncer?.trigger()
+                } else {
+                    debouncedTrigger?.trigger()
+                    readingProgressDebouncer?.trigger()
+                    scheduleFollowUps(appContext, longArrayOf(650L, 1400L), "Auto-Sync (Play Live Stats Follow-up)")
+                }
             },
             onMetadataChanged = { uri ->
                 Log.d(TAG, "Metadata onChange fired ($uri)")
-                debouncedTrigger?.trigger()
-                scheduleFollowUps(appContext, longArrayOf(650L, 1400L), "Auto-Sync (Play Live Metadata Follow-up)")
+                if (isInSleepProgressWindow(appContext)) {
+                    sleepObserverDebouncer?.trigger()
+                } else {
+                    debouncedTrigger?.trigger()
+                    readingProgressDebouncer?.trigger()
+                    scheduleFollowUps(appContext, longArrayOf(650L, 1400L), "Auto-Sync (Play Live Metadata Follow-up)")
+                }
             }
         )
         statsObserver = statsObs
@@ -194,10 +256,8 @@ object PlayLiveAutoSyncObserver {
                 when {
                     AutoSyncRuntime.isNeoReaderBookAction(action) -> {
                         Log.d(TAG, "NeoReader broadcast received ($action)")
-                        val isScreenInteractive =
-                            appContext.getSystemService(PowerManager::class.java)?.isInteractive ?: true
-                        if (!isScreenInteractive && action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED) {
-                            // Screen is already turning off: hold goAsync() and skip 150ms debounce to finish cleanly
+                        if (isInSleepProgressWindow(appContext) && action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED) {
+                            // Screen is turning off or in sleep flush window: hold goAsync() and skip debounce
                             val pendingResult = goAsync()
                             observerScope.launch {
                                 try {
@@ -206,11 +266,13 @@ object PlayLiveAutoSyncObserver {
                                         triggerSource = "Auto-Sync (Play Screen Off Save)",
                                         allowProgressRefreshOnSameBook = true
                                     )
-                                    lastDreamRefreshedSyncTimestamp = AutoSyncRuntime.maybeBroadcastDreamRefresh(
+                                    AutoSyncRuntime.maybeBroadcastDreamRefresh(
                                         context = appContext,
                                         didSync = didSync,
                                         lastDreamRefreshedSyncTimestamp = lastDreamRefreshedSyncTimestamp
                                     )
+                                } catch (ce: kotlinx.coroutines.CancellationException) {
+                                    throw ce
                                 } catch (e: Exception) {
                                     Log.w(TAG, "Play screen-off save sync failed: ${e.message}")
                                 } finally {
@@ -221,6 +283,9 @@ object PlayLiveAutoSyncObserver {
                             }
                         } else {
                             debouncedTrigger?.trigger()
+                            if (action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED) {
+                                readingProgressDebouncer?.trigger()
+                            }
                             // NeoReader often commits its SQLite open-event 300-1000ms after UPDATE_TAB_DATA;
                             // staged follow-ups ensure cover.png is written BEFORE the user presses Power.
                             scheduleFollowUps(
@@ -232,23 +297,48 @@ object PlayLiveAutoSyncObserver {
                     }
                     AutoSyncRuntime.isSleepAction(action) -> {
                         val nowElapsed = SystemClock.elapsedRealtime()
-                        if (nowElapsed - lastSleepTriggerElapsedMs < AutoSyncRuntime.SLEEP_EVENT_COALESCE_MS) {
+                        if (AutoSyncRuntime.shouldCoalesceSleepEvent(
+                                action = action,
+                                lastSleepAction = lastSleepAction,
+                                nowElapsedMs = nowElapsed,
+                                lastSleepTriggerElapsedMs = lastSleepTriggerElapsedMs,
+                                isSleepSyncActive = sleepSyncJob?.isActive == true
+                            )
+                        ) {
                             return
                         }
                         lastSleepTriggerElapsedMs = nowElapsed
+                        lastSleepAction = action
+                        readingProgressDebouncer?.cancel()
+                        val sleepStartWallMs = System.currentTimeMillis()
                         val pendingResult = goAsync()
-                        observerScope.launch {
+                        sleepSyncJob = observerScope.launch {
                             try {
-                                val didSync = evaluateAndSync(
-                                    context = appContext,
-                                    triggerSource = "Auto-Sync (Play Screen Off)",
-                                    allowProgressRefreshOnSameBook = true
+                                val didSync = AutoSyncRuntime.runSleepProgressSync(
+                                    shouldRunFollowUps = {
+                                        SyncPreferences(appContext).loadConfig().showProgressOverlay
+                                    },
+                                    isStillSleeping = { isInSleepProgressWindow(appContext) },
+                                    syncAttempt = {
+                                        evaluateAndSync(
+                                            context = appContext,
+                                            triggerSource = "Auto-Sync (Play Screen Off)",
+                                            allowProgressRefreshOnSameBook = true
+                                        )
+                                    },
+                                    wasSyncedSinceSleepStart = {
+                                        SyncPreferences(appContext)
+                                            .loadSyncHistory()
+                                            .lastSyncedTimestampMillis >= sleepStartWallMs
+                                    }
                                 )
-                                lastDreamRefreshedSyncTimestamp = AutoSyncRuntime.maybeBroadcastDreamRefresh(
+                                AutoSyncRuntime.maybeBroadcastDreamRefresh(
                                     context = appContext,
                                     didSync = didSync,
                                     lastDreamRefreshedSyncTimestamp = lastDreamRefreshedSyncTimestamp
                                 )
+                            } catch (ce: kotlinx.coroutines.CancellationException) {
+                                throw ce
                             } catch (e: Exception) {
                                 Log.w(TAG, "Play screen-off sync failed: ${e.message}")
                             } finally {
@@ -259,6 +349,11 @@ object PlayLiveAutoSyncObserver {
                         }
                     }
                     action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT -> {
+                        sleepObserverDebouncer?.cancel()
+                        sleepSyncJob?.cancel()
+                        sleepSyncJob = null
+                        lastSleepTriggerElapsedMs = 0L
+                        lastSleepAction = null
                         observerScope.launch {
                             BatterySessionMonitor.syncPowerState(appContext)
                         }
