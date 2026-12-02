@@ -12,7 +12,7 @@ body:
       label: 📝 Describe the new feature or enhancement
       description: Tell us exactly how this new feature should work in BookCover.
       placeholder: |
-        Example: "Add a new reading progress overlay style or custom framing preset per book format on the Cover screen."
+        Example: "Add a new reading progress overlay style."
     validations:
       required: true
   - type: textarea
@@ -21,14 +21,14 @@ body:
       label: 💡 Why would this be a great addition to BookCover?
       description: Tell us how this feature would make your reading and E-Ink screensaver workflow easier or more enjoyable.
       placeholder: |
-        Example: "On my Boox Note Air, I'd like side-button actions or a progress footer style that leaves full cover artwork unobstructed."
+        Example: "It'd be nice to pick a gray background for the margins, not just black or white."
     validations:
       required: true
   - type: textarea
     id: screenshots
     attributes:
       label: 🖼️ Help us visualize it (Optional)
-      description: Feel free to drop in mockups, screenshots, Boox device details, or examples of how other apps do this. Anything that helps us visualize your idea is super helpful!
+      description: Feel free to drop in mockups, screenshots, or examples of how other apps do this. Anything that helps us visualize your idea is super helpful!
   - type: markdown
     attributes:
       value: |

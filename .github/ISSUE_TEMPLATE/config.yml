@@ -1,8 +1,5 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: 🔒 Report a Security Vulnerability
-    url: https://github.com/naofunyan/BookCover/security/advisories/new
-    about: Please report security issues privately through GitHub Security Advisories instead of a public issue.
   - name: 📋 Support & Feedback Form
     url: https://forms.gle/KePMfxMTD1xXHkwM6
     about: Prefer a quick form over a GitHub account? Submit bug reports or device profile requests here.

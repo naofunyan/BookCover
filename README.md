@@ -55,7 +55,7 @@ Here's what you can do with BookCover:
 - **Physical button controls:** Map page-turn or volume buttons to scroll, switch tabs, or rotate covers inside the app.
 
 > [!NOTE]
-> If you encounter an issue with a specific format or book file, please report it in the [Issues](https://github.com/naofunyan/BookCover/issues) tab using the `💾 Report an unsupported file format` template.
+> If you encounter an issue with a specific format or book file, please report it in the [Issues](https://github.com/naofunyan/BookCover/issues) tab using the `💾 Unsupported file format` template.
 
 <a id="installation"></a>
 ## 💾 Installation
