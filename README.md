@@ -78,7 +78,7 @@ Download the APK from [GitHub Releases](https://github.com/naofunyan/BookCover/r
 <a id="language-support"></a>
 ## 🌐 Language support
 
-[![Translate on Crowdin](https://img.shields.io/badge/Translate_on-Crowdin-2E3340?style=for-the-badge&logo=crowdin&logoColor=white)](https://crowdin.com/project/booxcover)
+[![Translate on Crowdin](https://img.shields.io/badge/Translate_on-Crowdin-2E3340?style=for-the-badge&logo=crowdin&logoColor=white)](https://crowdin.com/project/bookcover)
 
 BookCover is currently available in **English** and **Vietnamese**.
 
