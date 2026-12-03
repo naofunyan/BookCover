@@ -58,4 +58,5 @@ docs/
 # Local manual QA test book corpus
 BookCoverTest/
 
-
+# Design
+designs/
