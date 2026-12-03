@@ -154,28 +154,36 @@ jobs:
         run: |
           set -euo pipefail
           STAGE_DIR="release-artifacts"
-          mkdir -p "$STAGE_DIR"
+          INTERNAL_DIR="internal-apks"
+          mkdir -p "$STAGE_DIR" "$INTERNAL_DIR"
 
           # GitHub Flavor (Direct storage / Sideload with opt-in Sentry crash reporting)
           GITHUB_SRC=$(ls app/build/outputs/apk/github/release/*.apk | head -n 1)
           cp "$GITHUB_SRC" "$STAGE_DIR/BookCover-${RELEASE_TAG}-github.apk"
 
-          # Play Flavor (Storage Access Framework compliant)
-          PLAY_SRC=$(ls app/build/outputs/apk/play/release/*.apk | head -n 1)
-          cp "$PLAY_SRC" "$STAGE_DIR/BookCover-${RELEASE_TAG}-play.apk"
+          # F-Droid Flavor (100% offline / no Sentry / no in-app updater; for IzzyOnDroid, F-Droid reproducible builds & offline sideloading)
+          FDROID_SRC=$(ls app/build/outputs/apk/fdroid/release/*.apk | head -n 1)
+          cp "$FDROID_SRC" "$STAGE_DIR/BookCover-${RELEASE_TAG}-fdroid.apk"
 
           # Google Play App Bundle (AAB)
           AAB_SRC=$(ls app/build/outputs/bundle/playRelease/*.aab | head -n 1)
           cp "$AAB_SRC" "$STAGE_DIR/BookCover-${RELEASE_TAG}-play.aab"
+
+          # Store-only APKs (uploaded as workflow artifacts only; hidden from public GitHub Release)
+          PLAY_SRC=$(ls app/build/outputs/apk/play/release/*.apk | head -n 1)
+          cp "$PLAY_SRC" "$INTERNAL_DIR/BookCover-${RELEASE_TAG}-play.apk"
 
           {
             echo "SHA-256: $SIGNING_CERT_SHA256"
             echo "SHA-256 (no colons): $(echo "$SIGNING_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           } > "$STAGE_DIR/signing-cert-sha256.txt"
 
+          echo "Staged internal APKs:"
+          ls -la "$INTERNAL_DIR"
+
           cd "$STAGE_DIR"
           sha256sum * > checksums-sha256.txt
-          echo "Staged files:"
+          echo "Staged release files:"
           ls -la
 
       - name: Upload Release Artifacts to Workflow
@@ -183,6 +191,13 @@ jobs:
         with:
           name: BookCover-${{ steps.tag_step.outputs.release_tag }}-release
           path: release-artifacts/
+          retention-days: 30
+
+      - name: Upload Internal Store APKs to Workflow (Hidden from GitHub Release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: BookCover-${{ steps.tag_step.outputs.release_tag }}-internal-apks
+          path: internal-apks/
           retention-days: 30
 
   publish:
@@ -296,9 +311,9 @@ jobs:
               if [[ "$filename" == *".aab"* ]]; then
                 ftype="App Bundle (AAB)"
                 target="Google Play Console"
-              elif [[ "$filename" == *"play"* ]]; then
+              elif [[ "$filename" == *"fdroid"* ]]; then
                 ftype="APK"
-                target="Google Play / SAF compliant"
+                target="F-Droid / IzzyOnDroid / 100% Offline (no Sentry, no updater)"
               fi
               echo "| \`$filename\` | $ftype | $target | $filesize | \`$hash\` |" >> "$GITHUB_STEP_SUMMARY"
             fi

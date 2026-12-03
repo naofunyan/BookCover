@@ -65,12 +65,12 @@ BookCover comes in three versions depending on how you prefer to install and use
 | Version | File to Download | Best for | Book & Folder Access | Background Auto-Sync | Internet & Updates |
 | --- | --- | --- | --- | --- | --- |
 | **`github`** *(Recommended)* | `BookCover-vX.Y.Z-github.apk` | Most users installing from GitHub | Automatic (one-time full storage permission) | Instant & reliable | Built-in update checker; optional crash reports |
-| **`play`** | `BookCover-vX.Y.Z-play.apk` | Users who prefer not granting full storage access | Manual (you choose specific folders) | Scheduled by Android (may have a brief delay) | Managed by Google Play Store; optional crash reports |
-| **`fdroid`** | *Via F-Droid store (coming soon)* | Users who want a **100% offline** app | Automatic (one-time full storage permission) | Instant & reliable | **Completely offline** (no internet access or crash reports) |
+| **`play`** | *Via Google Play Store (coming soon)* | Users who prefer not granting full storage access | Manual (you choose specific folders) | Scheduled by Android (may have a brief delay) | Managed by Google Play Store; optional crash reports |
+| **`fdroid`** | `BookCover-vX.Y.Z-fdroid.apk` *(or via F-Droid / IzzyOnDroid, coming soon)* | Users who want a **100% offline** app | Automatic (one-time full storage permission) | Instant & reliable | **Completely offline** (no internet access or crash reports) |
 
 > [!TIP]
 > **Which file should I download on GitHub Releases?**
-> - Download **`BookCover-vX.Y.Z-github.apk`** for the easiest setup and best experience (or **`BookCover-vX.Y.Z-play.apk`** if you prefer granting access only to specific folders).
+> - Download **`BookCover-vX.Y.Z-github.apk`** to install BookCover on your Onyx Boox device (or **`BookCover-vX.Y.Z-fdroid.apk`** if you want a 100% offline version with no internet access).
 > - **You can ignore the other files:** `.aab` is only for the Google Play Store (it cannot be installed directly on your Boox device), and the `.txt` / `.json` files are optional download verification files.
 
 Download the APK from [GitHub Releases](https://github.com/naofunyan/BookCover/releases/latest), install it on your Onyx Boox device, and follow the in-app onboarding guide to finish setup.

@@ -1,0 +1,7 @@
+Initial 1.0.0 release of BookCover:
+- Automatic NeoReader detection and screensaver sync for Onyx BOOX
+- Quick Settings Tile and NaviBall support for on-demand sync
+- Cover extraction (EPUB, PDF, MOBI, AZW3, CBZ/ZIP) + typographic/custom fallbacks
+- Fit, Fill, Stretch, and Framed layout modes with margin color and rotation
+- 4 reading progress overlay styles (% or page count)
+- English & Vietnamese UI with physical button navigation

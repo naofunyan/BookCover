@@ -1,0 +1,6 @@
+Phiên bản 1.0.0 đầu tiên:
+- Tự động nhận diện NeoReader và đồng bộ màn hình chờ Onyx BOOX
+- Đồng bộ nhanh qua Ô Cài đặt nhanh và NaviBall
+- Trích xuất bìa EPUB, PDF, MOBI, AZW3, CBZ/ZIP; bìa chữ và ảnh tùy chỉnh
+- Bố cục, màu viền, xoay bìa và 4 kiểu tiến độ đọc (% hoặc số trang)
+- Hỗ trợ tiếng Anh, tiếng Việt và phím cứng

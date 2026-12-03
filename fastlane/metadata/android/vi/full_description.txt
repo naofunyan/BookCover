@@ -1,0 +1,12 @@
+BookCover là tiện ích mã nguồn mở, miễn phí và hoạt động cục bộ dành cho máy đọc sách E-Ink Onyx BOOX. Ứng dụng tự động nhận diện cuốn sách bạn đang mở trong NeoReader, trích xuất ảnh bìa và cập nhật màn hình chờ tương thích với mọi kích thước màn hình và tỷ lệ khung hình E-Ink.
+
+Lưu ý: Ứng dụng được thiết kế riêng cho thiết bị Onyx BOOX sử dụng NeoReader.
+
+Tính năng nổi bật:
+- Tự động đồng bộ và đồng bộ theo yêu cầu: Tự động cập nhật màn hình chờ khi bạn đọc sách trong NeoReader, hoặc đồng bộ bất cứ lúc nào qua Ô Cài đặt nhanh (Quick Settings Tile) hay NaviBall.
+- Thiết kế tối ưu cho màn hình E-Ink: Giao diện tương phản cao, hỗ trợ phóng to/thu nhỏ (90%-125%) và xuất ảnh màn hình chờ chuẩn theo kích thước, tỷ lệ và DPI của từng dòng máy Onyx BOOX.
+- Tùy chỉnh bố cục và xoay bìa: Chọn chế độ Vừa khung, Lấp đầy, Kéo giãn hoặc Đóng khung, tùy chọn viền đen hoặc trắng và xoay ảnh bìa.
+- Hiển thị tiến độ đọc sách: Tùy chọn hiển thị tiến độ đọc (phần trăm hoặc số trang) theo 4 kiểu tối giản (Thanh cạnh, Nhãn góc, Chân trang, Đánh dấu trang) với vị trí tùy chỉnh.
+- Hỗ trợ nhiều định dạng và ảnh thay thế thông minh: Trích xuất ảnh bìa từ EPUB, PDF, MOBI, AZW3 và CBZ/ZIP. Với sách không có bìa hoặc định dạng khác (FB2, CBR, TXT), tự động tạo bìa kiểu chữ hoặc dùng hình ảnh tùy chọn của bạn.
+- Điều khiển bằng phím cứng: Gán phím lật trang hoặc phím âm lượng để cuộn, chuyển tab hoặc xoay bìa ngay trong ứng dụng.
+- Phiên bản F-Droid hoàn toàn ngoại tuyến: Không yêu cầu quyền Internet, không thu thập dữ liệu hay báo cáo lỗi. Sách và tiến độ đọc luôn ở lại trên thiết bị của bạn.

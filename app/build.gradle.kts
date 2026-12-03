@@ -35,7 +35,7 @@ android {
         // Intentionally pinned to Android 16 (API 36) to meet Google Play's August 2026 targetSdk requirement
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 11
+        versionCode = 12
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -104,6 +104,12 @@ android {
         language {
             enableSplit = false
         }
+    }
+
+    dependenciesInfo {
+        // Disables Google-encrypted dependency metadata in APKs/AABs (required for F-Droid & reproducible builds)
+        includeInApk = false
+        includeInBundle = false
     }
 
     val releaseKeystoreFile = (System.getenv("KEYSTORE_FILE") ?: (project.findProperty("KEYSTORE_FILE") as? String))

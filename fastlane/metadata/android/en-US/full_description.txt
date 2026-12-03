@@ -1,0 +1,12 @@
+BookCover is a free, open-source, local-first utility for Onyx BOOX E-Ink devices. It automatically detects your currently open book in NeoReader, extracts its cover artwork, and updates your standby screensaver across all E-Ink screen sizes and aspect ratios.
+
+Note: Designed specifically for Onyx BOOX e-readers running NeoReader.
+
+Features:
+- Automatic and on-demand sync: Updates your screensaver automatically in the background as you read in NeoReader, or sync anytime via the Quick Settings Tile or NaviBall.
+- Built for E-Ink: Crisp, high-contrast UI with adjustable scaling (90%-125%) and screensaver rendering tailored to every Onyx BOOX panel size, aspect ratio, and DPI.
+- Custom layout and rotation: Switch between Fit, Fill, Stretch, and Framed modes, choose black or white margins, and rotate covers.
+- Reading progress overlays: Optionally display reading progress (percentage or exact page count) as an Edge Bar, Corner Pill, Footer, or Bookmark with customizable placement.
+- Wide format support and smart fallbacks: Extracts embedded covers from EPUB, PDF, MOBI, AZW3, and CBZ/ZIP files. For coverless books or other formats (such as FB2, CBR, or TXT), automatically generates a typographic cover or displays your own custom image.
+- Physical button controls: Map page-turn or volume buttons to scroll, switch tabs, or rotate covers inside the app.
+- 100% offline F-Droid edition: No internet permission, no telemetry, and no tracking. Your books, documents, and reading progress stay on your device.
