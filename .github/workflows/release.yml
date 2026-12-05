@@ -161,7 +161,7 @@ jobs:
           GITHUB_SRC=$(ls app/build/outputs/apk/github/release/*.apk | head -n 1)
           cp "$GITHUB_SRC" "$STAGE_DIR/BookCover-${RELEASE_TAG}-github.apk"
 
-          # F-Droid Flavor (100% offline / no Sentry / no in-app updater; for IzzyOnDroid, F-Droid reproducible builds & offline sideloading)
+          # F-Droid Flavor (100% offline / no Sentry / no in-app updater; for F-Droid reproducible builds & offline sideloading)
           FDROID_SRC=$(ls app/build/outputs/apk/fdroid/release/*.apk | head -n 1)
           cp "$FDROID_SRC" "$STAGE_DIR/BookCover-${RELEASE_TAG}-fdroid.apk"
 
@@ -313,7 +313,7 @@ jobs:
                 target="Google Play Console"
               elif [[ "$filename" == *"fdroid"* ]]; then
                 ftype="APK"
-                target="F-Droid / IzzyOnDroid / 100% Offline (no Sentry, no updater)"
+                target="F-Droid / 100% Offline (no Sentry, no updater)"
               fi
               echo "| \`$filename\` | $ftype | $target | $filesize | \`$hash\` |" >> "$GITHUB_STEP_SUMMARY"
             fi

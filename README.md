@@ -14,6 +14,10 @@
 <a href="https://github.com/naofunyan/BookCover/releases/latest">
   <img src="assets/get-it-on-github.svg" height="54" alt="Get it on GitHub" />
 </a>
+&nbsp;
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/naofunyan/BookCover">
+  <img src="assets/get-it-on-obtainium.svg" height="54" alt="Get it on Obtainium" />
+</a>
 
 </div>
 
@@ -66,7 +70,7 @@ BookCover comes in three versions depending on how you prefer to install and use
 | --- | --- | --- | --- | --- | --- |
 | **`github`** *(Recommended)* | `BookCover-vX.Y.Z-github.apk` | Most users installing from GitHub | Automatic (one-time full storage permission) | Instant & reliable | Built-in update checker; optional crash reports |
 | **`play`** | *Via Google Play Store (coming soon)* | Users who prefer not granting full storage access | Manual (you choose specific folders) | Scheduled by Android (may have a brief delay) | Managed by Google Play Store; optional crash reports |
-| **`fdroid`** | `BookCover-vX.Y.Z-fdroid.apk` *(or via F-Droid / IzzyOnDroid, coming soon)* | Users who want a **100% offline** app | Automatic (one-time full storage permission) | Instant & reliable | **Completely offline** (no internet access or crash reports) |
+| **`fdroid`** | `BookCover-vX.Y.Z-fdroid.apk` *(or via F-Droid, coming soon)* | Users who want a **100% offline** app | Automatic (one-time full storage permission) | Instant & reliable | **Completely offline** (no internet access or crash reports) |
 
 > [!TIP]
 > **Which file should I download on GitHub Releases?**
