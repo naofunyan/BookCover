@@ -37,6 +37,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
+      - name: Cache Robolectric SDK JARs
+        uses: actions/cache@135339f400fb472719543e49e0c529bd490795c3 # v5.0.5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
@@ -44,6 +52,8 @@ jobs:
         run: ./gradlew lintGithubDebug lintPlayDebug lintFdroidDebug --continue
 
       - name: Run Unit Tests & Security Guardrails (All Flavors)
+        env:
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2
         run: ./gradlew test --continue
 
       - name: Verify Release Compilation (All Flavors)

@@ -150,6 +150,18 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all { test ->
+                val robolectricRepoUrl = System.getenv("ROBOLECTRIC_DEPENDENCY_REPO_URL")
+                    ?: System.getProperty("robolectric.dependency.repo.url")
+                if (!robolectricRepoUrl.isNullOrBlank()) {
+                    test.systemProperty("robolectric.dependency.repo.url", robolectricRepoUrl)
+                }
+                val robolectricRepoId = System.getenv("ROBOLECTRIC_DEPENDENCY_REPO_ID")
+                    ?: System.getProperty("robolectric.dependency.repo.id")
+                if (!robolectricRepoId.isNullOrBlank()) {
+                    test.systemProperty("robolectric.dependency.repo.id", robolectricRepoId)
+                }
+            }
         }
     }
 
