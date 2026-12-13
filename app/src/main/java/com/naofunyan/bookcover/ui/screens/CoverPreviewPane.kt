@@ -101,6 +101,7 @@ internal data class PreviewAlignmentState(
 
 internal fun isCoverRotatable(state: BookCoverUiState): Boolean {
     val rendered = state.renderedResult ?: return false
+    if (rendered.accessDeniedPath != null) return false
     return !rendered.isFallback || state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
 }
 
@@ -185,8 +186,10 @@ internal fun ColumnScope.PreviewSectionContent(
     onOpenFullscreen: () -> Unit
 ) {
     val rendered = state.renderedResult
-    val illustrationAvailable = rendered == null || state.isRenderingPreview || !rendered.isFallback || state.forceFallbackPreview
-    val showingFallbackChip = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
+    val illustrationAvailable = rendered == null || state.isRenderingPreview ||
+        (rendered.accessDeniedPath == null && !rendered.isFallback) || state.forceFallbackPreview
+    val showingFallbackChip = state.forceFallbackPreview ||
+        (!state.isRenderingPreview && rendered?.isFallback == true && rendered.accessDeniedPath == null)
 
     // Header: single horizontal row on medium/wide cards (>= 300.dp), stacked on very narrow cards
     BoxWithConstraints(
@@ -246,7 +249,8 @@ internal fun ColumnScope.PreviewSectionContent(
         contentAlignment = Alignment.Center
     ) {
         val isLandscapeCanvas = panelAspect > 1f
-        val dockBarBelowLandscape = rendered != null && isLandscapeCanvas
+        val hasRenderablePreview = rendered != null && rendered.accessDeniedPath == null
+        val dockBarBelowLandscape = hasRenderablePreview && isLandscapeCanvas
         val barReserve = if (dockBarBelowLandscape) 48.dp else 0.dp
         val baseAvailableHeight = if (fillAvailableHeight) {
             min((maxHeight - barReserve).coerceAtLeast(100.dp), maxPreviewHeight)
@@ -263,8 +267,8 @@ internal fun ColumnScope.PreviewSectionContent(
         // At 115%/125% UI scale, use both blank side spaces (Rotate bottom-left, Fullscreen bottom-right)
         // so the cover stays centered with zero extra row. At 90%/100%, keep the original layout untouched.
         val isLargeUiScale = state.appUiScale >= 1.15f
-        val splitSideButtons = !dockBarBelowLandscape && rendered != null && isLargeUiScale && maxWidth >= 236.dp
-        val dockActionsOutside = !dockBarBelowLandscape && rendered != null && !isLargeUiScale && sideSlack >= 58.dp
+        val splitSideButtons = !dockBarBelowLandscape && hasRenderablePreview && isLargeUiScale && maxWidth >= 236.dp
+        val dockActionsOutside = !dockBarBelowLandscape && hasRenderablePreview && !isLargeUiScale && sideSlack >= 58.dp
         val keepCoverCentered = dockActionsOutside && sideSlack >= 116.dp
 
         if (dockBarBelowLandscape) {
@@ -367,7 +371,7 @@ internal fun ColumnScope.PreviewSectionContent(
                 isVerticalAxis = isVerticalAxis,
                 width = baseFinalWidth,
                 height = baseFinalHeight,
-                onOpenFullscreen = if (rendered != null) onOpenFullscreen else null
+                onOpenFullscreen = if (hasRenderablePreview) onOpenFullscreen else null
             )
         }
     }
@@ -405,8 +409,10 @@ internal fun LandscapeSideBySidePreviewContent(
     onOpenFullscreen: () -> Unit
 ) {
     val rendered = state.renderedResult
-    val illustrationAvailable = rendered == null || state.isRenderingPreview || !rendered.isFallback || state.forceFallbackPreview
-    val showingFallbackChip = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
+    val illustrationAvailable = rendered == null || state.isRenderingPreview ||
+        (rendered.accessDeniedPath == null && !rendered.isFallback) || state.forceFallbackPreview
+    val showingFallbackChip = state.forceFallbackPreview ||
+        (!state.isRenderingPreview && rendered?.isFallback == true && rendered.accessDeniedPath == null)
     val showRotateAction = isCoverRotatable(state)
     val panelAspect = panelAspectRatio(state)
     val railScrollState = rememberScrollState()
@@ -887,6 +893,17 @@ private fun PreviewCanvasBox(
                     fontSize = BooxTextSizes.Caption
                 )
             }
+            rendered != null && rendered.accessDeniedPath != null -> {
+                Text(
+                    text = stringResource(R.string.preview_empty_permission),
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontSize = BooxTextSizes.Caption,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 17.sp,
+                    modifier = Modifier.padding(16.dp)
+                )
+            }
             rendered != null -> {
                 val effectiveScaleMode = state.renderConfig.effectiveScaleMode(rendered.isFallback)
                 val latestCropX by rememberUpdatedState(state.cropOffsetX)
@@ -1076,7 +1093,7 @@ private fun PreviewCanvasBox(
         }
 
         val activeProgressPos = state.renderConfig.effectiveProgressPosition()
-        if (rendered != null && state.renderConfig.showProgressOverlay) {
+        if (rendered != null && rendered.accessDeniedPath == null && state.renderConfig.showProgressOverlay) {
             val activeBookProgress = (state.bookResult as? BookQueryResult.Success)?.book?.readingProgress
             val previewProgress = activeBookProgress ?: SAMPLE_READING_PROGRESS
             ReadingProgressPreviewOverlay(

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.ui.UiTestTags
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
 import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
 import com.naofunyan.bookcover.ui.theme.BrutalistActionButton
@@ -59,6 +61,11 @@ internal fun CoverStatusBanners(
             permissionSummary = state.permissionSummary,
             onRequestPermission = callbacks.onRequestStoragePermission
         )
+    } else if (!state.missingBookFolderPath.isNullOrBlank()) {
+        MissingFolderAccessCard(
+            folderPath = state.missingBookFolderPath,
+            onGrantAccess = { callbacks.onGrantMissingFolder(state.missingBookFolderPath) }
+        )
     } else if (state.isNotOwnerConflict) {
         NotOwnerConflictCard(
             isSyncing = state.isSyncing,
@@ -69,7 +76,8 @@ internal fun CoverStatusBanners(
         BookNoticeCard(
             bookResult = state.bookResult,
             isRefreshing = state.isRefreshing,
-            onRefresh = callbacks.onRefresh
+            onRefresh = callbacks.onRefresh,
+            onOpenReadingApps = callbacks.onOpenReadingApps
         )
     }
 }
@@ -186,6 +194,27 @@ internal fun ReadingSubHeaderTicker(
                         fontSize = BooxTextSizes.BodySecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (bookResult is BookQueryResult.Success && bookResult.book.isHeuristic) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .testTag(UiTestTags.TICKER_HEURISTIC_BADGE)
+                        .fillMaxHeight()
+                        .border(1.5.dp, EinkBlack, RectangleShape)
+                        .background(EinkWhite)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.ticker_badge_best_guess),
+                        color = EinkBlack,
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Control
                     )
                 }
             }
@@ -372,10 +401,30 @@ private fun NotOwnerConflictCard(
 }
 
 @Composable
+private fun MissingFolderAccessCard(
+    folderPath: String,
+    onGrantAccess: () -> Unit
+) {
+    BrutalistBannerCard(
+        title = stringResource(R.string.banner_missing_folder_title),
+        message = stringResource(R.string.banner_missing_folder_body, folderPath),
+        titleLetterSpacingSp = 0.6f,
+        spacingDp = 10
+    ) {
+        BrutalistPrimaryButton(
+            text = stringResource(R.string.banner_missing_folder_cta),
+            onClick = onGrantAccess,
+            modifier = Modifier.testTag(UiTestTags.BANNER_MISSING_FOLDER)
+        )
+    }
+}
+
+@Composable
 private fun BookNoticeCard(
     bookResult: BookQueryResult,
     isRefreshing: Boolean,
-    onRefresh: () -> Unit
+    onRefresh: () -> Unit,
+    onOpenReadingApps: () -> Unit
 ) {
     val (title, message) = when (bookResult) {
         is BookQueryResult.EmptyLibrary ->
@@ -397,6 +446,13 @@ private fun BookNoticeCard(
             },
             onClick = { if (!isRefreshing) onRefresh() },
             modifier = Modifier.fillMaxWidth()
+        )
+        BrutalistActionButton(
+            text = stringResource(R.string.banner_choose_reading_apps_cta),
+            onClick = onOpenReadingApps,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(UiTestTags.BANNER_CHOOSE_READING_APPS)
         )
     }
 }

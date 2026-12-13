@@ -30,7 +30,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,7 +44,6 @@ import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
 import com.naofunyan.bookcover.ui.theme.BrutalistShadowBox
 import com.naofunyan.bookcover.ui.theme.EinkBlack
 import com.naofunyan.bookcover.ui.theme.EinkDarkGray
-import com.naofunyan.bookcover.ui.theme.EinkLightGray
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.writer.ScreensaverWriter
 
@@ -63,31 +64,92 @@ internal fun OnboardingStageLinkBoox(
     onClearConflictingCover: () -> Unit,
     onGoToStep1: () -> Unit,
     onOpenBooxSettings: () -> Unit,
-    onConfirmSelected: () -> Unit
+    onConfirmSelected: () -> Unit,
+    isCompactMobile: Boolean = false,
+    isTwoColumn: Boolean = false
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        BooxScreensaverMockupCard()
-        LinkBooxInstructionsContent(
-            hasStoragePermission = hasStoragePermission,
-            isCoverReady = isCoverReady,
-            isNotOwnerConflict = isNotOwnerConflict,
-            isGeneratingStarter = isGeneratingStarter,
-            starterError = starterError,
-            starterSyncedFromBook = starterSyncedFromBook,
-            starterThumbnail = starterThumbnail,
-            hasActiveBook = hasActiveBook,
-            fileSizeBytes = fileSizeBytes,
-            hasOpenedBooxSettings = hasOpenedBooxSettings,
-            wallpaperSignalState = wallpaperSignalState,
-            onRetryGenerateStarter = onRetryGenerateStarter,
-            onClearConflictingCover = onClearConflictingCover,
-            onGoToStep1 = onGoToStep1,
-            onOpenBooxSettings = onOpenBooxSettings,
-            onConfirmSelected = onConfirmSelected
-        )
+    val needsAccessFirst = !isCoverReady && !isNotOwnerConflict && !hasStoragePermission && !isGeneratingStarter && starterError == null
+
+    if (isTwoColumn) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1.0f),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                BooxScreensaverMockupCard()
+                InitialCoverStatusStrip(
+                    isCoverReady = isCoverReady,
+                    isNotOwnerConflict = isNotOwnerConflict,
+                    isGeneratingStarter = isGeneratingStarter,
+                    needsAccessFirst = needsAccessFirst,
+                    starterError = starterError,
+                    starterSyncedFromBook = starterSyncedFromBook,
+                    starterThumbnail = starterThumbnail,
+                    hasActiveBook = hasActiveBook,
+                    fileSizeBytes = fileSizeBytes,
+                    wallpaperSignalState = wallpaperSignalState,
+                    onRetryGenerateStarter = onRetryGenerateStarter,
+                    onClearConflictingCover = onClearConflictingCover,
+                    onGoToStep1 = onGoToStep1,
+                    isCompactMobile = isCompactMobile
+                )
+            }
+            Box(modifier = Modifier.weight(1.0f)) {
+                LinkBooxInstructionsContent(
+                    hasStoragePermission = hasStoragePermission,
+                    isCoverReady = isCoverReady,
+                    isNotOwnerConflict = isNotOwnerConflict,
+                    isGeneratingStarter = isGeneratingStarter,
+                    starterError = starterError,
+                    starterSyncedFromBook = starterSyncedFromBook,
+                    starterThumbnail = starterThumbnail,
+                    hasActiveBook = hasActiveBook,
+                    fileSizeBytes = fileSizeBytes,
+                    hasOpenedBooxSettings = hasOpenedBooxSettings,
+                    wallpaperSignalState = wallpaperSignalState,
+                    onRetryGenerateStarter = onRetryGenerateStarter,
+                    onClearConflictingCover = onClearConflictingCover,
+                    onGoToStep1 = onGoToStep1,
+                    onOpenBooxSettings = onOpenBooxSettings,
+                    onConfirmSelected = onConfirmSelected,
+                    isCompactMobile = isCompactMobile,
+                    isTwoColumn = true,
+                    includeStatusStrip = false
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(if (isCompactMobile) 16.dp else 22.dp)
+        ) {
+            BooxScreensaverMockupCard()
+            LinkBooxInstructionsContent(
+                hasStoragePermission = hasStoragePermission,
+                isCoverReady = isCoverReady,
+                isNotOwnerConflict = isNotOwnerConflict,
+                isGeneratingStarter = isGeneratingStarter,
+                starterError = starterError,
+                starterSyncedFromBook = starterSyncedFromBook,
+                starterThumbnail = starterThumbnail,
+                hasActiveBook = hasActiveBook,
+                fileSizeBytes = fileSizeBytes,
+                hasOpenedBooxSettings = hasOpenedBooxSettings,
+                wallpaperSignalState = wallpaperSignalState,
+                onRetryGenerateStarter = onRetryGenerateStarter,
+                onClearConflictingCover = onClearConflictingCover,
+                onGoToStep1 = onGoToStep1,
+                onOpenBooxSettings = onOpenBooxSettings,
+                onConfirmSelected = onConfirmSelected,
+                isCompactMobile = isCompactMobile,
+                isTwoColumn = false,
+                includeStatusStrip = true
+            )
+        }
     }
 }
 
@@ -105,7 +167,8 @@ private fun InitialCoverStatusStrip(
     wallpaperSignalState: WallpaperSignalState,
     onRetryGenerateStarter: () -> Unit,
     onClearConflictingCover: () -> Unit,
-    onGoToStep1: () -> Unit
+    onGoToStep1: () -> Unit,
+    isCompactMobile: Boolean = false
 ) {
     when {
         isGeneratingStarter -> {
@@ -135,7 +198,7 @@ private fun InitialCoverStatusStrip(
                     )
                     Text(
                         text = stringResource(R.string.onboarding_creating_subtitle, ScreensaverWriter.DISPLAY_RELATIVE_PATH),
-                        color = EinkLightGray,
+                        color = EinkWhite,
                         fontFamily = GoogleSansFlex,
                         fontSize = BooxTextSizes.BodySecondary,
                         maxLines = 1,
@@ -150,7 +213,7 @@ private fun InitialCoverStatusStrip(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(EinkLightGray, RectangleShape)
+                        .background(EinkWhite, RectangleShape)
                         .border(2.dp, EinkBlack, RectangleShape)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -183,7 +246,7 @@ private fun InitialCoverStatusStrip(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(EinkLightGray, RectangleShape)
+                        .background(EinkWhite, RectangleShape)
                         .border(2.dp, EinkBlack, RectangleShape)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -242,6 +305,8 @@ private fun InitialCoverStatusStrip(
             val isSyncedFromBook = hasActiveBook || starterSyncedFromBook
             val isDetected = wallpaperSignalState == WallpaperSignalState.DETECTED
             val isNotDetected = wallpaperSignalState == WallpaperSignalState.NOT_DETECTED
+            val contentHorizontalPad = if (isCompactMobile) 12.dp else 16.dp
+            val contentVerticalPad = if (isCompactMobile) 12.dp else 14.dp
 
             BrutalistShadowBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
                 Row(
@@ -253,10 +318,10 @@ private fun InitialCoverStatusStrip(
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(80.dp)
+                            .width(if (isCompactMobile) 68.dp else 84.dp)
                             .fillMaxHeight()
-                            .defaultMinSize(minHeight = 104.dp)
-                            .background(if (starterThumbnail != null) EinkLightGray else EinkBlack)
+                            .defaultMinSize(minHeight = if (isCompactMobile) 92.dp else 108.dp)
+                            .background(if (starterThumbnail != null) EinkWhite else EinkBlack)
                     ) {
                         if (starterThumbnail != null) {
                             val starterImage = remember(starterThumbnail) { starterThumbnail.asImageBitmap() }
@@ -286,19 +351,83 @@ private fun InitialCoverStatusStrip(
                     )
 
                     when {
+                        isDetected && isCompactMobile -> {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .background(EinkWhite)
+                                    .padding(horizontal = contentHorizontalPad, vertical = contentVerticalPad),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_check),
+                                            contentDescription = null,
+                                            tint = EinkBlack,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.onboarding_wallpaper_detected_title),
+                                            color = EinkBlack,
+                                            fontFamily = GoogleSansFlex,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 15.sp,
+                                            lineHeight = 19.sp,
+                                            letterSpacing = 0.4.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .background(EinkWhite, RectangleShape)
+                                            .border(1.5.dp, EinkBlack, RectangleShape)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = kbLabel,
+                                            color = EinkBlack,
+                                            fontFamily = GoogleSansFlex,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = BooxTextSizes.Caption,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(R.string.onboarding_wallpaper_detected_body),
+                                    color = EinkBlack,
+                                    fontFamily = GoogleSansFlex,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = BooxTextSizes.BodySecondary,
+                                    lineHeight = 20.sp
+                                )
+                            }
+                        }
+
                         isDetected -> {
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .background(EinkBlack)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    .background(EinkWhite)
+                                    .padding(horizontal = contentHorizontalPad, vertical = contentVerticalPad),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -307,15 +436,15 @@ private fun InitialCoverStatusStrip(
                                         Icon(
                                             painter = painterResource(id = R.drawable.ic_check),
                                             contentDescription = null,
-                                            tint = EinkWhite,
-                                            modifier = Modifier.size(14.dp)
+                                            tint = EinkBlack,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                         Text(
                                             text = stringResource(R.string.onboarding_wallpaper_detected_title),
-                                            color = EinkWhite,
+                                            color = EinkBlack,
                                             fontFamily = GoogleSansFlex,
                                             fontWeight = FontWeight.ExtraBold,
-                                            fontSize = BooxTextSizes.BodySecondary,
+                                            fontSize = BooxTextSizes.Title,
                                             letterSpacing = 0.5.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -323,21 +452,24 @@ private fun InitialCoverStatusStrip(
                                     }
                                     Text(
                                         text = stringResource(R.string.onboarding_wallpaper_detected_body),
-                                        color = EinkLightGray,
+                                        color = EinkBlack,
                                         fontFamily = GoogleSansFlex,
+                                        fontWeight = FontWeight.Medium,
                                         fontSize = BooxTextSizes.BodySecondary,
-                                        lineHeight = 19.sp
+                                        lineHeight = 20.sp
                                     )
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .border(1.dp, EinkWhite, RectangleShape)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .background(EinkWhite, RectangleShape)
+                                        .border(1.5.dp, EinkBlack, RectangleShape)
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
                                 ) {
                                     Text(
                                         text = kbLabel,
-                                        color = EinkWhite,
+                                        color = EinkBlack,
                                         fontFamily = GoogleSansFlex,
+                                        fontWeight = FontWeight.Bold,
                                         fontSize = BooxTextSizes.Caption
                                     )
                                 }
@@ -349,8 +481,8 @@ private fun InitialCoverStatusStrip(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .background(EinkLightGray)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .background(EinkWhite)
+                                    .padding(horizontal = contentHorizontalPad, vertical = contentVerticalPad),
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Text(
@@ -361,7 +493,7 @@ private fun InitialCoverStatusStrip(
                                     fontSize = BooxTextSizes.BodySecondary,
                                     letterSpacing = 0.5.sp
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = stringResource(R.string.onboarding_wallpaper_not_detected_body),
                                     color = EinkDarkGray,
@@ -378,13 +510,13 @@ private fun InitialCoverStatusStrip(
                                     .weight(1f)
                                     .fillMaxHeight()
                                     .background(EinkWhite)
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    .padding(horizontal = contentHorizontalPad, vertical = contentVerticalPad),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(
                                     modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
                                         text = stringResource(
@@ -402,8 +534,9 @@ private fun InitialCoverStatusStrip(
                                     if (isSyncedFromBook) {
                                         Text(
                                             text = stringResource(R.string.onboarding_synced_book_subtitle),
-                                            color = EinkDarkGray,
+                                            color = EinkBlack,
                                             fontFamily = GoogleSansFlex,
+                                            fontWeight = FontWeight.Medium,
                                             fontSize = BooxTextSizes.BodySecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -412,7 +545,7 @@ private fun InitialCoverStatusStrip(
                                 }
                                 Text(
                                     text = kbLabel,
-                                    color = EinkDarkGray,
+                                    color = EinkBlack,
                                     fontFamily = GoogleSansFlex,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = BooxTextSizes.Caption
@@ -443,7 +576,10 @@ private fun LinkBooxInstructionsContent(
     onClearConflictingCover: () -> Unit,
     onGoToStep1: () -> Unit,
     onOpenBooxSettings: () -> Unit,
-    onConfirmSelected: () -> Unit
+    onConfirmSelected: () -> Unit,
+    isCompactMobile: Boolean = false,
+    isTwoColumn: Boolean = false,
+    includeStatusStrip: Boolean = true
 ) {
     val needsAccessFirst = !isCoverReady && !isNotOwnerConflict && !hasStoragePermission && !isGeneratingStarter && starterError == null
     val canOpenBooxWallpaper = isCoverReady && !isGeneratingStarter
@@ -452,91 +588,133 @@ private fun LinkBooxInstructionsContent(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(13.dp)
+        verticalArrangement = Arrangement.spacedBy(
+            when {
+                isCompactMobile -> 16.dp
+                isTwoColumn -> 14.dp
+                else -> 20.dp
+            }
+        )
     ) {
-        Text(
-            text = stringResource(R.string.onboarding_step2_eyebrow),
-            color = EinkDarkGray,
-            fontFamily = GoogleSansFlex,
-            fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Caption,
-            letterSpacing = 1.2.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
+        val headerAlign = if (isTwoColumn) TextAlign.Start else TextAlign.Center
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.onboarding_step2_eyebrow),
+                color = EinkDarkGray,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Caption,
+                letterSpacing = 1.2.sp,
+                lineHeight = if (isCompactMobile || isTwoColumn) 18.sp else 32.sp,
+                textAlign = headerAlign,
+                modifier = Modifier.fillMaxWidth()
+            )
 
-        Text(
-            text = stringResource(R.string.onboarding_step2_title),
-            color = EinkBlack,
-            fontFamily = GoogleSansFlex,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = BooxTextSizes.HeroHeader,
-            lineHeight = 28.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            NumberedInstructionRow(number = "1", text = stringResource(R.string.onboarding_step2_rule1))
-            NumberedInstructionRow(number = "2", text = stringResource(R.string.onboarding_step2_rule2))
-            NumberedInstructionRow(number = "3", text = stringResource(R.string.onboarding_step2_rule3))
+            Text(
+                text = stringResource(R.string.onboarding_step2_title),
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = if (isCompactMobile) 21.sp else BooxTextSizes.HeroHeader,
+                lineHeight = if (isCompactMobile) 26.sp else 28.sp,
+                textAlign = headerAlign,
+                style = if (isCompactMobile || isTwoColumn) TextStyle(lineBreak = LineBreak.Heading) else TextStyle.Default,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
-        InitialCoverStatusStrip(
-            isCoverReady = isCoverReady,
-            isNotOwnerConflict = isNotOwnerConflict,
-            isGeneratingStarter = isGeneratingStarter,
-            needsAccessFirst = needsAccessFirst,
-            starterError = starterError,
-            starterSyncedFromBook = starterSyncedFromBook,
-            starterThumbnail = starterThumbnail,
-            hasActiveBook = hasActiveBook,
-            fileSizeBytes = fileSizeBytes,
-            wallpaperSignalState = wallpaperSignalState,
-            onRetryGenerateStarter = onRetryGenerateStarter,
-            onClearConflictingCover = onClearConflictingCover,
-            onGoToStep1 = onGoToStep1
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            NumberedInstructionRow(
+                number = "1",
+                text = stringResource(R.string.onboarding_step2_rule1),
+                isCompactMobile = isCompactMobile
+            )
+            NumberedInstructionRow(
+                number = "2",
+                text = stringResource(R.string.onboarding_step2_rule2),
+                isCompactMobile = isCompactMobile
+            )
+            NumberedInstructionRow(
+                number = "3",
+                text = stringResource(R.string.onboarding_step2_rule3),
+                isCompactMobile = isCompactMobile
+            )
+        }
 
-        TactilePrimaryButton(
-            text = stringResource(
-                when {
-                    !canOpenBooxWallpaper && !needsAccessFirst && !isNotOwnerConflict && starterError == null -> R.string.onboarding_creating_title
-                    isNoSignal -> R.string.onboarding_open_boox_again_cta
-                    else -> R.string.onboarding_open_boox_wallpaper_cta
-                }
-            ),
-            onClick = onOpenBooxSettings,
-            enabled = canOpenBooxWallpaper,
-            trailingIconRes = if (canOpenBooxWallpaper) R.drawable.ic_arrow_forward else null,
-            inverted = isSignalDetected
-        )
+        if (includeStatusStrip) {
+            InitialCoverStatusStrip(
+                isCoverReady = isCoverReady,
+                isNotOwnerConflict = isNotOwnerConflict,
+                isGeneratingStarter = isGeneratingStarter,
+                needsAccessFirst = needsAccessFirst,
+                starterError = starterError,
+                starterSyncedFromBook = starterSyncedFromBook,
+                starterThumbnail = starterThumbnail,
+                hasActiveBook = hasActiveBook,
+                fileSizeBytes = fileSizeBytes,
+                wallpaperSignalState = wallpaperSignalState,
+                onRetryGenerateStarter = onRetryGenerateStarter,
+                onClearConflictingCover = onClearConflictingCover,
+                onGoToStep1 = onGoToStep1,
+                isCompactMobile = isCompactMobile
+            )
+        }
 
-        TactilePrimaryButton(
-            text = stringResource(
-                when {
-                    isSignalDetected -> R.string.onboarding_continue_step3_cta
-                    hasOpenedBooxSettings -> R.string.onboarding_selected_done_cta
-                    else -> R.string.onboarding_already_selected_cta
-                }
-            ),
-            onClick = onConfirmSelected,
-            enabled = canOpenBooxWallpaper,
-            inverted = !isSignalDetected
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            TactilePrimaryButton(
+                text = stringResource(
+                    when {
+                        !canOpenBooxWallpaper && !needsAccessFirst && !isNotOwnerConflict && starterError == null -> R.string.onboarding_creating_title
+                        isNoSignal -> R.string.onboarding_open_boox_again_cta
+                        else -> R.string.onboarding_open_boox_wallpaper_cta
+                    }
+                ),
+                onClick = onOpenBooxSettings,
+                enabled = canOpenBooxWallpaper,
+                trailingIconRes = if (canOpenBooxWallpaper) R.drawable.ic_arrow_forward else null,
+                inverted = isSignalDetected
+            )
+
+            TactilePrimaryButton(
+                text = stringResource(
+                    when {
+                        isSignalDetected -> R.string.onboarding_continue_step3_cta
+                        hasOpenedBooxSettings -> R.string.onboarding_selected_done_cta
+                        else -> R.string.onboarding_already_selected_cta
+                    }
+                ),
+                onClick = onConfirmSelected,
+                enabled = canOpenBooxWallpaper,
+                inverted = !isSignalDetected
+            )
+        }
     }
 }
 
 @Composable
-private fun NumberedInstructionRow(number: String, text: String) {
+private fun NumberedInstructionRow(
+    number: String,
+    text: String,
+    isCompactMobile: Boolean = false
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(if (isCompactMobile) 10.dp else 14.dp),
+        verticalAlignment = if (isCompactMobile) Alignment.Top else Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(26.dp)
+                .let { if (isCompactMobile) it.padding(top = 2.dp) else it }
+                .size(if (isCompactMobile) 24.dp else 28.dp)
                 .background(EinkBlack, RectangleShape),
             contentAlignment = Alignment.Center
         ) {
@@ -552,8 +730,9 @@ private fun NumberedInstructionRow(number: String, text: String) {
             text = text,
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
-            fontSize = BooxTextSizes.Title,
-            lineHeight = 22.sp,
+            fontSize = if (isCompactMobile) 15.sp else BooxTextSizes.Title,
+            fontWeight = FontWeight.Medium,
+            lineHeight = if (isCompactMobile) 21.sp else 26.sp,
             modifier = Modifier.weight(1f)
         )
     }
@@ -574,7 +753,7 @@ private fun BooxScreensaverMockupCard() {
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(EinkLightGray)
+                    .background(EinkWhite)
             )
         }
     }

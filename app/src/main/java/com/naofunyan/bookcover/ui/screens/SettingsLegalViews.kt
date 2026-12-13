@@ -306,7 +306,7 @@ private val OPEN_SOURCE_LIBRARIES: List<OpenSourceLibraryEntry> = listOf(
 
 
 @Composable
-private fun SettingsSubScreenHeader(
+internal fun SettingsSubScreenHeader(
     title: String,
     onBack: () -> Unit
 ) {

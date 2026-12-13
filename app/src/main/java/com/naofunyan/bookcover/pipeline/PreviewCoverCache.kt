@@ -16,7 +16,8 @@ internal data class CachedPreviewMetadata(
     val originalHeight: Int,
     val extractedAuthor: String?,
     val fileLastModified: Long,
-    val fileSize: Long
+    val fileSize: Long,
+    val coverImagePath: String = ""
 )
 
 internal data class LoadedPreviewCache(
@@ -42,9 +43,11 @@ internal class PreviewCoverCache(cacheRootDir: File) {
             uuid: String,
             filePath: String,
             directFileMtime: Long?,
-            directFileSize: Long?
+            directFileSize: Long?,
+            coverImagePath: String = ""
         ): Boolean {
             if (metadata.uuid != uuid || metadata.filePath != filePath) return false
+            if (metadata.coverImagePath != coverImagePath) return false
             if (metadata.originalWidth <= 0 || metadata.originalHeight <= 0) return false
             if (directFileMtime != null && directFileSize != null) {
                 if (metadata.fileLastModified != directFileMtime || metadata.fileSize != directFileSize) {
@@ -75,6 +78,7 @@ internal class PreviewCoverCache(cacheRootDir: File) {
             setProperty("hasExtractedAuthor", (metadata.extractedAuthor != null).toString())
             setProperty("fileLastModified", metadata.fileLastModified.toString())
             setProperty("fileSize", metadata.fileSize.toString())
+            setProperty("coverImagePath", metadata.coverImagePath)
         }
 
         internal fun writeMetadata(targetFile: File, metadata: CachedPreviewMetadata) {
@@ -111,7 +115,8 @@ internal class PreviewCoverCache(cacheRootDir: File) {
                     originalHeight = props.getProperty("originalHeight")?.toIntOrNull() ?: return null,
                     extractedAuthor = if (hasAuthor) rawAuthor else null,
                     fileLastModified = props.getProperty("fileLastModified")?.toLongOrNull() ?: 0L,
-                    fileSize = props.getProperty("fileSize")?.toLongOrNull() ?: 0L
+                    fileSize = props.getProperty("fileSize")?.toLongOrNull() ?: 0L,
+                    coverImagePath = props.getProperty("coverImagePath").orEmpty()
                 )
             } catch (_: Exception) {
                 null
@@ -124,11 +129,12 @@ internal class PreviewCoverCache(cacheRootDir: File) {
         uuid: String,
         filePath: String,
         directFileMtime: Long?,
-        directFileSize: Long?
+        directFileSize: Long?,
+        coverImagePath: String = ""
     ): LoadedPreviewCache? {
         if (!imageFile.exists() || imageFile.length() <= 0L) return null
         val metadata = readMetadata(metaFile) ?: return null
-        if (!isMetadataMatch(metadata, uuid, filePath, directFileMtime, directFileSize)) {
+        if (!isMetadataMatch(metadata, uuid, filePath, directFileMtime, directFileSize, coverImagePath)) {
             return null
         }
         val bitmap = try {

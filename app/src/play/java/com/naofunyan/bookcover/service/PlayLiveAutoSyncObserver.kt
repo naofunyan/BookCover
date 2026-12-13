@@ -9,8 +9,11 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.naofunyan.bookcover.data.NeoReaderRepository
+import com.naofunyan.bookcover.data.ReaderSourceIds
+import com.naofunyan.bookcover.data.ReaderSourceRegistry
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import com.naofunyan.bookcover.preferences.SyncPreferences
+import com.naofunyan.bookcover.storage.StorageAccessorFactory
 import com.naofunyan.bookcover.telemetry.BatterySessionMonitor
 import com.naofunyan.bookcover.writer.ScreensaverWriter
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +62,7 @@ object PlayLiveAutoSyncObserver {
     private var eventReceiver: BroadcastReceiver? = null
     private var debouncedTrigger: DebouncedSyncTrigger? = null
     private var readingProgressDebouncer: DebouncedSyncTrigger? = null
+    private var appSwitchDebouncer: DebouncedSyncTrigger? = null
     private var sleepObserverDebouncer: DebouncedSyncTrigger? = null
     private var followUpJob: Job? = null
     private var sleepSyncJob: Job? = null
@@ -126,6 +130,26 @@ object PlayLiveAutoSyncObserver {
                     )
                 }
 
+                appSwitchDebouncer = DebouncedSyncTrigger(
+                    scope = observerScope,
+                    debounceMs = AutoSyncRuntime.APP_SWITCH_DEBOUNCE_MS
+                ) {
+                    if (isInSleepProgressWindow(appContext)) {
+                        return@DebouncedSyncTrigger
+                    }
+                    val prefs = SyncPreferences(appContext)
+                    val hasThirdParty = prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER) ||
+                        prefs.isReaderSourceEnabled(ReaderSourceIds.LIBRERA)
+                    if (!hasThirdParty) {
+                        return@DebouncedSyncTrigger
+                    }
+                    evaluateAndSync(
+                        context = appContext,
+                        triggerSource = "Auto-Sync (Play App Switch)",
+                        allowProgressRefreshOnSameBook = true
+                    )
+                }
+
                 sleepObserverDebouncer = DebouncedSyncTrigger(
                     scope = observerScope,
                     debounceMs = AutoSyncRuntime.SLEEP_OBSERVER_COALESCE_MS
@@ -155,6 +179,7 @@ object PlayLiveAutoSyncObserver {
 
         if (newlyStarted || triggerImmediateCheck) {
             debouncedTrigger?.trigger()
+            readingProgressDebouncer?.trigger()
         }
     }
 
@@ -189,6 +214,8 @@ object PlayLiveAutoSyncObserver {
             debouncedTrigger = null
             readingProgressDebouncer?.cancel()
             readingProgressDebouncer = null
+            appSwitchDebouncer?.cancel()
+            appSwitchDebouncer = null
             sleepObserverDebouncer?.cancel()
             sleepObserverDebouncer = null
             followUpJob?.cancel()
@@ -283,6 +310,7 @@ object PlayLiveAutoSyncObserver {
                             }
                         } else {
                             debouncedTrigger?.trigger()
+                        readingProgressDebouncer?.trigger()
                             if (action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED) {
                                 readingProgressDebouncer?.trigger()
                             }
@@ -310,6 +338,7 @@ object PlayLiveAutoSyncObserver {
                         lastSleepTriggerElapsedMs = nowElapsed
                         lastSleepAction = action
                         readingProgressDebouncer?.cancel()
+                        appSwitchDebouncer?.cancel()
                         val sleepStartWallMs = System.currentTimeMillis()
                         val pendingResult = goAsync()
                         sleepSyncJob = observerScope.launch {
@@ -358,6 +387,12 @@ object PlayLiveAutoSyncObserver {
                             BatterySessionMonitor.syncPowerState(appContext)
                         }
                         debouncedTrigger?.trigger()
+                        readingProgressDebouncer?.trigger()
+                    }
+                    action == AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE -> {
+                        if (!isInSleepProgressWindow(appContext)) {
+                            appSwitchDebouncer?.trigger()
+                        }
                     }
                     action == Intent.ACTION_POWER_DISCONNECTED -> {
                         observerScope.launch {
@@ -404,6 +439,12 @@ object PlayLiveAutoSyncObserver {
             }
 
             val neoReaderRepository = NeoReaderRepository(appContext)
+            val storageAccessor = StorageAccessorFactory.create(appContext)
+            val resolver = ReaderSourceRegistry.createResolver(
+                context = appContext,
+                syncPreferences = syncPrefs,
+                neoReaderRepository = neoReaderRepository
+            )
             val screensaverWriter = ScreensaverWriter(appContext)
             val syncPipeline = ScreensaverPipeline(
                 context = appContext,
@@ -414,6 +455,8 @@ object PlayLiveAutoSyncObserver {
             AutoSyncRuntime.evaluateAndSyncLocked(
                 tag = TAG,
                 syncPrefs = syncPrefs,
+                storageAccessor = storageAccessor,
+                activeBookResolver = resolver,
                 neoReaderRepository = neoReaderRepository,
                 screensaverWriter = screensaverWriter,
                 syncPipeline = syncPipeline,

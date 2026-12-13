@@ -11,8 +11,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URLDecoder
+import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.roundToInt
+
+object ReaderSourceIds {
+    const val NEOREADER = "neoreader"
+    const val KOREADER = "koreader"
+    const val LIBRERA = "librera"
+}
+
+fun computeThirdPartyBookUuid(sourceId: String, canonicalOrNormalizedPath: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(canonicalOrNormalizedPath.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(Locale.US, it) }
+    return "$sourceId:$digest"
+}
 
 data class ReadingProgress(
     val currentPage: Int,
@@ -36,7 +50,10 @@ data class ActiveBook(
     val lastAccessMillis: Long,
     val extension: String,
     val querySyntaxUsed: String,
-    val readingProgress: ReadingProgress? = null
+    val readingProgress: ReadingProgress? = null,
+    val sourceId: String = ReaderSourceIds.NEOREADER,
+    val coverImagePath: String? = null,
+    val isHeuristic: Boolean = false
 )
 
 sealed interface BookQueryResult {

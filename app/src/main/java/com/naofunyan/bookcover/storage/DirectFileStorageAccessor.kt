@@ -26,12 +26,16 @@ class DirectFileStorageAccessor(
         private val REMOVABLE_VOLUME_ROOT_REGEX = Regex("""^/storage/(?!self/|emulated/)[^/]+/.+""")
         private val MNT_MEDIA_ROOT_REGEX = Regex("""^/mnt/(?:sdcard|media_rw/[^/]+)/.+""")
 
-        private fun normalizeDirPrefix(dir: File): String? {
-            val canonical = try {
+        private fun normalizeDirCanonical(dir: File): String? {
+            return try {
                 dir.canonicalPath
             } catch (_: Exception) {
-                return null
+                null
             }
+        }
+
+        private fun normalizeDirPrefix(dir: File): String? {
+            val canonical = normalizeDirCanonical(dir) ?: return null
             return if (canonical.endsWith(File.separator)) canonical else canonical + File.separator
         }
 
@@ -44,15 +48,19 @@ class DirectFileStorageAccessor(
 
             if (explicitRoots != null) {
                 return explicitRoots.any { root ->
-                    val prefix = normalizeDirPrefix(root) ?: return@any false
-                    canonicalPath.startsWith(prefix)
+                    val canonicalRoot = normalizeDirCanonical(root) ?: return@any false
+                    val prefix = if (canonicalRoot.endsWith(File.separator)) canonicalRoot else canonicalRoot + File.separator
+                    canonicalPath == canonicalRoot || canonicalPath.startsWith(prefix)
                 }
             }
 
             // Primary shared external storage (e.g. /storage/emulated/0/...)
             primaryExternalRoot?.let { extRoot ->
+                val canonicalRoot = normalizeDirCanonical(extRoot)
                 val prefix = normalizeDirPrefix(extRoot)
-                if (prefix != null && canonicalPath.startsWith(prefix)) {
+                if ((canonicalRoot != null && canonicalPath == canonicalRoot) ||
+                    (prefix != null && canonicalPath.startsWith(prefix))
+                ) {
                     return true
                 }
             }
@@ -82,9 +90,56 @@ class DirectFileStorageAccessor(
         return if (canonical.exists() && canonical.isFile && canonical.canRead()) canonical else null
     }
 
+    internal fun resolveAllowedReadableDir(dirPath: String): File? {
+        if (dirPath.isBlank() || dirPath.indexOf('\u0000') >= 0) return null
+        val canonical = try {
+            File(dirPath).canonicalFile
+        } catch (_: Exception) {
+            return null
+        }
+        if (!isCanonicalPathAllowed(canonical.path, explicitRoots = allowedReadRoots)) {
+            runCatching { Log.w(TAG, "Rejected direct directory access outside allowed external storage roots") }
+            return null
+        }
+        return if (canonical.exists() && canonical.isDirectory && canonical.canRead()) canonical else null
+    }
+
+    override fun isPathCoveredByGrant(path: String): Boolean {
+        if (!hasStoragePermission() || path.isBlank() || path.indexOf('\u0000') >= 0) return false
+        val canonical = try {
+            File(path).canonicalFile
+        } catch (_: Exception) {
+            return false
+        }
+        return isCanonicalPathAllowed(canonical.path, explicitRoots = allowedReadRoots)
+    }
+
+    override fun listChildren(dirPath: String): List<StorageEntry> {
+        val dir = resolveAllowedReadableDir(dirPath) ?: return emptyList()
+        val children = dir.listFiles() ?: return emptyList()
+        return children.mapNotNull { child ->
+            val canonicalChild = try {
+                child.canonicalFile
+            } catch (_: Exception) {
+                null
+            } ?: return@mapNotNull null
+            if (!isCanonicalPathAllowed(canonicalChild.path, explicitRoots = allowedReadRoots)) {
+                runCatching { Log.w(TAG, "Filtered symlink/child outside allowed external storage roots") }
+                return@mapNotNull null
+            }
+            StorageEntry(
+                name = child.name,
+                absolutePath = child.absolutePath,
+                isDirectory = canonicalChild.isDirectory,
+                sizeBytes = if (canonicalChild.isFile) canonicalChild.length() else 0L,
+                lastModifiedMillis = canonicalChild.lastModified()
+            )
+        }
+    }
+
     override fun hasStoragePermission(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
+            runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
         } else {
             val readPerm = ContextCompat.checkSelfPermission(
                 context,
@@ -101,7 +156,7 @@ class DirectFileStorageAccessor(
     override fun getPermissionSummary(): String {
         val localized = AppLocalization.localizedContext(context)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (Environment.isExternalStorageManager()) {
+            if (runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)) {
                 localized.getString(R.string.storage_direct_all_granted)
             } else {
                 localized.getString(R.string.storage_direct_all_denied)

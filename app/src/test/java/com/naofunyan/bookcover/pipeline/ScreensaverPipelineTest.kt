@@ -185,10 +185,13 @@ class ScreensaverPipelineTest {
 
     private class FakeStorageAccessor(
         private val permitted: Boolean = true,
-        private val filesByPath: Map<String, File> = emptyMap()
+        private val filesByPath: Map<String, File> = emptyMap(),
+        private val coveredPaths: Set<String>? = null
     ) : StorageAccessor {
         override val flavorName: String = "test"
         override fun hasStoragePermission(): Boolean = permitted
+        override fun isPathCoveredByGrant(path: String): Boolean =
+            permitted && (coveredPaths == null || path in coveredPaths)
         override fun getPermissionSummary(): String = if (permitted) "Granted" else "Missing"
         override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? =
             filesByPath[path]?.let { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
@@ -608,5 +611,53 @@ class ScreensaverPipelineTest {
         assertEquals(testProfile.panelHeight, typoLandscape.fullBitmap.width)
         assertEquals(testProfile.panelWidth, typoLandscape.fullBitmap.height)
         typoLandscape.fullBitmap.recycle()
+    }
+
+    @Test
+    fun accessDenied_preservesExistingCoverFileAndReportsPermissionMissing() = runTest {
+        val epub = createSyntheticEpub("granted_later.epub", includeCover = true)
+        val existingCoverBytes = createValidPngBytes(50, 50, Color.MAGENTA)
+        val coverFile = ScreensaverWriter.getPrimaryOnyxScreensaverFile().apply {
+            parentFile?.mkdirs()
+            writeBytes(existingCoverBytes)
+        }
+
+        val partialSafStorage = FakeStorageAccessor(
+            permitted = true,
+            filesByPath = mapOf(epub.absolutePath to epub),
+            coveredPaths = emptySet()
+        )
+        val book = bookFor(epub)
+
+        // 1. renderForPreview propagates accessDeniedPath and skips disk cache
+        val preview = pipeline.renderForPreview(
+            storageAccessor = partialSafStorage,
+            book = book,
+            config = RenderConfig(),
+            profile = testProfile
+        )
+        assertEquals(epub.absolutePath, preview.accessDeniedPath)
+        preview.fullBitmap.recycle()
+
+        // 2. syncActiveBook returns permission error and does NOT overwrite existing cover.png with fallback
+        val syncOutcome = pipeline.syncActiveBook(
+            storageAccessor = partialSafStorage,
+            book = book,
+            config = RenderConfig(),
+            profile = testProfile,
+            skipIfAlreadyInSync = false
+        )
+        assertTrue(syncOutcome is ScreensaverSyncOutcome.Error)
+        assertTrue((syncOutcome as ScreensaverSyncOutcome.Error).isPermissionError)
+        assertEquals(epub.absolutePath, syncOutcome.missingPath)
+        assertTrue(coverFile.readBytes().contentEquals(existingCoverBytes))
+
+        // 3. executeHeadlessSync maps permission error to HeadlessSyncResult.PermissionMissing
+        val headlessResult = pipeline.executeHeadlessSync(
+            storageAccessor = partialSafStorage,
+            targetBook = book
+        )
+        assertTrue(headlessResult is HeadlessSyncResult.PermissionMissing)
+        assertTrue(coverFile.readBytes().contentEquals(existingCoverBytes))
     }
 }

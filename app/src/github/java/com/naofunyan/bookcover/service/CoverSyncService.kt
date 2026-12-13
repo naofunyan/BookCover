@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.database.ContentObserver
 import android.os.Build
 import android.os.Environment
+import android.os.FileObserver
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
@@ -21,10 +22,18 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.naofunyan.bookcover.MainActivity
 import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.data.ActiveBook
+import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.data.KoReaderPatchManager
 import com.naofunyan.bookcover.data.NeoReaderRepository
+import com.naofunyan.bookcover.data.ReaderSource
+import com.naofunyan.bookcover.data.ReaderSourceIds
+import com.naofunyan.bookcover.data.ReaderSourceRegistry
 import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import com.naofunyan.bookcover.preferences.SyncPreferences
+import com.naofunyan.bookcover.storage.DirectFileStorageAccessor
+import com.naofunyan.bookcover.storage.StorageAccessorFactory
 import com.naofunyan.bookcover.telemetry.BatterySessionMonitor
 import com.naofunyan.bookcover.telemetry.CrashReporter
 import com.naofunyan.bookcover.writer.OnyxScreensaverNotifier
@@ -52,6 +61,7 @@ class CoverSyncService : Service() {
         private const val EXTRA_FROM_BOOT = "extra_from_boot"
         private const val ACTION_SYNC_STATE = "com.naofunyan.bookcover.service.ACTION_SYNC_STATE"
         private const val ACTION_SYNC_CRASH_REPORTING = "com.naofunyan.bookcover.service.ACTION_SYNC_CRASH_REPORTING"
+        const val ACTION_SYNC_READER_SOURCES = "com.naofunyan.bookcover.service.ACTION_SYNC_READER_SOURCES"
         private const val EXTRA_LAST_UUID = "extra_last_uuid"
         private const val EXTRA_LAST_PROGRESS_SIG = "extra_last_progress_sig"
         private const val EXTRA_CRASH_REPORTING_ENABLED = "extra_crash_reporting_enabled"
@@ -105,6 +115,17 @@ class CoverSyncService : Service() {
             }
         }
 
+        fun syncReaderSources(context: Context) {
+            val intent = Intent(context, CoverSyncService::class.java).apply {
+                action = ACTION_SYNC_READER_SOURCES
+            }
+            try {
+                context.startService(intent)
+            } catch (e: Exception) {
+                Log.d(TAG, "Skipped cross-process reader sources push: ${e.message}")
+            }
+        }
+
         fun stop(context: Context) {
             val intent = Intent(context, CoverSyncService::class.java)
             context.stopService(intent)
@@ -113,16 +134,26 @@ class CoverSyncService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val syncMutex = Mutex()
+    private data class SourceDynamicObservers(
+        val watchedDirs: Set<String>,
+        val observers: List<FileObserver>
+    )
+
     private lateinit var syncPipeline: ScreensaverPipeline
     private lateinit var neoReaderRepository: NeoReaderRepository
     private lateinit var screensaverWriter: ScreensaverWriter
     private lateinit var debouncedTrigger: DebouncedSyncTrigger
     private lateinit var readingProgressDebouncer: DebouncedSyncTrigger
+    private lateinit var appSwitchDebouncer: DebouncedSyncTrigger
     private lateinit var sleepObserverDebouncer: DebouncedSyncTrigger
 
     private var contentObserver: ContentObserver? = null
     private var statisticsObserver: ContentObserver? = null
     private var screenEventReceiver: BroadcastReceiver? = null
+    private val fileObservers = mutableListOf<FileObserver>()
+    private val activeBookObserversBySource = mutableMapOf<String, SourceDynamicObservers>()
+    private val fileObserverLock = Any()
+    private var seedObserversJob: kotlinx.coroutines.Job? = null
     private var lastSleepTriggerElapsedMs: Long = 0L
     private var lastSleepAction: String? = null
     private val lastDreamRefreshedSyncTimestamp = AtomicLong(0L)
@@ -174,6 +205,20 @@ class CoverSyncService : Service() {
             )
         }
 
+        // Coalesces foreground app switches on Boox OS so switching to KOReader/Librera syncs while awake
+        appSwitchDebouncer = DebouncedSyncTrigger(
+            scope = serviceScope,
+            debounceMs = AutoSyncRuntime.APP_SWITCH_DEBOUNCE_MS
+        ) {
+            if (isInSleepProgressWindow() || !hasEnabledThirdPartySource()) {
+                return@DebouncedSyncTrigger
+            }
+            evaluateAndSync(
+                triggerSource = "Auto-Sync (App Switch)",
+                allowProgressRefreshOnSameBook = true
+            )
+        }
+
         // Coalesces rapid bursts of OnyxStatisticsModel/Metadata changes when entering sleep
         sleepObserverDebouncer = DebouncedSyncTrigger(
             scope = serviceScope,
@@ -189,6 +234,7 @@ class CoverSyncService : Service() {
         }
 
         registerContentObserver()
+        reloadFileObservers()
         registerScreenEventReceiver()
     }
 
@@ -209,6 +255,12 @@ class CoverSyncService : Service() {
                     SyncPreferences(this).isCrashReportingEnabled
                 )
                 CrashReporter.syncEnabledState(applicationContext, enabled)
+                return START_STICKY
+            }
+            ACTION_SYNC_READER_SOURCES -> {
+                reloadFileObservers()
+                debouncedTrigger.trigger()
+                readingProgressDebouncer.trigger()
                 return START_STICKY
             }
         }
@@ -256,6 +308,7 @@ class CoverSyncService : Service() {
         } else {
             // Evaluate immediately on start in case active book changed while stopped
             debouncedTrigger.trigger()
+            readingProgressDebouncer.trigger()
         }
         return START_STICKY
     }
@@ -289,9 +342,13 @@ class CoverSyncService : Service() {
             } catch (_: Exception) {}
         }
 
+        stopFileObservers()
+
         debouncedTrigger.cancel()
         readingProgressDebouncer.cancel()
+        appSwitchDebouncer.cancel()
         sleepObserverDebouncer.cancel()
+        seedObserversJob?.cancel()
         followUpJob?.cancel()
         sleepSyncJob?.cancel()
         serviceScope.cancel()
@@ -498,6 +555,7 @@ class CoverSyncService : Service() {
                         lastSleepTriggerElapsedMs = nowElapsed
                         lastSleepAction = action
                         readingProgressDebouncer.cancel()
+                        appSwitchDebouncer.cancel()
                         Log.i(TAG, "$action received. Acquiring WakeLock and synchronizing active book...")
                         launchSleepProgressSync(
                             triggerSource = "Auto-Sync (Screen Off)",
@@ -518,8 +576,15 @@ class CoverSyncService : Service() {
                         if (!history.lastSyncedBookTitle.isNullOrBlank()) {
                             updateNotificationContent(history.lastSyncedBookTitle)
                         }
-                        // Re-trigger evaluation to catch any book change
+                        reloadFileObservers()
+                        // Re-trigger evaluation to catch any book change or late progress flush
                         debouncedTrigger.trigger()
+                        readingProgressDebouncer.trigger()
+                    }
+                    action == AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE -> {
+                        if (!isInSleepProgressWindow() && hasEnabledThirdPartySource()) {
+                            appSwitchDebouncer.trigger()
+                        }
                     }
                     action == Intent.ACTION_POWER_DISCONNECTED -> {
                         serviceScope.launch {
@@ -543,13 +608,202 @@ class CoverSyncService : Service() {
         screenEventReceiver = receiver
     }
 
+    private fun hasEnabledThirdPartySource(): Boolean {
+        val prefs = SyncPreferences(this)
+        return ReaderSourceRegistry
+            .createDefaultSources(applicationContext, neoReaderRepository)
+            .any { it.id != ReaderSourceIds.NEOREADER && prefs.isReaderSourceEnabled(it.id) }
+    }
+
+    private fun onThirdPartyFileChanged(dirName: String, fileName: String) {
+        Log.d(TAG, "Third-party reader file changed: $dirName/$fileName")
+        if (isInSleepProgressWindow()) {
+            sleepObserverDebouncer.trigger()
+        } else {
+            debouncedTrigger.trigger()
+            readingProgressDebouncer.trigger()
+        }
+    }
+
+    private fun startFileObserver(
+        dir: java.io.File,
+        spec: com.naofunyan.bookcover.data.WatchedDirectorySpec,
+        failureLabel: String
+    ): FileObserver? {
+        val observer = object : FileObserver(dir, CLOSE_WRITE or MOVED_TO) {
+            override fun onEvent(event: Int, path: String?) {
+                if (path != null && spec.fileNameFilter(path)) {
+                    onThirdPartyFileChanged(dir.name, path)
+                }
+            }
+        }
+        return runCatching {
+            observer.startWatching()
+            observer
+        }.onFailure { e ->
+            Log.w(TAG, "Failed to start $failureLabel on ${dir.absolutePath}: ${e.message}")
+        }.getOrNull()
+    }
+
+    private fun reloadFileObservers() {
+        stopFileObservers()
+        val prefs = SyncPreferences(this)
+        val enabledThirdPartySources = ReaderSourceRegistry
+            .createDefaultSources(applicationContext, neoReaderRepository)
+            .filter { it.id != ReaderSourceIds.NEOREADER && prefs.isReaderSourceEnabled(it.id) }
+        if (enabledThirdPartySources.isEmpty()) return
+
+        val directStorage = DirectFileStorageAccessor(applicationContext)
+        if (!directStorage.hasStoragePermission()) return
+
+        if (prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER)) {
+            KoReaderPatchManager.ensurePatchInstalled(
+                directStorage,
+                prefs.getReaderCustomFolderPath(ReaderSourceIds.KOREADER)
+            )
+        }
+
+        val newObservers = mutableListOf<FileObserver>()
+        for (source in enabledThirdPartySources) {
+            val customFolder = prefs.getReaderCustomFolderPath(source.id)
+            for (spec in source.watchedDirectories(customFolder)) {
+                val dir = directStorage.resolveAllowedReadableDir(spec.directoryPath) ?: continue
+                startFileObserver(dir, spec, "FileObserver")?.let { newObservers.add(it) }
+            }
+        }
+        if (newObservers.isNotEmpty()) {
+            synchronized(fileObserverLock) {
+                fileObservers.addAll(newObservers)
+            }
+        }
+
+        seedObserversJob = serviceScope.launch {
+            seedThirdPartyActiveBookObservers(enabledThirdPartySources, directStorage, prefs)
+        }
+    }
+
+    private suspend fun seedThirdPartyActiveBookObservers(
+        sources: List<ReaderSource>,
+        directStorage: DirectFileStorageAccessor,
+        prefs: SyncPreferences
+    ) {
+        for (source in sources) {
+            val customFolder = prefs.getReaderCustomFolderPath(source.id)
+            val result = runCatching {
+                source.queryCurrentBook(directStorage, customFolder)
+            }.getOrNull()
+            val book = (result as? BookQueryResult.Success)?.book ?: continue
+            updateActiveBookFileObservers(book)
+        }
+    }
+
+    private fun updateActiveBookFileObservers(book: ActiveBook) {
+        if (book.sourceId == ReaderSourceIds.NEOREADER) {
+            return
+        }
+        val prefs = SyncPreferences(this)
+        if (!prefs.isReaderSourceEnabled(book.sourceId)) {
+            stopDynamicObserversForSource(book.sourceId)
+            return
+        }
+        val source = ReaderSourceRegistry
+            .createDefaultSources(applicationContext, neoReaderRepository)
+            .firstOrNull { it.id == book.sourceId }
+        if (source == null) {
+            stopDynamicObserversForSource(book.sourceId)
+            return
+        }
+        val directStorage = DirectFileStorageAccessor(applicationContext)
+        if (!directStorage.hasStoragePermission()) {
+            stopDynamicObserversForSource(book.sourceId)
+            return
+        }
+
+        val customFolder = prefs.getReaderCustomFolderPath(source.id)
+        val resolvedPairs = source.activeBookWatchedDirectories(book, customFolder)
+            .mapNotNull { spec ->
+                val dir = directStorage.resolveAllowedReadableDir(spec.directoryPath) ?: return@mapNotNull null
+                dir to spec
+            }
+        val desiredDirPaths = resolvedPairs.map { it.first.canonicalPath }.toSet()
+
+        synchronized(fileObserverLock) {
+            if (activeBookObserversBySource[book.sourceId]?.watchedDirs == desiredDirPaths) {
+                return
+            }
+        }
+
+        stopDynamicObserversForSource(book.sourceId)
+        if (resolvedPairs.isEmpty()) return
+
+        val newObservers = mutableListOf<FileObserver>()
+        val startedDirs = mutableSetOf<String>()
+        for ((dir, spec) in resolvedPairs) {
+            startFileObserver(dir, spec, "active-book FileObserver")?.let { observer ->
+                newObservers.add(observer)
+                startedDirs.add(dir.canonicalPath)
+            }
+        }
+        if (newObservers.isNotEmpty()) {
+            synchronized(fileObserverLock) {
+                activeBookObserversBySource[book.sourceId] = SourceDynamicObservers(
+                    watchedDirs = startedDirs,
+                    observers = newObservers
+                )
+            }
+        }
+    }
+
+    private fun stopDynamicObserversForSource(sourceId: String) {
+        val removed = synchronized(fileObserverLock) {
+            activeBookObserversBySource.remove(sourceId)
+        } ?: return
+        removed.observers.forEach { observer ->
+            runCatching { observer.stopWatching() }
+        }
+    }
+
+    private fun stopActiveBookFileObservers() {
+        val toStop: List<FileObserver>
+        synchronized(fileObserverLock) {
+            toStop = activeBookObserversBySource.values.flatMap { it.observers }
+            activeBookObserversBySource.clear()
+        }
+        toStop.forEach { observer ->
+            runCatching { observer.stopWatching() }
+        }
+    }
+
+    private fun stopFileObservers() {
+        seedObserversJob?.cancel()
+        seedObserversJob = null
+        val toStop: List<FileObserver>
+        synchronized(fileObserverLock) {
+            toStop = fileObservers.toList()
+            fileObservers.clear()
+        }
+        toStop.forEach { observer ->
+            runCatching { observer.stopWatching() }
+        }
+        stopActiveBookFileObservers()
+    }
+
     private suspend fun evaluateAndSync(
         triggerSource: String,
         allowProgressRefreshOnSameBook: Boolean = false
     ): Boolean = syncMutex.withLock {
+        val syncPrefs = SyncPreferences(this@CoverSyncService)
+        val storageAccessor = StorageAccessorFactory.create(applicationContext)
+        val resolver = ReaderSourceRegistry.createResolver(
+            context = applicationContext,
+            syncPreferences = syncPrefs,
+            neoReaderRepository = neoReaderRepository
+        )
         AutoSyncRuntime.evaluateAndSyncLocked(
             tag = TAG,
-            syncPrefs = SyncPreferences(this@CoverSyncService),
+            syncPrefs = syncPrefs,
+            storageAccessor = storageAccessor,
+            activeBookResolver = resolver,
             neoReaderRepository = neoReaderRepository,
             screensaverWriter = screensaverWriter,
             syncPipeline = syncPipeline,
@@ -557,7 +811,10 @@ class CoverSyncService : Service() {
             allowProgressRefreshOnSameBook = allowProgressRefreshOnSameBook,
             lastProcessedUuid = lastProcessedUuid,
             lastProcessedProgressSignature = lastProcessedProgressSignature,
-            onActiveBookResolved = { book -> updateNotificationContent(book.title) },
+            onActiveBookResolved = { book ->
+                updateNotificationContent(book.title)
+                updateActiveBookFileObservers(book)
+            },
             onProcessedStateUpdated = { uuid, sig ->
                 lastProcessedUuid = uuid
                 lastProcessedProgressSignature = sig

@@ -34,16 +34,25 @@ data class BooxUiLayoutRules(
     val step3MaxDp: Float,
     val step3SubtextMaxDp: Float
 ) {
-    fun isStep1TwoColumn(isPlayFlavor: Boolean): Boolean =
-        isPlayFlavor && isLandscape && effectiveWidthDp >= 720f
+    @Suppress("UNUSED_PARAMETER")
+    fun isStep1TwoColumn(isPlayFlavor: Boolean = false): Boolean =
+        isLandscape && effectiveWidthDp >= 600f
+
+    fun isStep2TwoColumn(): Boolean =
+        isLandscape && effectiveWidthDp >= 640f
+
+    fun isStep3TwoColumnGrid(): Boolean =
+        isLandscape && effectiveWidthDp >= 700f
 
     fun maxOnboardingWidthDp(
         isAccessStage: Boolean,
         isSyncStage: Boolean,
-        isPlayFlavor: Boolean
+        isPlayFlavor: Boolean,
+        isLinkStage: Boolean = false
     ): Float = when {
         isSyncStage -> step3MaxDp
         isAccessStage && isStep1TwoColumn(isPlayFlavor) -> step1TwoColMaxDp
+        isLinkStage && isStep2TwoColumn() -> step1TwoColMaxDp
         else -> singleColMaxDp
     }
 }

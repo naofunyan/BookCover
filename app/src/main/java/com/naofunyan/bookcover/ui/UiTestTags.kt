@@ -5,6 +5,10 @@ package com.naofunyan.bookcover.ui
  */
 object UiTestTags {
     // Onboarding
+    const val WELCOME_SCREEN = "welcome_screen"
+    const val WELCOME_DEVICE_BOOX_BADGE = "welcome_device_boox_badge"
+    const val WELCOME_DEVICE_NON_BOOX_BANNER = "welcome_device_non_boox_banner"
+    const val WELCOME_START_CTA = "welcome_start_cta"
     const val ONBOARDING_LANG_CHIP = "onboarding_lang_chip"
     const val ONBOARDING_LANG_OVERLAY = "onboarding_lang_overlay"
     fun onboardingLangOption(code: String) = "onboarding_lang_option_$code"
@@ -71,4 +75,14 @@ object UiTestTags {
     const val SETTINGS_LICENSES_VIEW = "settings_licenses_view"
     const val SETTINGS_PRIVACY_VIEW = "settings_privacy_view"
     const val SETTINGS_SUBSCREEN_BACK = "settings_subscreen_back"
+    const val SETTINGS_READING_APPS_ROW = "settings_reading_apps_row"
+    const val SETTINGS_READING_APPS_VIEW = "settings_reading_apps_view"
+    const val SETTINGS_USAGE_ACCESS_ROW = "settings_usage_access_row"
+    const val SETTINGS_USAGE_ACCESS_DIALOG = "settings_usage_access_dialog"
+    const val BANNER_MISSING_FOLDER = "banner_missing_folder"
+    const val BANNER_CHOOSE_READING_APPS = "banner_choose_reading_apps"
+    const val ONBOARDING_READING_APPS_SHORTCUT = "onboarding_reading_apps_shortcut"
+    const val ONBOARDING_OPTIONAL_SHORTCUTS_TOGGLE = "onboarding_optional_shortcuts_toggle"
+    const val ONBOARDING_OPTIONAL_SHORTCUTS_CONTENT = "onboarding_optional_shortcuts_content"
+    const val TICKER_HEURISTIC_BADGE = "ticker_heuristic_badge"
 }

@@ -257,4 +257,10 @@ class LaunchersAndReceiversTest {
         assertNotNull(naviBallStarted)
         assertEquals(naviBallComponent, naviBallStarted.component)
     }
+
+    @Test
+    fun autoSyncIntentFilter_includesOnyxTopComponentChangeBroadcast() {
+        val filter = AutoSyncRuntime.buildAutoSyncEventIntentFilter()
+        assertTrue(filter.hasAction(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE))
+    }
 }

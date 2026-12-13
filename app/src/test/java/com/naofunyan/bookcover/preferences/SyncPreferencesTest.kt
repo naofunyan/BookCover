@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.telemetry.BatterySessionMonitor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -347,5 +348,27 @@ class SyncPreferencesTest {
 
         prefs.clearCachedUpdateRelease()
         assertNull(prefs.loadCachedUpdateRelease())
+    }
+
+    @Test
+    fun readerSourcePreferences_defaultsAndCustomFolderPersistence() {
+        assertTrue(prefs.isReaderSourceEnabled(ReaderSourceIds.NEOREADER))
+        assertFalse(prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER))
+        assertFalse(prefs.isReaderSourceEnabled(ReaderSourceIds.LIBRERA))
+        assertFalse(prefs.isUsageAccessTieBreakerEnabled)
+
+        prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, false)
+        assertTrue(prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER))
+        assertFalse(prefs.isReaderSourceEnabled(ReaderSourceIds.NEOREADER))
+
+        assertNull(prefs.getReaderCustomFolderPath(ReaderSourceIds.KOREADER))
+        prefs.setReaderCustomFolderPath(ReaderSourceIds.KOREADER, "/sdcard/custom/koreader")
+        assertEquals("/sdcard/custom/koreader", prefs.getReaderCustomFolderPath(ReaderSourceIds.KOREADER))
+        prefs.setReaderCustomFolderPath(ReaderSourceIds.KOREADER, "")
+        assertNull(prefs.getReaderCustomFolderPath(ReaderSourceIds.KOREADER))
+
+        prefs.isUsageAccessTieBreakerEnabled = true
+        assertTrue(prefs.isUsageAccessTieBreakerEnabled)
     }
 }

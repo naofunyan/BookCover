@@ -136,6 +136,23 @@ class AutoSyncRuntimeTest {
     }
 
     @Test
+    fun testRunSleepProgressSyncRetriesAndSucceedsAt2000ms() = runTest {
+        var attempts = 0
+        val result = AutoSyncRuntime.runSleepProgressSync(
+            shouldRunFollowUps = { true },
+            isStillSleeping = { true },
+            syncAttempt = {
+                attempts++
+                attempts >= 4
+            },
+            wasSyncedSinceSleepStart = { false }
+        )
+        assertTrue(result)
+        assertEquals(4, attempts)
+        assertEquals(2000L, testScheduler.currentTime)
+    }
+
+    @Test
     fun testRunSleepProgressSyncAbortsWhenScreenWakesBeforeRetry() = runTest {
         var attempts = 0
         val result = AutoSyncRuntime.runSleepProgressSync(

@@ -11,13 +11,9 @@
 
 ⭐️ If you find BookCover useful, consider leaving a star to support the project ⭐️
 
-<a href="https://github.com/naofunyan/BookCover/releases/latest">
-  <img src="assets/get-it-on-github.svg" height="54" alt="Get it on GitHub" />
-</a>
+<a href="https://github.com/naofunyan/BookCover/releases/latest"><img src="assets/get-it-on-github.svg" height="54" alt="Get it on GitHub" /></a>
 &nbsp;
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/naofunyan/BookCover">
-  <img src="assets/get-it-on-obtainium.svg" height="54" alt="Get it on Obtainium" />
-</a>
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/naofunyan/BookCover"><img src="assets/get-it-on-obtainium.svg" height="54" alt="Get it on Obtainium" /></a>
 
 </div>
 
@@ -52,7 +48,7 @@ BookCover is a free, open-source, local-first utility for Onyx Boox E-Ink device
 Here's what you can do with BookCover:
 
 - **Automatic & on-demand sync:** Updates your screensaver automatically in the background as you read in NeoReader, or sync anytime via the **Quick Settings Tile** or **NaviBall**.
-- **Built for E-Ink:** Crisp, flat brutalist UI with adjustable scaling (90%–125%), plus screensaver rendering tailored to every Onyx BOOX panel size, aspect ratio, and DPI.
+- **Built for E-Ink:** Crisp, flat brutalist UI with adjustable scaling (90%-125%), plus screensaver rendering tailored to every Onyx BOOX panel size, aspect ratio, and DPI.
 - **Custom layout & rotation:** Switch between Fit, Fill, Stretch, and Framed modes, pick black or white margins, or rotate covers.
 - **Reading progress overlays:** Optionally display reading progress (`%` or page count) as an **Edge Bar**, **Corner Pill**, **Footer**, or **Bookmark** with customizable placement.
 - **Wide format support & smart fallbacks:** Extracts embedded covers from `.epub`, `.pdf`, `.mobi`, `.azw3`, and `.cbz` / `.zip`. For coverless books or formats like `.fb2`, `.cbr`, `.txt` - automatically generates a **Typographic Cover** or displays your own **Custom Image**.

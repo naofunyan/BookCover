@@ -179,7 +179,7 @@
     <string name="onboarding_step3_tab">3 - ĐỒNG BỘ</string>
     <string name="onboarding_step1_github_eyebrow">BƯỚC 1 - CẤP QUYỀN TRUY CẬP</string>
     <string name="onboarding_step1_github_title">ĐỌC BÌA SÁCH TỪ THƯ VIỆN</string>
-    <string name="onboarding_step1_github_body">Cho phép truy cập mọi tệp để BookCover đọc sách đang mở\ntrong NeoReader và lưu %1$s.</string>
+    <string name="onboarding_step1_github_body">Cấp quyền truy cập tệp để BookCover cập nhật màn hình chờ bằng bìa sách từ NeoReader, KOReader và Librera. Mọi dữ liệu đều nằm trên thiết bị của bạn.</string>
     <string name="onboarding_step1_play_eyebrow">BƯỚC 1 - THƯ MỤC SÁCH</string>
     <string name="onboarding_step1_play_title">CHỌN THƯ MỤC CHỨA SÁCH VÀ TÀI LIỆU</string>
     <string name="onboarding_step1_play_body">Để bảo vệ quyền riêng tư, Android yêu cầu bạn chọn các thư mục chứa sách và tài liệu của bạn. Ảnh bìa sẽ tự động được lưu vào %1$s.</string>
@@ -231,12 +231,13 @@
     <string name="onboarding_boox_freeze_open_again_cta">MỞ LẠI</string>
     <string name="onboarding_naviball_body">Thêm BookCover vào NaviBall để làm mới bìa chỉ với 1 chạm mà không cần rời khỏi NeoReader.</string>
     <string name="onboarding_open_naviball_cta">MỞ NAVIBALL</string>
+    <string name="onboarding_naviball_enable_cta">BẬT NAVIBALL</string>
     <string name="onboarding_auto_sync_body">Tự động cập nhật bìa sách mỗi khi bạn mở sách trong NeoReader.</string>
     <string name="onboarding_quick_tile_badge">TÙY CHỌN</string>
     <string name="onboarding_quick_tile_body">Thêm nút Đồng bộ bìa vào Trung tâm điều khiển để làm mới bìa bằng 1 chạm.</string>
     <string name="onboarding_add_tile_cta">THÊM LỐI TẮT ĐỒNG BỘ</string>
-    <string name="onboarding_zoom_style_title">MÀN HÌNH KHÓA XOAY NGANG</string>
-    <string name="onboarding_zoom_style_body">Màn hình chờ của BOOX tự xoay theo hướng màn hình. Mở ứng dụng Màn hình chờ trong mục Ứng dụng và chọn Thu phóng hình ảnh là "Giãn chiều dọc" để ảnh bìa vừa khít màn hình khi để dọc và không bị cắt khi xoay ngang.</string>
+    <string name="onboarding_optional_shortcuts_title">LỐI TẮT TÙY CHỌN</string>
+    <string name="onboarding_optional_shortcuts_subtitle">Đồng bộ NaviBall &amp; Ô Trung tâm điều khiển</string>
     <string name="onboarding_back_cta">QUAY LẠI</string>
     <string name="onboarding_finish_cta">HOÀN TẤT THIẾT LẬP</string>
 
@@ -544,4 +545,66 @@
     <string name="update_install_error_downgrade" tools:ignore="UnusedResources">Phiên bản APK tải về cũ hơn bản đang cài trên máy.</string>
     <string name="update_install_error_signature_mismatch" tools:ignore="UnusedResources">Chứng chỉ ký của tệp APK không khớp với bản BookCover đang cài. Hãy mở GitHub để kiểm tra trước khi cài đặt.</string>
     <string name="update_install_error_generic" tools:ignore="UnusedResources">Không thể hoàn tất cập nhật trong ứng dụng.</string>
+    <string name="reading_apps_none_enabled">Chưa bật ứng dụng đọc sách nào. Vào Cài đặt → Trình đọc sách để bật ít nhất một ứng dụng.</string>
+    <string name="settings_reading_apps_title">TRÌNH ĐỌC SÁCH</string>
+    <string name="settings_reading_apps_desc">Chọn trình đọc sách được phép cập nhật màn hình chờ (đã bật %1$d).</string>
+    <string name="settings_reading_apps_screen_title">TRÌNH ĐỌC SÁCH</string>
+    <string name="settings_reading_apps_section_readers">TRÌNH ĐỌC ĐƯỢC HỖ TRỢ</string>
+    <string name="settings_reading_apps_active_count">%1$d / %2$d ĐANG BẬT</string>
+    <string name="settings_reading_apps_section_advanced">CHUYỂN ĐỔI GIỮA CÁC TRÌNH ĐỌC</string>
+    <string name="settings_reading_apps_none_enabled_title">CHƯA BẬT TRÌNH ĐỌC SÁCH NÀO</string>
+    <string name="settings_reading_apps_none_enabled_body">Bật ít nhất một trình đọc sách bên dưới để BookCover cập nhật màn hình chờ. Ảnh bìa hiện tại sẽ giữ nguyên cho đến lúc đó.</string>
+    <string name="reading_app_status_ready">SẴN SÀNG</string>
+    <string name="reading_app_status_not_installed">CHƯA CÀI ĐẶT</string>
+    <string name="reading_app_status_folder_missing">THIẾU THƯ MỤC</string>
+    <string name="reading_app_status_unsupported">KHÔNG HỖ TRỢ</string>
+    <string name="reading_app_status_error">LỖI</string>
+    <string name="reading_app_last_book_label">PHÁT HIỆN GẦN NHẤT</string>
+    <string name="reading_app_data_folder_label">THƯ MỤC DỮ LIỆU</string>
+    <string name="reading_app_custom_folder_label">THƯ MỤC TÙY CHỈNH</string>
+    <string name="reading_app_pick_folder">CẤP THƯ MỤC</string>
+    <string name="reading_app_change_folder">ĐỔI</string>
+    <string name="reading_app_clear_folder">ĐẶT LẠI</string>
+    <string name="reading_app_neoreader_desc">Tự động đồng bộ khi bạn đọc sách bằng Onyx NeoReader.</string>
+    <string name="settings_usage_access_title">NHẬN DIỆN TRÌNH ĐỌC SÁCH ĐANG DÙNG</string>
+    <string name="settings_usage_access_desc_on">Đang hiển thị ảnh bìa theo trình đọc bạn mở gần nhất.</string>
+    <string name="settings_usage_access_desc_off">Tùy chọn: Cho phép BookCover nhận biết trình đọc sách bạn mở gần nhất khi bạn dùng từ 2 trình đọc trở lên.</string>
+    <string name="settings_usage_access_granted">ĐÃ CẤP QUYỀN</string>
+    <string name="settings_usage_access_not_granted">CHƯA CẤP QUYỀN</string>
+    <string name="settings_usage_access_open_btn">MỞ CÀI ĐẶT</string>
+    <string name="usage_access_dialog_title">THÔNG BÁO QUYỀN SỬ DỤNG</string>
+    <string name="usage_access_dialog_body">BookCover chỉ dùng quyền Truy cập sử dụng để kiểm tra trình đọc sách nào bạn mở gần nhất, giúp màn hình chờ hiển thị đúng cuốn sách bạn vừa đọc.\n\nThông tin này không bao giờ rời khỏi thiết bị của bạn.</string>
+    <string name="usage_access_dialog_confirm">MỞ CÀI ĐẶT QUYỀN SỬ DỤNG</string>
+    <string name="common_cancel">HỦY</string>
+    <string name="banner_missing_folder_title">CẦN CẤP QUYỀN THƯ MỤC</string>
+    <string name="banner_missing_folder_body">BookCover đã tìm thấy sách bạn đang đọc, nhưng cần quyền truy cập vào thư mục:\n%1$s</string>
+    <string name="banner_missing_folder_cta">CẤP QUYỀN THƯ MỤC</string>
+    <string name="banner_choose_reading_apps_cta">DÙNG ỨNG DỤNG KHÁC? ỨNG DỤNG ĐỌC SÁCH</string>
+    <string name="onboarding_reading_apps_body">Dùng KOReader hay Librera? Chọn trình đọc đồng bộ ảnh bìa.</string>
+    <string name="ticker_badge_best_guess">ƯỚC ĐOÁN</string>
+    <string name="reading_app_koreader_patch_note">Khởi động lại KOReader một lần sau khi bật tùy chọn này để cập nhật tiến độ đọc.</string>
+    <string name="reading_app_koreader_play_progress_note">Tự động đồng bộ khi chuyển trình đọc hoặc tắt/mở màn hình (cần tắt Đóng băng Boox). Tiến độ đọc trên ảnh bìa có thể chậm hơn trang hiện tại do KOReader không lưu ngay sau mỗi lần lật trang.</string>
+    <string name="reading_app_third_party_play_sync_note">Tự động đồng bộ khi chuyển trình đọc hoặc tắt/mở màn hình (cần tắt Đóng băng Boox).</string>
+    <string name="toast_koreader_patch_installed">Đã bật. Khởi động lại KOReader để áp dụng.</string>
+    <string name="welcome_title">Chào mừng đến với BookCover</string>
+    <string name="welcome_subtitle">Hiển thị ảnh bìa sách bạn đang đọc trên màn hình chờ Onyx Boox.</string>
+    <string name="welcome_spec_device_label">THIẾT BỊ</string>
+    <string name="welcome_device_boox_badge">THIẾT BỊ TƯƠNG THÍCH</string>
+    <string name="welcome_device_non_boox_title">DÀNH RIÊNG CHO ONYX BOOX</string>
+    <string name="welcome_device_non_boox_badge">THIẾT BỊ KHÔNG HỖ TRỢ</string>
+    <string name="welcome_device_non_boox_body">Thiết bị của bạn (%1$s) không phải Onyx Boox nên BookCover không thể cập nhật màn hình chờ. Bạn vẫn có thể tiếp tục xem thử ứng dụng.</string>
+    <string name="welcome_spec_readers_label">TRÌNH ĐỌC ĐƯỢC HỖ TRỢ</string>
+    <string name="welcome_spec_formats_label">ĐỊNH DẠNG</string>
+    <string name="welcome_spec_features_label">TÍNH NĂNG</string>
+    <string name="welcome_spec_feature_sync_title">Đồng bộ ảnh bìa tự động</string>
+    <string name="welcome_spec_feature_sync_desc">Cập nhật tự động dưới nền, hoặc làm mới màn hình chờ chỉ với một chạm qua phím tắt.</string>
+    <string name="welcome_spec_feature_progress_title">Theo dõi tiến độ đọc</string>
+    <string name="welcome_spec_feature_progress_desc">Theo dõi tiến độ đọc theo số trang hoặc phần trăm, tùy biến theo ý bạn.</string>
+    <string name="welcome_spec_feature_style_title">Căn khung bìa linh hoạt</string>
+    <string name="welcome_spec_feature_style_desc">Tùy chỉnh tỉ lệ khung, lề và hướng xoay phù hợp với từng cuốn sách.</string>
+    <string name="welcome_spec_privacy_label">RIÊNG TƯ</string>
+    <string name="welcome_spec_privacy_value" formatted="false">100% trên thiết bị</string>
+    <string name="welcome_spec_privacy_sub">Không tài khoản, không quảng cáo</string>
+    <string name="welcome_start_setup_cta">BẮT ĐẦU THIẾT LẬP</string>
+    <string name="welcome_continue_non_boox_cta">VẪN TIẾP TỤC</string>
 </resources>

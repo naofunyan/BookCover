@@ -22,7 +22,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,7 +37,6 @@ import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
 import com.naofunyan.bookcover.ui.theme.BrutalistShadowBox
 import com.naofunyan.bookcover.ui.theme.EinkBlack
 import com.naofunyan.bookcover.ui.theme.EinkDarkGray
-import com.naofunyan.bookcover.ui.theme.EinkLightGray
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.writer.ScreensaverWriter
 
@@ -43,45 +44,44 @@ import com.naofunyan.bookcover.writer.ScreensaverWriter
 internal fun OnboardingStageAccess(
     isTwoColumn: Boolean,
     isPlayFlavor: Boolean,
-    hasStoragePermission: Boolean,
     grantedFolders: List<SafGrantedFolder>,
     onRequestPermission: () -> Unit,
     onRemoveFolder: (SafGrantedFolder) -> Unit,
-    onContinueStep2: () -> Unit
+    isCompactMobile: Boolean = false
 ) {
     if (isTwoColumn) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(modifier = Modifier.weight(0.95f)) {
+            Box(modifier = Modifier.weight(1.05f)) {
                 BookToLockscreenDiagram()
             }
-            Box(modifier = Modifier.weight(1.05f)) {
+            Box(modifier = Modifier.weight(0.95f)) {
                 AccessActionColumn(
                     isPlayFlavor = isPlayFlavor,
-                    hasStoragePermission = hasStoragePermission,
                     grantedFolders = grantedFolders,
                     onRequestPermission = onRequestPermission,
                     onRemoveFolder = onRemoveFolder,
-                    onContinueStep2 = onContinueStep2
+                    isCompactMobile = isCompactMobile,
+                    isTwoColumn = true
                 )
             }
         }
     } else {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isCompactMobile) 18.dp else 22.dp)
         ) {
             BookToLockscreenDiagram()
             AccessActionColumn(
                 isPlayFlavor = isPlayFlavor,
-                hasStoragePermission = hasStoragePermission,
                 grantedFolders = grantedFolders,
                 onRequestPermission = onRequestPermission,
                 onRemoveFolder = onRemoveFolder,
-                onContinueStep2 = onContinueStep2
+                isCompactMobile = isCompactMobile,
+                isTwoColumn = false
             )
         }
     }
@@ -93,7 +93,7 @@ private fun BookToLockscreenDiagram() {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(EinkLightGray, RectangleShape)
+                .background(EinkWhite, RectangleShape)
                 .border(2.dp, EinkBlack, RectangleShape)
         ) {
             Image(
@@ -102,7 +102,7 @@ private fun BookToLockscreenDiagram() {
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(EinkLightGray)
+                    .background(EinkWhite)
             )
         }
     }
@@ -111,71 +111,75 @@ private fun BookToLockscreenDiagram() {
 @Composable
 private fun AccessActionColumn(
     isPlayFlavor: Boolean,
-    hasStoragePermission: Boolean,
     grantedFolders: List<SafGrantedFolder>,
     onRequestPermission: () -> Unit,
     onRemoveFolder: (SafGrantedFolder) -> Unit,
-    onContinueStep2: () -> Unit
+    isCompactMobile: Boolean = false,
+    isTwoColumn: Boolean = false
 ) {
-    if (isPlayFlavor) {
-        PlayAccessActionColumn(
-            grantedFolders = grantedFolders,
-            onRequestPermission = onRequestPermission,
-            onRemoveFolder = onRemoveFolder,
-            onContinueStep2 = onContinueStep2
-        )
-    } else {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = stringResource(R.string.onboarding_step1_github_eyebrow),
-                color = EinkDarkGray,
-                fontFamily = GoogleSansFlex,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Caption,
-                letterSpacing = 1.2.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (isPlayFlavor) {
+            PlayAccessActionColumn(
+                grantedFolders = grantedFolders,
+                onRequestPermission = onRequestPermission,
+                onRemoveFolder = onRemoveFolder,
+                isCompactMobile = isCompactMobile
             )
-
-            Text(
-                text = stringResource(R.string.onboarding_step1_github_title),
-                color = EinkBlack,
-                fontFamily = GoogleSansFlex,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = BooxTextSizes.HeroHeader,
-                lineHeight = 28.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Text(
-                text = stringResource(R.string.onboarding_step1_github_body, ScreensaverWriter.DISPLAY_RELATIVE_PATH),
-                color = EinkDarkGray,
-                fontFamily = GoogleSansFlex,
-                fontSize = BooxTextSizes.Title,
-                lineHeight = 23.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (hasStoragePermission) {
-                TactilePrimaryButton(
-                    text = stringResource(R.string.onboarding_continue_step2_cta),
-                    onClick = onContinueStep2,
-                    trailingIconRes = R.drawable.ic_arrow_forward,
-                    inverted = false
+        } else {
+            val contentAlignment = if (isTwoColumn) Alignment.Start else Alignment.CenterHorizontally
+            val textAlign = if (isTwoColumn) TextAlign.Start else TextAlign.Center
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(
+                    when {
+                        isCompactMobile -> 10.dp
+                        isTwoColumn -> 12.dp
+                        else -> 14.dp
+                    }
+                ),
+                horizontalAlignment = contentAlignment
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_step1_github_eyebrow),
+                    color = EinkDarkGray,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Caption,
+                    letterSpacing = 1.2.sp,
+                    lineHeight = if (isCompactMobile || isTwoColumn) 18.sp else 32.sp,
+                    textAlign = textAlign,
+                    modifier = Modifier.fillMaxWidth()
                 )
-            } else {
-                TactilePrimaryButton(
-                    text = stringResource(R.string.banner_perm_direct_cta),
-                    onClick = onRequestPermission,
-                    modifier = Modifier.testTag(UiTestTags.ONBOARDING_GITHUB_PERMISSION_CTA),
-                    trailingIconRes = R.drawable.ic_arrow_forward,
-                    inverted = false
+
+                Text(
+                    text = stringResource(R.string.onboarding_step1_github_title),
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (isCompactMobile) 21.sp else BooxTextSizes.HeroHeader,
+                    lineHeight = if (isCompactMobile) 26.sp else 28.sp,
+                    textAlign = textAlign,
+                    style = if (isCompactMobile || isTwoColumn) TextStyle(lineBreak = LineBreak.Heading) else TextStyle.Default,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = stringResource(R.string.onboarding_step1_github_body),
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = if (isCompactMobile) 15.sp else BooxTextSizes.Title,
+                    lineHeight = if (isCompactMobile) 22.sp else 26.sp,
+                    textAlign = textAlign,
+                    style = TextStyle(lineBreak = LineBreak.Heading),
+                    modifier = if (isCompactMobile) {
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
                 )
             }
         }
@@ -187,11 +191,11 @@ private fun PlayAccessActionColumn(
     grantedFolders: List<SafGrantedFolder>,
     onRequestPermission: () -> Unit,
     onRemoveFolder: (SafGrantedFolder) -> Unit,
-    onContinueStep2: () -> Unit
+    isCompactMobile: Boolean = false
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(if (isCompactMobile) 10.dp else 14.dp)
     ) {
         Text(
             text = stringResource(R.string.onboarding_step1_play_eyebrow),
@@ -207,16 +211,18 @@ private fun PlayAccessActionColumn(
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.ExtraBold,
-            fontSize = BooxTextSizes.HeroHeader,
-            lineHeight = 28.sp
+            fontSize = if (isCompactMobile) 21.sp else BooxTextSizes.HeroHeader,
+            lineHeight = if (isCompactMobile) 26.sp else 28.sp,
+            style = if (isCompactMobile) TextStyle(lineBreak = LineBreak.Heading) else TextStyle.Default
         )
 
         Text(
             text = stringResource(R.string.onboarding_step1_play_body, ScreensaverWriter.DISPLAY_RELATIVE_PATH),
-            color = EinkDarkGray,
+            color = EinkBlack,
             fontFamily = GoogleSansFlex,
-            fontSize = BooxTextSizes.Title,
-            lineHeight = 23.sp
+            fontWeight = FontWeight.Medium,
+            fontSize = if (isCompactMobile) 15.sp else BooxTextSizes.Title,
+            lineHeight = if (isCompactMobile) 22.sp else 24.sp
         )
 
         if (grantedFolders.isNotEmpty()) {
@@ -235,7 +241,7 @@ private fun PlayAccessActionColumn(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(EinkLightGray)
+                            .background(EinkWhite)
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -316,13 +322,6 @@ private fun PlayAccessActionColumn(
                 onClick = onRequestPermission,
                 inverted = true
             )
-
-            TactilePrimaryButton(
-                text = stringResource(R.string.onboarding_continue_step2_cta),
-                onClick = onContinueStep2,
-                trailingIconRes = R.drawable.ic_arrow_forward,
-                inverted = false
-            )
         } else {
             BrutalistShadowBox(modifier = Modifier.fillMaxWidth(), shadowOffset = 3.dp) {
                 Column(
@@ -380,7 +379,7 @@ private fun PlayAccessActionColumn(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(EinkLightGray, RectangleShape)
+                            .background(EinkWhite, RectangleShape)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -424,13 +423,6 @@ private fun PlayAccessActionColumn(
                     }
                 }
             }
-
-            TactilePrimaryButton(
-                text = stringResource(R.string.onboarding_select_book_folder_cta),
-                onClick = onRequestPermission,
-                trailingIconRes = R.drawable.ic_arrow_forward,
-                inverted = false
-            )
         }
     }
 }

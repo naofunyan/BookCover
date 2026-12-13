@@ -37,7 +37,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.data.KoReaderPatchManager
+import com.naofunyan.bookcover.data.KoReaderPatchResult
 import com.naofunyan.bookcover.data.NeoReaderRepository
+import com.naofunyan.bookcover.data.ReaderSourceIds
+import com.naofunyan.bookcover.data.ReaderSourceRegistry
+import com.naofunyan.bookcover.data.ReaderSourceStatus
 import com.naofunyan.bookcover.extractor.BitmapDecodeUtils
 import com.naofunyan.bookcover.hardware.DeviceProfileResolver
 import com.naofunyan.bookcover.localization.AppLocalization
@@ -52,6 +57,7 @@ import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
 import com.naofunyan.bookcover.service.AutoSyncControllerFactory
 import com.naofunyan.bookcover.service.BooxOptimizationLauncher
+import com.naofunyan.bookcover.service.ForegroundReaderDetectorFactory
 import com.naofunyan.bookcover.storage.SafStorageAccessor
 import com.naofunyan.bookcover.storage.StorageAccessor
 import com.naofunyan.bookcover.telemetry.CrashReporter
@@ -63,10 +69,12 @@ import com.naofunyan.bookcover.ui.screens.BookCoverUiState
 import com.naofunyan.bookcover.ui.screens.CoverScreen
 import com.naofunyan.bookcover.ui.screens.FullscreenPreviewOverlay
 import com.naofunyan.bookcover.ui.screens.OnboardingScreen
+import com.naofunyan.bookcover.ui.screens.OnboardingStage
 import com.naofunyan.bookcover.ui.screens.SettingsScreen
 import com.naofunyan.bookcover.ui.screens.SideButtonScrollEvent
 import com.naofunyan.bookcover.ui.screens.UpdateReleaseModal
 import com.naofunyan.bookcover.ui.screens.WallpaperSignalState
+import com.naofunyan.bookcover.ui.screens.WelcomeScreen
 import com.naofunyan.bookcover.ui.screens.isCoverRotatable
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.updates.AppUpdateInstallerFactory
@@ -82,6 +90,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.FileInputStream
 
 @Composable
@@ -123,11 +132,20 @@ fun BookCoverApp(
     var showOnboarding by rememberSaveable {
         mutableStateOf(!openSettingsDirectly && !syncPrefs.hasCompletedOnboarding)
     }
+    var showWelcomeScreen by rememberSaveable {
+        mutableStateOf(
+            !openSettingsDirectly &&
+                !syncPrefs.hasCompletedOnboarding &&
+                syncPrefs.onboardingStage == null &&
+                !storageAccessor.hasStoragePermission()
+        )
+    }
     var openedOnboardingFromSettings by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(openSettingsDirectly) {
         if (openSettingsDirectly) {
             showOnboarding = false
+            showWelcomeScreen = false
             selectedTab = BookCoverTab.SETTINGS
             onSettingsRouteConsumed()
         }
@@ -215,6 +233,24 @@ fun BookCoverApp(
     var updateCheckState by remember { mutableStateOf<UpdateCheckState>(UpdateCheckState.Idle) }
     var showUpdateModal by rememberSaveable { mutableStateOf(false) }
     var starterThumbnail by remember { mutableStateOf<Bitmap?>(null) }
+
+    val foregroundDetector = remember { ForegroundReaderDetectorFactory.create(baseContext) }
+    val activeBookResolver = remember(neoReaderRepository) {
+        ReaderSourceRegistry.createResolver(
+            context = baseContext,
+            syncPreferences = syncPrefs,
+            neoReaderRepository = neoReaderRepository,
+            foregroundDetector = foregroundDetector
+        )
+    }
+    var readerSourceStatuses by remember { mutableStateOf<List<ReaderSourceStatus>>(emptyList()) }
+    var isUsageAccessGranted by remember { mutableStateOf(foregroundDetector.hasUsageAccessPermission()) }
+    var isUsageAccessTieBreakerEnabled by remember {
+        mutableStateOf(isUsageAccessGranted && syncPrefs.isUsageAccessTieBreakerEnabled)
+    }
+    var pendingUsageAccessAutoEnable by remember { mutableStateOf(false) }
+    var openReadingAppsSignal by remember { mutableIntStateOf(0) }
+    var pendingSafFolderSourceId by remember { mutableStateOf<String?>(null) }
 
     // Startup cleanup of stale update cache/sessions + hydrate any previously detected update
     LaunchedEffect(Unit) {
@@ -432,6 +468,18 @@ fun BookCoverApp(
                 baseContext.contentResolver.takePersistableUriPermission(treeUri, flags)
                 (storageAccessor as? SafStorageAccessor)?.addTreeUri(treeUri)
                 refreshPermissionState()
+                if (pendingSafFolderSourceId != null) {
+                    pendingSafFolderSourceId = null
+                    autoSyncController.syncReaderSourcesChanged()
+                }
+                coroutineScope.launch {
+                    readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor)
+                    bookResult = if (storageAccessor.hasStoragePermission()) {
+                        activeBookResolver.resolveActiveBook(storageAccessor)
+                    } else {
+                        null
+                    }
+                }
             } catch (e: Exception) {
                 Toast.makeText(
                     localizedContext,
@@ -693,6 +741,21 @@ fun BookCoverApp(
         isNaviBallSyncEnabled = syncPrefs.isNaviBallQuickSyncEnabled
         isQuickTileAdded = syncPrefs.isQuickTileAdded
         isCrashReportingEnabled = syncPrefs.isCrashReportingEnabled
+        val usageGranted = foregroundDetector.hasUsageAccessPermission()
+        isUsageAccessGranted = usageGranted
+        if (!usageGranted) {
+            pendingUsageAccessAutoEnable = false
+            if (syncPrefs.isUsageAccessTieBreakerEnabled) {
+                syncPrefs.isUsageAccessTieBreakerEnabled = false
+            }
+            isUsageAccessTieBreakerEnabled = false
+        } else {
+            if (pendingUsageAccessAutoEnable) {
+                pendingUsageAccessAutoEnable = false
+                syncPrefs.isUsageAccessTieBreakerEnabled = true
+            }
+            isUsageAccessTieBreakerEnabled = syncPrefs.isUsageAccessTieBreakerEnabled
+        }
         savedWallpaperCropOffset = syncPrefs.getWallpaperCropOffset()
 
         val currentHasPermission = hasPermission
@@ -720,8 +783,9 @@ fun BookCoverApp(
                     }
                     clearNotOwnerErrorIfNeeded()
                 }
+                readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor)
                 bookResult = if (currentHasPermission) {
-                    neoReaderRepository.queryActiveBook()
+                    activeBookResolver.resolveActiveBook(storageAccessor)
                 } else {
                     null
                 }
@@ -750,8 +814,9 @@ fun BookCoverApp(
         permissionSummary = storageAccessor.getPermissionSummary()
         grantedBookFolders = (storageAccessor as? SafStorageAccessor)?.getGrantedFolders().orEmpty()
         profile = withContext(Dispatchers.IO) { DeviceProfileResolver.resolve(baseContext) }
+        readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor)
         if (hasPermission && bookResult !is BookQueryResult.Success) {
-            bookResult = neoReaderRepository.queryActiveBook()
+            bookResult = activeBookResolver.resolveActiveBook(storageAccessor)
         }
     }
 
@@ -887,9 +952,9 @@ fun BookCoverApp(
                 starterCoverError = null
                 starterCoverAttempted = false
             }
-            // On cold launch or while refreshData() is already querying NeoReader, avoid firing a duplicate query
+            // On cold launch or while refreshData() is already querying readers, avoid firing a duplicate query
             if (!isInitialLaunch && !isRefreshing && bookResult == null) {
-                bookResult = neoReaderRepository.queryActiveBook()
+                bookResult = activeBookResolver.resolveActiveBook(storageAccessor)
             }
         } else {
             bookResult = null
@@ -1008,6 +1073,7 @@ fun BookCoverApp(
         forceFallbackPreview,
         selectedLanguageCode,
         hasPermission,
+        grantedBookFolders,
         profile.panelWidth,
         profile.panelHeight
     ) {
@@ -1029,7 +1095,7 @@ fun BookCoverApp(
         val sourceKey = "${book.uuid}|$forceFallbackPreview|$isShowingCustomWallpaper|${renderConfig.fallbackMode}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}"
         val isNewSource = sourceKey != lastRenderedSourceKey
 
-        val illustrationKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.lastAccessMillis}|${renderConfig.scaleMode}|${renderConfig.marginColor}|${renderConfig.canvasOrientation}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
+        val illustrationKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.coverImagePath.orEmpty()}|${book.lastAccessMillis}|${renderConfig.scaleMode}|${renderConfig.marginColor}|${renderConfig.canvasOrientation}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
         val fallbackKey = "${book.uuid}|${book.title}|${book.lastAccessMillis}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
 
         if (!forceFallbackPreview && cachedIllustrationKey == illustrationKey && cachedIllustrationResult != null) {
@@ -1199,6 +1265,12 @@ fun BookCoverApp(
         fileStatus.exists &&
         fileStatus.fileSizeBytes > 0L
 
+    val rawMissingPath = renderedResult?.accessDeniedPath
+        ?: (lastSyncOutcome as? ScreensaverSyncOutcome.Error)?.takeIf { it.isPermissionError }?.missingPath
+    val missingBookFolderPath = rawMissingPath
+        ?.takeIf { !storageAccessor.isPathCoveredByGrant(it) }
+        ?.let { path -> File(path).parent?.takeIf { it.isNotBlank() } ?: path }
+
     val uiState = BookCoverUiState(
         isAppEnabled = isAppEnabled,
         profile = profile,
@@ -1236,7 +1308,12 @@ fun BookCoverApp(
         appUiScale = appUiScale,
         updateCheckState = updateCheckState,
         isCrashReportingSupported = CrashReporter.isSupported,
-        isCrashReportingEnabled = isCrashReportingEnabled
+        isCrashReportingEnabled = isCrashReportingEnabled,
+        readerSourceStatuses = readerSourceStatuses,
+        missingBookFolderPath = missingBookFolderPath,
+        isUsageAccessSupported = foregroundDetector.isSupportedOnFlavor,
+        isUsageAccessGranted = isUsageAccessGranted,
+        isUsageAccessTieBreakerEnabled = isUsageAccessTieBreakerEnabled
     )
 
     val updateRenderedTransform: (Float, Float, Int) -> Unit = { nextCropX, nextCropY, nextRotation ->
@@ -1474,6 +1551,7 @@ fun BookCoverApp(
             openedBooxWallpaperPending = false
             syncPrefs.resetOnboardingProgress()
             openedOnboardingFromSettings = true
+            showWelcomeScreen = true
             showOnboarding = true
         },
         onRemoveSafFolder = { uri ->
@@ -1563,6 +1641,92 @@ fun BookCoverApp(
                 Toast.makeText(localizedContext, msg, Toast.LENGTH_SHORT).show()
             }
         },
+        onOpenReadingApps = {
+            selectedTab = BookCoverTab.SETTINGS
+            openReadingAppsSignal++
+        },
+        onToggleReaderSource = { sourceId, enabled ->
+            syncPrefs.setReaderSourceEnabled(sourceId, enabled)
+            if (sourceId == ReaderSourceIds.KOREADER) {
+                coroutineScope.launch {
+                    val customFolder = syncPrefs.getReaderCustomFolderPath(ReaderSourceIds.KOREADER)
+                    val patchResult = withContext(Dispatchers.IO) {
+                        if (enabled) {
+                            KoReaderPatchManager.ensurePatchInstalled(storageAccessor, customFolder)
+                        } else {
+                            KoReaderPatchManager.removePatchIfInstalled(storageAccessor, customFolder)
+                        }
+                    }
+                    if (enabled && patchResult == KoReaderPatchResult.INSTALLED) {
+                        Toast.makeText(
+                            localizedContext,
+                            localizedContext.getString(R.string.toast_koreader_patch_installed),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    autoSyncController.syncReaderSourcesChanged()
+                    refreshData()
+                }
+            } else {
+                autoSyncController.syncReaderSourcesChanged()
+                refreshData()
+            }
+        },
+        onPickReaderFolder = { sourceId, suggestedPath ->
+            if (storageAccessor.flavorName == "play") {
+                pendingSafFolderSourceId = sourceId
+                val initialUri = suggestedPath?.let { SafStorageAccessor.buildSuggestedInitialUri(it) }
+                    ?: SafStorageAccessor.buildSuggestedInitialUri("/sdcard/Books")
+                safTreeLauncher.launch(initialUri)
+            }
+        },
+        onClearReaderCustomFolder = { sourceId ->
+            val previousCustomFolder = syncPrefs.getReaderCustomFolderPath(sourceId)
+            syncPrefs.setReaderCustomFolderPath(sourceId, null)
+            if (sourceId == ReaderSourceIds.KOREADER && !previousCustomFolder.isNullOrBlank()) {
+                coroutineScope.launch {
+                    withContext(Dispatchers.IO) {
+                        KoReaderPatchManager.removePatchIfInstalled(storageAccessor, previousCustomFolder)
+                        if (syncPrefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER)) {
+                            KoReaderPatchManager.ensurePatchInstalled(storageAccessor, null)
+                        }
+                    }
+                    autoSyncController.syncReaderSourcesChanged()
+                    refreshData()
+                }
+            } else {
+                autoSyncController.syncReaderSourcesChanged()
+                refreshData()
+            }
+        },
+        onGrantMissingFolder = { folderPath ->
+            if (storageAccessor.flavorName == "play") {
+                val initialUri = SafStorageAccessor.buildSuggestedInitialUri(folderPath)
+                    ?: SafStorageAccessor.buildSuggestedInitialUri("/sdcard/Books")
+                safTreeLauncher.launch(initialUri)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                onRequestGithubPermissions()
+            } else {
+                legacyPermissionLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.READ_EXTERNAL_STORAGE,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    )
+                )
+            }
+        },
+        onToggleUsageAccessTieBreaker = { enabled ->
+            val usageGranted = foregroundDetector.hasUsageAccessPermission()
+            val effectiveEnabled = enabled && usageGranted
+            isUsageAccessGranted = usageGranted
+            syncPrefs.isUsageAccessTieBreakerEnabled = effectiveEnabled
+            isUsageAccessTieBreakerEnabled = effectiveEnabled
+            refreshData()
+        },
+        onOpenUsageAccessSettings = {
+            pendingUsageAccessAutoEnable = !foregroundDetector.hasUsageAccessPermission()
+            BooxOptimizationLauncher.openUsageAccessSettings(localizedContext)
+        },
         onVersionBadgeTap = {
             if (DebugDiagnosticsLauncher.isAvailable) {
                 val now = System.currentTimeMillis()
@@ -1588,29 +1752,43 @@ fun BookCoverApp(
                 syncPrefs.resetOnboardingProgress()
                 syncPrefs.hasCompletedOnboarding = true
                 openedOnboardingFromSettings = false
+                showWelcomeScreen = false
                 showOnboarding = false
             }
-            OnboardingScreen(
-                state = uiState,
-                callbacks = callbacks,
-                isInitialCoverReady = starterCoverReady,
-                isGeneratingStarter = isCreatingStarterCover,
-                starterError = starterCoverError,
-                starterSyncedFromBook = starterSyncedFromBook,
-                starterThumbnail = starterThumbnail,
-                wallpaperSignalState = wallpaperSignalState,
-                initialStageName = syncPrefs.onboardingStage,
-                initialLinkConfirmed = syncPrefs.onboardingLinkConfirmed,
-                onOnboardingProgressChanged = { stageName, linkConfirmed ->
-                    syncPrefs.saveOnboardingProgress(stageName, linkConfirmed)
-                },
-                onRetryGenerateStarter = {
-                    starterCoverAttempted = false
-                    runInitialCoverCreation()
-                },
-                onCloseOnboarding = closeOnboarding,
-                allowBackToCaller = openedOnboardingFromSettings
-            )
+            if (showWelcomeScreen) {
+                WelcomeScreen(
+                    state = uiState,
+                    callbacks = callbacks,
+                    onStartSetup = {
+                        syncPrefs.saveOnboardingProgress(OnboardingStage.ACCESS.name, false)
+                        showWelcomeScreen = false
+                    },
+                    onSkip = closeOnboarding,
+                    allowBackToCaller = openedOnboardingFromSettings
+                )
+            } else {
+                OnboardingScreen(
+                    state = uiState,
+                    callbacks = callbacks,
+                    isInitialCoverReady = starterCoverReady,
+                    isGeneratingStarter = isCreatingStarterCover,
+                    starterError = starterCoverError,
+                    starterSyncedFromBook = starterSyncedFromBook,
+                    starterThumbnail = starterThumbnail,
+                    wallpaperSignalState = wallpaperSignalState,
+                    initialStageName = syncPrefs.onboardingStage,
+                    initialLinkConfirmed = syncPrefs.onboardingLinkConfirmed,
+                    onOnboardingProgressChanged = { stageName, linkConfirmed ->
+                        syncPrefs.saveOnboardingProgress(stageName, linkConfirmed)
+                    },
+                    onRetryGenerateStarter = {
+                        starterCoverAttempted = false
+                        runInitialCoverCreation()
+                    },
+                    onCloseOnboarding = closeOnboarding,
+                    allowBackToCaller = openedOnboardingFromSettings
+                )
+            }
         } else {
             var showFullscreenPreview by rememberSaveable { mutableStateOf(false) }
 
@@ -1703,13 +1881,18 @@ fun BookCoverApp(
                             BookCoverTab.SETTINGS -> SettingsScreen(
                                 state = uiState,
                                 callbacks = callbacks,
-                                sideButtonScrollEvent = sideButtonScrollEvent
+                                sideButtonScrollEvent = sideButtonScrollEvent,
+                                openReadingAppsSignal = openReadingAppsSignal
                             )
                         }
                     }
                 }
 
-                if (showFullscreenPreview && renderedResult != null && selectedTab == BookCoverTab.COVER) {
+                if (showFullscreenPreview &&
+                    renderedResult != null &&
+                    renderedResult?.accessDeniedPath == null &&
+                    selectedTab == BookCoverTab.COVER
+                ) {
                     FullscreenPreviewOverlay(
                         state = uiState,
                         callbacks = callbacks,

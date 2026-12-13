@@ -59,29 +59,39 @@ class BooxUiScaleTest {
     }
 
     @Test
-    fun `step 1 two-column split applies only to play flavor in wide landscape`() {
+    fun `wide landscape uses two-column onboarding layouts for all flavors while portrait stays single-column`() {
         val portraitGo7 = BooxUiScale.resolveLayoutRules(rawWidthDp = 674f, rawHeightDp = 896f)
         assertFalse(portraitGo7.isLandscape)
         assertFalse(portraitGo7.isStep1TwoColumn(isPlayFlavor = true))
         assertFalse(portraitGo7.isStep1TwoColumn(isPlayFlavor = false))
+        assertFalse(portraitGo7.isStep2TwoColumn())
+        assertFalse(portraitGo7.isStep3TwoColumnGrid())
 
         val landscapeGo7 = BooxUiScale.resolveLayoutRules(rawWidthDp = 896f, rawHeightDp = 674f)
         assertTrue(landscapeGo7.isLandscape)
         assertTrue(landscapeGo7.isStep1TwoColumn(isPlayFlavor = true))
-        assertFalse(landscapeGo7.isStep1TwoColumn(isPlayFlavor = false))
+        assertTrue(landscapeGo7.isStep1TwoColumn(isPlayFlavor = false))
+        assertTrue(landscapeGo7.isStep2TwoColumn())
+        assertTrue(landscapeGo7.isStep3TwoColumnGrid())
 
         // Group 4 landscape scales 1322 / 1.45 ≈ 911.7 effective dp (>= 720 dp)
         val landscapeNoteAir5C = BooxUiScale.resolveLayoutRules(rawWidthDp = 1322f, rawHeightDp = 992f)
         assertTrue(landscapeNoteAir5C.isLandscape)
         assertTrue(landscapeNoteAir5C.isStep1TwoColumn(isPlayFlavor = true))
-        assertFalse(landscapeNoteAir5C.isStep1TwoColumn(isPlayFlavor = false))
+        assertTrue(landscapeNoteAir5C.isStep1TwoColumn(isPlayFlavor = false))
+        assertTrue(landscapeNoteAir5C.isStep2TwoColumn())
+        assertTrue(landscapeNoteAir5C.isStep3TwoColumnGrid())
         assertEquals(860f, landscapeNoteAir5C.maxOnboardingWidthDp(isAccessStage = true, isSyncStage = false, isPlayFlavor = true), 0.001f)
-        assertEquals(610f, landscapeNoteAir5C.maxOnboardingWidthDp(isAccessStage = true, isSyncStage = false, isPlayFlavor = false), 0.001f)
+        assertEquals(860f, landscapeNoteAir5C.maxOnboardingWidthDp(isAccessStage = true, isSyncStage = false, isPlayFlavor = false), 0.001f)
+        assertEquals(860f, landscapeNoteAir5C.maxOnboardingWidthDp(isAccessStage = false, isSyncStage = false, isPlayFlavor = false, isLinkStage = true), 0.001f)
 
-        // Picco landscape is 489 dp (< 720 dp), stays single-column even for Play
+        // Picco landscape is 489 dp (< 600 dp), stays single-column for all steps
         val landscapePicco = BooxUiScale.resolveLayoutRules(rawWidthDp = 489f, rawHeightDp = 327f)
         assertTrue(landscapePicco.isLandscape)
         assertFalse(landscapePicco.isStep1TwoColumn(isPlayFlavor = true))
+        assertFalse(landscapePicco.isStep1TwoColumn(isPlayFlavor = false))
+        assertFalse(landscapePicco.isStep2TwoColumn())
+        assertFalse(landscapePicco.isStep3TwoColumnGrid())
     }
 
     @Test

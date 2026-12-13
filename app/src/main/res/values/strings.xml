@@ -179,7 +179,7 @@
     <string name="onboarding_step3_tab">3 - SYNC</string>
     <string name="onboarding_step1_github_eyebrow">STEP 1 - STORAGE ACCESS</string>
     <string name="onboarding_step1_github_title">READ COVERS FROM YOUR LIBRARY</string>
-    <string name="onboarding_step1_github_body">Allow All Files access so BookCover can read your open\nNeoReader book and save %1$s.</string>
+    <string name="onboarding_step1_github_body">Allow file access so BookCover can update your screensaver with covers from NeoReader, KOReader, and Librera. Everything stays on your device.</string>
     <string name="onboarding_step1_play_eyebrow">STEP 1 - BOOK FOLDERS</string>
     <string name="onboarding_step1_play_title">CHOOSE WHERE YOUR BOOKS AND DOCUMENTS LIVE</string>
     <string name="onboarding_step1_play_body">To protect your privacy, Android asks you to choose the folders where you keep your books and documents. Covers are saved automatically to %1$s.</string>
@@ -231,12 +231,13 @@
     <string name="onboarding_boox_freeze_open_again_cta">OPEN AGAIN</string>
     <string name="onboarding_naviball_body">Add BookCover to NaviBall to refresh your cover in 1 tap without leaving NeoReader.</string>
     <string name="onboarding_open_naviball_cta">OPEN NAVIBALL</string>
+    <string name="onboarding_naviball_enable_cta">ENABLE NAVIBALL</string>
     <string name="onboarding_auto_sync_body">Automatically updates your cover whenever you open a book in NeoReader.</string>
     <string name="onboarding_quick_tile_badge">OPTIONAL</string>
     <string name="onboarding_quick_tile_body">Add Sync Cover to your Control Center for 1-tap refreshes.</string>
     <string name="onboarding_add_tile_cta">ADD SYNC TILE</string>
-    <string name="onboarding_zoom_style_title">LANDSCAPE LOCK SCREEN</string>
-    <string name="onboarding_zoom_style_body">BOOX Image Screensaver follows your screen orientation. Open the Screensaver app from your Apps screen and set Zoom Style to "Centred Blank Space" so covers fill the screen cleanly in portrait and stay uncropped in landscape.</string>
+    <string name="onboarding_optional_shortcuts_title">OPTIONAL SHORTCUTS</string>
+    <string name="onboarding_optional_shortcuts_subtitle">NaviBall sync &amp; Control Center tile</string>
     <string name="onboarding_back_cta">BACK</string>
     <string name="onboarding_finish_cta">FINISH SETUP</string>
 
@@ -544,4 +545,66 @@
     <string name="update_install_error_downgrade" tools:ignore="UnusedResources">Release APK version is older than the currently installed build.</string>
     <string name="update_install_error_signature_mismatch" tools:ignore="UnusedResources">APK signing certificate doesn\'t match your installed BookCover build. Open GitHub to review before installing.</string>
     <string name="update_install_error_generic" tools:ignore="UnusedResources">Couldn\'t complete the in-app update.</string>
+    <string name="reading_apps_none_enabled">No reading apps are enabled. Turn on at least one reader in Settings → Reading Apps.</string>
+    <string name="settings_reading_apps_title">READING APPS</string>
+    <string name="settings_reading_apps_desc">Choose which reading apps can update your screensaver (%1$d enabled).</string>
+    <string name="settings_reading_apps_screen_title">READING APPS</string>
+    <string name="settings_reading_apps_section_readers">SUPPORTED READERS</string>
+    <string name="settings_reading_apps_active_count">%1$d / %2$d ACTIVE</string>
+    <string name="settings_reading_apps_section_advanced">MULTI-APP SWITCHING</string>
+    <string name="settings_reading_apps_none_enabled_title">NO READING APPS ENABLED</string>
+    <string name="settings_reading_apps_none_enabled_body">Turn on at least one reading app below so BookCover can update your screensaver. Your current cover won\'t change until then.</string>
+    <string name="reading_app_status_ready">READY</string>
+    <string name="reading_app_status_not_installed">NOT INSTALLED</string>
+    <string name="reading_app_status_folder_missing">FOLDER NEEDED</string>
+    <string name="reading_app_status_unsupported">UNSUPPORTED</string>
+    <string name="reading_app_status_error">ERROR</string>
+    <string name="reading_app_last_book_label">LAST DETECTED</string>
+    <string name="reading_app_data_folder_label">DATA FOLDER</string>
+    <string name="reading_app_custom_folder_label">CUSTOM FOLDER</string>
+    <string name="reading_app_pick_folder">GRANT FOLDER</string>
+    <string name="reading_app_change_folder">CHANGE</string>
+    <string name="reading_app_clear_folder">RESET</string>
+    <string name="reading_app_neoreader_desc">Auto-syncs anytime you read in Onyx NeoReader.</string>
+    <string name="settings_usage_access_title">DETECT ACTIVE READING APP</string>
+    <string name="settings_usage_access_desc_on">Matching the cover to whichever reading app you opened last.</string>
+    <string name="settings_usage_access_desc_off">Optional: Lets BookCover see which reading app you opened most recently when you use more than one reader.</string>
+    <string name="settings_usage_access_granted">PERMISSION GRANTED</string>
+    <string name="settings_usage_access_not_granted">PERMISSION NOT GRANTED</string>
+    <string name="settings_usage_access_open_btn">OPEN SETTINGS</string>
+    <string name="usage_access_dialog_title">USAGE ACCESS DISCLOSURE</string>
+    <string name="usage_access_dialog_body">BookCover uses Usage Access only to check which enabled reading app you opened last, so your screensaver shows the book you were just reading.\n\nThis information never leaves your device.</string>
+    <string name="usage_access_dialog_confirm">OPEN USAGE ACCESS SETTINGS</string>
+    <string name="common_cancel" tools:ignore="ButtonCase">CANCEL</string>
+    <string name="banner_missing_folder_title">FOLDER ACCESS NEEDED</string>
+    <string name="banner_missing_folder_body">BookCover found your current book, but needs access to its folder:\n%1$s</string>
+    <string name="banner_missing_folder_cta">GRANT ACCESS TO FOLDER</string>
+    <string name="banner_choose_reading_apps_cta">USING ANOTHER READER? READING APPS</string>
+    <string name="onboarding_reading_apps_body">Using KOReader or Librera? Choose which reading apps sync your cover.</string>
+    <string name="ticker_badge_best_guess">BEST GUESS</string>
+    <string name="reading_app_koreader_patch_note">Restart KOReader once after enabling this so reading progress stays up to date.</string>
+    <string name="reading_app_koreader_play_progress_note">Auto-syncs on app switch and sleep/wake (keep Boox Freeze off). Cover progress may lag behind your current page, since KOReader doesn\'t save on every page turn.</string>
+    <string name="reading_app_third_party_play_sync_note">Auto-syncs on app switch and sleep/wake (keep Boox Freeze off).</string>
+    <string name="toast_koreader_patch_installed">Enabled. Restart KOReader to apply.</string>
+    <string name="welcome_title">Welcome to BookCover</string>
+    <string name="welcome_subtitle">Show your current book\'s cover on your Onyx Boox sleep screen.</string>
+    <string name="welcome_spec_device_label">DEVICE</string>
+    <string name="welcome_device_boox_badge">DEVICE COMPATIBLE</string>
+    <string name="welcome_device_non_boox_title">BUILT FOR ONYX BOOX</string>
+    <string name="welcome_device_non_boox_badge">UNSUPPORTED DEVICE</string>
+    <string name="welcome_device_non_boox_body">Your device (%1$s) isn\'t an Onyx Boox, so BookCover can\'t update its screensaver. You can still continue to explore the app.</string>
+    <string name="welcome_spec_readers_label">SUPPORTED READERS</string>
+    <string name="welcome_spec_formats_label">FILE FORMATS</string>
+    <string name="welcome_spec_features_label">FEATURES</string>
+    <string name="welcome_spec_feature_sync_title">Automatic cover sync</string>
+    <string name="welcome_spec_feature_sync_desc">Sync quietly in the background, or refresh your screensaver in one tap via shortcuts.</string>
+    <string name="welcome_spec_feature_progress_title">Reading progress</string>
+    <string name="welcome_spec_feature_progress_desc">Track each read by page or percent, styled your way</string>
+    <string name="welcome_spec_feature_style_title">Flexible cover framing</string>
+    <string name="welcome_spec_feature_style_desc">Adjust fit, margins, and rotation to suit every book</string>
+    <string name="welcome_spec_privacy_label">PRIVACY</string>
+    <string name="welcome_spec_privacy_value" formatted="false">100% on-device</string>
+    <string name="welcome_spec_privacy_sub">No accounts, no ads</string>
+    <string name="welcome_start_setup_cta">START SETUP</string>
+    <string name="welcome_continue_non_boox_cta">CONTINUE ANYWAY</string>
 </resources>

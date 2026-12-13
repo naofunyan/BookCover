@@ -3,6 +3,7 @@ package com.naofunyan.bookcover.ui.screens
 import android.graphics.Bitmap
 import android.net.Uri
 import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.data.ReaderSourceStatus
 import com.naofunyan.bookcover.hardware.DeviceProfile
 import com.naofunyan.bookcover.pipeline.RenderedScreensaverResult
 import com.naofunyan.bookcover.preferences.CanvasOrientation
@@ -66,7 +67,12 @@ data class BookCoverUiState(
     val appUiScale: Float = 1.0f,
     val updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
     val isCrashReportingSupported: Boolean = false,
-    val isCrashReportingEnabled: Boolean = false
+    val isCrashReportingEnabled: Boolean = false,
+    val readerSourceStatuses: List<ReaderSourceStatus> = emptyList(),
+    val missingBookFolderPath: String? = null,
+    val isUsageAccessSupported: Boolean = false,
+    val isUsageAccessGranted: Boolean = false,
+    val isUsageAccessTieBreakerEnabled: Boolean = false
 )
 
 data class BookCoverCallbacks(
@@ -106,5 +112,12 @@ data class BookCoverCallbacks(
     val onOpenUpdateModal: () -> Unit = {},
     val onOpenReleaseUrl: (String) -> Unit = {},
     val onToggleCrashReporting: (Boolean) -> Unit = {},
+    val onOpenReadingApps: () -> Unit = {},
+    val onToggleReaderSource: (sourceId: String, enabled: Boolean) -> Unit = { _, _ -> },
+    val onPickReaderFolder: (sourceId: String, suggestedPath: String?) -> Unit = { _, _ -> },
+    val onClearReaderCustomFolder: (sourceId: String) -> Unit = {},
+    val onGrantMissingFolder: (folderPath: String) -> Unit = {},
+    val onToggleUsageAccessTieBreaker: (Boolean) -> Unit = {},
+    val onOpenUsageAccessSettings: () -> Unit = {},
     val onVersionBadgeTap: () -> Unit
 )

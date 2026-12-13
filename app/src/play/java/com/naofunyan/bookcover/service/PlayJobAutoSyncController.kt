@@ -49,4 +49,11 @@ class PlayJobAutoSyncController(private val context: Context) : AutoSyncControll
         SyncPreferences(context).recordProcessedBookState(uuid, progressSignature)
         PlayLiveAutoSyncObserver.updateProcessedState(uuid, progressSignature)
     }
+
+    override fun syncReaderSourcesChanged() {
+        val syncPrefs = SyncPreferences(context)
+        if (syncPrefs.isAppEnabled && syncPrefs.isAutoSyncEnabled) {
+            PlayLiveAutoSyncObserver.ensureRunning(context, triggerImmediateCheck = true)
+        }
+    }
 }

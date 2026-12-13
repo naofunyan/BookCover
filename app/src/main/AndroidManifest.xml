@@ -12,6 +12,12 @@
         <package android:name="com.onyx.floatingbutton" />
         <package android:name="com.onyx.android.ksync" />
         <package android:name="com.onyx.EasyLauncher" />
+        <!-- Supported third-party reading apps (Milestone A/B package visibility) -->
+        <package android:name="org.koreader.launcher" />
+        <package android:name="org.koreader.launcher.fdroid" />
+        <package android:name="com.foobnix.pro.pdf.reader" />
+        <package android:name="com.foobnix.pdf.reader" />
+        <package android:name="com.foobnix.libre.pdf.reader" />
         <provider android:authorities="com.onyx.content.database.ContentProvider" />
         <provider android:authorities="com.onyx.kreader.statistics.provider" />
     </queries>

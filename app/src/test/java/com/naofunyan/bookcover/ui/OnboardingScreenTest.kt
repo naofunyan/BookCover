@@ -2,16 +2,26 @@ package com.naofunyan.bookcover.ui
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.core.net.toUri
 import com.naofunyan.bookcover.storage.SafGrantedFolder
 import com.naofunyan.bookcover.ui.screens.OnboardingScreen
@@ -19,6 +29,7 @@ import com.naofunyan.bookcover.ui.screens.WallpaperSignalState
 import com.naofunyan.bookcover.ui.theme.EinkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import kotlin.math.abs
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -275,5 +286,392 @@ class OnboardingScreenTest {
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithTag(UiTestTags.ONBOARDING_FREEZE_CONFIRM_CTA).assertDoesNotExist()
+    }
+
+    @Test
+    fun step3_optionalShortcutsStartCollapsedAndExpandOnTap() {
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "github"
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    initialStageName = "SYNC",
+                    initialLinkConfirmed = true,
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_OPTIONAL_SHORTCUTS_TOGGLE)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_OPTIONAL_SHORTCUTS_CONTENT).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_OPTIONAL_SHORTCUTS_TOGGLE).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_OPTIONAL_SHORTCUTS_CONTENT)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun mobileWidth_headerAndStepperFitWithoutSqueezing() {
+        composeRule.setContent {
+            EinkTheme {
+                Box(modifier = Modifier.width(360.dp).fillMaxHeight()) {
+                    OnboardingScreen(
+                        state = UiTestFixtures.sampleUiState(
+                            hasPermission = true,
+                            storageFlavor = "github",
+                            fileExists = true
+                        ),
+                        callbacks = UiTestFixtures.noopCallbacks(),
+                        isInitialCoverReady = true,
+                        isGeneratingStarter = false,
+                        starterError = null,
+                        initialStageName = "ACCESS",
+                        initialLinkConfirmed = true,
+                        onRetryGenerateStarter = {},
+                        onCloseOnboarding = {}
+                    )
+                }
+            }
+        }
+
+        val step2Bounds = composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_LINK)
+            .getUnclippedBoundsInRoot()
+        val step3Bounds = composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_SYNC)
+            .getUnclippedBoundsInRoot()
+        assertTrue(step2Bounds.width > step3Bounds.width)
+
+        val appNameBounds = composeRule.onNodeWithText("BookCover", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val editionBounds = composeRule.onNodeWithText("GITHUB SETUP GUIDE", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val langChipBounds = composeRule.onNodeWithTag(UiTestTags.ONBOARDING_LANG_CHIP)
+            .getUnclippedBoundsInRoot()
+        assertTrue(appNameBounds.right <= langChipBounds.left)
+        assertTrue(editionBounds.right <= langChipBounds.left)
+    }
+
+    @Test
+    fun mobileWidth_step3ActionButtonsSpanFullWidth() {
+        composeRule.setContent {
+            EinkTheme {
+                Box(modifier = Modifier.width(360.dp).fillMaxHeight()) {
+                    OnboardingScreen(
+                        state = UiTestFixtures.sampleUiState(
+                            hasPermission = true,
+                            storageFlavor = "github"
+                        ),
+                        callbacks = UiTestFixtures.noopCallbacks(),
+                        isInitialCoverReady = true,
+                        isGeneratingStarter = false,
+                        starterError = null,
+                        initialStageName = "SYNC",
+                        initialLinkConfirmed = true,
+                        onRetryGenerateStarter = {},
+                        onCloseOnboarding = {}
+                    )
+                }
+            }
+        }
+
+        val autoSyncDescBounds = composeRule.onNodeWithText("Automatically updates your cover", substring = true, useUnmergedTree = true)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        val autoSyncButtonBounds = composeRule.onNodeWithText("OFF")
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        val freezeButtonBounds = composeRule.onNodeWithTag(UiTestTags.ONBOARDING_FREEZE_OPEN_CTA)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        val readersButtonBounds = composeRule.onNodeWithTag(UiTestTags.ONBOARDING_READING_APPS_SHORTCUT)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(autoSyncButtonBounds.top >= autoSyncDescBounds.bottom)
+        assertTrue(autoSyncButtonBounds.width >= 240.dp)
+        assertTrue(freezeButtonBounds.width >= 240.dp)
+        assertTrue(readersButtonBounds.width >= 240.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h900dp-xxhdpi")
+    fun wideWidth_preservesEqualStepperTabsAndSideBySideStep3() {
+        composeRule.setContent {
+            EinkTheme {
+                Box(modifier = Modifier.width(600.dp).fillMaxHeight()) {
+                    OnboardingScreen(
+                        state = UiTestFixtures.sampleUiState(
+                            hasPermission = true,
+                            storageFlavor = "github"
+                        ),
+                        callbacks = UiTestFixtures.noopCallbacks(),
+                        isInitialCoverReady = true,
+                        isGeneratingStarter = false,
+                        starterError = null,
+                        initialStageName = "SYNC",
+                        initialLinkConfirmed = true,
+                        onRetryGenerateStarter = {},
+                        onCloseOnboarding = {}
+                    )
+                }
+            }
+        }
+
+        val step1Bounds = composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_ACCESS)
+            .getUnclippedBoundsInRoot()
+        val step2Bounds = composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_LINK)
+            .getUnclippedBoundsInRoot()
+        val step3Bounds = composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_SYNC)
+            .getUnclippedBoundsInRoot()
+        assertTrue(abs(step2Bounds.width.value - step3Bounds.width.value) <= 2f)
+        assertTrue(abs(step1Bounds.width.value - step2Bounds.width.value) <= 2f)
+
+        val autoSyncButtonBounds = composeRule.onNodeWithText("OFF")
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        assertTrue(autoSyncButtonBounds.width < 200.dp)
+
+        val readersButtonBounds = composeRule.onNodeWithTag(UiTestTags.ONBOARDING_READING_APPS_SHORTCUT)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        assertTrue(readersButtonBounds.width < 200.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xxhdpi")
+    fun tabletLandscape_step1UsesTwoColumnSideBySideForGithubFlavor() {
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = false,
+                        storageFlavor = "github"
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = false,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    initialStageName = "ACCESS",
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        val diagramBounds = composeRule.onNodeWithContentDescription("1 - ACCESS", substring = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText("READ COVERS FROM YOUR LIBRARY", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(diagramBounds.right <= titleBounds.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xxhdpi")
+    fun tabletLandscape_step2UsesTwoColumnSideBySide() {
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "github"
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    initialStageName = "LINK_BOOX",
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        val mockupBounds = composeRule.onNodeWithContentDescription("SET COVER AS LOCK SCREEN")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText("SET COVER AS LOCK SCREEN", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(mockupBounds.right <= titleBounds.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-xxhdpi")
+    fun tabletLandscape_step3UsesTwoColumnCardGrid() {
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "github"
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    initialStageName = "SYNC",
+                    initialLinkConfirmed = true,
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        val autoSyncBounds = composeRule.onNodeWithText("BACKGROUND AUTO-SYNC", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val batteryBounds = composeRule.onNodeWithText("BATTERY OPTIMIZATION", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val freezeBounds = composeRule.onNodeWithText("BOOX APP FREEZE", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val readersBounds = composeRule.onNodeWithText("READING APPS", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(autoSyncBounds.right <= batteryBounds.left)
+        assertTrue(freezeBounds.right <= readersBounds.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w674dp-h896dp-xxhdpi")
+    fun boox7InchPortrait_staysSingleColumnOnStep1() {
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = false,
+                        storageFlavor = "github"
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = false,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    initialStageName = "ACCESS",
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        val diagramBounds = composeRule.onNodeWithContentDescription("1 - ACCESS", substring = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText("READ COVERS FROM YOUR LIBRARY", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(diagramBounds.bottom <= titleBounds.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w674dp-h896dp-xxhdpi")
+    fun boox7InchPortrait_step3StaysSingleColumn() {
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "github"
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    initialStageName = "SYNC",
+                    initialLinkConfirmed = true,
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        val autoSyncBounds = composeRule.onNodeWithText("BACKGROUND AUTO-SYNC", useUnmergedTree = true)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        val batteryBounds = composeRule.onNodeWithText("BATTERY OPTIMIZATION", useUnmergedTree = true)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(autoSyncBounds.bottom <= batteryBounds.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w896dp-h674dp-xxhdpi")
+    fun boox7InchLandscape_usesTwoColumnLayoutOnStep1() {
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = false,
+                        storageFlavor = "github"
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = false,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    initialStageName = "ACCESS",
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        val diagramBounds = composeRule.onNodeWithContentDescription("1 - ACCESS", substring = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText("READ COVERS FROM YOUR LIBRARY", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(diagramBounds.right <= titleBounds.left)
+    }
+
+    @Test
+    @Config(qualifiers = "w992dp-h1322dp-xxhdpi")
+    fun tablet10InchPortrait_step3RecommendedBadgeFitsWithoutClipping() {
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "github"
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    initialStageName = "SYNC",
+                    initialLinkConfirmed = true,
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithText("RECOMMENDED", useUnmergedTree = true)[0]
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        val offBounds = composeRule.onNodeWithText("OFF")
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        assertTrue(offBounds.width >= 115.dp)
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -65,7 +66,6 @@ import com.naofunyan.bookcover.ui.theme.BrutalistShadowBox
 import com.naofunyan.bookcover.ui.theme.BooxUiScale
 import com.naofunyan.bookcover.ui.theme.EinkBlack
 import com.naofunyan.bookcover.ui.theme.EinkDarkGray
-import com.naofunyan.bookcover.ui.theme.EinkLightGray
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.ui.theme.LocalBooxUiProfile
 
@@ -133,9 +133,12 @@ fun OnboardingScreen(
     }
     var hasOpenedBooxSettings by rememberSaveable { mutableStateOf(false) }
     var isLanguageMenuOpen by remember { mutableStateOf(false) }
+    var isReadingAppsOpen by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = isLanguageMenuOpen || allowBackToCaller) {
-        if (isLanguageMenuOpen) {
+    BackHandler(enabled = isReadingAppsOpen || isLanguageMenuOpen || allowBackToCaller) {
+        if (isReadingAppsOpen) {
+            isReadingAppsOpen = false
+        } else if (isLanguageMenuOpen) {
             isLanguageMenuOpen = false
         } else if (allowBackToCaller) {
             onCloseOnboarding()
@@ -191,7 +194,17 @@ fun OnboardingScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(EinkWhite)) {
+    val baseUiProfile = LocalBooxUiProfile.current
+
+    @Suppress("UnusedBoxWithConstraintsScope")
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().background(EinkWhite)) {
+        val uiRules = BooxUiScale.resolveForEffectiveViewport(
+            group = baseUiProfile.group,
+            uiScale = baseUiProfile.uiScale,
+            rawPortraitWidthDp = baseUiProfile.rawPortraitWidthDp,
+            effectiveWidthDp = maxWidth.value,
+            effectiveHeightDp = maxHeight.value
+        )
         Scaffold(
             containerColor = EinkWhite,
             topBar = {
@@ -218,6 +231,107 @@ fun OnboardingScreen(
                         }
                     )
                 }
+            },
+            bottomBar = {
+                if (currentStage == OnboardingStage.ACCESS || currentStage == OnboardingStage.SYNC) {
+                    val isSyncStage = currentStage == OnboardingStage.SYNC
+                    val isCompactMobileBottom = !uiRules.isLandscape && uiRules.effectiveWidthDp < 480f
+                    val bottomHorizontalPad = if (uiRules.isLandscape || uiRules.effectiveWidthDp >= 540f) 26.dp else 16.dp
+                    val bottomVerticalPad = if (isCompactMobileBottom) 12.dp else 16.dp
+                    val resolvedBottomWidth = uiRules.maxOnboardingWidthDp(
+                        isAccessStage = !isSyncStage,
+                        isSyncStage = isSyncStage,
+                        isPlayFlavor = isPlayFlavor,
+                        isLinkStage = false
+                    ).dp
+                    val bottomMaxWidth = if (!isSyncStage && uiRules.isStep1TwoColumn(isPlayFlavor)) {
+                        resolvedBottomWidth.coerceAtMost(520.dp)
+                    } else {
+                        resolvedBottomWidth
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(EinkWhite)
+                            .navigationBarsPadding(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = bottomHorizontalPad, vertical = bottomVerticalPad),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = bottomMaxWidth)
+                            ) {
+                                if (isSyncStage) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TactileActionButton(
+                                            text = stringResource(R.string.onboarding_back_cta),
+                                            onClick = { updateOnboardingProgress(stage = OnboardingStage.LINK_BOOX) },
+                                            isInverted = false,
+                                            modifier = Modifier
+                                                .widthIn(min = if (isCompactMobileBottom) 88.dp else 108.dp)
+                                                .defaultMinSize(minHeight = 52.dp)
+                                        )
+                                        TactilePrimaryButton(
+                                            text = stringResource(R.string.onboarding_finish_cta),
+                                            onClick = onCloseOnboarding,
+                                            inverted = false,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                } else {
+                                    when {
+                                        !isPlayFlavor && state.hasPermission -> {
+                                            TactilePrimaryButton(
+                                                text = stringResource(R.string.onboarding_continue_step2_cta),
+                                                onClick = { updateOnboardingProgress(stage = OnboardingStage.LINK_BOOX) },
+                                                trailingIconRes = R.drawable.ic_arrow_forward,
+                                                inverted = false
+                                            )
+                                        }
+
+                                        !isPlayFlavor -> {
+                                            TactilePrimaryButton(
+                                                text = stringResource(R.string.banner_perm_direct_cta),
+                                                onClick = callbacks.onRequestStoragePermission,
+                                                modifier = Modifier.testTag(UiTestTags.ONBOARDING_GITHUB_PERMISSION_CTA),
+                                                trailingIconRes = R.drawable.ic_arrow_forward,
+                                                inverted = false
+                                            )
+                                        }
+
+                                        state.grantedBookFolders.isNotEmpty() -> {
+                                            TactilePrimaryButton(
+                                                text = stringResource(R.string.onboarding_continue_step2_cta),
+                                                onClick = { updateOnboardingProgress(stage = OnboardingStage.LINK_BOOX) },
+                                                trailingIconRes = R.drawable.ic_arrow_forward,
+                                                inverted = false
+                                            )
+                                        }
+
+                                        else -> {
+                                            TactilePrimaryButton(
+                                                text = stringResource(R.string.onboarding_select_book_folder_cta),
+                                                onClick = callbacks.onRequestStoragePermission,
+                                                trailingIconRes = R.drawable.ic_arrow_forward,
+                                                inverted = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         ) { innerPadding ->
             @Suppress("UnusedBoxWithConstraintsScope")
@@ -227,97 +341,104 @@ fun OnboardingScreen(
                     .background(EinkWhite)
                     .padding(innerPadding)
             ) {
-                val baseUiProfile = LocalBooxUiProfile.current
-                val uiRules = BooxUiScale.resolveForEffectiveViewport(
-                    group = baseUiProfile.group,
-                    uiScale = baseUiProfile.uiScale,
-                    rawPortraitWidthDp = baseUiProfile.rawPortraitWidthDp,
-                    effectiveWidthDp = maxWidth.value,
-                    effectiveHeightDp = maxHeight.value
-                )
+                val viewportHeight = maxHeight
                 val isStep1TwoColumn = uiRules.isStep1TwoColumn(isPlayFlavor = isPlayFlavor)
+                val isStep2TwoColumn = uiRules.isStep2TwoColumn()
+                val isStep3TwoColumnGrid = uiRules.isStep3TwoColumnGrid()
+                val isCompactMobile = maxWidth < 480.dp && !uiRules.isLandscape
+                val centerVertically = (currentStage == OnboardingStage.ACCESS && isStep1TwoColumn) ||
+                    (currentStage == OnboardingStage.LINK_BOOX && isStep2TwoColumn)
                 val scrollState = rememberScrollState()
                 LaunchedEffect(currentStage) {
                     scrollState.scrollTo(0)
                 }
                 val horizontalPad = if (uiRules.isLandscape || maxWidth >= 540.dp) 26.dp else 16.dp
-                val verticalPad = if (uiRules.isLandscape) 24.dp else 18.dp
+                val verticalPad = when {
+                    uiRules.isLandscape -> 24.dp
+                    isCompactMobile -> 14.dp
+                    else -> 18.dp
+                }
                 val maxContentWidth = uiRules.maxOnboardingWidthDp(
                     isAccessStage = currentStage == OnboardingStage.ACCESS,
                     isSyncStage = currentStage == OnboardingStage.SYNC,
-                    isPlayFlavor = isPlayFlavor
+                    isPlayFlavor = isPlayFlavor,
+                    isLinkStage = currentStage == OnboardingStage.LINK_BOOX
                 ).dp
 
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .verticalScroll(scrollState)
-                        .padding(horizontal = horizontalPad, vertical = verticalPad),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(horizontal = horizontalPad, vertical = verticalPad)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = maxContentWidth)
+                            .heightIn(min = (viewportHeight - verticalPad * 2).coerceAtLeast(0.dp)),
+                        contentAlignment = if (centerVertically) Alignment.Center else Alignment.TopCenter
                     ) {
-                        when (currentStage) {
-                            OnboardingStage.ACCESS -> {
-                                OnboardingStageAccess(
-                                    isTwoColumn = isStep1TwoColumn,
-                                    isPlayFlavor = isPlayFlavor,
-                                    hasStoragePermission = state.hasPermission,
-                                    grantedFolders = state.grantedBookFolders,
-                                    onRequestPermission = callbacks.onRequestStoragePermission,
-                                    onRemoveFolder = { folder ->
-                                        callbacks.onRemoveSafFolder(folder.uri)
-                                    },
-                                    onContinueStep2 = {
-                                        updateOnboardingProgress(stage = OnboardingStage.LINK_BOOX)
-                                    }
-                                )
-                            }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = maxContentWidth)
+                        ) {
+                            when (currentStage) {
+                                OnboardingStage.ACCESS -> {
+                                    OnboardingStageAccess(
+                                        isTwoColumn = isStep1TwoColumn,
+                                        isPlayFlavor = isPlayFlavor,
+                                        grantedFolders = state.grantedBookFolders,
+                                        onRequestPermission = callbacks.onRequestStoragePermission,
+                                        onRemoveFolder = { folder ->
+                                            callbacks.onRemoveSafFolder(folder.uri)
+                                        },
+                                        isCompactMobile = isCompactMobile
+                                    )
+                                }
 
-                            OnboardingStage.LINK_BOOX -> {
-                                OnboardingStageLinkBoox(
-                                    hasStoragePermission = state.hasPermission,
-                                    isCoverReady = isCoverReady,
-                                    isNotOwnerConflict = state.isNotOwnerConflict,
-                                    isGeneratingStarter = isGeneratingStarter,
-                                    starterError = starterError,
-                                    starterSyncedFromBook = starterSyncedFromBook,
-                                    starterThumbnail = starterThumbnail,
-                                    hasActiveBook = state.hasPermission && state.bookResult is BookQueryResult.Success,
-                                    fileSizeBytes = state.fileSizeBytes,
-                                    hasOpenedBooxSettings = hasOpenedBooxSettings,
-                                    wallpaperSignalState = wallpaperSignalState,
-                                    onRetryGenerateStarter = onRetryGenerateStarter,
-                                    onClearConflictingCover = callbacks.onClearConflictingCover,
-                                    onGoToStep1 = {
-                                        updateOnboardingProgress(stage = OnboardingStage.ACCESS)
-                                    },
-                                    onOpenBooxSettings = {
-                                        hasOpenedBooxSettings = true
-                                        callbacks.onOpenBooxScreensaverSettings()
-                                    },
-                                    onConfirmSelected = {
-                                        updateOnboardingProgress(
-                                            stage = OnboardingStage.SYNC,
-                                            linkConfirmed = true
-                                        )
-                                    }
-                                )
-                            }
+                                OnboardingStage.LINK_BOOX -> {
+                                    OnboardingStageLinkBoox(
+                                        hasStoragePermission = state.hasPermission,
+                                        isCoverReady = isCoverReady,
+                                        isNotOwnerConflict = state.isNotOwnerConflict,
+                                        isGeneratingStarter = isGeneratingStarter,
+                                        starterError = starterError,
+                                        starterSyncedFromBook = starterSyncedFromBook,
+                                        starterThumbnail = starterThumbnail,
+                                        hasActiveBook = state.hasPermission && state.bookResult is BookQueryResult.Success,
+                                        fileSizeBytes = state.fileSizeBytes,
+                                        hasOpenedBooxSettings = hasOpenedBooxSettings,
+                                        wallpaperSignalState = wallpaperSignalState,
+                                        onRetryGenerateStarter = onRetryGenerateStarter,
+                                        onClearConflictingCover = callbacks.onClearConflictingCover,
+                                        onGoToStep1 = {
+                                            updateOnboardingProgress(stage = OnboardingStage.ACCESS)
+                                        },
+                                        onOpenBooxSettings = {
+                                            hasOpenedBooxSettings = true
+                                            callbacks.onOpenBooxScreensaverSettings()
+                                        },
+                                        onConfirmSelected = {
+                                            updateOnboardingProgress(
+                                                stage = OnboardingStage.SYNC,
+                                                linkConfirmed = true
+                                            )
+                                        },
+                                        isCompactMobile = isCompactMobile,
+                                        isTwoColumn = isStep2TwoColumn
+                                    )
+                                }
 
-                            OnboardingStage.SYNC -> {
-                                OnboardingStageSync(
-                                    state = state,
-                                    callbacks = callbacks,
-                                    subtextMaxWidthDp = uiRules.step3SubtextMaxDp,
-                                    onGoToStep2 = {
-                                        updateOnboardingProgress(stage = OnboardingStage.LINK_BOOX)
-                                    },
-                                    onFinishOnboarding = onCloseOnboarding
-                                )
+                                OnboardingStage.SYNC -> {
+                                    OnboardingStageSync(
+                                        state = state,
+                                        callbacks = callbacks,
+                                        subtextMaxWidthDp = uiRules.step3SubtextMaxDp,
+                                        onOpenReadingApps = { isReadingAppsOpen = true },
+                                        isCompactMobile = isCompactMobile,
+                                        isTwoColumnGrid = isStep3TwoColumnGrid
+                                    )
+                                }
                             }
                         }
                     }
@@ -336,6 +457,21 @@ fun OnboardingScreen(
                 }
             )
         }
+
+        if (isReadingAppsOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(EinkWhite)
+                    .statusBarsPadding()
+            ) {
+                SettingsReadingAppsView(
+                    state = state,
+                    callbacks = callbacks,
+                    onBack = { isReadingAppsOpen = false }
+                )
+            }
+        }
     }
 }
 
@@ -349,7 +485,7 @@ internal fun TactilePrimaryButton(
     @DrawableRes trailingIconRes: Int? = null
 ) {
     val bg = when {
-        !enabled -> EinkLightGray
+        !enabled -> EinkWhite
         inverted -> EinkWhite
         else -> EinkBlack
     }
@@ -444,7 +580,7 @@ internal fun TactileActionButton(
 }
 
 @Composable
-private fun OnboardingHeader(
+internal fun OnboardingHeader(
     storageFlavor: String,
     selectedLanguageCode: String,
     isLanguageMenuOpen: Boolean,
@@ -464,15 +600,14 @@ private fun OnboardingHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(EinkWhite)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         val isCompactNarrow = maxWidth < 480.dp
 
         @Composable
-        fun HeaderActionsRow() {
+        fun HeaderActionsRow(compact: Boolean = false) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
             ) {
                 val langBg = if (isLanguageMenuOpen) EinkBlack else EinkWhite
                 val langFg = if (isLanguageMenuOpen) EinkWhite else EinkBlack
@@ -487,38 +622,48 @@ private fun OnboardingHeader(
                     Row(
                         modifier = Modifier
                             .testTag(UiTestTags.ONBOARDING_LANG_CHIP)
-                            .defaultMinSize(minHeight = 36.dp)
+                            .defaultMinSize(minHeight = if (compact) 34.dp else 36.dp)
                             .background(langBg, RectangleShape)
                             .border(1.5.dp, EinkBlack, RectangleShape)
                             .semantics(mergeDescendants = true) {
                                 contentDescription = langA11y
                             }
                             .clickable(role = Role.Button, onClick = onToggleLanguageMenu)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                            .padding(
+                                horizontal = if (compact) 8.dp else 10.dp,
+                                vertical = if (compact) 6.dp else 7.dp
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        GlobeVectorIcon(tint = langFg, size = 14.dp)
+                        GlobeVectorIcon(tint = langFg, size = if (compact) 13.dp else 14.dp)
                         Text(
                             text = langChipText,
                             color = langFg,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = BooxTextSizes.Caption,
-                            letterSpacing = 0.6.sp
+                            fontSize = if (compact) 12.sp else BooxTextSizes.Caption,
+                            letterSpacing = if (compact) 0.4.sp else 0.6.sp
                         )
-                        ChevronUpDownIcon(pointingDown = true, tint = langFg, size = 11.dp)
+                        ChevronUpDownIcon(
+                            pointingDown = true,
+                            tint = langFg,
+                            size = if (compact) 10.dp else 11.dp
+                        )
                     }
                 }
 
                 BrutalistShadowBox(shadowOffset = 2.dp) {
                     Box(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 36.dp)
+                            .defaultMinSize(minHeight = if (compact) 34.dp else 36.dp)
                             .background(EinkWhite, RectangleShape)
                             .border(1.5.dp, EinkBlack, RectangleShape)
                             .clickable(role = Role.Button, onClick = onSkip)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(
+                                horizontal = if (compact) 8.dp else 12.dp,
+                                vertical = if (compact) 6.dp else 7.dp
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -526,8 +671,8 @@ private fun OnboardingHeader(
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = BooxTextSizes.Caption,
-                            letterSpacing = 0.8.sp,
+                            fontSize = if (compact) 12.sp else BooxTextSizes.Caption,
+                            letterSpacing = if (compact) 0.5.sp else 0.8.sp,
                             maxLines = 1
                         )
                     }
@@ -535,51 +680,55 @@ private fun OnboardingHeader(
             }
         }
 
-        if (isCompactNarrow) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = if (isCompactNarrow) 14.dp else 16.dp,
+                    vertical = if (isCompactNarrow) 10.dp else 12.dp
+                )
+        ) {
+            if (isCompactNarrow) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            color = EinkBlack,
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp,
+                            letterSpacing = 0.3.sp,
+                            maxLines = 1
+                        )
+                        VersionEditionBadge(label = versionBadgeText, compact = true)
+                    }
+                    HeaderActionsRow(compact = true)
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = stringResource(R.string.app_name),
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = BooxTextSizes.Title,
+                        fontSize = BooxTextSizes.PageHeader,
                         letterSpacing = 0.5.sp,
-                        maxLines = 1
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.CenterStart)
                     )
-                    HeaderActionsRow()
-                }
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    VersionEditionBadge(label = versionBadgeText)
-                }
-            }
-        } else {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    color = EinkBlack,
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = BooxTextSizes.PageHeader,
-                    letterSpacing = 0.5.sp,
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.CenterStart)
-                )
-                Box(modifier = Modifier.align(Alignment.Center)) {
-                    VersionEditionBadge(label = versionBadgeText)
-                }
-                Box(modifier = Modifier.align(Alignment.CenterEnd)) {
-                    HeaderActionsRow()
+                    Box(modifier = Modifier.align(Alignment.Center)) {
+                        VersionEditionBadge(label = versionBadgeText)
+                    }
+                    Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                        HeaderActionsRow()
+                    }
                 }
             }
         }
@@ -587,20 +736,23 @@ private fun OnboardingHeader(
 }
 
 @Composable
-private fun VersionEditionBadge(label: String) {
+private fun VersionEditionBadge(label: String, compact: Boolean = false) {
     Box(
         modifier = Modifier
             .background(EinkBlack, RectangleShape)
             .border(1.5.dp, EinkBlack, RectangleShape)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .padding(
+                horizontal = if (compact) 6.dp else 8.dp,
+                vertical = if (compact) 2.dp else 3.dp
+            )
     ) {
         Text(
             text = label,
             color = EinkWhite,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Caption,
-            letterSpacing = 0.7.sp,
+            fontSize = if (compact) 10.5.sp else BooxTextSizes.Caption,
+            letterSpacing = if (compact) 0.4.sp else 0.7.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -608,7 +760,7 @@ private fun VersionEditionBadge(label: String) {
 }
 
 @Composable
-private fun OnboardingLanguageOverlay(
+internal fun OnboardingLanguageOverlay(
     title: String,
     selectedCode: String,
     onDismiss: () -> Unit,
@@ -645,7 +797,7 @@ private fun OnboardingLanguageOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(EinkLightGray)
+                        .background(EinkWhite)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -754,94 +906,110 @@ private fun OnboardingStepperBar(
 ) {
     val stages = OnboardingStage.entries
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(EinkWhite)
-            .border(1.5.dp, EinkBlack, RectangleShape)
-            .height(IntrinsicSize.Min)
-    ) {
-        stages.forEachIndexed { index, stage ->
-            val label = stringResource(
-                when (stage) {
-                    OnboardingStage.ACCESS -> R.string.onboarding_step1_tab
-                    OnboardingStage.LINK_BOOX -> R.string.onboarding_step2_tab
-                    OnboardingStage.SYNC -> R.string.onboarding_step3_tab
-                }
-            )
-            val isActive = stage == activeStage
-            val isUnlocked = when (stage) {
-                OnboardingStage.ACCESS -> true
-                OnboardingStage.LINK_BOOX -> isAccessDone
-                OnboardingStage.SYNC -> isAccessDone && isLinkDone
-            }
-            val isDone = when (stage) {
-                OnboardingStage.ACCESS -> isAccessDone && !isActive
-                OnboardingStage.LINK_BOOX -> isLinkDone && !isActive
-                OnboardingStage.SYNC -> false
-            }
+    @Suppress("UnusedBoxWithConstraintsScope")
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isCompactMobile = maxWidth < 480.dp
 
-            val bg = when {
-                isActive -> EinkBlack
-                isDone -> EinkWhite
-                else -> EinkLightGray
-            }
-            val fg = when {
-                isActive -> EinkWhite
-                isUnlocked -> EinkBlack
-                else -> EinkDarkGray
-            }
-
-            val stepTag = when (stage) {
-                OnboardingStage.ACCESS -> UiTestTags.ONBOARDING_STEP_ACCESS
-                OnboardingStage.LINK_BOOX -> UiTestTags.ONBOARDING_STEP_LINK
-                OnboardingStage.SYNC -> UiTestTags.ONBOARDING_STEP_SYNC
-            }
-
-            Row(
-                modifier = Modifier
-                    .testTag(stepTag)
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(bg, RectangleShape)
-                    .semantics(mergeDescendants = true) {
-                        selected = isActive
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(EinkWhite)
+                .border(1.5.dp, EinkBlack, RectangleShape)
+                .height(IntrinsicSize.Min)
+        ) {
+            stages.forEachIndexed { index, stage ->
+                val label = stringResource(
+                    when (stage) {
+                        OnboardingStage.ACCESS -> R.string.onboarding_step1_tab
+                        OnboardingStage.LINK_BOOX -> R.string.onboarding_step2_tab
+                        OnboardingStage.SYNC -> R.string.onboarding_step3_tab
                     }
-                    .clickable(enabled = !isActive && isUnlocked, role = Role.Tab) {
-                        onSelectStage(stage)
-                    }
-                    .padding(horizontal = 8.dp, vertical = 11.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isDone) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_check),
-                        contentDescription = null,
-                        tint = fg,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                }
-                Text(
-                    text = label,
-                    color = fg,
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = if (isActive || isDone) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = BooxTextSizes.Caption,
-                    letterSpacing = 0.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
-            }
+                val isActive = stage == activeStage
+                val isUnlocked = when (stage) {
+                    OnboardingStage.ACCESS -> true
+                    OnboardingStage.LINK_BOOX -> isAccessDone
+                    OnboardingStage.SYNC -> isAccessDone && isLinkDone
+                }
+                val isDone = when (stage) {
+                    OnboardingStage.ACCESS -> isAccessDone && !isActive
+                    OnboardingStage.LINK_BOOX -> isLinkDone && !isActive
+                    OnboardingStage.SYNC -> false
+                }
 
-            if (index < stages.lastIndex) {
-                Box(
+                val bg = when {
+                    isActive -> EinkBlack
+                    else -> EinkWhite
+                }
+                val fg = when {
+                    isActive -> EinkWhite
+                    isUnlocked -> EinkBlack
+                    else -> EinkDarkGray
+                }
+
+                val stepTag = when (stage) {
+                    OnboardingStage.ACCESS -> UiTestTags.ONBOARDING_STEP_ACCESS
+                    OnboardingStage.LINK_BOOX -> UiTestTags.ONBOARDING_STEP_LINK
+                    OnboardingStage.SYNC -> UiTestTags.ONBOARDING_STEP_SYNC
+                }
+                val tabWeight = if (isCompactMobile) {
+                    when (stage) {
+                        OnboardingStage.ACCESS -> 0.95f
+                        OnboardingStage.LINK_BOOX -> 1.20f
+                        OnboardingStage.SYNC -> 0.85f
+                    }
+                } else {
+                    1f
+                }
+
+                Row(
                     modifier = Modifier
-                        .width(1.5.dp)
+                        .testTag(stepTag)
+                        .weight(tabWeight)
                         .fillMaxHeight()
-                        .background(EinkBlack)
-                )
+                        .background(bg, RectangleShape)
+                        .semantics(mergeDescendants = true) {
+                            selected = isActive
+                        }
+                        .clickable(enabled = !isActive && isUnlocked, role = Role.Tab) {
+                            onSelectStage(stage)
+                        }
+                        .padding(
+                            horizontal = if (isCompactMobile) 4.dp else 8.dp,
+                            vertical = if (isCompactMobile) 10.dp else 11.dp
+                        ),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isDone) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_check),
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(if (isCompactMobile) 12.dp else 14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(if (isCompactMobile) 3.dp else 5.dp))
+                    }
+                    Text(
+                        text = label,
+                        color = fg,
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = if (isActive || isDone) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = if (isCompactMobile) 11.5.sp else BooxTextSizes.Caption,
+                        letterSpacing = if (isCompactMobile) 0.2.sp else 0.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (index < stages.lastIndex) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.5.dp)
+                            .fillMaxHeight()
+                            .background(EinkBlack)
+                    )
+                }
             }
         }
     }

@@ -2,10 +2,13 @@ package com.naofunyan.bookcover.pipeline
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
 import com.naofunyan.bookcover.data.ActiveBook
+import com.naofunyan.bookcover.data.ActiveBookResolver
 import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.NeoReaderRepository
+import com.naofunyan.bookcover.data.ReaderSourceRegistry
 import com.naofunyan.bookcover.data.ReadingProgress
 import com.naofunyan.bookcover.extractor.BitmapDecodeUtils
 import com.naofunyan.bookcover.extractor.CoverExtractionResult
@@ -49,7 +52,8 @@ data class RenderedScreensaverResult(
     val sourceFileSize: Long = 0L,
     val cropOffsetX: Float = 0.5f,
     val cropOffsetY: Float = 0.5f,
-    val rotationDegrees: Int = 0
+    val rotationDegrees: Int = 0,
+    val accessDeniedPath: String? = null
 )
 
 data class RenderedCoverMetadata(
@@ -69,7 +73,9 @@ sealed class ScreensaverSyncOutcome {
 
     data class Error(
         val reason: String,
-        val isNotOwnerError: Boolean = false
+        val isNotOwnerError: Boolean = false,
+        val isPermissionError: Boolean = false,
+        val missingPath: String? = null
     ) : ScreensaverSyncOutcome()
 }
 
@@ -165,7 +171,8 @@ class ScreensaverPipeline(
             customWallpaperRevision: Long = 0L,
             rotationDegrees: Int = 0,
             canvasOrientation: CanvasOrientation = CanvasOrientation.AUTO,
-            fallbackCanvasOrientation: CanvasOrientation = canvasOrientation
+            fallbackCanvasOrientation: CanvasOrientation = canvasOrientation,
+            coverImagePath: String = ""
         ): String {
             val raw = buildString {
                 append(uuid).append('|')
@@ -193,6 +200,9 @@ class ScreensaverPipeline(
                 }
                 append("|orient=").append(canvasOrientation.name)
                 append("|fborient=").append(fallbackCanvasOrientation.name)
+                if (coverImagePath.isNotBlank()) {
+                    append("|cover=").append(coverImagePath)
+                }
             }
             val md = MessageDigest.getInstance("SHA-256")
             val bytes = md.digest(raw.toByteArray(Charsets.UTF_8))
@@ -231,7 +241,8 @@ class ScreensaverPipeline(
             customWallpaperRevision = config.customWallpaperRevision,
             rotationDegrees = rotationDegrees,
             canvasOrientation = config.canvasOrientation,
-            fallbackCanvasOrientation = config.fallbackCanvasOrientation
+            fallbackCanvasOrientation = config.fallbackCanvasOrientation,
+            coverImagePath = book.coverImagePath.orEmpty()
         )
 
         fun createPreviewBitmap(fullBitmap: Bitmap, longEdge: Int = PREVIEW_LONG_EDGE_PX): Bitmap {
@@ -265,15 +276,17 @@ class ScreensaverPipeline(
         cropOffsetY: Float? = null,
         rotationDegrees: Int? = null
     ): RenderedScreensaverResult = withContext(Dispatchers.IO) {
-        if (!forceFallback) {
-            val directFile = storageAccessor.resolveDirectFile(book.nativeAbsolutePath)
+        val effectiveCoverPath = resolveEffectiveCoverPath(book)
+        if (!forceFallback && storageAccessor.isPathCoveredByGrant(effectiveCoverPath)) {
+            val directFile = storageAccessor.resolveDirectFile(effectiveCoverPath)
             val directMtime = directFile?.lastModified()
             val directSize = directFile?.length()
             val cached = previewCoverCache.loadIfValid(
                 uuid = book.uuid,
                 filePath = book.nativeAbsolutePath,
                 directFileMtime = directMtime,
-                directFileSize = directSize
+                directFileSize = directSize,
+                coverImagePath = book.coverImagePath.orEmpty()
             )
             if (cached != null) {
                 val (savedX, savedY) = syncPreferences.getCropOffset(book.uuid)
@@ -334,7 +347,7 @@ class ScreensaverPipeline(
         )
 
         if (!forceFallback) {
-            if (!rendered.isFallback && rendered.sourcePreviewBitmap != null) {
+            if (!rendered.isFallback && rendered.accessDeniedPath == null && rendered.sourcePreviewBitmap != null) {
                 previewCoverCache.save(
                     metadata = CachedPreviewMetadata(
                         uuid = book.uuid,
@@ -345,11 +358,12 @@ class ScreensaverPipeline(
                         originalHeight = rendered.originalHeight,
                         extractedAuthor = rendered.extractedAuthor,
                         fileLastModified = rendered.sourceFileLastModified,
-                        fileSize = rendered.sourceFileSize
+                        fileSize = rendered.sourceFileSize,
+                        coverImagePath = book.coverImagePath.orEmpty()
                     ),
                     sourcePreviewBitmap = rendered.sourcePreviewBitmap
                 )
-            } else if (rendered.isFallback) {
+            } else if (rendered.isFallback && rendered.accessDeniedPath == null) {
                 previewCoverCache.clear()
             }
         }
@@ -482,7 +496,8 @@ class ScreensaverPipeline(
         val effectiveCropY = (cropOffsetY ?: savedY).coerceIn(0f, 1f)
         val effectiveRotation = EinkCanvasRenderer.normalizeRotationDegrees(rotationDegrees ?: savedRotation)
 
-        val bookFile = storageAccessor.resolveDirectFile(book.nativeAbsolutePath)
+        val effectiveCoverPath = resolveEffectiveCoverPath(book)
+        val bookFile = storageAccessor.resolveDirectFile(effectiveCoverPath)
         val fileMtime = bookFile?.lastModified() ?: 0L
         val fileLength = bookFile?.length() ?: 0L
         val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
@@ -666,8 +681,34 @@ class ScreensaverPipeline(
                     throw t
                 }
             }
+            is CoverExtractionResult.AccessDenied -> {
+                val placeholder = createBitmap(2, 2).apply {
+                    eraseColor(android.graphics.Color.WHITE)
+                }
+                RenderedScreensaverResult(
+                    fullBitmap = placeholder,
+                    previewBitmap = placeholder,
+                    sourceFormat = "ACCESS_DENIED",
+                    strategyDescription = extractionResult.reason,
+                    originalWidth = 2,
+                    originalHeight = 2,
+                    extractedAuthor = book.authors,
+                    isFallback = true,
+                    cacheKey = cacheKey,
+                    sourcePreviewBitmap = null,
+                    sourceFileLastModified = fileMtime,
+                    sourceFileSize = fileLength,
+                    cropOffsetX = effectiveCropX,
+                    cropOffsetY = effectiveCropY,
+                    rotationDegrees = effectiveRotation,
+                    accessDeniedPath = extractionResult.missingPath
+                )
+            }
         }
     }
+
+    private fun resolveEffectiveCoverPath(book: ActiveBook): String =
+        book.coverImagePath?.takeIf { it.isNotBlank() } ?: book.nativeAbsolutePath
 
     private fun recycleDistinct(candidate: Bitmap?, vararg keepRefs: Bitmap?) {
         if (candidate == null) return
@@ -719,6 +760,15 @@ class ScreensaverPipeline(
     ): ScreensaverSyncOutcome = withContext(Dispatchers.IO) {
         val syncStartWallMs = System.currentTimeMillis()
         val syncStartCpuMs = android.os.Process.getElapsedCpuTime()
+        val effectiveCoverPath = resolveEffectiveCoverPath(book)
+
+        if (!storageAccessor.isPathCoveredByGrant(effectiveCoverPath)) {
+            return@withContext ScreensaverSyncOutcome.Error(
+                reason = "Outside granted storage folders: $effectiveCoverPath",
+                isPermissionError = true,
+                missingPath = effectiveCoverPath
+            )
+        }
 
         // Fast pre-extraction cache-key check when skipIfAlreadyInSync is enabled
         if (skipIfAlreadyInSync) {
@@ -727,7 +777,7 @@ class ScreensaverPipeline(
             if (!lastKey.isNullOrEmpty() && history.lastSyncedBookUuid == book.uuid) {
                 val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
                 if (fileStatus.exists && fileStatus.fileSizeBytes > 0L) {
-                    val bookFile = storageAccessor.resolveDirectFile(book.nativeAbsolutePath)
+                    val bookFile = storageAccessor.resolveDirectFile(effectiveCoverPath)
                     val fileMtime = bookFile?.lastModified() ?: 0L
                     val fileLength = bookFile?.length() ?: 0L
                     val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
@@ -826,6 +876,14 @@ class ScreensaverPipeline(
         )
 
         try {
+            if (rendered.accessDeniedPath != null) {
+                return@withContext ScreensaverSyncOutcome.Error(
+                    reason = rendered.strategyDescription,
+                    isPermissionError = true,
+                    missingPath = rendered.accessDeniedPath
+                )
+            }
+
             if (skipIfAlreadyInSync) {
                 val history = syncPreferences.loadSyncHistory()
                 val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
@@ -990,7 +1048,8 @@ class ScreensaverPipeline(
         triggerSource: String = "Quick Settings Tile",
         skipIfAlreadyInSync: Boolean = false,
         lastProcessedUuid: String? = null,
-        targetBook: ActiveBook? = null
+        targetBook: ActiveBook? = null,
+        activeBookResolver: ActiveBookResolver? = null
     ): HeadlessSyncResult = withContext(Dispatchers.IO) {
         if (!syncPreferences.isAppEnabled) {
             return@withContext HeadlessSyncResult.AppDisabled
@@ -1003,7 +1062,12 @@ class ScreensaverPipeline(
         val book = if (targetBook != null) {
             targetBook
         } else {
-            val bookResult = neoReaderRepository.queryActiveBook()
+            val resolver = activeBookResolver ?: ReaderSourceRegistry.createResolver(
+                context = context,
+                syncPreferences = syncPreferences,
+                neoReaderRepository = neoReaderRepository
+            )
+            val bookResult = resolver.resolveActiveBook(storageAccessor)
             when (bookResult) {
                 is BookQueryResult.Success -> bookResult.book
                 is BookQueryResult.EmptyLibrary -> return@withContext HeadlessSyncResult.NoActiveBook(bookResult.diagnosticNote)
@@ -1048,10 +1112,14 @@ class ScreensaverPipeline(
                 )
             }
             is ScreensaverSyncOutcome.Error -> {
-                HeadlessSyncResult.Failure(
-                    reason = outcome.reason,
-                    isNotOwnerError = outcome.isNotOwnerError
-                )
+                if (outcome.isPermissionError) {
+                    HeadlessSyncResult.PermissionMissing(outcome.missingPath ?: outcome.reason)
+                } else {
+                    HeadlessSyncResult.Failure(
+                        reason = outcome.reason,
+                        isNotOwnerError = outcome.isNotOwnerError
+                    )
+                }
             }
         }
     }

@@ -92,6 +92,7 @@ private sealed interface SettingsOverlay {
     data object Feedback : SettingsOverlay
     data object Licenses : SettingsOverlay
     data object Privacy : SettingsOverlay
+    data object ReadingApps : SettingsOverlay
 }
 
 @Composable
@@ -99,10 +100,17 @@ fun SettingsScreen(
     state: BookCoverUiState,
     callbacks: BookCoverCallbacks,
     modifier: Modifier = Modifier,
-    sideButtonScrollEvent: SideButtonScrollEvent? = null
+    sideButtonScrollEvent: SideButtonScrollEvent? = null,
+    openReadingAppsSignal: Int = 0
 ) {
     val scrollState = rememberScrollState()
     var activeOverlay by remember { mutableStateOf<SettingsOverlay>(SettingsOverlay.None) }
+
+    LaunchedEffect(openReadingAppsSignal) {
+        if (openReadingAppsSignal > 0) {
+            activeOverlay = SettingsOverlay.ReadingApps
+        }
+    }
 
     LaunchedEffect(sideButtonScrollEvent?.id) {
         val event = sideButtonScrollEvent ?: return@LaunchedEffect
@@ -141,7 +149,11 @@ fun SettingsScreen(
                 AutoSyncAndPowerCategory(state = state, callbacks = callbacks)
 
                 // Category 2: Boox Integration & Shortcuts
-                BooxIntegrationCategory(state = state, callbacks = callbacks)
+                BooxIntegrationCategory(
+                    state = state,
+                    callbacks = callbacks,
+                    onOpenReadingApps = { activeOverlay = SettingsOverlay.ReadingApps }
+                )
 
                 // Category 3: Display & Device Info
                 DisplayAndDeviceCategory(
@@ -189,6 +201,12 @@ fun SettingsScreen(
                 sideButtonScrollEvent = sideButtonScrollEvent
             )
             SettingsOverlay.Privacy -> PrivacyPolicyView(
+                onBack = { activeOverlay = SettingsOverlay.None },
+                sideButtonScrollEvent = sideButtonScrollEvent
+            )
+            SettingsOverlay.ReadingApps -> SettingsReadingAppsView(
+                state = state,
+                callbacks = callbacks,
                 onBack = { activeOverlay = SettingsOverlay.None },
                 sideButtonScrollEvent = sideButtonScrollEvent
             )
@@ -304,12 +322,28 @@ private fun AutoSyncAndPowerCategory(
 @Composable
 private fun BooxIntegrationCategory(
     state: BookCoverUiState,
-    callbacks: BookCoverCallbacks
+    callbacks: BookCoverCallbacks,
+    onOpenReadingApps: () -> Unit
 ) {
     BrutalistSectionCard(
         title = stringResource(R.string.settings_cat_integration),
         iconRes = R.drawable.ic_terminal
     ) {
+        val enabledReaderCount = state.readerSourceStatuses.count { it.isEnabled }.let { count ->
+            if (count > 0 || state.readerSourceStatuses.isNotEmpty()) count else 1
+        }
+        SettingsActionRow(
+            title = stringResource(R.string.settings_reading_apps_title),
+            description = stringResource(R.string.settings_reading_apps_desc, enabledReaderCount),
+            buttonText = stringResource(R.string.common_open),
+            buttonInverted = false,
+            showArrow = true,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_READING_APPS_ROW),
+            onButtonClick = onOpenReadingApps
+        )
+
+        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+
         // Row 1: System Standby Image
         SettingsActionRow(
             title = stringResource(R.string.settings_standby_image_title),

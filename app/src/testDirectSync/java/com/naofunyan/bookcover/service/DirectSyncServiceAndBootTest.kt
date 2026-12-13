@@ -286,4 +286,19 @@ class DirectSyncServiceAndBootTest {
         receiver.onReceive(context, Intent("com.htc.intent.action.QUICKBOOT_POWERON"))
         assertNull("Rapid duplicate boot broadcast must be rate-limited", shadowApp.nextStartedService)
     }
+
+    @Test
+    fun coverSyncService_actionSyncReaderSourcesReturnsStartStickyCleanly() {
+        prefs.isAppEnabled = true
+        val controller = Robolectric.buildService(CoverSyncService::class.java).create()
+        val service = controller.get()
+
+        val intent = Intent(context, CoverSyncService::class.java).apply {
+            action = CoverSyncService.ACTION_SYNC_READER_SOURCES
+        }
+        val result = service.onStartCommand(intent, 0, 1)
+        assertEquals(Service.START_STICKY, result)
+
+        controller.destroy()
+    }
 }

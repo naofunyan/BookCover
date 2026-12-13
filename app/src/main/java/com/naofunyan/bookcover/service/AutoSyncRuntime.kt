@@ -12,12 +12,14 @@ import android.widget.Toast
 import androidx.core.net.toUri
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.data.ActiveBook
+import com.naofunyan.bookcover.data.ActiveBookResolver
 import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.NeoReaderRepository
 import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.pipeline.HeadlessSyncResult
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import com.naofunyan.bookcover.preferences.SyncPreferences
+import com.naofunyan.bookcover.storage.StorageAccessor
 import com.naofunyan.bookcover.writer.ScreensaverWriter
 import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicLong
@@ -31,13 +33,15 @@ import kotlin.time.Duration.Companion.milliseconds
 internal object AutoSyncRuntime {
 
     const val SLEEP_EVENT_COALESCE_MS = 1500L
-    const val SLEEP_FLUSH_WINDOW_MS = 3500L
+    const val SLEEP_FLUSH_WINDOW_MS = 4500L
     const val READING_PROGRESS_DEBOUNCE_MS = 250L
+    const val APP_SWITCH_DEBOUNCE_MS = 350L
     const val SLEEP_OBSERVER_COALESCE_MS = 80L
-    val SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS = longArrayOf(450L, 1100L)
+    val SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS = longArrayOf(450L, 1100L, 2000L)
     const val ACTION_BEFORE_GOING_TO_SLEEP = "com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP"
     const val ACTION_ONYX_DREAM_REFRESH = "onyx_dream_refresh"
     const val ACTION_DOCUMENT_SAVED = "com.onyx.kreader.action.DOCUMENT_SAVED"
+    const val ACTION_ONYX_TOP_COMPONENT_CHANGE = "onyx.action.top.component.change"
 
     private val NEOREADER_BOOK_ACTIONS = setOf(
         "com.onyx.kreader.action.UPDATE_TAB_DATA",
@@ -123,6 +127,7 @@ internal object AutoSyncRuntime {
         addAction(Intent.ACTION_USER_PRESENT)
         addAction(Intent.ACTION_POWER_DISCONNECTED)
         addAction(Intent.ACTION_POWER_CONNECTED)
+        addAction(ACTION_ONYX_TOP_COMPONENT_CHANGE)
         NEOREADER_BOOK_ACTIONS.forEach(::addAction)
     }
 
@@ -209,12 +214,14 @@ internal object AutoSyncRuntime {
     }
 
     /**
-     * Evaluates the currently active NeoReader book against deduplication state and executes a
-     * headless sync if needed. Callers hold their own `syncMutex`.
+     * Evaluates the currently active book across enabled reader sources against deduplication
+     * state and executes a headless sync if needed. Callers hold their own `syncMutex`.
      */
     suspend fun evaluateAndSyncLocked(
         tag: String,
         syncPrefs: SyncPreferences,
+        storageAccessor: StorageAccessor,
+        activeBookResolver: ActiveBookResolver,
         neoReaderRepository: NeoReaderRepository,
         screensaverWriter: ScreensaverWriter,
         syncPipeline: ScreensaverPipeline,
@@ -227,7 +234,7 @@ internal object AutoSyncRuntime {
         onBookSyncedOrUnchanged: (ActiveBook) -> Unit = {},
         updateProcessedStateOnSkip: Boolean = false
     ): Boolean {
-        val bookResult = neoReaderRepository.queryActiveBook()
+        val bookResult = activeBookResolver.resolveActiveBook(storageAccessor)
         val book = (bookResult as? BookQueryResult.Success)?.book ?: return false
 
         onActiveBookResolved(book)
@@ -267,11 +274,13 @@ internal object AutoSyncRuntime {
 
         return when (
             val result = syncPipeline.executeHeadlessSync(
+                storageAccessor = storageAccessor,
                 neoReaderRepository = neoReaderRepository,
                 triggerSource = triggerSource,
                 skipIfAlreadyInSync = false,
                 lastProcessedUuid = effectiveLastUuid,
-                targetBook = book
+                targetBook = book,
+                activeBookResolver = activeBookResolver
             )
         ) {
             is HeadlessSyncResult.Synced -> {

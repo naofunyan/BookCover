@@ -17,6 +17,14 @@ data class FileProbeResult(
     val statusMessage: String
 )
 
+data class StorageEntry(
+    val name: String,
+    val absolutePath: String,
+    val isDirectory: Boolean,
+    val sizeBytes: Long,
+    val lastModifiedMillis: Long
+)
+
 /**
  * Unified storage abstraction shielding the cover extractors from
  * whether the app runs under MANAGE_EXTERNAL_STORAGE (github / fdroid flavor)
@@ -30,6 +38,16 @@ interface StorageAccessor {
      * Whether the user has granted necessary permissions for this flavor.
      */
     fun hasStoragePermission(): Boolean
+
+    /**
+     * Whether the given [path] is covered by the app's currently granted storage scope.
+     */
+    fun isPathCoveredByGrant(path: String): Boolean = hasStoragePermission()
+
+    /**
+     * Lists direct children of [dirPath] within the granted storage scope, or empty if inaccessible.
+     */
+    fun listChildren(dirPath: String): List<StorageEntry> = emptyList()
 
     /**
      * Human-readable permission summary for diagnostic UI.

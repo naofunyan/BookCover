@@ -1,5 +1,6 @@
 package com.naofunyan.bookcover.storage
 
+import android.Manifest
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.naofunyan.bookcover.writer.ScreensaverWriter
@@ -9,14 +10,17 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -69,6 +73,69 @@ class DirectFileStorageAccessorSecurityTest {
         val traversalPath = File(allowedRoot, "../private_root/secret.xml").path
         assertNull(accessor.resolveDirectFile(traversalPath))
         assertNull(accessor.openInputStream(traversalPath))
+        assertTrue(accessor.listChildren(File(allowedRoot, "../private_root").path).isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun directFileStorageAccessor_listChildrenAndIsPathCoveredByGrant() {
+        val allowedRoot = tempFolder.newFolder("list_root")
+        val subDir = File(allowedRoot, "sub").apply { mkdirs() }
+        val fileA = File(allowedRoot, "history.lua").apply { writeText("return {}") }
+        val privateRoot = tempFolder.newFolder("private_list_root")
+        val privateFile = File(privateRoot, "secret.txt").apply { writeText("nope") }
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val shadowApp = Shadows.shadowOf(app)
+        val accessor = DirectFileStorageAccessor(
+            context = app,
+            allowedReadRoots = listOf(allowedRoot)
+        )
+
+        shadowApp.grantPermissions(
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        )
+        assertTrue(accessor.isPathCoveredByGrant(fileA.absolutePath))
+        assertFalse(accessor.isPathCoveredByGrant(privateFile.absolutePath))
+
+        val entries = accessor.listChildren(allowedRoot.absolutePath)
+        assertEquals(setOf("sub", "history.lua"), entries.map { it.name }.toSet())
+        val subEntry = entries.first { it.name == "sub" }
+        assertTrue(subEntry.isDirectory)
+        val fileEntry = entries.first { it.name == "history.lua" }
+        assertFalse(fileEntry.isDirectory)
+        assertEquals(fileA.length(), fileEntry.sizeBytes)
+        assertTrue(subDir.isDirectory)
+
+        shadowApp.denyPermissions(
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        )
+        assertFalse(accessor.isPathCoveredByGrant(fileA.absolutePath))
+    }
+
+    @Test
+    fun directFileStorageAccessor_filtersSymlinkEscapeInListChildren() {
+        val allowedRoot = tempFolder.newFolder("sym_allowed")
+        val privateRoot = tempFolder.newFolder("sym_private")
+        val secretFile = File(privateRoot, "secret.txt").apply { writeText("secret") }
+        File(allowedRoot, "normal.txt").apply { writeText("ok") }
+
+        val linkPath = File(allowedRoot, "escape_link.txt").toPath()
+        try {
+            Files.createSymbolicLink(linkPath, secretFile.toPath())
+        } catch (e: Throwable) {
+            Assume.assumeNoException("OS/environment does not allow symlink creation", e)
+        }
+
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val accessor = DirectFileStorageAccessor(
+            context = context,
+            allowedReadRoots = listOf(allowedRoot)
+        )
+        val entries = accessor.listChildren(allowedRoot.absolutePath)
+        assertEquals(listOf("normal.txt"), entries.map { it.name })
     }
 
     @Test

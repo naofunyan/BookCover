@@ -193,6 +193,25 @@ object BooxOptimizationLauncher {
     }
 
     /**
+     * Opens Android Usage Access settings so the user can optionally grant
+     * PACKAGE_USAGE_STATS on GitHub / F-Droid builds for multi-reader tie-breaking.
+     */
+    fun openUsageAccessSettings(context: Context): Boolean {
+        val candidates = listOf(
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            },
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        )
+        for (candidate in candidates) {
+            if (tryStartActivity(context, candidate)) {
+                return true
+            }
+        }
+        return openAppDetails(context)
+    }
+
+    /**
      * Opens Boox NaviBall Settings directly (verified exported on Onyx firmware).
      */
     fun openNaviBallSettings(context: Context): Boolean {

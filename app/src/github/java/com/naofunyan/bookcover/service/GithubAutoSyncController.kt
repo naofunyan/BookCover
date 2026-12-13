@@ -53,4 +53,10 @@ class GithubAutoSyncController(private val context: Context) : AutoSyncControlle
             CoverSyncService.syncCrashReporting(context, enabled)
         }
     }
+
+    override fun syncReaderSourcesChanged() {
+        if (isRunning) {
+            CoverSyncService.syncReaderSources(context)
+        }
+    }
 }

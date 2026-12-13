@@ -275,6 +275,27 @@ object DeviceProfileResolver {
         return hasHardwareDualButtons
     }
 
+    /**
+     * Pure check determining whether the device hardware identifiers match an Onyx Boox e-reader.
+     */
+    fun isOnyxBooxDevice(
+        manufacturer: String?,
+        model: String?,
+        device: String?
+    ): Boolean {
+        val combined = listOfNotNull(manufacturer, model, device)
+            .joinToString(" ")
+            .lowercase(Locale.US)
+        if (combined.contains("onyx") || combined.contains("boox")) return true
+        return combined.contains("gocolor") ||
+            combined.contains("noteair") ||
+            combined.contains("notemax") ||
+            combined.contains("tabultra") ||
+            combined.contains("tabmini") ||
+            combined.contains("palma") ||
+            combined.contains("poke")
+    }
+
     private fun resolveCpuLabel(unknownSocLabel: String): String {
         if (!cpuInfoLoaded) {
             val socMfg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER else null

@@ -112,7 +112,8 @@ class FlavorComplianceTest {
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
             "android.permission.RECEIVE_BOOT_COMPLETED",
-            "android.permission.POST_NOTIFICATIONS"
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.PACKAGE_USAGE_STATS"
         )
 
         assertEquals(
@@ -168,6 +169,18 @@ class FlavorComplianceTest {
             setOf("receiver:.service.BootCompletedReceiver"),
             extractExportedComponents(parseManifest("play"))
         )
+
+        for (flavor in listOf("main", "github", "fdroid", "play")) {
+            val doc = parseManifest(flavor)
+            assertFalse(
+                "$flavor manifest must NOT declare BIND_NOTIFICATION_LISTENER_SERVICE",
+                "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" in extractPermissions(doc)
+            )
+            assertFalse(
+                "$flavor manifest must NOT declare a NotificationListenerService",
+                extractServiceNames(doc).any { it.contains("NotificationListener", ignoreCase = true) }
+            )
+        }
     }
 
     @Test
@@ -270,6 +283,14 @@ class FlavorComplianceTest {
         assertFalse(
             "Play manifest must NOT declare REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
             "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" in perms
+        )
+        assertFalse(
+            "Play manifest must NOT declare PACKAGE_USAGE_STATS",
+            "android.permission.PACKAGE_USAGE_STATS" in perms
+        )
+        assertFalse(
+            "Play manifest must NOT declare BIND_NOTIFICATION_LISTENER_SERVICE",
+            "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" in perms
         )
         assertFalse("Play manifest must NOT declare CoverSyncService", ".service.CoverSyncService" in services)
         assertTrue(

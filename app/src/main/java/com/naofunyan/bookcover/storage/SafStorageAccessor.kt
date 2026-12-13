@@ -129,6 +129,46 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
                 "${treeDocId.trimEnd('/')}/$joined"
             }
         }
+
+        /**
+         * Builds a best-effort ExternalStorageProvider initial document URI for [Intent.ACTION_OPEN_DOCUMENT_TREE]
+         * from a native path such as `/sdcard/koreader` or `/storage/emulated/0/Books`.
+         */
+        @SuppressLint("SdCardPath")
+        fun buildSuggestedInitialUri(folderPath: String): Uri? {
+            if (folderPath.isBlank()) return null
+            val trimmed = folderPath.trimEnd('/')
+            val normalized = when {
+                trimmed == "/sdcard" -> "/storage/emulated/0"
+                trimmed.startsWith("/sdcard/") -> "/storage/emulated/0/" + trimmed.removePrefix("/sdcard/")
+                trimmed == "/storage/self/primary" -> "/storage/emulated/0"
+                trimmed.startsWith("/storage/self/primary/") ->
+                    "/storage/emulated/0/" + trimmed.removePrefix("/storage/self/primary/")
+                else -> trimmed
+            }
+
+            val docId = when {
+                normalized == "/storage/emulated/0" -> "primary:"
+                normalized.startsWith("/storage/emulated/0/") ->
+                    "primary:" + normalized.removePrefix("/storage/emulated/0/").trim('/')
+                normalized.startsWith("/storage/") -> {
+                    val rest = normalized.removePrefix("/storage/").trim('/')
+                    val slashIdx = rest.indexOf('/')
+                    if (slashIdx < 0) {
+                        if (rest.isBlank()) return null else "$rest:"
+                    } else {
+                        val vol = rest.substring(0, slashIdx)
+                        val sub = rest.substring(slashIdx + 1).trim('/')
+                        if (vol.isBlank()) return null else "$vol:$sub"
+                    }
+                }
+                else -> return null
+            }
+
+            return runCatching {
+                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", docId)
+            }.getOrNull()
+        }
     }
 
     override val flavorName: String = "play"
@@ -233,6 +273,96 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
     }
 
     override fun hasStoragePermission(): Boolean = getGrantedFolders().isNotEmpty()
+
+    override fun isPathCoveredByGrant(path: String): Boolean {
+        if (path.isBlank()) return false
+        return getGrantedFolders().any { folder ->
+            resolveRelativeSegments(path, folder.treeDocId) != null
+        }
+    }
+
+    override fun listChildren(dirPath: String): List<StorageEntry> {
+        if (dirPath.isBlank()) return emptyList()
+        val matchingFolders = getGrantedFolders().mapNotNull { folder ->
+            resolveRelativeSegments(dirPath, folder.treeDocId)?.let { segments -> folder to segments }
+        }
+        if (matchingFolders.isEmpty()) return emptyList()
+
+        val cleanDirPath = dirPath.trimEnd('/')
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        )
+
+        for ((folder, segments) in matchingFolders) {
+            val directDocId = buildDirectChildDocumentId(folder.treeDocId, segments)
+            val directEntries = queryChildEntries(folder.uri, directDocId, cleanDirPath, projection)
+            if (directEntries != null) {
+                return directEntries
+            }
+
+            // Fallback via DocumentFile traversal for non-standard SAF providers
+            val resolvedDoc = resolveDocumentFileFromMatches(listOf(folder to segments))
+            if (resolvedDoc != null && resolvedDoc.isDirectory) {
+                val resolvedDocId = runCatching { DocumentsContract.getDocumentId(resolvedDoc.uri) }.getOrNull()
+                if (resolvedDocId != null) {
+                    queryChildEntries(folder.uri, resolvedDocId, cleanDirPath, projection)?.let { return it }
+                }
+                return resolvedDoc.listFiles().mapNotNull { child ->
+                    val name = child.name ?: return@mapNotNull null
+                    StorageEntry(
+                        name = name,
+                        absolutePath = "$cleanDirPath/$name",
+                        isDirectory = child.isDirectory,
+                        sizeBytes = if (child.isFile) child.length() else 0L,
+                        lastModifiedMillis = child.lastModified()
+                    )
+                }
+            }
+        }
+        return emptyList()
+    }
+
+    private fun queryChildEntries(
+        treeUri: Uri,
+        parentDocId: String,
+        cleanDirPath: String,
+        projection: Array<String>
+    ): List<StorageEntry>? {
+        return try {
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+            context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val entries = mutableListOf<StorageEntry>()
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                while (cursor.moveToNext()) {
+                    val name = if (nameIdx >= 0 && !cursor.isNull(nameIdx)) cursor.getString(nameIdx) else null
+                    if (name.isNullOrBlank()) continue
+                    val mime = if (mimeIdx >= 0 && !cursor.isNull(mimeIdx)) cursor.getString(mimeIdx) else null
+                    val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                    val size = if (!isDir && sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
+                    val modified = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
+                    entries.add(
+                        StorageEntry(
+                            name = name,
+                            absolutePath = "$cleanDirPath/$name",
+                            isDirectory = isDir,
+                            sizeBytes = size,
+                            lastModifiedMillis = modified
+                        )
+                    )
+                }
+                entries
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     override fun getPermissionSummary(): String {
         val localized = AppLocalization.localizedContext(context)

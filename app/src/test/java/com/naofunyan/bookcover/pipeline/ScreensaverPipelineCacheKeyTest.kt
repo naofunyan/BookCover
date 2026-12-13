@@ -475,4 +475,51 @@ class ScreensaverPipelineCacheKeyTest {
             ScreensaverPipeline.computeProgressSignature(nextPage, edgeBarConfig)
         )
     }
+
+    @Test
+    fun testComputeCacheKey_includesCoverImagePathWithoutBreakingLegacyEmptyDefault() {
+        val baseKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-cover",
+            filePath = "/storage/emulated/0/Books/Series/ch1.cbz",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false
+        )
+        val explicitEmptyKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-cover",
+            filePath = "/storage/emulated/0/Books/Series/ch1.cbz",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            coverImagePath = ""
+        )
+        val withCoverKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-cover",
+            filePath = "/storage/emulated/0/Books/Series/ch1.cbz",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            coverImagePath = "/storage/emulated/0/Books/Series/cover.jpg"
+        )
+        assertEquals(baseKey, explicitEmptyKey)
+        assertNotEquals(baseKey, withCoverKey)
+    }
 }

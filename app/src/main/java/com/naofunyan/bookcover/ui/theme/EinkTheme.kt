@@ -79,6 +79,24 @@ val GoogleSansFlex = FontFamily(
     ),
     Font(
         resId = R.font.google_sans_flex,
+        weight = FontWeight.Medium,
+        style = FontStyle.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(520),
+            FontVariation.Setting("slnt", 0f)
+        )
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.SemiBold,
+        style = FontStyle.Normal,
+        variationSettings = FontVariation.Settings(
+            FontVariation.weight(600),
+            FontVariation.Setting("slnt", 0f)
+        )
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
         weight = FontWeight.Bold,
         style = FontStyle.Normal,
         variationSettings = FontVariation.Settings(

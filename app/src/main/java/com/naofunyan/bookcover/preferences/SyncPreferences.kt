@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.core.content.edit
 import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.updates.GithubReleaseInfo
 import java.io.File
 import java.io.FileOutputStream
@@ -204,6 +205,9 @@ class SyncPreferences(private val context: Context) {
         private const val KEY_QUICK_TILE_ADDED = "quick_tile_added"
         private const val KEY_CRASH_REPORTING_ENABLED = "crash_reporting_enabled"
         private const val KEY_BATTERY_MONITOR_ENABLED = "battery_monitor_enabled"
+        private const val KEY_READER_ENABLED_PREFIX = "reader_source_enabled_"
+        private const val KEY_READER_FOLDER_PREFIX = "reader_source_folder_"
+        private const val KEY_USAGE_ACCESS_TIE_BREAKER = "usage_access_tie_breaker_enabled"
         private const val KEY_CACHED_PANEL_WIDTH = "cached_panel_width"
         private const val KEY_CACHED_PANEL_HEIGHT = "cached_panel_height"
         private const val KEY_DEFAULT_CROP_X = "default_crop_x"
@@ -529,6 +533,35 @@ class SyncPreferences(private val context: Context) {
         get() = prefs.getBoolean(KEY_BATTERY_MONITOR_ENABLED, false)
         set(value) {
             prefs.edit(commit = true) { putBoolean(KEY_BATTERY_MONITOR_ENABLED, value) }
+        }
+
+    fun isReaderSourceEnabled(sourceId: String): Boolean {
+        val defaultEnabled = sourceId == ReaderSourceIds.NEOREADER
+        return prefs.getBoolean("$KEY_READER_ENABLED_PREFIX$sourceId", defaultEnabled)
+    }
+
+    fun setReaderSourceEnabled(sourceId: String, enabled: Boolean) {
+        prefs.edit(commit = true) { putBoolean("$KEY_READER_ENABLED_PREFIX$sourceId", enabled) }
+    }
+
+    fun getReaderCustomFolderPath(sourceId: String): String? {
+        return prefs.getString("$KEY_READER_FOLDER_PREFIX$sourceId", null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun setReaderCustomFolderPath(sourceId: String, path: String?) {
+        prefs.edit(commit = true) {
+            if (path.isNullOrBlank()) {
+                remove("$KEY_READER_FOLDER_PREFIX$sourceId")
+            } else {
+                putString("$KEY_READER_FOLDER_PREFIX$sourceId", path.trim())
+            }
+        }
+    }
+
+    var isUsageAccessTieBreakerEnabled: Boolean
+        get() = prefs.getBoolean(KEY_USAGE_ACCESS_TIE_BREAKER, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_USAGE_ACCESS_TIE_BREAKER, value) }
         }
 
     var lastUpdateCheckMillis: Long

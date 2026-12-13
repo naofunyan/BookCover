@@ -45,6 +45,12 @@ interface AutoSyncController {
     fun syncCrashReportingState(enabled: Boolean) {}
 
     /**
+     * Notifies any running background auto-sync observer/service that enabled reading apps
+     * or custom folder settings changed.
+     */
+    fun syncReaderSourcesChanged() {}
+
+    /**
      * Called from [com.naofunyan.bookcover.BookCoverApplication.onCreate] to re-arm any lightweight
      * in-process auto-sync observers (e.g., Play flavor hot-path observer) without launching a FGS.
      */
