@@ -1,6 +1,7 @@
 package com.naofunyan.bookcover.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -363,9 +364,9 @@ private fun ReaderSourceStatusCard(
     onToggleEnabled: (Boolean) -> Unit,
     onPickFolder: () -> Unit,
     onClearCustomFolder: () -> Unit,
+    modifier: Modifier = Modifier,
     fillHeight: Boolean = false,
-    isCompactColumn: Boolean = false,
-    modifier: Modifier = Modifier
+    isCompactColumn: Boolean = false
 ) {
     val isNotInstalled = status.availability == ReaderSourceAvailability.NOT_INSTALLED
     val hasCustomFolder = !status.customFolderPath.isNullOrBlank()
@@ -759,12 +760,6 @@ private fun ReaderAvailabilityBadge(availability: ReaderSourceAvailability) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_check),
-                    contentDescription = null,
-                    tint = EinkBlack,
-                    modifier = Modifier.size(12.dp)
-                )
                 Text(
                     text = labelText,
                     color = EinkBlack,
@@ -867,16 +862,18 @@ private fun CompactOutlineButton(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 12.dp,
     minHeight: Dp = 36.dp,
-    borderWidth: Dp = 1.5.dp
+    borderWidth: Dp = 1.5.dp,
+    @DrawableRes trailingIconRes: Int? = null
 ) {
-    Box(
+    Row(
         modifier = modifier
             .defaultMinSize(minHeight = minHeight)
             .background(EinkWhite, RectangleShape)
             .border(borderWidth, EinkBlack, RectangleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = horizontalPadding, vertical = 6.dp),
-        contentAlignment = Alignment.Center
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = text,
@@ -888,6 +885,15 @@ private fun CompactOutlineButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (trailingIconRes != null) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+                painter = painterResource(id = trailingIconRes),
+                contentDescription = null,
+                tint = EinkBlack,
+                modifier = Modifier.size(14.dp)
+            )
+        }
     }
 }
 
@@ -898,52 +904,37 @@ private fun UsageAccessPermissionBadge(
     fullWidth: Boolean = false
 ) {
     val widthModifier = if (fullWidth) modifier.fillMaxWidth() else modifier
-    val horizontalAlignment = if (fullWidth) Alignment.CenterHorizontally else Alignment.Start
-    val verticalPadding = if (fullWidth) 6.dp else 4.dp
+    val verticalPadding = if (fullWidth) 0.dp else 4.dp
 
-    if (isGranted) {
-        Row(
-            modifier = widthModifier
-                .border(1.dp, EinkBlack, RectangleShape)
-                .background(EinkWhite)
-                .semantics(mergeDescendants = true) {}
-                .padding(horizontal = 8.dp, vertical = verticalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp, horizontalAlignment)
-        ) {
-            Icon(
-                painter = painterResource(id = R.drawable.ic_check),
-                contentDescription = null,
-                tint = EinkBlack,
-                modifier = Modifier.size(12.dp)
-            )
-            Text(
-                text = stringResource(R.string.settings_usage_access_granted),
-                color = EinkBlack,
-                fontFamily = GoogleSansFlex,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Caption,
-                letterSpacing = 0.5.sp
-            )
-        }
-    } else {
-        Box(
-            modifier = widthModifier
-                .border(1.dp, EinkDarkGray, RectangleShape)
-                .background(EinkWhite)
-                .semantics(mergeDescendants = true) {}
-                .padding(horizontal = 8.dp, vertical = verticalPadding),
-            contentAlignment = if (fullWidth) Alignment.Center else Alignment.CenterStart
-        ) {
-            Text(
-                text = stringResource(R.string.settings_usage_access_not_granted),
-                color = EinkDarkGray,
-                fontFamily = GoogleSansFlex,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Caption,
-                letterSpacing = 0.5.sp
-            )
-        }
+    Row(
+        modifier = widthModifier
+            .semantics(mergeDescendants = true) {}
+            .padding(vertical = verticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start)
+    ) {
+        Icon(
+            painter = painterResource(
+                id = if (isGranted) R.drawable.ic_check else R.drawable.ic_close
+            ),
+            contentDescription = null,
+            tint = EinkBlack,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = stringResource(
+                if (isGranted) {
+                    R.string.settings_usage_access_granted
+                } else {
+                    R.string.settings_usage_access_not_granted
+                }
+            ),
+            color = EinkBlack,
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Caption,
+            letterSpacing = 0.5.sp
+        )
     }
 }
 
@@ -1016,25 +1007,26 @@ private fun UsageAccessTieBreakerCard(
                             fontSize = BooxTextSizes.Body,
                             lineHeight = 21.sp
                         )
-                    }
-
-                    HorizontalDivider(thickness = 1.dp, color = EinkBlack)
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
                         UsageAccessPermissionBadge(
                             isGranted = isGranted,
                             fullWidth = true
                         )
+                    }
+
+                    HorizontalDivider(thickness = 1.dp, color = EinkBlack)
+
+                    BrutalistShadowBox(
+                        modifier = Modifier.fillMaxWidth(),
+                        shadowOffset = 2.dp
+                    ) {
                         CompactOutlineButton(
                             text = stringResource(R.string.settings_usage_access_open_btn),
                             onClick = onOpenDisclosure,
                             modifier = Modifier.fillMaxWidth(),
                             horizontalPadding = 10.dp,
-                            minHeight = 38.dp,
-                            borderWidth = 2.dp
+                            minHeight = 40.dp,
+                            borderWidth = 2.dp,
+                            trailingIconRes = R.drawable.ic_open_in_new
                         )
                     }
                 }
@@ -1096,16 +1088,19 @@ private fun UsageAccessTieBreakerCard(
                             fullWidth = false
                         )
 
-                        CompactOutlineButton(
-                            text = stringResource(R.string.settings_usage_access_open_btn),
-                            onClick = onOpenDisclosure,
-                            modifier = Modifier
-                                .width(actionButtonWidth)
-                                .fillMaxHeight(),
-                            horizontalPadding = 10.dp,
-                            minHeight = 38.dp,
-                            borderWidth = 2.dp
-                        )
+                        BrutalistShadowBox(shadowOffset = 2.dp) {
+                            CompactOutlineButton(
+                                text = stringResource(R.string.settings_usage_access_open_btn),
+                                onClick = onOpenDisclosure,
+                                modifier = Modifier
+                                    .width(actionButtonWidth)
+                                    .fillMaxHeight(),
+                                horizontalPadding = 10.dp,
+                                minHeight = 38.dp,
+                                borderWidth = 2.dp,
+                                trailingIconRes = R.drawable.ic_open_in_new
+                            )
+                        }
                     }
                 }
             }

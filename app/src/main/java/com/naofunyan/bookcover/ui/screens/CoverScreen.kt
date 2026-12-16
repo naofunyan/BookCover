@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naofunyan.bookcover.R
@@ -73,7 +74,8 @@ fun CoverScreen(
     ) {
         ReadingSubHeaderTicker(
             hasPermission = state.hasPermission,
-            bookResult = state.bookResult
+            bookResult = state.bookResult,
+            readerSourceStatuses = state.readerSourceStatuses
         )
 
         BoxWithConstraints(
@@ -90,7 +92,11 @@ fun CoverScreen(
             )
             val isWideTablet = maxWidth >= 600.dp && allowsLandscapeLayout
             val isLandscapeViewport = booxUiProfile.isLandscape
-            val containerMaxWidth = if (isWideTablet) 960.dp else 599.dp
+            val containerMaxWidth = when {
+                isWideTablet && isLandscapeViewport -> 1180.dp
+                isWideTablet -> 960.dp
+                else -> 599.dp
+            }
 
             LaunchedEffect(sideButtonScrollEvent?.id) {
                 val event = sideButtonScrollEvent ?: return@LaunchedEffect
@@ -108,7 +114,11 @@ fun CoverScreen(
                         .padding(start = 16.dp, end = 16.dp, top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    CoverStatusBanners(state = state, callbacks = callbacks)
+                    CoverStatusBanners(
+                        state = state,
+                        callbacks = callbacks,
+                        alignToWideSplit = true
+                    )
 
                     Row(
                         modifier = Modifier
@@ -231,6 +241,7 @@ fun CoverScreen(
                 }
             } else {
                 // Compact / Portrait Layout: Whole Page Scrollable (Preview + Framing Card + Reading Progress + Bottom CTA)
+                val isCompactMobile = maxWidth < 420.dp
                 Column(
                     modifier = Modifier
                         .testTag(UiTestTags.COVER_LAYOUT_COMPACT)
@@ -242,8 +253,11 @@ fun CoverScreen(
                         modifier = Modifier
                             .widthIn(max = containerMaxWidth)
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                            .padding(
+                                horizontal = if (isCompactMobile) 12.dp else 16.dp,
+                                vertical = if (isCompactMobile) 12.dp else 16.dp
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(if (isCompactMobile) 12.dp else 14.dp)
                     ) {
                         CoverStatusBanners(state = state, callbacks = callbacks)
 
@@ -348,7 +362,9 @@ private fun PrimarySyncCtaBlock(
             color = EinkBlack,
             fontFamily = GoogleSansFlex,
             fontSize = BooxTextSizes.Caption,
-            letterSpacing = 0.5.sp
+            letterSpacing = 0.5.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

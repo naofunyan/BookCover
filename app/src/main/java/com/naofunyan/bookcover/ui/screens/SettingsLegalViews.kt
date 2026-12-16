@@ -439,7 +439,7 @@ internal fun OpenSourceLicensesView(
                             Box(
                                 modifier = Modifier
                                     .border(1.5.dp, EinkBlack, RectangleShape)
-                                    .background(EinkSurfaceTint)
+                                    .background(EinkWhite)
                                     .padding(horizontal = 10.dp, vertical = 3.dp)
                             ) {
                                 Text(

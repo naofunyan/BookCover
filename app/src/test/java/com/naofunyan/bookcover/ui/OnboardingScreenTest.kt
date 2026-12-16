@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -673,5 +674,106 @@ class OnboardingScreenTest {
             .performScrollTo()
             .getUnclippedBoundsInRoot()
         assertTrue(offBounds.width >= 115.dp)
+    }
+
+    @Test
+    fun step2_hidesContinueButtonUntilBooxWallpaperOpened_thenShowsContinueToStep3() {
+        var openWallpaperCalls = 0
+        var lastStage = ""
+        var lastLinkConfirmed = false
+
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "github",
+                        fileExists = true
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onOpenBooxScreensaverSettings = { openWallpaperCalls++ }
+                    ),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    wallpaperSignalState = WallpaperSignalState.IDLE,
+                    initialStageName = "LINK_BOOX",
+                    onOnboardingProgressChanged = { stage, linkConfirmed ->
+                        lastStage = stage
+                        lastLinkConfirmed = linkConfirmed
+                    },
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_OPEN_WALLPAPER_CTA)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_CONTINUE_CTA).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_SKIP_LINK)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_OPEN_WALLPAPER_CTA)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, openWallpaperCalls)
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_SKIP_LINK).assertDoesNotExist()
+        composeRule.onNodeWithText("CONTINUE TO STEP 3").assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_CONTINUE_CTA)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("SYNC", lastStage)
+        assertTrue(lastLinkConfirmed)
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_SYNC).assertIsSelected()
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_LINK).assertIsEnabled()
+    }
+
+    @Test
+    fun step2_skipLinkAllowsReturningUsersToAdvanceToStep3() {
+        var lastStage = ""
+        var lastLinkConfirmed = false
+
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "github",
+                        fileExists = true
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    wallpaperSignalState = WallpaperSignalState.IDLE,
+                    initialStageName = "LINK_BOOX",
+                    onOnboardingProgressChanged = { stage, linkConfirmed ->
+                        lastStage = stage
+                        lastLinkConfirmed = linkConfirmed
+                    },
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_SKIP_LINK)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("SYNC", lastStage)
+        assertTrue(lastLinkConfirmed)
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_SYNC).assertIsSelected()
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_LINK).assertIsEnabled()
     }
 }

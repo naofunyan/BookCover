@@ -62,6 +62,9 @@ fun BookCoverTopBar(
     updateBadgeProgressPercent: Int? = null,
     onOpenUpdateModal: () -> Unit = {}
 ) {
+    val booxUiProfile = LocalBooxUiProfile.current
+    val isCompactMobile = booxUiProfile.effectiveWidthDp < 420f
+    val isCompactHeight = isCompactMobile || booxUiProfile.isLandscape
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -71,8 +74,8 @@ fun BookCoverTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(70.dp)
-                .padding(horizontal = 16.dp),
+                .height(if (isCompactHeight) 60.dp else 70.dp)
+                .padding(horizontal = if (isCompactMobile) 12.dp else 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -80,7 +83,7 @@ fun BookCoverTopBar(
                 text = stringResource(R.string.app_name),
                 color = EinkBlack,
                 fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.TopBar,
+                fontSize = if (isCompactMobile) 22.sp else BooxTextSizes.TopBar,
                 letterSpacing = 0.3.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -96,13 +99,16 @@ fun BookCoverTopBar(
                 if (hasAvailableUpdate) {
                     BookCoverUpdateBadge(
                         progressPercent = updateBadgeProgressPercent,
-                        onClick = onOpenUpdateModal
+                        onClick = onOpenUpdateModal,
+                        compact = isCompactHeight
                     )
                 }
 
                 BookCoverPowerSwitch(
                     isAppEnabled = isAppEnabled,
-                    onToggle = onToggleAppEnabled
+                    onToggle = onToggleAppEnabled,
+                    compactWidth = isCompactMobile,
+                    compactHeight = isCompactHeight
                 )
             }
         }
@@ -114,7 +120,8 @@ fun BookCoverTopBar(
 private fun BookCoverUpdateBadge(
     progressPercent: Int?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val showExpandedLabel = LocalBooxUiProfile.current.effectiveWidthDp >= 420f
     val a11yDescription = stringResource(R.string.update_badge_a11y)
@@ -126,7 +133,7 @@ private fun BookCoverUpdateBadge(
     Row(
         modifier = modifier
             .testTag(UiTestTags.TOP_BAR_UPDATE_BADGE)
-            .height(44.dp)
+            .height(if (compact) 40.dp else 44.dp)
             .then(if (showExpandedLabel) Modifier else Modifier.width(44.dp))
             .border(2.dp, EinkBlack, RectangleShape)
             .background(EinkBlack, RectangleShape)
@@ -180,7 +187,9 @@ private fun BookCoverUpdateBadge(
 private fun BookCoverPowerSwitch(
     isAppEnabled: Boolean,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactWidth: Boolean = false,
+    compactHeight: Boolean = false
 ) {
     val stateLabel = stringResource(
         if (isAppEnabled) R.string.power_switch_state_on else R.string.power_switch_state_off
@@ -189,8 +198,8 @@ private fun BookCoverPowerSwitch(
 
     Row(
         modifier = modifier
-            .width(132.dp)
-            .height(44.dp)
+            .width(if (compactWidth) 118.dp else 132.dp)
+            .height(if (compactHeight) 40.dp else 44.dp)
             .border(2.dp, EinkBlack, RectangleShape)
             .background(EinkWhite, RectangleShape)
             .semantics {
@@ -268,7 +277,7 @@ fun BookCoverBottomBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(58.dp)
                 .background(EinkWhite)
                 .padding(horizontal = 16.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)

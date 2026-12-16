@@ -250,6 +250,7 @@ fun BookCoverApp(
     }
     var pendingUsageAccessAutoEnable by remember { mutableStateOf(false) }
     var openReadingAppsSignal by remember { mutableIntStateOf(0) }
+    var settingsResetSignal by remember { mutableIntStateOf(0) }
     var pendingSafFolderSourceId by remember { mutableStateOf<String?>(null) }
 
     // Startup cleanup of stale update cache/sessions + hydrate any previously detected update
@@ -1642,6 +1643,7 @@ fun BookCoverApp(
             }
         },
         onOpenReadingApps = {
+            settingsResetSignal = 0
             selectedTab = BookCoverTab.SETTINGS
             openReadingAppsSignal++
         },
@@ -1861,6 +1863,12 @@ fun BookCoverApp(
                                 if (tab != BookCoverTab.COVER) {
                                     showFullscreenPreview = false
                                 }
+                                if (tab == BookCoverTab.SETTINGS) {
+                                    openReadingAppsSignal = 0
+                                    if (selectedTab == BookCoverTab.SETTINGS) {
+                                        settingsResetSignal++
+                                    }
+                                }
                                 selectedTab = tab
                             }
                         )
@@ -1882,7 +1890,8 @@ fun BookCoverApp(
                                 state = uiState,
                                 callbacks = callbacks,
                                 sideButtonScrollEvent = sideButtonScrollEvent,
-                                openReadingAppsSignal = openReadingAppsSignal
+                                openReadingAppsSignal = openReadingAppsSignal,
+                                resetToRootSignal = settingsResetSignal
                             )
                         }
                     }

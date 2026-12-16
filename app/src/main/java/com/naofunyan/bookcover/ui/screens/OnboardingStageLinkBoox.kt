@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,10 +31,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +62,7 @@ internal fun OnboardingStageLinkBoox(
     hasActiveBook: Boolean,
     fileSizeBytes: Long,
     hasOpenedBooxSettings: Boolean,
+    isLinkConfirmed: Boolean = false,
     wallpaperSignalState: WallpaperSignalState,
     onRetryGenerateStarter: () -> Unit,
     onClearConflictingCover: () -> Unit,
@@ -110,6 +114,7 @@ internal fun OnboardingStageLinkBoox(
                     hasActiveBook = hasActiveBook,
                     fileSizeBytes = fileSizeBytes,
                     hasOpenedBooxSettings = hasOpenedBooxSettings,
+                    isLinkConfirmed = isLinkConfirmed,
                     wallpaperSignalState = wallpaperSignalState,
                     onRetryGenerateStarter = onRetryGenerateStarter,
                     onClearConflictingCover = onClearConflictingCover,
@@ -139,6 +144,7 @@ internal fun OnboardingStageLinkBoox(
                 hasActiveBook = hasActiveBook,
                 fileSizeBytes = fileSizeBytes,
                 hasOpenedBooxSettings = hasOpenedBooxSettings,
+                isLinkConfirmed = isLinkConfirmed,
                 wallpaperSignalState = wallpaperSignalState,
                 onRetryGenerateStarter = onRetryGenerateStarter,
                 onClearConflictingCover = onClearConflictingCover,
@@ -571,6 +577,7 @@ private fun LinkBooxInstructionsContent(
     hasActiveBook: Boolean,
     fileSizeBytes: Long,
     hasOpenedBooxSettings: Boolean,
+    isLinkConfirmed: Boolean,
     wallpaperSignalState: WallpaperSignalState,
     onRetryGenerateStarter: () -> Unit,
     onClearConflictingCover: () -> Unit,
@@ -585,6 +592,7 @@ private fun LinkBooxInstructionsContent(
     val canOpenBooxWallpaper = isCoverReady && !isGeneratingStarter
     val isSignalDetected = wallpaperSignalState == WallpaperSignalState.DETECTED
     val isNoSignal = wallpaperSignalState == WallpaperSignalState.NOT_DETECTED
+    val showContinueButton = hasOpenedBooxSettings || isSignalDetected || isLinkConfirmed
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -681,21 +689,40 @@ private fun LinkBooxInstructionsContent(
                 onClick = onOpenBooxSettings,
                 enabled = canOpenBooxWallpaper,
                 trailingIconRes = if (canOpenBooxWallpaper) R.drawable.ic_arrow_forward else null,
-                inverted = isSignalDetected
+                inverted = isSignalDetected,
+                modifier = Modifier.testTag(UiTestTags.ONBOARDING_STEP2_OPEN_WALLPAPER_CTA)
             )
 
-            TactilePrimaryButton(
-                text = stringResource(
-                    when {
-                        isSignalDetected -> R.string.onboarding_continue_step3_cta
-                        hasOpenedBooxSettings -> R.string.onboarding_selected_done_cta
-                        else -> R.string.onboarding_already_selected_cta
-                    }
-                ),
-                onClick = onConfirmSelected,
-                enabled = canOpenBooxWallpaper,
-                inverted = !isSignalDetected
-            )
+            if (showContinueButton) {
+                TactilePrimaryButton(
+                    text = stringResource(R.string.onboarding_continue_step3_cta),
+                    onClick = onConfirmSelected,
+                    enabled = canOpenBooxWallpaper,
+                    trailingIconRes = if (canOpenBooxWallpaper) R.drawable.ic_arrow_forward else null,
+                    inverted = !isSignalDetected,
+                    modifier = Modifier.testTag(UiTestTags.ONBOARDING_STEP2_CONTINUE_CTA)
+                )
+            } else if (canOpenBooxWallpaper) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clickable(role = Role.Button, onClick = onConfirmSelected)
+                        .testTag(UiTestTags.ONBOARDING_STEP2_SKIP_LINK)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_already_selected_cta),
+                        color = EinkDarkGray,
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = BooxTextSizes.BodySecondary,
+                        textDecoration = TextDecoration.Underline,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         }
     }
 }

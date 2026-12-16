@@ -46,7 +46,6 @@ import com.naofunyan.bookcover.ui.theme.BrutalistActionButton
 import com.naofunyan.bookcover.ui.theme.BrutalistCloseButton
 import com.naofunyan.bookcover.ui.theme.EinkBlack
 import com.naofunyan.bookcover.ui.theme.EinkMutedText
-import com.naofunyan.bookcover.ui.theme.EinkSurfaceTint
 import com.naofunyan.bookcover.ui.theme.EinkThinDivider
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 
@@ -162,6 +161,11 @@ internal fun SettingsFaqModal(
             )
             HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
             InfoFaqBlock(
+                question = stringResource(R.string.faq_q5),
+                answer = stringResource(R.string.faq_a5)
+            )
+            HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
+            InfoFaqBlock(
                 question = stringResource(R.string.faq_q2),
                 answer = stringResource(R.string.faq_a2)
             )
@@ -210,6 +214,8 @@ internal fun SettingsFeedbackModal(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -251,7 +257,7 @@ internal fun SettingsFeedbackModal(
                     SettingsActionLabel(
                         text = stringResource(R.string.common_open),
                         color = EinkBlack,
-                        showArrow = true
+                        trailingIconRes = R.drawable.ic_open_in_new
                     )
                 }
 
@@ -260,43 +266,17 @@ internal fun SettingsFeedbackModal(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(EinkSurfaceTint)
-                        .padding(12.dp),
+                        .background(EinkWhite)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.feedback_device_info_header),
-                            color = EinkMutedText,
-                            fontFamily = GoogleSansFlex,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = BooxTextSizes.Caption,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .border(1.5.dp, EinkBlack, RectangleShape)
-                                .background(EinkWhite)
-                                .clickable {
-                                    copyDiagnosticsToClipboard(copiedClipboardMsg)
-                                }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.common_copy),
-                                color = EinkBlack,
-                                fontFamily = GoogleSansFlex,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = BooxTextSizes.Caption
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.feedback_device_info_header),
+                        color = EinkMutedText,
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Caption
+                    )
                     Text(
                         text = diagnosticsText,
                         color = EinkBlack,
@@ -304,12 +284,21 @@ internal fun SettingsFeedbackModal(
                         fontSize = BooxTextSizes.Caption,
                         lineHeight = 17.sp
                     )
+                    SettingsRowFixedButton(
+                        text = stringResource(R.string.common_copy),
+                        isInverted = false,
+                        fullWidth = true,
+                        onClick = {
+                            copyDiagnosticsToClipboard(copiedClipboardMsg)
+                        }
+                    )
                 }
             }
 
             DocGridButton(
                 title = stringResource(R.string.feedback_github_issues),
                 actionLabel = stringResource(R.string.common_open),
+                trailingIconRes = R.drawable.ic_open_in_new,
                 onClick = {
                     onDismiss()
                     onOpenUrl(FeedbackLinks.buildGithubIssueUrl(context, state.profile))
@@ -318,6 +307,7 @@ internal fun SettingsFeedbackModal(
             DocGridButton(
                 title = stringResource(R.string.feedback_email),
                 actionLabel = stringResource(R.string.common_send),
+                trailingIconRes = R.drawable.ic_open_in_new,
                 onClick = {
                     onDismiss()
                     onOpenUrl(FeedbackLinks.buildSupportMailtoUrl(context, state.profile))
@@ -404,6 +394,7 @@ private fun SettingsModalFrame(
                             text = subtitle,
                             color = EinkMutedText,
                             fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = BooxTextSizes.Caption
                         )
                     }
@@ -421,7 +412,7 @@ private fun SettingsModalFrame(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(EinkSurfaceTint)
+                    .background(EinkWhite)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically

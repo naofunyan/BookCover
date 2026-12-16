@@ -34,6 +34,9 @@ object ReaderSourceRegistry {
             foregroundDetector = foregroundDetector,
             noEnabledSourcesNoteProvider = {
                 AppLocalization.localizedContext(appContext).getString(R.string.reading_apps_none_enabled)
+            },
+            queryErrorFallbackProvider = {
+                AppLocalization.localizedContext(appContext).getString(R.string.reader_source_query_failed)
             }
         )
     }

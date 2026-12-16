@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -47,7 +50,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -56,6 +61,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
@@ -77,6 +83,7 @@ import com.naofunyan.bookcover.ui.theme.BrutalistShadowBox
 import com.naofunyan.bookcover.ui.theme.EinkBlack
 import com.naofunyan.bookcover.ui.theme.EinkDarkGray
 import com.naofunyan.bookcover.ui.theme.EinkWhite
+import com.naofunyan.bookcover.ui.theme.LocalBooxUiProfile
 
 internal val SAMPLE_READING_PROGRESS = ReadingProgress(
     currentPage = 192,
@@ -84,6 +91,7 @@ internal val SAMPLE_READING_PROGRESS = ReadingProgress(
     percentage = 64
 )
 
+@Suppress("UnusedBoxWithConstraintsScope")
 @Composable
 internal fun ReadingProgressControlsCard(
     renderConfig: RenderConfig,
@@ -100,41 +108,109 @@ internal fun ReadingProgressControlsCard(
     val activeIdx = styles.indexOf(activeStyle).coerceAtLeast(0)
     val previewProgress = bookProgress ?: SAMPLE_READING_PROGRESS
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .background(EinkWhite)
             .border(2.dp, EinkBlack, RectangleShape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(14.dp)
     ) {
+        val cardMaxWidth = maxWidth
+        val density = LocalDensity.current
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.progress_card_title),
-                color = EinkBlack,
-                fontFamily = GoogleSansFlex,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.SectionHeader,
-                letterSpacing = 0.6.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+            val headerTitleText = stringResource(R.string.progress_card_title)
+            val toggleTrackWidth = 92.dp
+            val headerGap = 8.dp
+            val titleMaxWidthPx = with(density) {
+                (cardMaxWidth - toggleTrackWidth - headerGap).toPx().toInt().coerceAtLeast(0)
+            }
+            val titleFitsNormal = rememberTextsFit(
+                texts = listOf(headerTitleText),
+                maxWidthPx = titleMaxWidthPx,
+                style = TextStyle(
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.SectionHeader,
+                    letterSpacing = 0.6.sp
+                )
             )
-            BrutalistConnectedTrack {
+            val titleFitsTight = rememberTextsFit(
+                texts = listOf(headerTitleText),
+                maxWidthPx = titleMaxWidthPx,
+                style = TextStyle(
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.SectionHeader,
+                    letterSpacing = 0.2.sp
+                )
+            )
+            val titleFitsCompactSingleLine = rememberTextsFit(
+                texts = listOf(headerTitleText),
+                maxWidthPx = titleMaxWidthPx,
+                style = TextStyle(
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    letterSpacing = 0.2.sp
+                )
+            )
+            val titleFontSize = when {
+                titleFitsNormal -> BooxTextSizes.SectionHeader
+                titleFitsTight -> BooxTextSizes.SectionHeader
+                titleFitsCompactSingleLine -> 14.sp
+                else -> BooxTextSizes.SectionHeader
+            }
+            val titleLetterSpacing = when {
+                titleFitsNormal -> 0.6.sp
+                titleFitsTight -> 0.2.sp
+                titleFitsCompactSingleLine -> 0.2.sp
+                else -> 0.4.sp
+            }
+            val titleMaxLines = if (titleFitsNormal || titleFitsTight || titleFitsCompactSingleLine) 1 else 2
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = headerTitleText,
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = titleFontSize,
+                    letterSpacing = titleLetterSpacing,
+                    lineHeight = 18.sp,
+                    maxLines = titleMaxLines,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(UiTestTags.COVER_PROGRESS_HEADER)
+                )
+            }
+            Spacer(modifier = Modifier.width(headerGap))
+            BrutalistConnectedTrack(modifier = Modifier.width(toggleTrackWidth)) {
                 ProgressToggleChip(
                     text = stringResource(R.string.common_off),
                     isSelected = !renderConfig.showProgressOverlay,
-                    onClick = { onToggleOverlay(false) }
+                    onClick = { onToggleOverlay(false) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(UiTestTags.COVER_PROGRESS_TOGGLE_OFF)
                 )
                 BrutalistTrackDivider()
                 ProgressToggleChip(
                     text = stringResource(R.string.common_on),
                     isSelected = renderConfig.showProgressOverlay,
-                    onClick = { onToggleOverlay(true) }
+                    onClick = { onToggleOverlay(true) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(UiTestTags.COVER_PROGRESS_TOGGLE_ON)
                 )
             }
         }
@@ -175,6 +251,7 @@ internal fun ReadingProgressControlsCard(
 
                 val prevStyleDesc = stringResource(R.string.a11y_previous_style)
                 val nextStyleDesc = stringResource(R.string.a11y_next_style)
+                val isCompactStepper = cardMaxWidth < 260.dp
                 BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
                     Box(
                         modifier = Modifier
@@ -188,7 +265,10 @@ internal fun ReadingProgressControlsCard(
                                 val prevIdx = (activeIdx - 1 + styles.size) % styles.size
                                 onStyleChange(styles[prevIdx])
                             }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(
+                                horizontal = if (isCompactStepper) 10.dp else 14.dp,
+                                vertical = 10.dp
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         ChevronStepIcon(directionLeft = true, tint = EinkBlack)
@@ -199,32 +279,71 @@ internal fun ReadingProgressControlsCard(
                             .weight(1f)
                             .fillMaxHeight()
                             .background(EinkWhite)
+                            .testTag(UiTestTags.COVER_PROGRESS_STYLE_TRIGGER)
                             .clickable { showStyleModal = true }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(
+                                horizontal = if (isCompactStepper) 8.dp else 12.dp,
+                                vertical = 9.dp
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ProgressStyleWireframeIcon(
-                                style = activeStyle,
-                                tint = EinkBlack,
-                                modifier = Modifier.size(width = 16.dp, height = 20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(activeStyle.displayNameRes),
-                                color = EinkBlack,
+                        val styleLabel = stringResource(activeStyle.displayNameRes)
+                        var styleSlotWidthPx by remember { mutableIntStateOf(0) }
+                        val iconPlusSpacerPx = with(density) { 24.dp.toPx().toInt() }
+                        val availableStyleLabelPx = (styleSlotWidthPx - iconPlusSpacerPx).coerceAtLeast(0)
+                        val styleFitsNormal = rememberTextsFit(
+                            texts = listOf(styleLabel),
+                            maxWidthPx = availableStyleLabelPx,
+                            style = TextStyle(
                                 fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = BooxTextSizes.Control,
-                                letterSpacing = 0.4.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                letterSpacing = 0.4.sp
                             )
+                        )
+                        val styleFontSize = if (styleFitsNormal) {
+                            BooxTextSizes.Control
+                        } else {
+                            rememberFittingFontSize(
+                                texts = listOf(styleLabel),
+                                maxWidthPx = availableStyleLabelPx,
+                                baseStyle = TextStyle(
+                                    fontFamily = GoogleSansFlex,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.1.sp
+                                ),
+                                maxFontSize = BooxTextSizes.Control,
+                                minFontSize = 10.5.sp
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .onSizeChanged { styleSlotWidthPx = it.width },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ProgressStyleWireframeIcon(
+                                    style = activeStyle,
+                                    tint = EinkBlack,
+                                    modifier = Modifier.size(width = 16.dp, height = 20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = styleLabel,
+                                    color = EinkBlack,
+                                    fontFamily = GoogleSansFlex,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = styleFontSize,
+                                    letterSpacing = if (styleFitsNormal) 0.4.sp else 0.1.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Grid2x2Icon(tint = EinkBlack)
@@ -242,7 +361,10 @@ internal fun ReadingProgressControlsCard(
                                 val nextIdx = (activeIdx + 1) % styles.size
                                 onStyleChange(styles[nextIdx])
                             }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(
+                                horizontal = if (isCompactStepper) 10.dp else 14.dp,
+                                vertical = 10.dp
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         ChevronStepIcon(directionLeft = false, tint = EinkBlack)
@@ -269,6 +391,7 @@ internal fun ReadingProgressControlsCard(
                         fontSize = BooxTextSizes.Control,
                         letterSpacing = 0.5.sp
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (showsText) {
                             stringResource(
@@ -281,15 +404,57 @@ internal fun ReadingProgressControlsCard(
                         color = formatLabelColor,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = BooxTextSizes.Caption
+                        fontSize = BooxTextSizes.Caption,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
 
+                val formatLabels = listOf(
+                    stringResource(R.string.progress_format_percent),
+                    stringResource(R.string.progress_format_page)
+                )
+                val formatNormalCellPx = with(density) {
+                    ((cardMaxWidth - 6.dp) / 2f - 12.dp).toPx().toInt().coerceAtLeast(0)
+                }
+                val formatCompactCellPx = with(density) {
+                    ((cardMaxWidth - 6.dp) / 2f - 8.dp).toPx().toInt().coerceAtLeast(0)
+                }
+                val formatNormalFits = rememberTextsFit(
+                    texts = formatLabels,
+                    maxWidthPx = formatNormalCellPx,
+                    style = TextStyle(
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Control,
+                        letterSpacing = 0.4.sp
+                    )
+                )
+                val formatCompact = !formatNormalFits
+                val formatFontSize = if (formatNormalFits) {
+                    BooxTextSizes.Control
+                } else {
+                    rememberFittingFontSize(
+                        texts = formatLabels,
+                        maxWidthPx = formatCompactCellPx,
+                        baseStyle = TextStyle(
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.sp
+                        ),
+                        maxFontSize = BooxTextSizes.Control,
+                        minFontSize = 10.5.sp
+                    )
+                }
                 BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
                     BrutalistSegmentItem(
-                        text = stringResource(R.string.progress_format_percent),
+                        text = formatLabels[0],
                         isSelected = renderConfig.progressFormat == ProgressFormat.PERCENT,
                         enabled = showsText,
+                        compact = formatCompact,
+                        fontSize = formatFontSize,
                         onClick = { onFormatChange(ProgressFormat.PERCENT) },
                         modifier = Modifier
                             .weight(1f)
@@ -297,9 +462,11 @@ internal fun ReadingProgressControlsCard(
                     )
                     BrutalistTrackDivider()
                     BrutalistSegmentItem(
-                        text = stringResource(R.string.progress_format_page),
+                        text = formatLabels[1],
                         isSelected = renderConfig.progressFormat == ProgressFormat.PAGE,
                         enabled = showsText,
+                        compact = formatCompact,
+                        fontSize = formatFontSize,
                         onClick = { onFormatChange(ProgressFormat.PAGE) },
                         modifier = Modifier
                             .weight(1f)
@@ -313,6 +480,7 @@ internal fun ReadingProgressControlsCard(
                 activePosition = renderConfig.effectiveProgressPosition(activeStyle),
                 onSelectPosition = { pos -> onPositionChange(activeStyle, pos) }
             )
+        }
         }
     }
 
@@ -340,7 +508,7 @@ private fun ProgressToggleChip(
             .fillMaxHeight()
             .background(if (isSelected) EinkBlack else EinkWhite)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 4.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -350,7 +518,9 @@ private fun ProgressToggleChip(
             fontWeight = FontWeight.Bold,
             fontSize = BooxTextSizes.Control,
             letterSpacing = 0.4.sp,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
         )
     }
 }
@@ -363,18 +533,35 @@ private fun ProgressStylePickerDialog(
 ) {
     val localizedContext = LocalContext.current
     val localizedConfig = LocalConfiguration.current
-    Dialog(onDismissRequest = onDismiss) {
+    val density = LocalDensity.current
+    val booxUiProfile = LocalBooxUiProfile.current
+    val isWideDialog = booxUiProfile.effectiveWidthDp >= 600f
+    val isTabletDialog = booxUiProfile.effectiveWidthDp >= 480f || booxUiProfile.rawPortraitWidthDp >= 600f
+    val maxDialogWidth = when {
+        booxUiProfile.effectiveWidthDp >= 780f -> 560.dp
+        isTabletDialog -> 520.dp
+        else -> 420.dp
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         CompositionLocalProvider(
+            LocalDensity provides density,
             LocalContext provides localizedContext,
             LocalConfiguration provides localizedConfig
         ) {
         BrutalistShadowBox(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .padding(horizontal = if (isWideDialog) 24.dp else 16.dp, vertical = 16.dp)
+                .widthIn(max = maxDialogWidth)
+                .fillMaxWidth(),
             shadowOffset = 4.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag(UiTestTags.COVER_PROGRESS_STYLE_DIALOG)
                     .border(2.dp, EinkBlack, RectangleShape)
                     .background(EinkWhite)
             ) {
@@ -411,20 +598,21 @@ private fun ProgressStylePickerDialog(
                 HorizontalDivider(thickness = 2.dp, color = EinkBlack)
 
                 val rows = ProgressOverlayStyle.entries.chunked(2)
+                val gridGap = if (isTabletDialog) 12.dp else 10.dp
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(if (isTabletDialog) 16.dp else 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(gridGap)
                 ) {
                     rows.forEach { rowItems ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(gridGap)
                         ) {
                             rowItems.forEach { style ->
                                 val idx = ProgressOverlayStyle.entries.indexOf(style)
@@ -443,32 +631,53 @@ private fun ProgressStylePickerDialog(
                                             .border(2.dp, EinkBlack, RectangleShape)
                                             .background(EinkWhite)
                                             .clickable { onSelectStyle(style) }
-                                            .padding(12.dp),
+                                            .padding(if (isTabletDialog) 14.dp else 12.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
+                                        val cardHeaderHeight = 24.dp
+                                        val activeBadgeText = stringResource(R.string.progress_style_active_badge)
+                                        val compactActiveBadge = !isTabletDialog && activeBadgeText.length > 7
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(cardHeaderHeight),
                                             horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Top
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             ProgressStyleWireframeIcon(
                                                 style = style,
                                                 tint = EinkBlack,
-                                                modifier = Modifier.size(width = 20.dp, height = 24.dp)
+                                                modifier = Modifier
+                                                    .size(width = 20.dp, height = cardHeaderHeight)
+                                                    .then(
+                                                        if (isActive) {
+                                                            Modifier.testTag(UiTestTags.COVER_PROGRESS_STYLE_ACTIVE_ICON)
+                                                        } else {
+                                                            Modifier
+                                                        }
+                                                    )
                                             )
+                                            Spacer(modifier = Modifier.width(6.dp))
                                             if (isActive) {
                                                 Box(
                                                     modifier = Modifier
+                                                        .height(cardHeaderHeight)
                                                         .background(EinkBlack, RectangleShape)
-                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        .padding(horizontal = if (compactActiveBadge) 5.dp else 6.dp)
+                                                        .testTag(UiTestTags.COVER_PROGRESS_STYLE_ACTIVE_BADGE),
+                                                    contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
-                                                        text = stringResource(R.string.progress_style_active_badge),
+                                                        text = activeBadgeText,
                                                         color = EinkWhite,
                                                         fontFamily = GoogleSansFlex,
                                                         fontWeight = FontWeight.Bold,
-                                                        fontSize = BooxTextSizes.Control,
-                                                        letterSpacing = 0.4.sp
+                                                        fontSize = if (compactActiveBadge) 11.5.sp else BooxTextSizes.Control,
+                                                        lineHeight = if (compactActiveBadge) 13.sp else 15.sp,
+                                                        letterSpacing = if (compactActiveBadge) 0.2.sp else 0.4.sp,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                             } else {
@@ -478,7 +687,8 @@ private fun ProgressStylePickerDialog(
                                                     fontFamily = GoogleSansFlex,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = BooxTextSizes.BodySecondary,
-                                                    letterSpacing = 0.4.sp
+                                                    letterSpacing = 0.4.sp,
+                                                    maxLines = 1
                                                 )
                                             }
                                         }
@@ -566,6 +776,8 @@ private fun ProgressPositionDropdownSection(
     var showMenu by remember(activeStyle) { mutableStateOf(false) }
     var triggerWidthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val localizedContext = LocalContext.current
+    val localizedConfig = LocalConfiguration.current
     val gapPx = with(density) { 4.dp.roundToPx() }
     val dropdownPositionProvider = remember(gapPx) {
         object : PopupPositionProvider {
@@ -668,13 +880,18 @@ private fun ProgressPositionDropdownSection(
                     onDismissRequest = { showMenu = false },
                     properties = PopupProperties(focusable = true)
                 ) {
-                    BrutalistShadowBox(
-                        modifier = Modifier.then(
-                            if (triggerWidthPx > 0) Modifier.width(menuWidthDp + 3.dp)
-                            else Modifier.fillMaxWidth()
-                        ),
-                        shadowOffset = 3.dp
+                    CompositionLocalProvider(
+                        LocalDensity provides density,
+                        LocalContext provides localizedContext,
+                        LocalConfiguration provides localizedConfig
                     ) {
+                        BrutalistShadowBox(
+                            modifier = Modifier.then(
+                                if (triggerWidthPx > 0) Modifier.width(menuWidthDp + 3.dp)
+                                else Modifier.fillMaxWidth()
+                            ),
+                            shadowOffset = 3.dp
+                        ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -734,6 +951,7 @@ private fun ProgressPositionDropdownSection(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

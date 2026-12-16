@@ -8,6 +8,7 @@ import com.naofunyan.bookcover.data.ActiveBook
 import com.naofunyan.bookcover.data.ActiveBookResolver
 import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.NeoReaderRepository
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceRegistry
 import com.naofunyan.bookcover.data.ReadingProgress
 import com.naofunyan.bookcover.extractor.BitmapDecodeUtils
@@ -630,6 +631,11 @@ class ScreensaverPipeline(
                         panelHeight = profile.panelHeight,
                         canvasOrientation = config.fallbackCanvasOrientation
                     )
+                    val readerFooterName = when (book.sourceId) {
+                        ReaderSourceIds.KOREADER -> "KOREADER"
+                        ReaderSourceIds.LIBRERA -> "LIBRERA"
+                        else -> "NEOREADER"
+                    }
                     val renderedFull = EinkCanvasRenderer.renderTypographicCover(
                         title = book.title,
                         author = resolvedAuthor,
@@ -643,7 +649,7 @@ class ScreensaverPipeline(
                         standbyFallbackLabel = standbyFallback,
                         badgeFormatPattern = localized.getString(R.string.renderer_typo_badge),
                         untitledDocumentLabel = localized.getString(R.string.renderer_typo_untitled),
-                        footerLabel = localized.getString(R.string.renderer_typo_footer)
+                        footerLabel = localized.getString(R.string.renderer_typo_footer, readerFooterName)
                     )
                     fullBitmap = renderedFull
                     maybeApplyProgressOverlay(renderedFull, book, config, includeOverlay, boldTf)

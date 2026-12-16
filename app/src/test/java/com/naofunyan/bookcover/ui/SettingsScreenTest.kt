@@ -11,13 +11,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.ReaderSourceAvailability
 import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceStatus
@@ -113,6 +118,11 @@ class SettingsScreenTest {
                 )
             }
         }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_VIEW).assertIsDisplayed()
 
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_NAVIBALL_GUIDE).assertDoesNotExist()
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_NAVIBALL_ROW)
@@ -688,5 +698,396 @@ class SettingsScreenTest {
 
         assertTrue(badgeBounds.left - titleBounds.right >= 16.dp)
         assertTrue(badgeBounds.bottom - badgeBounds.top <= 28.dp)
+    }
+
+    @Test
+    fun booxSetupSubScreen_showsStatusSummaryOpensPowerAndShortcutsAndNavigatesBack() {
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        isBatteryOptimizedWhitelisted = false,
+                        isNaviBallSyncEnabled = false,
+                        isQuickTileAdded = false
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Configure screensaver, power, and 1-tap sync shortcuts.")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_VIEW).assertIsDisplayed()
+
+        composeRule.onNodeWithText("POWER & SCREENSAVER").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("SCREENSAVER").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("BATTERY OPTIMIZATION").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("BOOX APP FREEZE").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("QUICK SHORTCUTS").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("CONTROL CENTER TILE").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SUBSCREEN_BACK).performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_VIEW).assertDoesNotExist()
+    }
+
+    @Test
+    fun deviceDiagnosticsSubScreen_showsUpdatedActiveReaderStatusAndNavigatesBack() {
+        var bookResult by mutableStateOf<BookQueryResult?>(
+            BookQueryResult.Success(UiTestFixtures.sampleBook().copy(sourceId = ReaderSourceIds.KOREADER))
+        )
+        var statuses by mutableStateOf(
+            listOf(
+                ReaderSourceStatus(
+                    sourceId = ReaderSourceIds.NEOREADER,
+                    displayName = "NeoReader",
+                    availability = ReaderSourceAvailability.READY,
+                    isEnabled = true
+                ),
+                ReaderSourceStatus(
+                    sourceId = ReaderSourceIds.KOREADER,
+                    displayName = "KOReader",
+                    availability = ReaderSourceAvailability.READY,
+                    isEnabled = true
+                )
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState().copy(
+                        bookResult = bookResult,
+                        readerSourceStatuses = statuses
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_DIAGNOSTICS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_DIAGNOSTICS_VIEW).assertIsDisplayed()
+
+        composeRule.onNodeWithText("READER STATUS").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("KOReader").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("2 readers enabled").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("BOOK OPENED").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_DIAGNOSTICS_COPY_BTN)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("com.onyx.kreader").assertDoesNotExist()
+
+        statuses = statuses.map { it.copy(isEnabled = false) }
+        bookResult = BookQueryResult.EmptyLibrary(
+            providerResolved = true,
+            neoReaderInstalled = true,
+            diagnosticNote = ""
+        )
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("No readers enabled").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("DISABLED").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SUBSCREEN_BACK).performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_DIAGNOSTICS_VIEW).assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsHub_keepsBookFoldersInlineAndSideButtonsUnderAppearance() {
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        storageFlavor = "play",
+                        profile = UiTestFixtures.sampleProfile().copy(hasSideButtons = true)
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("SYNC & READING").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("BOOX INTEGRATION").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_ROW).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("APPEARANCE & CONTROLS").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SIDE_BUTTONS_ROW).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("ABOUT & SUPPORT").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_DIAGNOSTICS_ROW).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun mobileRatio_stacksSettingsActionButtonsAtBottomFullWidth() {
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(isAutoSyncEnabled = false),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        val rowBounds = composeRule.onNodeWithTag(UiTestTags.SETTINGS_AUTOSYNC_ROW)
+            .getUnclippedBoundsInRoot()
+        val descBounds = composeRule.onNodeWithText(
+            "Auto-sync is off",
+            substring = true,
+            useUnmergedTree = true
+        ).getUnclippedBoundsInRoot()
+        val buttonBounds = composeRule.onNodeWithText("OFF")
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected mobile OFF button ($buttonBounds) below description ($descBounds)",
+            buttonBounds.top >= descBounds.bottom
+        )
+        assertTrue(
+            "Expected mobile OFF button width (${buttonBounds.width}) to span row width (${rowBounds.width})",
+            buttonBounds.width >= rowBounds.width - 36.dp
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun wideRatio_keepsSettingsActionButtonsSideBySide() {
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(isAutoSyncEnabled = false),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        val titleBounds = composeRule.onNodeWithText("BACKGROUND AUTO-SYNC", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val buttonBounds = composeRule.onNodeWithText("OFF")
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected wide OFF button ($buttonBounds) to the right of title ($titleBounds)",
+            buttonBounds.left >= titleBounds.right
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun mobileRatio_interfaceScaleBadgeFitsWithoutClipping() {
+        var scale by mutableStateOf(1.0f)
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = scale) {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(appUiScale = scale),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        val defaultBadge = composeRule.onNodeWithText("DEFAULT")
+            .performScrollTo()
+        defaultBadge.assertIsDisplayed()
+        val titleBounds = composeRule.onNodeWithText("INTERFACE SCALE")
+            .getUnclippedBoundsInRoot()
+        val badgeBounds = defaultBadge.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected DEFAULT badge ($badgeBounds) not to overlap INTERFACE SCALE ($titleBounds)",
+            badgeBounds.left >= titleBounds.right || badgeBounds.top >= titleBounds.bottom
+        )
+
+        scale = 0.9f
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("DEFAULT").assertDoesNotExist()
+        composeRule.onNodeWithText("CUSTOM", substring = true).assertDoesNotExist()
+
+        scale = 1.25f
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("DEFAULT").assertDoesNotExist()
+        composeRule.onNodeWithText("CUSTOM", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun resetToRootSignal_closesOpenSubScreenAndReturnsToMainSettings() {
+        var resetSignal by mutableStateOf(0)
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    resetToRootSignal = resetSignal
+                )
+            }
+        }
+
+        // Open Boox Setup sub-screen, then reset via navbar signal
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_VIEW).assertIsDisplayed()
+
+        resetSignal++
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_VIEW).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_AUTOSYNC_ROW).assertIsDisplayed()
+
+        // Open Reading Apps sub-screen, then reset again
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_READING_APPS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_READING_APPS_VIEW).assertIsDisplayed()
+
+        resetSignal++
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_READING_APPS_VIEW).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_AUTOSYNC_ROW).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun feedbackModal_placesCopyButtonBelowDiagnosticsText() {
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_DOC_FEEDBACK)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_MODAL_FRAME).assertIsDisplayed()
+
+        val diagBounds = composeRule.onNodeWithText("App:", substring = true, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val copyBounds = composeRule.onNodeWithText("COPY")
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected COPY button ($copyBounds) below diagnostics text ($diagBounds)",
+            copyBounds.top >= diagBounds.bottom
+        )
+        assertTrue(
+            "Expected COPY button width (${copyBounds.width}) to span card width",
+            copyBounds.width > 180.dp
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "vi-w632dp-h840dp-xhdpi")
+    fun sideButtonsDropdown_wideVietnameseFitsLongestOptionWithoutTruncation() {
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = UiTestFixtures.sampleProfile().copy(hasSideButtons = true),
+                        sideButtonAction = SideButtonAction.SYSTEM_VOLUME
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SIDE_BUTTONS_TRIGGER)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("ÂM LƯỢNG HỆ THỐNG").assertIsDisplayed()
+
+        val volumeBounds = composeRule
+            .onNodeWithTag(UiTestTags.settingsSideButtonsOption(SideButtonAction.SYSTEM_VOLUME.name))
+            .getUnclippedBoundsInRoot()
+        val scrollBounds = composeRule
+            .onNodeWithTag(UiTestTags.settingsSideButtonsOption(SideButtonAction.SCROLL_PAGE.name))
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected dropdown option width (${volumeBounds.width}) >= 196.dp",
+            volumeBounds.width >= 196.dp
+        )
+        assertTrue(
+            "Expected uniform dropdown option height >= 44.dp (got ${volumeBounds.height})",
+            volumeBounds.height >= 44.dp
+        )
+        assertTrue(
+            "Expected equal height between selected (${volumeBounds.height}) and unselected (${scrollBounds.height}) rows",
+            abs(volumeBounds.height.value - scrollBounds.height.value) <= 1f
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "vi-w632dp-h840dp-xhdpi")
+    fun booxSetupSubScreen_wideVietnameseTileButtonFitsWithoutTruncation() {
+        var tileAdded by mutableStateOf(false)
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        isQuickTileAdded = tileAdded,
+                        isNaviBallSyncEnabled = false
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_VIEW).assertIsDisplayed()
+
+        val naviBallOffMatcher = hasText("TẮT") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_NAVIBALL_ROW))
+
+        val addTileNode = composeRule.onNodeWithText("THÊM LỐI TẮT")
+            .performScrollTo()
+        addTileNode.assertIsDisplayed()
+        val addTileBounds = addTileNode.getUnclippedBoundsInRoot()
+        val offBounds = composeRule.onNode(naviBallOffMatcher)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected THÊM LỐI TẮT button (${addTileBounds.width}) > 116.dp",
+            addTileBounds.width > 116.dp
+        )
+        assertTrue(
+            "Expected TẮT button width (${offBounds.width}) to match THÊM LỐI TẮT (${addTileBounds.width})",
+            abs(offBounds.width.value - addTileBounds.width.value) <= 1f
+        )
+
+        tileAdded = true
+        composeRule.waitForIdle()
+
+        val addedTileNode = composeRule.onNodeWithText("ĐÃ THÊM LỐI TẮT")
+            .performScrollTo()
+        addedTileNode.assertIsDisplayed()
+        val addedTileBounds = addedTileNode.getUnclippedBoundsInRoot()
+        val offBoundsAfter = composeRule.onNode(naviBallOffMatcher)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected ĐÃ THÊM LỐI TẮT button (${addedTileBounds.width}) > THÊM LỐI TẮT (${addTileBounds.width})",
+            addedTileBounds.width > addTileBounds.width
+        )
+        assertTrue(
+            "Expected ĐÃ THÊM LỐI TẮT button (${addedTileBounds.width}) <= 200.dp",
+            addedTileBounds.width <= 200.dp
+        )
+        assertTrue(
+            "Expected TẮT button width (${offBoundsAfter.width}) to match ĐÃ THÊM LỐI TẮT (${addedTileBounds.width})",
+            abs(offBoundsAfter.width.value - addedTileBounds.width.value) <= 1f
+        )
     }
 }

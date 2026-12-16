@@ -23,7 +23,11 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.data.ReaderSourceAvailability
+import com.naofunyan.bookcover.data.ReaderSourceStatus
 import com.naofunyan.bookcover.preferences.CanvasOrientation
+import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
@@ -31,7 +35,9 @@ import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.ui.screens.CoverScreen
 import com.naofunyan.bookcover.ui.screens.FullscreenPreviewOverlay
 import com.naofunyan.bookcover.ui.theme.EinkTheme
+import com.naofunyan.bookcover.ui.theme.LocalBooxUiProfile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -346,7 +352,7 @@ class CoverScreenTest {
         val autoBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        org.junit.Assert.assertTrue(
+        assertTrue(
             "Expected landscape preview canvas in AUTO mode, got ${autoBounds.width}x${autoBounds.height}",
             autoBounds.width > autoBounds.height
         )
@@ -362,7 +368,7 @@ class CoverScreenTest {
             .performScrollTo()
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        org.junit.Assert.assertTrue(
+        assertTrue(
             "Expected portrait preview canvas in PORTRAIT mode, got ${portraitBounds.width}x${portraitBounds.height}",
             portraitBounds.height > portraitBounds.width
         )
@@ -378,9 +384,978 @@ class CoverScreenTest {
             .performScrollTo()
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        org.junit.Assert.assertTrue(
+        assertTrue(
             "Expected landscape preview canvas in LANDSCAPE mode, got ${landscapeBounds.width}x${landscapeBounds.height}",
             landscapeBounds.width > landscapeBounds.height
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xhdpi")
+    fun mobileEmptyState_showsReaderAwareTickerAndUnclippedNoticeButtons() {
+        var refreshClicks = 0
+        var readingAppsClicks = 0
+        var scaledViewportWidthDp = 0.dp
+
+        val koReaderOnly = listOf(
+            ReaderSourceStatus(
+                sourceId = "koreader",
+                displayName = "KOReader",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = true
+            )
+        )
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "Palma",
+                panelWidth = 824,
+                panelHeight = 1648
+            ),
+            bookResult = BookQueryResult.EmptyLibrary(
+                providerResolved = false,
+                neoReaderInstalled = false,
+                diagnosticNote = "No recently opened books found in KOReader."
+            ),
+            renderedResult = null,
+            appUiScale = 1.25f
+        ).copy(readerSourceStatuses = koReaderOnly)
+
+        val callbacks = UiTestFixtures.noopCallbacks().copy(
+            onRefresh = { refreshClicks++ },
+            onOpenReadingApps = { readingAppsClicks++ }
+        )
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                scaledViewportWidthDp = LocalBooxUiProfile.current.effectiveWidthDp.dp
+                CoverScreen(
+                    state = state,
+                    callbacks = callbacks
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Ticker should show exact reader-aware copy without middle truncation
+        composeRule.onNodeWithText("Open a book in KOReader").assertIsDisplayed()
+
+        // CHECK AGAIN primary button should be displayed, enabled, and trigger onRefresh
+        composeRule.onNodeWithText(context.getString(R.string.banner_notice_refresh))
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, refreshClicks)
+
+        // CHANGE READING APPS button should fit inside scaled viewport and trigger onOpenReadingApps
+        val readingAppsBox = composeRule.onNodeWithTag(UiTestTags.BANNER_CHOOSE_READING_APPS)
+            .assertIsDisplayed()
+        val readingAppsBounds = readingAppsBox.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Reading apps CTA (${readingAppsBounds.right}) overflows scaled viewport ($scaledViewportWidthDp)",
+            readingAppsBounds.right <= scaledViewportWidthDp + 1.dp
+        )
+        composeRule.onNodeWithText(context.getString(R.string.banner_choose_reading_apps_cta))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, readingAppsClicks)
+
+        // Compact empty preview should render as a wide horizontal card (not a skinny slit) with reader-aware copy
+        val emptyPreviewBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact empty preview (${emptyPreviewBounds.width}) should not be crushed into a narrow slit",
+            emptyPreviewBounds.width >= 200.dp
+        )
+        assertTrue(
+            "Compact empty preview (${emptyPreviewBounds.right}) overflows scaled viewport ($scaledViewportWidthDp)",
+            emptyPreviewBounds.right <= scaledViewportWidthDp + 1.dp
+        )
+        composeRule.onNodeWithText(context.getString(R.string.preview_empty_no_book_title)).assertIsDisplayed()
+        composeRule.onNodeWithText("Open a book in KOReader to preview its cover here.").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun tablet7Portrait_bookNoticeBanner_alignsButtonsToPreviewAndCoverLayoutColumns() {
+        var refreshClicks = 0
+        var readingAppsClicks = 0
+        val disabledReaders = listOf(
+            ReaderSourceStatus(
+                sourceId = "neoreader",
+                displayName = "NeoReader",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = false
+            ),
+            ReaderSourceStatus(
+                sourceId = "koreader",
+                displayName = "KOReader",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = false
+            )
+        )
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "GoColor7",
+                panelWidth = 1264,
+                panelHeight = 1680
+            ),
+            bookResult = BookQueryResult.EmptyLibrary(
+                providerResolved = false,
+                neoReaderInstalled = false,
+                diagnosticNote = context.getString(R.string.reading_apps_none_enabled)
+            ),
+            renderedResult = null
+        ).copy(readerSourceStatuses = disabledReaders)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onRefresh = { refreshClicks++ },
+                        onOpenReadingApps = { readingAppsClicks++ }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.settings_reading_apps_none_enabled_title))
+            .assertIsDisplayed()
+
+        val readingAppsNode = composeRule.onNodeWithTag(UiTestTags.BANNER_CHOOSE_READING_APPS)
+            .assertIsDisplayed()
+        val checkAgainNode = composeRule.onNodeWithText(context.getString(R.string.banner_notice_refresh))
+            .assertIsDisplayed()
+
+        val readingAppsBounds = readingAppsNode.getUnclippedBoundsInRoot()
+        val checkAgainBounds = checkAgainNode.getUnclippedBoundsInRoot()
+
+        val expectedPreviewRightDp = 16f + (600f - 14f) * 0.55f
+        val expectedCoverLayoutLeftDp = expectedPreviewRightDp + 14f
+
+        assertTrue(
+            "Expected side-by-side aligned tops (readingApps=${readingAppsBounds.top}, checkAgain=${checkAgainBounds.top})",
+            kotlin.math.abs(readingAppsBounds.top.value - checkAgainBounds.top.value) <= 1f
+        )
+        assertTrue(
+            "Expected side-by-side aligned bottoms (readingApps=${readingAppsBounds.bottom}, checkAgain=${checkAgainBounds.bottom})",
+            kotlin.math.abs(readingAppsBounds.bottom.value - checkAgainBounds.bottom.value) <= 1f
+        )
+        assertTrue(
+            "Expected 55/45 split widths (readingApps=${readingAppsBounds.width}, checkAgain=${checkAgainBounds.width})",
+            readingAppsBounds.width > checkAgainBounds.width
+        )
+        assertTrue(
+            "Expected CHANGE READING APPS right edge (${readingAppsBounds.right}) aligned to Preview column ($expectedPreviewRightDp)",
+            kotlin.math.abs(readingAppsBounds.right.value - expectedPreviewRightDp) <= 1.5f
+        )
+        assertTrue(
+            "Expected CHECK AGAIN left edge (${checkAgainBounds.left}) aligned to Cover Layout column ($expectedCoverLayoutLeftDp)",
+            kotlin.math.abs(checkAgainBounds.left.value - expectedCoverLayoutLeftDp) <= 1.5f
+        )
+        assertTrue(
+            "Expected 14.dp gutter between buttons (actual=${checkAgainBounds.left - readingAppsBounds.right})",
+            kotlin.math.abs((checkAgainBounds.left - readingAppsBounds.right).value - 14f) <= 1.5f
+        )
+
+        readingAppsNode.performClick()
+        checkAgainNode.performClick()
+        assertEquals(1, readingAppsClicks)
+        assertEquals(1, refreshClicks)
+
+        // Empty 7" preview should display the wireframe placeholder title and reader copy
+        composeRule.onNodeWithText(context.getString(R.string.preview_empty_no_book_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.preview_empty_no_book_body)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h560dp-xhdpi")
+    fun tablet7Landscape_bookNoticeBanner_rendersCompactHorizontalStripWithEqualButtons() {
+        val koReaderOnly = listOf(
+            ReaderSourceStatus(
+                sourceId = "koreader",
+                displayName = "KOReader",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = true
+            )
+        )
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "GoColor7",
+                panelWidth = 1264,
+                panelHeight = 1680
+            ),
+            bookResult = BookQueryResult.EmptyLibrary(
+                providerResolved = false,
+                neoReaderInstalled = false,
+                diagnosticNote = "No recently opened books found in KOReader."
+            ),
+            renderedResult = null
+        ).copy(readerSourceStatuses = koReaderOnly)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleBounds = composeRule.onNodeWithText(context.getString(R.string.banner_notice_empty_title))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val checkAgainBounds = composeRule.onNodeWithText(context.getString(R.string.banner_notice_refresh))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val readingAppsBounds = composeRule.onNodeWithTag(UiTestTags.BANNER_CHOOSE_READING_APPS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected compact horizontal strip with CHECK AGAIN to the right of title (${titleBounds.right} <= ${checkAgainBounds.left})",
+            titleBounds.right < checkAgainBounds.left
+        )
+        assertTrue(
+            "Expected equal-width 50/50 buttons (checkAgain=${checkAgainBounds.width}, readingApps=${readingAppsBounds.width})",
+            kotlin.math.abs(checkAgainBounds.width.value - readingAppsBounds.width.value) <= 2f
+        )
+        assertTrue(
+            "Expected aligned button tops (${checkAgainBounds.top} vs ${readingAppsBounds.top})",
+            kotlin.math.abs(checkAgainBounds.top.value - readingAppsBounds.top.value) <= 1f
+        )
+        assertTrue(
+            "Expected aligned button bottoms (${checkAgainBounds.bottom} vs ${readingAppsBounds.bottom})",
+            kotlin.math.abs(checkAgainBounds.bottom.value - readingAppsBounds.bottom.value) <= 1f
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1100dp-h620dp-xhdpi")
+    fun tablet10Landscape_emptyPreview_movesCopyToRightRailWithoutClipping() {
+        val neoReaderOnly = listOf(
+            ReaderSourceStatus(
+                sourceId = "neoreader",
+                displayName = "NeoReader",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = true
+            )
+        )
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "NoteAir",
+                panelWidth = 1860,
+                panelHeight = 2480
+            ),
+            bookResult = BookQueryResult.EmptyLibrary(
+                providerResolved = true,
+                neoReaderInstalled = true,
+                diagnosticNote = "No open book found in NeoReader. Open a book or document in NeoReader first."
+            ),
+            renderedResult = null
+        ).copy(readerSourceStatuses = neoReaderOnly)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_LANDSCAPE_SIDE_BY_SIDE).assertIsDisplayed()
+
+        val canvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText(context.getString(R.string.preview_empty_no_book_title))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule.onNodeWithText("Open a book in NeoReader to preview its cover here.")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected NO COVER YET title to render in right rail (${titleBounds.left} > ${canvasBounds.right})",
+            titleBounds.left > canvasBounds.right
+        )
+        assertTrue(
+            "Expected empty preview body to render in right rail (${bodyBounds.left} > ${canvasBounds.right})",
+            bodyBounds.left > canvasBounds.right
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w930dp-h1240dp-xhdpi")
+    fun tablet10Portrait_keeps5545SplitAndDocksActionsBelowCoverWithoutOverlap() {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "NoteAir",
+                panelWidth = 1860,
+                panelHeight = 2480
+            ),
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.STRETCH,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp)
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_LAYOUT_WIDE).assertIsDisplayed()
+
+        val canvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val rotateBounds = composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fullscreenBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected rotate button docked below cover canvas (${rotateBounds.top} >= ${canvasBounds.bottom})",
+            rotateBounds.top >= canvasBounds.bottom
+        )
+        assertTrue(
+            "Expected fullscreen button docked below cover canvas (${fullscreenBounds.top} >= ${canvasBounds.bottom})",
+            fullscreenBounds.top >= canvasBounds.bottom
+        )
+
+        composeRule.onNodeWithText(context.getString(R.string.framing_orientation_portrait)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.framing_orientation_landscape)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.framing_fallback_custom)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.progress_card_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.progress_style_corner_pill_name)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun tablet7Portrait_readingProgressHeader_hasEqualWidthToggleAndProminentTitle() {
+        var toggledOverlayTo: Boolean? = null
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "GoColor7",
+                panelWidth = 1264,
+                panelHeight = 1680
+            ),
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.STRETCH,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp)
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onToggleProgressOverlay = { toggledOverlayTo = it }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val styleNode = composeRule.onNodeWithText(context.getString(R.string.progress_style_label))
+        styleNode.performScrollTo()
+        val headerNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_HEADER)
+        val offNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE_OFF)
+        val onNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE_ON)
+
+        headerNode.performScrollTo()
+        headerNode.assertIsDisplayed()
+        offNode.assertIsDisplayed()
+        onNode.assertIsDisplayed()
+        styleNode.assertIsDisplayed()
+
+        val headerBounds = headerNode.getUnclippedBoundsInRoot()
+        val offBounds = offNode.getUnclippedBoundsInRoot()
+        val onBounds = onNode.getUnclippedBoundsInRoot()
+        val styleBounds = styleNode.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected equal-width OFF/ON toggle halves (off=${offBounds.width}, on=${onBounds.width})",
+            kotlin.math.abs(offBounds.width.value - onBounds.width.value) <= 1f
+        )
+        assertTrue(
+            "Expected aligned OFF/ON toggle tops (${offBounds.top} vs ${onBounds.top})",
+            kotlin.math.abs(offBounds.top.value - onBounds.top.value) <= 1f
+        )
+        assertTrue(
+            "Expected aligned OFF/ON toggle bottoms (${offBounds.bottom} vs ${onBounds.bottom})",
+            kotlin.math.abs(offBounds.bottom.value - onBounds.bottom.value) <= 1f
+        )
+        assertTrue(
+            "Expected OFF chip to the left of ON chip (${offBounds.right} <= ${onBounds.left})",
+            offBounds.right <= onBounds.left
+        )
+        assertTrue(
+            "Expected READING PROGRESS header not to overlap toggle (${headerBounds.right} < ${offBounds.left})",
+            headerBounds.right < offBounds.left
+        )
+        assertTrue(
+            "Expected READING PROGRESS header height (${headerBounds.height}) >= STYLE label height (${styleBounds.height})",
+            headerBounds.height.value >= styleBounds.height.value
+        )
+
+        offNode.performClick()
+        assertEquals(false, toggledOverlayTo)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xhdpi")
+    fun mobile125Scale_previewHeaderChips_staySingleLineWithoutClipping() {
+        var toggledFallbackTo: Boolean? = null
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 600)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "Palma",
+                panelWidth = 824,
+                panelHeight = 1648
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp),
+            appUiScale = 1.25f
+        )
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onToggleFallbackPreview = { toggledFallbackTo = it }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val previewNode = composeRule.onNodeWithText(context.getString(R.string.preview_header_title))
+            .assertIsDisplayed()
+        val artNode = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_ART)
+            .assertIsDisplayed()
+        val fallbackNode = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_FALLBACK)
+            .assertIsDisplayed()
+
+        val previewBounds = previewNode.getUnclippedBoundsInRoot()
+        val artBounds = artNode.getUnclippedBoundsInRoot()
+        val fallbackBounds = fallbackNode.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected aligned COVER ART / FALLBACK tops (${artBounds.top} vs ${fallbackBounds.top})",
+            kotlin.math.abs(artBounds.top.value - fallbackBounds.top.value) <= 1f
+        )
+        assertTrue(
+            "Expected aligned COVER ART / FALLBACK bottoms (${artBounds.bottom} vs ${fallbackBounds.bottom})",
+            kotlin.math.abs(artBounds.bottom.value - fallbackBounds.bottom.value) <= 1f
+        )
+        assertTrue(
+            "Expected PREVIEW to vertically overlap same row as chips (preview=${previewBounds.top}..${previewBounds.bottom}, art=${artBounds.top}..${artBounds.bottom})",
+            previewBounds.bottom > artBounds.top && previewBounds.top < artBounds.bottom
+        )
+        assertTrue(
+            "Expected PREVIEW to the left of COVER ART (${previewBounds.right} < ${artBounds.left})",
+            previewBounds.right < artBounds.left
+        )
+        assertTrue(
+            "Expected COVER ART to the left of FALLBACK (${artBounds.right} <= ${fallbackBounds.left})",
+            artBounds.right <= fallbackBounds.left
+        )
+        assertTrue(
+            "Expected FALLBACK chip not crushed (${fallbackBounds.width} >= 56.dp)",
+            fallbackBounds.width.value >= 56f
+        )
+
+        fallbackNode.performClick()
+        assertEquals(true, toggledFallbackTo)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xhdpi")
+    fun stylePickerDialog_activeBadgeMatchesWireframeIconHeight() {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 600)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "Palma",
+                panelWidth = 824,
+                panelHeight = 1648
+            ),
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.STRETCH,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.BOOKMARK
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp),
+            appUiScale = 1.25f
+        )
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val styleTrigger = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_STYLE_TRIGGER)
+        styleTrigger.performScrollTo()
+        styleTrigger.assertIsDisplayed()
+        styleTrigger.performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.progress_style_active_badge))
+            .performScrollTo()
+        val iconNode = composeRule.onNodeWithTag(
+            UiTestTags.COVER_PROGRESS_STYLE_ACTIVE_ICON,
+            useUnmergedTree = true
+        ).assertIsDisplayed()
+        val badgeNode = composeRule.onNodeWithTag(
+            UiTestTags.COVER_PROGRESS_STYLE_ACTIVE_BADGE,
+            useUnmergedTree = true
+        ).assertIsDisplayed()
+
+        val iconBounds = iconNode.getUnclippedBoundsInRoot()
+        val badgeBounds = badgeNode.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected icon height (${iconBounds.height}) and active badge height (${badgeBounds.height}) to match",
+            kotlin.math.abs(iconBounds.height.value - badgeBounds.height.value) <= 1f
+        )
+        assertTrue(
+            "Expected icon top (${iconBounds.top}) and active badge top (${badgeBounds.top}) to align",
+            kotlin.math.abs(iconBounds.top.value - badgeBounds.top.value) <= 1f
+        )
+        assertTrue(
+            "Expected icon bottom (${iconBounds.bottom}) and active badge bottom (${badgeBounds.bottom}) to align",
+            kotlin.math.abs(iconBounds.bottom.value - badgeBounds.bottom.value) <= 1f
+        )
+        assertTrue(
+            "Expected gap between icon (${iconBounds.right}) and active badge (${badgeBounds.left})",
+            iconBounds.right < badgeBounds.left
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun tablet7Portrait125Scale_stylePickerDialog_usesAvailableWidth() {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "GoColor7",
+                panelWidth = 1264,
+                panelHeight = 1680
+            ),
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.STRETCH,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp),
+            appUiScale = 1.25f
+        )
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val styleTrigger = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_STYLE_TRIGGER)
+        styleTrigger.performScrollTo()
+        styleTrigger.assertIsDisplayed()
+        styleTrigger.performClick()
+        composeRule.waitForIdle()
+
+        val dialogBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_STYLE_DIALOG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected style dialog to use available 7\" 125% width (>= 450.dp, actual=${dialogBounds.width})",
+            dialogBounds.width.value >= 450f
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w1024dp-h1365dp-xhdpi")
+    fun tablet10Portrait115ScaleVi_docksActionsBelowCoverAndFitsScalingButtons() {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val thumbBmp = UiTestFixtures.samplePreviewBitmap(width = 160, height = 100)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "NoteAir",
+                panelWidth = 1860,
+                panelHeight = 2480
+            ),
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.CENTER_CROP,
+                fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+                hasCustomWallpaper = true,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp),
+            appUiScale = 1.15f
+        ).copy(
+            customWallpaperThumbnail = thumbBmp,
+            customWallpaperDimensions = "2560 × 1600 px",
+            customWallpaperSizeKb = 1291L,
+            forceFallbackPreview = true
+        )
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.15f) {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val canvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val rotateBounds = composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fullscreenBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected rotate button docked below cover canvas (${rotateBounds.top} >= ${canvasBounds.bottom})",
+            rotateBounds.top >= canvasBounds.bottom
+        )
+        assertTrue(
+            "Expected fullscreen button docked below cover canvas (${fullscreenBounds.top} >= ${canvasBounds.bottom})",
+            fullscreenBounds.top >= canvasBounds.bottom
+        )
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_FIT_MODE).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_FILL_MODE).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_STRETCH_MODE).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_FRAMED_MODE).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_ORIENTATION_AUTO).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w1240dp-h930dp-xhdpi")
+    fun tablet10Landscape115ScaleVi_sourceChipsFitProportionalWithoutStacking() {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "NoteAir",
+                panelWidth = 1860,
+                panelHeight = 2480
+            ),
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.CENTER_CROP,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp),
+            appUiScale = 1.15f
+        ).copy(forceFallbackPreview = true)
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.15f) {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_LANDSCAPE_SIDE_BY_SIDE).assertIsDisplayed()
+        val artBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_ART)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fallbackBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_FALLBACK)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected proportional horizontal chips on same row (${artBounds.top} vs ${fallbackBounds.top})",
+            kotlin.math.abs(artBounds.top.value - fallbackBounds.top.value) <= 1f
+        )
+        assertTrue(
+            "Expected art chip left of fallback chip (${artBounds.right} <= ${fallbackBounds.left})",
+            artBounds.right <= fallbackBounds.left
+        )
+        assertTrue(
+            "Expected longer Vietnamese BÌA THAY THẾ chip (${fallbackBounds.width}) >= ẢNH BÌA (${artBounds.width})",
+            fallbackBounds.width >= artBounds.width
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w840dp-h632dp-xhdpi")
+    fun tablet7Landscape115ScaleVi_sourceChipsFitProportionalWithoutClipping() {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "GoColor7",
+                panelWidth = 1264,
+                panelHeight = 1680
+            ),
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.CENTER_CROP,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp),
+            appUiScale = 1.15f
+        )
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.15f) {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_LANDSCAPE_SIDE_BY_SIDE).assertIsDisplayed()
+        val artBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_ART)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fallbackBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_FALLBACK)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected proportional horizontal chips on same row (${artBounds.top} vs ${fallbackBounds.top})",
+            kotlin.math.abs(artBounds.top.value - fallbackBounds.top.value) <= 1f
+        )
+        assertTrue(
+            "Expected art chip left of fallback chip (${artBounds.right} <= ${fallbackBounds.left})",
+            artBounds.right <= fallbackBounds.left
+        )
+        assertTrue(
+            "Expected longer Vietnamese BÌA THAY THẾ chip (${fallbackBounds.width}) > ẢNH BÌA (${artBounds.width})",
+            fallbackBounds.width > artBounds.width
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xhdpi")
+    fun mobilePortrait_appOffBannerOmitsTurnOnButtonAndDocksActionsBelowCover() {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 600)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "Palma",
+                panelWidth = 824,
+                panelHeight = 1648
+            ),
+            isAppEnabled = false,
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp)
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.banner_app_off_body)).assertIsDisplayed()
+        composeRule.onNodeWithText("TURN ON", ignoreCase = true).assertDoesNotExist()
+
+        val canvasNode = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+        canvasNode.performScrollTo()
+        val canvasBounds = canvasNode.assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val rotateNode = composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT)
+        rotateNode.performScrollTo()
+        val rotateBounds = rotateNode.assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        val fullscreenNode = composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER)
+        fullscreenNode.performScrollTo()
+        val fullscreenBounds = fullscreenNode.assertIsDisplayed().getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected rotate button docked below cover canvas (${rotateBounds.top} >= ${canvasBounds.bottom})",
+            rotateBounds.top >= canvasBounds.bottom
+        )
+        assertTrue(
+            "Expected fullscreen button docked below cover canvas (${fullscreenBounds.top} >= ${canvasBounds.bottom})",
+            fullscreenBounds.top >= canvasBounds.bottom
+        )
+        assertTrue(
+            "Expected rotate & fullscreen in single horizontal row (${rotateBounds.top} vs ${fullscreenBounds.top})",
+            kotlin.math.abs(rotateBounds.top.value - fullscreenBounds.top.value) <= 1f
+        )
+        assertTrue(
+            "Expected rotate button left of fullscreen button (${rotateBounds.right} <= ${fullscreenBounds.left})",
+            rotateBounds.right <= fullscreenBounds.left
+        )
+        assertTrue(
+            "Expected mobile action bar (${fullscreenBounds.right - rotateBounds.left}) wider than cover canvas (${canvasBounds.width})",
+            (fullscreenBounds.right - rotateBounds.left) > canvasBounds.width + 20.dp
+        )
+    }
+
+    private fun assertPositionDropdownMatchesTriggerPixelWidth(
+        model: String,
+        panelWidth: Int,
+        panelHeight: Int,
+        userUiScale: Float
+    ) {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = model,
+                panelWidth = panelWidth,
+                panelHeight = panelHeight
+            ),
+            renderConfig = RenderConfig(
+                scaleMode = ScaleMode.STRETCH,
+                showProgressOverlay = true,
+                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp),
+            appUiScale = userUiScale
+        )
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = userUiScale) {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val triggerNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_POSITION_TRIGGER)
+        triggerNode.performScrollTo()
+        triggerNode.assertIsDisplayed()
+        val triggerWidthPx = triggerNode.fetchSemanticsNode().boundsInRoot.width
+
+        triggerNode.performClick()
+        composeRule.waitForIdle()
+
+        val optionNode = composeRule.onNodeWithTag(
+            UiTestTags.coverProgressPositionOption(ProgressOverlayPosition.BOTTOM_RIGHT.name)
+        ).assertIsDisplayed()
+        val optionWidthPx = optionNode.fetchSemanticsNode().boundsInRoot.width
+
+        assertTrue(
+            "Expected dropdown option px width ($optionWidthPx) to match trigger px width ($triggerWidthPx) on $model at ${userUiScale}x",
+            kotlin.math.abs(optionWidthPx - triggerWidthPx) <= 6f
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xhdpi")
+    fun mobile125Scale_positionDropdown_matchesTriggerPixelWidth() =
+        assertPositionDropdownMatchesTriggerPixelWidth(
+            model = "Palma",
+            panelWidth = 824,
+            panelHeight = 1648,
+            userUiScale = 1.25f
+        )
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun tablet7_125Scale_positionDropdown_matchesTriggerPixelWidth() =
+        assertPositionDropdownMatchesTriggerPixelWidth(
+            model = "GoColor7",
+            panelWidth = 1264,
+            panelHeight = 1680,
+            userUiScale = 1.25f
+        )
+
+    @Test
+    @Config(qualifiers = "w930dp-h1240dp-xhdpi")
+    fun tablet10_positionDropdown_matchesTriggerPixelWidth() =
+        assertPositionDropdownMatchesTriggerPixelWidth(
+            model = "NoteAir",
+            panelWidth = 1860,
+            panelHeight = 2480,
+            userUiScale = 1.0f
+        )
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun fallbackModeSelector_hiddenOnCoverArt_andPositionedAtTopOfFallbackLayout() {
+        var forceFallbackPreview by mutableStateOf(false)
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val profile = UiTestFixtures.sampleProfile(
+            model = "GoColor7",
+            panelWidth = 1264,
+            panelHeight = 1680
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = profile,
+                        renderConfig = RenderConfig(
+                            scaleMode = ScaleMode.CENTER_CROP,
+                            fallbackMode = FallbackMode.CUSTOM_WALLPAPER
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp)
+                    ).copy(forceFallbackPreview = forceFallbackPreview),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.framing_fallback_label)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.framing_fallback_custom)).assertDoesNotExist()
+
+        forceFallbackPreview = true
+        composeRule.waitForIdle()
+
+        val fallbackLabelBounds = composeRule.onNodeWithText(context.getString(R.string.framing_fallback_label))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText(context.getString(R.string.framing_fallback_typographic)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.framing_fallback_custom)).assertIsDisplayed()
+        val scaleLabelBounds = composeRule.onNodeWithText(context.getString(R.string.framing_scale_label))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected WHEN COVER IS MISSING (${fallbackLabelBounds.bottom}) above SCALING (${scaleLabelBounds.top})",
+            fallbackLabelBounds.bottom < scaleLabelBounds.top
         )
     }
 }

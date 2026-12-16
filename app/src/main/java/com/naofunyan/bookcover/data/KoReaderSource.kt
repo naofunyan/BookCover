@@ -2,6 +2,8 @@ package com.naofunyan.bookcover.data
 
 import android.annotation.SuppressLint
 import android.content.Context
+import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.storage.StorageAccessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -200,13 +202,14 @@ class KoReaderSource(
         storageAccessor: StorageAccessor,
         customFolderPath: String?
     ): BookQueryResult = withContext(Dispatchers.IO) {
+        val localized = AppLocalization.localizedContext(context)
         val installed = isPackageInstalled(context)
         val root = resolveRootDir(customFolderPath)
         if (!storageAccessor.isPathCoveredByGrant(root)) {
             return@withContext BookQueryResult.EmptyLibrary(
                 providerResolved = false,
                 neoReaderInstalled = installed,
-                diagnosticNote = "KOReader folder access is missing ($root)."
+                diagnosticNote = localized.getString(R.string.koreader_folder_missing, root)
             )
         }
 
@@ -238,7 +241,7 @@ class KoReaderSource(
             ?: return@withContext BookQueryResult.EmptyLibrary(
                 providerResolved = true,
                 neoReaderInstalled = installed,
-                diagnosticNote = "No recently opened books found in KOReader."
+                diagnosticNote = localized.getString(R.string.koreader_empty_note)
             )
 
         val normalizedBookPath = normalizeStoragePath(resolvedRawPath)

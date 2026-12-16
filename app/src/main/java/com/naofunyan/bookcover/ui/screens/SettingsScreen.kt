@@ -1,6 +1,7 @@
 package com.naofunyan.bookcover.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,11 +28,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -47,11 +50,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -64,8 +67,6 @@ import androidx.compose.ui.window.PopupProperties
 import com.naofunyan.bookcover.BuildConfig
 import com.naofunyan.bookcover.DebugDiagnosticsLauncher
 import com.naofunyan.bookcover.R
-import com.naofunyan.bookcover.data.BookQueryResult
-import com.naofunyan.bookcover.data.NeoReaderRepository
 import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.preferences.SideButtonAction
 import com.naofunyan.bookcover.preferences.SyncPreferences
@@ -78,7 +79,6 @@ import com.naofunyan.bookcover.ui.theme.BrutalistShadowBox
 import com.naofunyan.bookcover.ui.theme.EinkBlack
 import com.naofunyan.bookcover.ui.theme.EinkMutedText
 import com.naofunyan.bookcover.ui.theme.EinkSurfaceTint
-import com.naofunyan.bookcover.ui.theme.EinkThinDivider
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.updates.UpdateCheckState
 import java.util.Locale
@@ -93,6 +93,8 @@ private sealed interface SettingsOverlay {
     data object Licenses : SettingsOverlay
     data object Privacy : SettingsOverlay
     data object ReadingApps : SettingsOverlay
+    data object BooxSetup : SettingsOverlay
+    data object Diagnostics : SettingsOverlay
 }
 
 @Composable
@@ -101,7 +103,8 @@ fun SettingsScreen(
     callbacks: BookCoverCallbacks,
     modifier: Modifier = Modifier,
     sideButtonScrollEvent: SideButtonScrollEvent? = null,
-    openReadingAppsSignal: Int = 0
+    openReadingAppsSignal: Int = 0,
+    resetToRootSignal: Int = 0
 ) {
     val scrollState = rememberScrollState()
     var activeOverlay by remember { mutableStateOf<SettingsOverlay>(SettingsOverlay.None) }
@@ -109,6 +112,13 @@ fun SettingsScreen(
     LaunchedEffect(openReadingAppsSignal) {
         if (openReadingAppsSignal > 0) {
             activeOverlay = SettingsOverlay.ReadingApps
+        }
+    }
+
+    LaunchedEffect(resetToRootSignal) {
+        if (resetToRootSignal > 0) {
+            activeOverlay = SettingsOverlay.None
+            scrollState.scrollTo(0)
         }
     }
 
@@ -135,8 +145,9 @@ fun SettingsScreen(
                 .verticalScroll(scrollState),
             contentAlignment = Alignment.TopCenter
         ) {
-            val isWideGrid = maxWidth >= 560.dp
             val isTwoColDocs = maxWidth >= 460.dp
+            val stackRowActions = maxWidth < 460.dp
+            val cardInnerWidthDp = (maxWidth.coerceAtMost(860.dp) - 64.dp).coerceAtLeast(160.dp)
 
             Column(
                 modifier = Modifier
@@ -145,29 +156,36 @@ fun SettingsScreen(
                     .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // Category 1: Auto-Sync & Power Settings
-                AutoSyncAndPowerCategory(state = state, callbacks = callbacks)
-
-                // Category 2: Boox Integration & Shortcuts
-                BooxIntegrationCategory(
+                // Category 1: Sync & Reading
+                SyncAndReadingCategory(
                     state = state,
+                    stackButtonAtBottom = stackRowActions,
                     callbacks = callbacks,
                     onOpenReadingApps = { activeOverlay = SettingsOverlay.ReadingApps }
                 )
 
-                // Category 3: Display & Device Info
-                DisplayAndDeviceCategory(
+                // Category 2: Boox Integration
+                BooxIntegrationHubCategory(
+                    stackButtonAtBottom = stackRowActions,
+                    onOpenBooxSetup = { activeOverlay = SettingsOverlay.BooxSetup }
+                )
+
+                // Category 3: Appearance & Controls
+                AppearanceAndControlsCategory(
                     state = state,
-                    isWideGrid = isWideGrid,
+                    stackButtonAtBottom = stackRowActions,
+                    cardInnerWidthDp = cardInnerWidthDp,
                     callbacks = callbacks,
                     onOpenLanguageModal = { activeOverlay = SettingsOverlay.Language }
                 )
 
-                // Category 4: Help, Updates & About
-                HelpUpdatesAndAboutCategory(
+                // Category 4: About & Support
+                AboutAndSupportCategory(
                     state = state,
                     isTwoColDocs = isTwoColDocs,
+                    stackButtonAtBottom = stackRowActions,
                     callbacks = callbacks,
+                    onOpenDiagnostics = { activeOverlay = SettingsOverlay.Diagnostics },
                     onOpenFaq = { activeOverlay = SettingsOverlay.Faq },
                     onOpenLicenses = { activeOverlay = SettingsOverlay.Licenses },
                     onOpenPrivacy = { activeOverlay = SettingsOverlay.Privacy },
@@ -210,20 +228,57 @@ fun SettingsScreen(
                 onBack = { activeOverlay = SettingsOverlay.None },
                 sideButtonScrollEvent = sideButtonScrollEvent
             )
+            SettingsOverlay.BooxSetup -> SettingsBooxSetupView(
+                state = state,
+                callbacks = callbacks,
+                onBack = { activeOverlay = SettingsOverlay.None },
+                sideButtonScrollEvent = sideButtonScrollEvent
+            )
+            SettingsOverlay.Diagnostics -> SettingsDeviceDiagnosticsView(
+                state = state,
+                onBack = { activeOverlay = SettingsOverlay.None },
+                sideButtonScrollEvent = sideButtonScrollEvent
+            )
         }
     }
 }
 
 @Composable
-private fun AutoSyncAndPowerCategory(
+private fun SyncAndReadingCategory(
     state: BookCoverUiState,
-    callbacks: BookCoverCallbacks
+    stackButtonAtBottom: Boolean,
+    callbacks: BookCoverCallbacks,
+    onOpenReadingApps: () -> Unit
 ) {
+    val autoSyncButtonText = stringResource(
+        if (state.isAutoSyncEnabled) R.string.common_on else R.string.common_off
+    )
+    val openButtonText = stringResource(R.string.common_open)
+    val addFolderButtonText = stringResource(
+        if (state.grantedBookFolders.isEmpty()) {
+            R.string.settings_saf_btn_add_first
+        } else {
+            R.string.settings_saf_btn_add_more
+        }
+    )
+    val removeButtonText = stringResource(R.string.common_remove)
+    val categoryButtonWidth = rememberUnifiedSettingsButtonWidth(
+        buttons = buildList {
+            add(autoSyncButtonText to false)
+            add(openButtonText to true)
+            if (state.storageFlavor == "play") {
+                add(addFolderButtonText to false)
+                if (state.grantedBookFolders.isNotEmpty()) {
+                    add(removeButtonText to false)
+                }
+            }
+        }
+    )
+
     BrutalistSectionCard(
-        title = stringResource(R.string.settings_cat_autosync_power),
-        iconRes = R.drawable.ic_bolt
+        title = stringResource(R.string.settings_cat_sync_reading),
+        iconRes = R.drawable.ic_sync
     ) {
-        // Row 1: Background Auto-Sync
         SettingsActionRow(
             title = stringResource(R.string.settings_autosync_title),
             description = stringResource(
@@ -233,10 +288,10 @@ private fun AutoSyncAndPowerCategory(
                     R.string.settings_autosync_desc_off
                 }
             ),
-            buttonText = stringResource(
-                if (state.isAutoSyncEnabled) R.string.common_on else R.string.common_off
-            ),
+            buttonText = autoSyncButtonText,
             buttonInverted = state.isAutoSyncEnabled,
+            buttonMinWidth = categoryButtonWidth,
+            stackButtonAtBottom = stackButtonAtBottom,
             modifier = Modifier.testTag(UiTestTags.SETTINGS_AUTOSYNC_ROW),
             onButtonClick = {
                 callbacks.onToggleAutoSync(!state.isAutoSyncEnabled)
@@ -245,35 +300,102 @@ private fun AutoSyncAndPowerCategory(
 
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
 
-        // Row 2: Battery Optimization
         SettingsActionRow(
-            title = stringResource(R.string.settings_battery_title),
-            description = stringResource(
-                if (state.isBatteryOptimizedWhitelisted) {
-                    R.string.settings_battery_desc_allowed
-                } else {
-                    R.string.settings_battery_desc_restricted
-                }
-            ),
-            buttonText = stringResource(
-                if (state.isBatteryOptimizedWhitelisted) {
-                    R.string.settings_battery_btn_allowed
-                } else {
-                    R.string.settings_battery_btn_restricted
-                }
-            ),
-            buttonInverted = state.isBatteryOptimizedWhitelisted,
-            onButtonClick = callbacks.onOpenBatteryWhitelist
+            title = stringResource(R.string.settings_reading_apps_title),
+            description = stringResource(R.string.settings_reading_apps_desc),
+            buttonText = openButtonText,
+            buttonInverted = false,
+            buttonMinWidth = categoryButtonWidth,
+            trailingIconRes = R.drawable.ic_arrow_forward,
+            stackButtonAtBottom = stackButtonAtBottom,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_READING_APPS_ROW),
+            onButtonClick = onOpenReadingApps
         )
 
-        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+        if (state.storageFlavor == "play") {
+            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+            PlaySafFoldersRow(
+                state = state,
+                stackButtonAtBottom = stackButtonAtBottom,
+                buttonMinWidth = categoryButtonWidth,
+                callbacks = callbacks
+            )
+        }
+    }
+}
 
-        // Row 3: Boox App Freeze
+@Composable
+private fun BooxIntegrationHubCategory(
+    stackButtonAtBottom: Boolean,
+    onOpenBooxSetup: () -> Unit
+) {
+    BrutalistSectionCard(
+        title = stringResource(R.string.settings_cat_boox_integration),
+        iconRes = R.drawable.ic_track_changes
+    ) {
+        SettingsActionRow(
+            title = stringResource(R.string.settings_boox_setup_title),
+            description = stringResource(R.string.settings_boox_setup_desc),
+            buttonText = stringResource(R.string.common_open),
+            buttonInverted = false,
+            trailingIconRes = R.drawable.ic_arrow_forward,
+            stackButtonAtBottom = stackButtonAtBottom,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_BOOX_SETUP_ROW),
+            onButtonClick = onOpenBooxSetup
+        )
+    }
+}
+
+@Composable
+private fun SideButtonsDropdownRow(
+    selectedAction: SideButtonAction,
+    stackButtonAtBottom: Boolean,
+    maxMenuWidthDp: Dp,
+    onSelectAction: (SideButtonAction) -> Unit
+) {
+    var showMenu by remember { mutableStateOf(false) }
+
+    val rowModifier = Modifier
+        .testTag(UiTestTags.SETTINGS_SIDE_BUTTONS_ROW)
+        .fillMaxWidth()
+        .clickable { showMenu = !showMenu }
+        .padding(14.dp)
+
+    if (stackButtonAtBottom) {
+        Column(
+            modifier = rowModifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_side_buttons_title),
+                    color = EinkBlack,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Title
+                )
+                Text(
+                    text = stringResource(selectedAction.descriptionRes),
+                    color = EinkBlack,
+                    fontSize = BooxTextSizes.Body,
+                    lineHeight = 21.sp
+                )
+            }
+            SideButtonsTriggerWithPopup(
+                selectedAction = selectedAction,
+                showMenu = showMenu,
+                fullWidth = true,
+                maxMenuWidthDp = maxMenuWidthDp,
+                onToggleMenu = { showMenu = !showMenu },
+                onDismissMenu = { showMenu = false },
+                onSelectAction = onSelectAction
+            )
+        }
+    } else {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = callbacks.onOpenBooxAppManagement)
-                .padding(14.dp),
+            modifier = rowModifier,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -282,187 +404,68 @@ private fun AutoSyncAndPowerCategory(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.settings_boox_freeze_title),
+                    text = stringResource(R.string.settings_side_buttons_title),
                     color = EinkBlack,
                     fontWeight = FontWeight.Bold,
                     fontSize = BooxTextSizes.Title
                 )
                 Text(
-                    text = stringResource(R.string.settings_boox_freeze_desc),
+                    text = stringResource(selectedAction.descriptionRes),
                     color = EinkBlack,
                     fontSize = BooxTextSizes.Body,
                     lineHeight = 21.sp
                 )
-                val notePrefix = stringResource(R.string.settings_boox_freeze_note_prefix)
-                val noteBody = stringResource(R.string.settings_boox_freeze_note_body)
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                            append(notePrefix)
-                        }
-                        append(" ")
-                        append(noteBody)
-                    },
-                    color = EinkBlack,
-                    fontFamily = GoogleSansFlex,
-                    fontSize = BooxTextSizes.BodySecondary,
-                    lineHeight = 20.sp
-                )
             }
-            SettingsRowFixedButton(
-                text = stringResource(R.string.common_open),
-                isInverted = false,
-                showArrow = true,
-                onClick = callbacks.onOpenBooxAppManagement
+            SideButtonsTriggerWithPopup(
+                selectedAction = selectedAction,
+                showMenu = showMenu,
+                fullWidth = false,
+                maxMenuWidthDp = maxMenuWidthDp,
+                onToggleMenu = { showMenu = !showMenu },
+                onDismissMenu = { showMenu = false },
+                onSelectAction = onSelectAction
             )
         }
     }
 }
 
 @Composable
-private fun BooxIntegrationCategory(
-    state: BookCoverUiState,
-    callbacks: BookCoverCallbacks,
-    onOpenReadingApps: () -> Unit
-) {
-    BrutalistSectionCard(
-        title = stringResource(R.string.settings_cat_integration),
-        iconRes = R.drawable.ic_terminal
-    ) {
-        val enabledReaderCount = state.readerSourceStatuses.count { it.isEnabled }.let { count ->
-            if (count > 0 || state.readerSourceStatuses.isNotEmpty()) count else 1
-        }
-        SettingsActionRow(
-            title = stringResource(R.string.settings_reading_apps_title),
-            description = stringResource(R.string.settings_reading_apps_desc, enabledReaderCount),
-            buttonText = stringResource(R.string.common_open),
-            buttonInverted = false,
-            showArrow = true,
-            modifier = Modifier.testTag(UiTestTags.SETTINGS_READING_APPS_ROW),
-            onButtonClick = onOpenReadingApps
-        )
-
-        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-
-        // Row 1: System Standby Image
-        SettingsActionRow(
-            title = stringResource(R.string.settings_standby_image_title),
-            description = stringResource(R.string.settings_standby_image_desc),
-            buttonText = stringResource(R.string.common_open),
-            buttonInverted = false,
-            showArrow = true,
-            onButtonClick = callbacks.onOpenBooxScreensaverSettings
-        )
-
-        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-
-        // Row 2: NaviBall 1-Tap Sync + Collapsible Setup Sub-Bar
-        Column(modifier = Modifier.fillMaxWidth()) {
-            SettingsActionRow(
-                title = stringResource(R.string.settings_naviball_title),
-                description = stringResource(R.string.settings_naviball_desc),
-                buttonText = stringResource(if (state.isNaviBallSyncEnabled) R.string.common_on else R.string.common_off),
-                buttonInverted = state.isNaviBallSyncEnabled,
-                modifier = Modifier.testTag(UiTestTags.SETTINGS_NAVIBALL_ROW),
-                onButtonClick = { callbacks.onToggleNaviBallSync(!state.isNaviBallSyncEnabled) }
-            )
-
-            if (state.isNaviBallSyncEnabled) {
-                DashedDivider()
-                Row(
-                    modifier = Modifier
-                        .testTag(UiTestTags.SETTINGS_NAVIBALL_GUIDE)
-                        .fillMaxWidth()
-                        .background(EinkSurfaceTint)
-                        .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(EinkBlack)
-                        )
-                        val openAppLabel = stringResource(R.string.settings_naviball_open_app)
-                        val fullGuide = stringResource(R.string.settings_naviball_guide, openAppLabel)
-                        val boldStart = fullGuide.indexOf(openAppLabel)
-                        Text(
-                            text = buildAnnotatedString {
-                                append(fullGuide)
-                                if (boldStart >= 0) {
-                                    addStyle(
-                                        style = SpanStyle(fontWeight = FontWeight.Bold),
-                                        start = boldStart,
-                                        end = boldStart + openAppLabel.length
-                                    )
-                                }
-                            },
-                            color = EinkBlack,
-                            fontSize = BooxTextSizes.Body,
-                            lineHeight = 21.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    SettingsRowFixedButton(
-                        text = stringResource(R.string.settings_naviball_btn),
-                        isInverted = false,
-                        showArrow = true,
-                        onClick = callbacks.onOpenNaviBallSettings
-                    )
-                }
-            }
-        }
-
-        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-
-        // Row 3: Control Center Tile
-        SettingsActionRow(
-            title = stringResource(R.string.settings_tile_title),
-            description = stringResource(R.string.settings_tile_desc),
-            buttonText = stringResource(
-                if (state.isQuickTileAdded) R.string.settings_tile_btn_added else R.string.settings_tile_btn_add
-            ),
-            buttonInverted = state.isQuickTileAdded,
-            onButtonClick = callbacks.onAddQuickTile
-        )
-
-        // Row 4 (Devices with 2 physical side buttons only): Side Buttons
-        if (state.profile.hasSideButtons) {
-            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-            SideButtonsDropdownRow(
-                selectedAction = state.sideButtonAction,
-                onSelectAction = callbacks.onSideButtonActionChange
-            )
-        }
-
-        // Row 5 (Play flavor only): Book Library Folders (SAF)
-        if (state.storageFlavor == "play") {
-            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-            PlaySafFoldersRow(state = state, callbacks = callbacks)
-        }
-    }
-}
-
-@Composable
-private fun SideButtonsDropdownRow(
+private fun SideButtonsTriggerWithPopup(
     selectedAction: SideButtonAction,
+    showMenu: Boolean,
+    fullWidth: Boolean,
+    maxMenuWidthDp: Dp,
+    onToggleMenu: () -> Unit,
+    onDismissMenu: () -> Unit,
     onSelectAction: (SideButtonAction) -> Unit
 ) {
-    var showMenu by remember { mutableStateOf(false) }
+    var triggerWidthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val gapPx = with(density) { 4.dp.roundToPx() }
+    val marginPx = with(density) { 8.dp.roundToPx() }
     val localizedContext = LocalContext.current
     val localizedConfig = LocalConfiguration.current
+    val optionTextStyle = remember {
+        TextStyle(
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.BodySecondary,
+            letterSpacing = 0.4.sp
+        )
+    }
+    val optionLabels = SideButtonAction.entries.map { stringResource(it.displayNameRes) }
+    val widestLabelPx = optionLabels
+        .map { rememberTextWidthPx(text = it, style = optionTextStyle) }
+        .maxOrNull() ?: 0
+    val widestLabelDp = with(density) { widestLabelPx.toDp() }
+    val requiredInnerWidthDp = (widestLabelDp + 72.dp).coerceAtLeast(196.dp)
+    val menuInnerWidthDp = if (fullWidth && triggerWidthPx > 0) {
+        with(density) { triggerWidthPx.toDp() }
+    } else {
+        requiredInnerWidthDp.coerceAtMost(maxMenuWidthDp)
+    }
 
-    val dropdownPositionProvider = remember(gapPx) {
+    val dropdownPositionProvider = remember(gapPx, marginPx) {
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect,
@@ -470,137 +473,118 @@ private fun SideButtonsDropdownRow(
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize
             ): IntOffset {
-                val spaceBelow = windowSize.height - anchorBounds.bottom - gapPx
-                val y = if (spaceBelow >= popupContentSize.height || spaceBelow >= anchorBounds.top) {
-                    anchorBounds.bottom + gapPx
+                val spaceBelow = windowSize.height - anchorBounds.bottom - gapPx - marginPx
+                val spaceAbove = anchorBounds.top - gapPx - marginPx
+                val y = if (spaceBelow >= popupContentSize.height || spaceBelow >= spaceAbove) {
+                    (anchorBounds.bottom + gapPx)
+                        .coerceAtMost((windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx))
                 } else {
-                    (anchorBounds.top - popupContentSize.height - gapPx).coerceAtLeast(0)
+                    (anchorBounds.top - popupContentSize.height - gapPx).coerceAtLeast(marginPx)
                 }
                 val x = (anchorBounds.right - popupContentSize.width)
-                    .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+                    .coerceIn(marginPx, (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx))
                 return IntOffset(x, y)
             }
         }
     }
 
-    Row(
-        modifier = Modifier
-            .testTag(UiTestTags.SETTINGS_SIDE_BUTTONS_ROW)
-            .fillMaxWidth()
-            .clickable { showMenu = !showMenu }
-            .padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+    Box(modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier) {
+        BrutalistShadowBox(
+            modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier,
+            shadowOffset = 2.dp
         ) {
-            Text(
-                text = stringResource(R.string.settings_side_buttons_title),
-                color = EinkBlack,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Title
-            )
-            Text(
-                text = stringResource(selectedAction.descriptionRes),
-                color = EinkBlack,
-                fontSize = BooxTextSizes.Body,
-                lineHeight = 21.sp
-            )
+            Row(
+                modifier = Modifier
+                    .testTag(UiTestTags.SETTINGS_SIDE_BUTTONS_TRIGGER)
+                    .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.widthIn(min = 116.dp))
+                    .defaultMinSize(minHeight = 42.dp)
+                    .onSizeChanged { triggerWidthPx = it.width }
+                    .background(EinkWhite, RectangleShape)
+                    .border(2.dp, EinkBlack, RectangleShape)
+                    .clickable(onClick = onToggleMenu)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(selectedAction.shortLabelRes),
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Control,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                ChevronUpDownIcon(
+                    pointingDown = !showMenu,
+                    tint = EinkBlack,
+                    size = 11.dp
+                )
+            }
         }
 
-        Box {
-            BrutalistShadowBox(shadowOffset = 2.dp) {
-                Row(
-                    modifier = Modifier
-                        .testTag(UiTestTags.SETTINGS_SIDE_BUTTONS_TRIGGER)
-                        .width(116.dp)
-                        .defaultMinSize(minHeight = 42.dp)
-                        .background(EinkWhite, RectangleShape)
-                        .border(2.dp, EinkBlack, RectangleShape)
-                        .clickable { showMenu = !showMenu }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+        if (showMenu) {
+            Popup(
+                popupPositionProvider = dropdownPositionProvider,
+                onDismissRequest = onDismissMenu,
+                properties = PopupProperties(focusable = true)
+            ) {
+                CompositionLocalProvider(
+                    LocalDensity provides density,
+                    LocalContext provides localizedContext,
+                    LocalConfiguration provides localizedConfig
                 ) {
-                    Text(
-                        text = stringResource(selectedAction.shortLabelRes),
-                        color = EinkBlack,
-                        fontFamily = GoogleSansFlex,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Control,
-                        letterSpacing = 0.4.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    ChevronUpDownIcon(
-                        pointingDown = !showMenu,
-                        tint = EinkBlack,
-                        size = 11.dp
-                    )
-                }
-            }
-
-            if (showMenu) {
-                Popup(
-                    popupPositionProvider = dropdownPositionProvider,
-                    onDismissRequest = { showMenu = false },
-                    properties = PopupProperties(focusable = true)
-                ) {
-                    CompositionLocalProvider(
-                        LocalContext provides localizedContext,
-                        LocalConfiguration provides localizedConfig
+                    BrutalistShadowBox(
+                        modifier = Modifier.width(menuInnerWidthDp + 2.dp),
+                        shadowOffset = 2.dp
                     ) {
-                        BrutalistShadowBox(
-                            modifier = Modifier.width(188.dp),
-                            shadowOffset = 3.dp
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
+                                .border(2.dp, EinkBlack, RectangleShape)
+                                .background(EinkWhite)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(2.dp, EinkBlack, RectangleShape)
-                                    .background(EinkWhite)
-                            ) {
-                                SideButtonAction.entries.forEachIndexed { idx, action ->
-                                    if (idx > 0) {
-                                        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-                                    }
-                                    val isSelected = action == selectedAction
-                                    Row(
-                                        modifier = Modifier
-                                            .testTag(UiTestTags.settingsSideButtonsOption(action.name))
-                                            .fillMaxWidth()
-                                            .background(EinkWhite)
-                                            .clickable {
-                                                onSelectAction(action)
-                                                showMenu = false
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = stringResource(action.displayNameRes),
-                                            color = EinkBlack,
-                                            fontFamily = GoogleSansFlex,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = BooxTextSizes.BodySecondary,
-                                            letterSpacing = 0.4.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (isSelected) {
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Icon(
-                                                painter = painterResource(id = R.drawable.ic_check),
-                                                contentDescription = null,
-                                                tint = EinkBlack,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                            SideButtonAction.entries.forEachIndexed { idx, action ->
+                                if (idx > 0) {
+                                    HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                                }
+                                val isSelected = action == selectedAction
+                                val rowBg = if (isSelected) EinkBlack else EinkWhite
+                                val rowFg = if (isSelected) EinkWhite else EinkBlack
+                                Row(
+                                    modifier = Modifier
+                                        .testTag(UiTestTags.settingsSideButtonsOption(action.name))
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 44.dp)
+                                        .background(rowBg)
+                                        .clickable {
+                                            onSelectAction(action)
+                                            onDismissMenu()
                                         }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = optionLabels[idx],
+                                        color = rowFg,
+                                        style = optionTextStyle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (isSelected) {
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Icon(
+                                            painter = painterResource(id = R.drawable.ic_check),
+                                            contentDescription = null,
+                                            tint = rowFg,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                 }
                             }
@@ -615,48 +599,86 @@ private fun SideButtonsDropdownRow(
 @Composable
 private fun PlaySafFoldersRow(
     state: BookCoverUiState,
+    stackButtonAtBottom: Boolean,
+    buttonMinWidth: Dp,
     callbacks: BookCoverCallbacks
 ) {
+    val addButtonText = stringResource(
+        if (state.grantedBookFolders.isEmpty()) {
+            R.string.settings_saf_btn_add_first
+        } else {
+            R.string.settings_saf_btn_add_more
+        }
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(UiTestTags.SETTINGS_SAF_SECTION)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        if (stackButtonAtBottom) {
             Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.settings_saf_folders_title),
-                    color = EinkBlack,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Title
-                )
-                Text(
-                    text = stringResource(R.string.settings_saf_folders_desc),
-                    color = EinkBlack,
-                    fontSize = BooxTextSizes.Body,
-                    lineHeight = 21.sp
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_saf_folders_title),
+                        color = EinkBlack,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Title
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_saf_folders_desc),
+                        color = EinkBlack,
+                        fontSize = BooxTextSizes.Body,
+                        lineHeight = 21.sp
+                    )
+                }
+                SettingsRowFixedButton(
+                    text = addButtonText,
+                    isInverted = state.grantedBookFolders.isEmpty(),
+                    fullWidth = true,
+                    onClick = callbacks.onRequestStoragePermission
                 )
             }
-            SettingsRowFixedButton(
-                text = stringResource(
-                    if (state.grantedBookFolders.isEmpty()) {
-                        R.string.settings_saf_btn_add_first
-                    } else {
-                        R.string.settings_saf_btn_add_more
-                    }
-                ),
-                isInverted = state.grantedBookFolders.isEmpty(),
-                onClick = callbacks.onRequestStoragePermission
-            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_saf_folders_title),
+                        color = EinkBlack,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Title
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_saf_folders_desc),
+                        color = EinkBlack,
+                        fontSize = BooxTextSizes.Body,
+                        lineHeight = 21.sp
+                    )
+                }
+                SettingsRowFixedButton(
+                    text = addButtonText,
+                    isInverted = state.grantedBookFolders.isEmpty(),
+                    minWidth = buttonMinWidth,
+                    onClick = callbacks.onRequestStoragePermission
+                )
+            }
         }
 
         if (state.grantedBookFolders.isEmpty()) {
@@ -693,53 +715,45 @@ private fun PlaySafFoldersRow(
         } else {
             state.grantedBookFolders.forEach { folder ->
                 DashedDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(EinkSurfaceTint)
-                        .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (stackButtonAtBottom) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(EinkSurfaceTint)
+                            .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SafFolderLabelRow(
+                            displayLabel = folder.displayLabel,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        SettingsRowFixedButton(
+                            text = stringResource(R.string.common_remove),
+                            isInverted = false,
+                            fullWidth = true,
+                            onClick = { callbacks.onRemoveSafFolder(folder.uri) }
+                        )
+                    }
+                } else {
                     Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(IntrinsicSize.Min),
+                            .fillMaxWidth()
+                            .background(EinkSurfaceTint)
+                            .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(EinkBlack)
+                        SafFolderLabelRow(
+                            displayLabel = folder.displayLabel,
+                            modifier = Modifier.weight(1f)
                         )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = folder.displayLabel,
-                                color = EinkBlack,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = BooxTextSizes.BodySecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_saf_read_only_access),
-                                color = EinkMutedText,
-                                fontFamily = GoogleSansFlex,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = BooxTextSizes.Caption
-                            )
-                        }
+                        SettingsRowFixedButton(
+                            text = stringResource(R.string.common_remove),
+                            isInverted = false,
+                            minWidth = buttonMinWidth,
+                            onClick = { callbacks.onRemoveSafFolder(folder.uri) }
+                        )
                     }
-                    SettingsRowFixedButton(
-                        text = stringResource(R.string.common_remove),
-                        isInverted = false,
-                        onClick = { callbacks.onRemoveSafFolder(folder.uri) }
-                    )
                 }
             }
         }
@@ -747,15 +761,55 @@ private fun PlaySafFoldersRow(
 }
 
 @Composable
-private fun DisplayAndDeviceCategory(
+private fun SafFolderLabelRow(
+    displayLabel: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(EinkBlack)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = displayLabel,
+                color = EinkBlack,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.BodySecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = stringResource(R.string.settings_saf_read_only_access),
+                color = EinkMutedText,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Caption
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppearanceAndControlsCategory(
     state: BookCoverUiState,
-    isWideGrid: Boolean,
+    stackButtonAtBottom: Boolean,
+    cardInnerWidthDp: Dp,
     callbacks: BookCoverCallbacks,
     onOpenLanguageModal: () -> Unit
 ) {
     BrutalistSectionCard(
-        title = stringResource(R.string.settings_cat_display_device),
-        iconRes = R.drawable.ic_smartphone
+        title = stringResource(R.string.settings_cat_appearance_controls),
+        iconRes = R.drawable.ic_tune
     ) {
         // Row 1: App Language
         val currentLang = AppLocalization.optionForCode(state.selectedLanguageCode)
@@ -766,6 +820,7 @@ private fun DisplayAndDeviceCategory(
             description = stringResource(R.string.settings_language_desc),
             buttonText = langButtonLabel,
             buttonInverted = false,
+            stackButtonAtBottom = stackButtonAtBottom,
             modifier = Modifier.testTag(UiTestTags.SETTINGS_LANGUAGE_ROW),
             onButtonClick = onOpenLanguageModal
         )
@@ -773,28 +828,83 @@ private fun DisplayAndDeviceCategory(
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
 
         // Row 2: App Interface Scale (4-Stop Segmented Track)
+        val density = LocalDensity.current
         val scalePercent = (state.appUiScale * 100f).roundToInt()
+        val isDefaultScale = scalePercent == 100
+        val scaleTitle = stringResource(R.string.settings_ui_scale_title)
+        val scaleBadgeText = stringResource(R.string.settings_ui_scale_default)
+        val titleStyle = TextStyle(
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Title
+        )
+        val badgeTextStyle = TextStyle(
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = if (stackButtonAtBottom) 11.sp else BooxTextSizes.Caption,
+            letterSpacing = 0.4.sp
+        )
+        val titleWidthPx = rememberTextWidthPx(text = scaleTitle, style = titleStyle)
+        val badgeTextWidthPx = rememberTextWidthPx(text = scaleBadgeText, style = badgeTextStyle)
+        val cardInnerWidthPx = with(density) { cardInnerWidthDp.roundToPx() }
+        val chromeAndGapPx = with(density) { 29.dp.roundToPx() }
+        val badgeFitsInline = !isDefaultScale || !stackButtonAtBottom ||
+            (titleWidthPx + badgeTextWidthPx + chromeAndGapPx) <= cardInnerWidthPx
+
+        val scaleBadge: @Composable () -> Unit = {
+            Box(
+                modifier = Modifier
+                    .border(1.5.dp, EinkBlack, RectangleShape)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = scaleBadgeText,
+                    color = EinkBlack,
+                    style = badgeTextStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (stackButtonAtBottom) {
                 Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(if (badgeFitsInline) 4.dp else 6.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_ui_scale_title),
-                        color = EinkBlack,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Title
-                    )
+                    if (isDefaultScale && badgeFitsInline) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = scaleTitle,
+                                color = EinkBlack,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = BooxTextSizes.Title
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            scaleBadge()
+                        }
+                    } else {
+                        Text(
+                            text = scaleTitle,
+                            color = EinkBlack,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.Title
+                        )
+                        if (isDefaultScale) {
+                            scaleBadge()
+                        }
+                    }
                     Text(
                         text = stringResource(R.string.settings_ui_scale_desc),
                         color = EinkBlack,
@@ -802,29 +912,33 @@ private fun DisplayAndDeviceCategory(
                         lineHeight = 21.sp
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-                Box(
-                    modifier = Modifier
-                        .width(118.dp)
-                        .border(2.dp, EinkBlack, RectangleShape)
-                        .background(EinkSurfaceTint)
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                    contentAlignment = Alignment.Center
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (scalePercent == 100) {
-                            stringResource(R.string.settings_ui_scale_default)
-                        } else {
-                            stringResource(R.string.settings_ui_scale_custom, scalePercent)
-                        },
-                        color = EinkBlack,
-                        fontFamily = GoogleSansFlex,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Caption,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = scaleTitle,
+                            color = EinkBlack,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.Title
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_ui_scale_desc),
+                            color = EinkBlack,
+                            fontSize = BooxTextSizes.Body,
+                            lineHeight = 21.sp
+                        )
+                    }
+                    if (isDefaultScale) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        scaleBadge()
+                    }
                 }
             }
 
@@ -847,316 +961,69 @@ private fun DisplayAndDeviceCategory(
             }
         }
 
-        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-
-        // Row 3: 3-Column Flush Hardware Diagnostics Grid
-        DeviceDiagnosticsGrid(state = state, isWideGrid = isWideGrid)
-    }
-}
-
-@Composable
-private fun DeviceDiagnosticsGrid(
-    state: BookCoverUiState,
-    isWideGrid: Boolean
-) {
-    val profile = state.profile
-    val modelLabel = FeedbackLinks.formatDeviceName(profile)
-    val cpuText = profile.cpuLabel.ifBlank { "—" }
-    val ramText = profile.ramLabel.ifBlank { stringResource(R.string.settings_diag_ram_unknown) }
-
-    val readerStatus = stringResource(
-        when (state.bookResult) {
-            is BookQueryResult.Success -> R.string.settings_diag_reader_loaded
-            is BookQueryResult.EmptyLibrary -> R.string.settings_diag_reader_none
-            is BookQueryResult.Error -> R.string.settings_diag_reader_error
-            null -> R.string.common_checking
-        }
-    )
-
-    if (isWideGrid) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-        ) {
-            HardwareTargetCell(
-                modelLabel = modelLabel,
-                cpuText = cpuText,
-                ramText = ramText,
-                modifier = Modifier.weight(1f)
-            )
-            VerticalDivider(
-                thickness = 2.dp,
-                color = EinkBlack,
-                modifier = Modifier.fillMaxHeight()
-            )
-            DisplayCanvasCell(
-                profileWidth = profile.panelWidth,
-                profileHeight = profile.panelHeight,
-                densityDpi = profile.densityDpi,
-                densityBucket = profile.densityBucket,
-                isColorEink = profile.isColorEink,
-                modifier = Modifier.weight(1f)
-            )
-            VerticalDivider(
-                thickness = 2.dp,
-                color = EinkBlack,
-                modifier = Modifier.fillMaxHeight()
-            )
-            ReaderPipelineCell(
-                readerStatus = readerStatus,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    } else {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HardwareTargetCell(
-                modelLabel = modelLabel,
-                cpuText = cpuText,
-                ramText = ramText
-            )
+        if (state.profile.hasSideButtons) {
             HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-            DisplayCanvasCell(
-                profileWidth = profile.panelWidth,
-                profileHeight = profile.panelHeight,
-                densityDpi = profile.densityDpi,
-                densityBucket = profile.densityBucket,
-                isColorEink = profile.isColorEink
-            )
-            HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-            ReaderPipelineCell(readerStatus = readerStatus)
-        }
-    }
-}
-
-@Composable
-private fun HardwareTargetCell(
-    modelLabel: String,
-    cpuText: String,
-    ramText: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.settings_diag_hardware_target),
-            color = EinkMutedText,
-            fontFamily = GoogleSansFlex,
-            fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Caption,
-            letterSpacing = 0.5.sp
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = modelLabel,
-            color = EinkBlack,
-            fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Title,
-            lineHeight = 21.sp
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = cpuText,
-            color = EinkMutedText,
-            fontFamily = GoogleSansFlex,
-            fontSize = BooxTextSizes.Caption,
-            lineHeight = 17.sp
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = ramText,
-            color = EinkBlack,
-            fontFamily = GoogleSansFlex,
-            fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Caption
-        )
-    }
-}
-
-@Composable
-private fun DisplayCanvasCell(
-    profileWidth: Int,
-    profileHeight: Int,
-    densityDpi: Int,
-    densityBucket: String,
-    isColorEink: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val dpiText = if (densityDpi > 0) stringResource(R.string.common_dpi, densityDpi) else "—"
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.settings_diag_display_canvas),
-            color = EinkMutedText,
-            fontFamily = GoogleSansFlex,
-            fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Caption,
-            letterSpacing = 0.5.sp
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        if (isColorEink) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_diag_bw),
-                    color = EinkMutedText,
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Caption
-                )
-                Text(
-                    text = dpiText,
-                    color = EinkMutedText,
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Caption
-                )
-            }
-            Text(
-                text = stringResource(R.string.common_dimensions_px, profileWidth, profileHeight),
-                color = EinkBlack,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Title
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(thickness = 1.dp, color = EinkThinDivider)
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_diag_color),
-                    color = EinkMutedText,
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Caption
-                )
-                val colorDpiText = if (densityDpi > 0) {
-                    stringResource(R.string.common_dpi, (densityDpi / 2).coerceAtLeast(75))
-                } else {
-                    "—"
-                }
-                Text(
-                    text = colorDpiText,
-                    color = EinkMutedText,
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Caption
-                )
-            }
-            Text(
-                text = stringResource(R.string.common_dimensions_px, profileWidth / 2, profileHeight / 2),
-                color = EinkBlack,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Title
-            )
-        } else {
-            Text(
-                text = stringResource(R.string.common_dimensions_px, profileWidth, profileHeight),
-                color = EinkBlack,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Title
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            val bucketSuffix = if (densityBucket.isNotBlank()) " · $densityBucket" else ""
-            Text(
-                text = "$dpiText$bucketSuffix",
-                color = EinkMutedText,
-                fontFamily = GoogleSansFlex,
-                fontSize = BooxTextSizes.Caption
+            SideButtonsDropdownRow(
+                selectedAction = state.sideButtonAction,
+                stackButtonAtBottom = stackButtonAtBottom,
+                maxMenuWidthDp = cardInnerWidthDp,
+                onSelectAction = callbacks.onSideButtonActionChange
             )
         }
     }
 }
 
 @Composable
-private fun ReaderPipelineCell(
-    readerStatus: String,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.settings_diag_reader_pipeline),
-            color = EinkMutedText,
-            fontFamily = GoogleSansFlex,
-            fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Caption,
-            letterSpacing = 0.5.sp
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = NeoReaderRepository.NEO_READER_PACKAGE,
-            color = EinkBlack,
-            fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Title
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .border(2.dp, EinkBlack, RectangleShape)
-                .background(EinkSurfaceTint)
-                .padding(horizontal = 8.dp, vertical = 3.dp)
-        ) {
-            Text(
-                text = readerStatus,
-                color = EinkBlack,
-                fontFamily = GoogleSansFlex,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Caption
-            )
-        }
-    }
-}
-
-@Composable
-private fun HelpUpdatesAndAboutCategory(
+private fun AboutAndSupportCategory(
     state: BookCoverUiState,
     isTwoColDocs: Boolean,
+    stackButtonAtBottom: Boolean,
     callbacks: BookCoverCallbacks,
+    onOpenDiagnostics: () -> Unit,
     onOpenFaq: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenFeedback: () -> Unit
 ) {
     val isGithubFlavor = state.storageFlavor == "github"
+    val updateState = state.updateCheckState
+    val updateBtnText = stringResource(
+        when (updateState) {
+            UpdateCheckState.Checking -> R.string.common_checking
+            is UpdateCheckState.UpdateAvailable -> R.string.common_update
+            else -> R.string.settings_btn_check_update
+        }
+    )
+    val viewActionLabel = stringResource(R.string.common_view)
+    val crashButtonText = stringResource(
+        if (state.isCrashReportingEnabled) R.string.common_on else R.string.common_off
+    )
+    val categoryButtonWidth = rememberUnifiedSettingsButtonWidth(
+        buttons = buildList {
+            if (isGithubFlavor) {
+                add(updateBtnText to (updateState is UpdateCheckState.UpdateAvailable))
+            }
+            add(viewActionLabel to true)
+            if (state.isCrashReportingSupported) {
+                add(crashButtonText to false)
+            }
+        }
+    )
 
     BrutalistSectionCard(
         title = stringResource(R.string.settings_cat_help_about),
         iconRes = R.drawable.ic_info
     ) {
         // Version & Update Check Row (5-tap hidden gesture opens Legacy UI & Diagnostics)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        val versionSummaryContent: @Composable (Modifier) -> Unit = { summaryModifier ->
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .let { base ->
-                        if (DebugDiagnosticsLauncher.isAvailable) {
-                            base.clickable(onClick = callbacks.onVersionBadgeTap)
-                        } else {
-                            base
-                        }
-                    },
+                modifier = summaryModifier.let { base ->
+                    if (DebugDiagnosticsLauncher.isAvailable) {
+                        base.clickable(onClick = callbacks.onVersionBadgeTap)
+                    } else {
+                        base
+                    }
+                },
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1222,31 +1089,73 @@ private fun HelpUpdatesAndAboutCategory(
                     )
                 }
             }
+        }
 
-            if (isGithubFlavor) {
-                val updateState = state.updateCheckState
-                val btnText = stringResource(
+        val githubUpdateButton: @Composable (Boolean) -> Unit = { fullWidth ->
+            SettingsRowFixedButton(
+                text = updateBtnText,
+                isInverted = updateState is UpdateCheckState.UpdateAvailable,
+                trailingIconRes = if (updateState is UpdateCheckState.UpdateAvailable) {
+                    R.drawable.ic_arrow_forward
+                } else {
+                    null
+                },
+                minWidth = categoryButtonWidth,
+                fullWidth = fullWidth,
+                modifier = Modifier.testTag(UiTestTags.SETTINGS_UPDATE_ACTION_BTN),
+                onClick = {
                     when (updateState) {
-                        UpdateCheckState.Checking -> R.string.common_checking
-                        is UpdateCheckState.UpdateAvailable -> R.string.common_update
-                        else -> R.string.settings_btn_check_update
+                        is UpdateCheckState.UpdateAvailable -> callbacks.onOpenUpdateModal()
+                        UpdateCheckState.Checking -> Unit
+                        else -> callbacks.onCheckUpdate()
                     }
-                )
-                SettingsRowFixedButton(
-                    text = btnText,
-                    isInverted = updateState is UpdateCheckState.UpdateAvailable,
-                    showArrow = updateState is UpdateCheckState.UpdateAvailable,
-                    modifier = Modifier.testTag(UiTestTags.SETTINGS_UPDATE_ACTION_BTN),
-                    onClick = {
-                        when (updateState) {
-                            is UpdateCheckState.UpdateAvailable -> callbacks.onOpenUpdateModal()
-                            UpdateCheckState.Checking -> Unit
-                            else -> callbacks.onCheckUpdate()
-                        }
-                    }
-                )
+                }
+            )
+        }
+
+        if (stackButtonAtBottom && isGithubFlavor) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                versionSummaryContent(Modifier.fillMaxWidth())
+                githubUpdateButton(true)
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                versionSummaryContent(Modifier.weight(1f))
+                if (isGithubFlavor) {
+                    githubUpdateButton(false)
+                }
             }
         }
+
+        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+
+        SettingsActionRow(
+            title = stringResource(R.string.settings_diagnostics_title),
+            description = stringResource(
+                R.string.settings_diagnostics_summary,
+                FeedbackLinks.formatDeviceName(state.profile),
+                state.profile.panelWidth,
+                state.profile.panelHeight
+            ),
+            buttonText = viewActionLabel,
+            buttonInverted = false,
+            buttonMinWidth = categoryButtonWidth,
+            trailingIconRes = R.drawable.ic_arrow_forward,
+            stackButtonAtBottom = stackButtonAtBottom,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_DIAGNOSTICS_ROW),
+            onButtonClick = onOpenDiagnostics
+        )
 
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
 
@@ -1260,10 +1169,10 @@ private fun HelpUpdatesAndAboutCategory(
                         R.string.settings_crash_reporting_desc_off
                     }
                 ),
-                buttonText = stringResource(
-                    if (state.isCrashReportingEnabled) R.string.common_on else R.string.common_off
-                ),
+                buttonText = crashButtonText,
                 buttonInverted = state.isCrashReportingEnabled,
+                buttonMinWidth = categoryButtonWidth,
+                stackButtonAtBottom = stackButtonAtBottom,
                 modifier = Modifier.testTag(UiTestTags.SETTINGS_CRASH_REPORTING_ROW),
                 onButtonClick = {
                     callbacks.onToggleCrashReporting(!state.isCrashReportingEnabled)
@@ -1274,7 +1183,6 @@ private fun HelpUpdatesAndAboutCategory(
 
         // 2x2 Documentation & Legal Grid
         val openActionLabel = stringResource(R.string.common_open)
-        val viewActionLabel = stringResource(R.string.common_view)
         val docItems = listOf(
             Triple(stringResource(R.string.settings_doc_setup_guide), openActionLabel, callbacks.onOpenOnboarding) to null,
             Triple(stringResource(R.string.settings_doc_faq), openActionLabel, onOpenFaq) to UiTestTags.SETTINGS_DOC_FAQ,
@@ -1329,25 +1237,55 @@ private fun HelpUpdatesAndAboutCategory(
 }
 
 @Composable
-private fun SettingsActionRow(
+internal fun rememberUnifiedSettingsButtonWidth(
+    buttons: List<Pair<String, Boolean>>,
+    minWidth: Dp = 116.dp,
+    maxWidth: Dp = 200.dp
+): Dp {
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = remember {
+        TextStyle(
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Control,
+            letterSpacing = 0.5.sp
+        )
+    }
+    return remember(textMeasurer, buttons, labelStyle, density, minWidth, maxWidth) {
+        val measuredMax = buttons.map { (text, hasIcon) ->
+            val textWidthPx = if (text.isEmpty()) {
+                0
+            } else {
+                textMeasurer.measure(
+                    text = text,
+                    style = labelStyle,
+                    softWrap = false,
+                    maxLines = 1
+                ).size.width
+            }
+            val textWidthDp = with(density) { textWidthPx.toDp() }
+            textWidthDp + (if (hasIcon) 21.dp else 0.dp) + 30.dp
+        }.maxOrNull() ?: minWidth
+        measuredMax.coerceIn(minWidth, maxWidth)
+    }
+}
+
+@Composable
+internal fun SettingsActionRow(
     title: String,
     description: String,
     buttonText: String,
     buttonInverted: Boolean,
     modifier: Modifier = Modifier,
-    showArrow: Boolean = false,
+    @DrawableRes trailingIconRes: Int? = null,
+    buttonMinWidth: Dp = 116.dp,
+    stackButtonAtBottom: Boolean = false,
     onButtonClick: () -> Unit
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onButtonClick)
-            .padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val copyBlock: @Composable (Modifier) -> Unit = { copyModifier ->
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = copyModifier,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
@@ -1363,12 +1301,43 @@ private fun SettingsActionRow(
                 lineHeight = 21.sp
             )
         }
-        SettingsRowFixedButton(
-            text = buttonText,
-            isInverted = buttonInverted,
-            showArrow = showArrow,
-            onClick = onButtonClick
-        )
+    }
+
+    if (stackButtonAtBottom) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onButtonClick)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            copyBlock(Modifier.fillMaxWidth())
+            SettingsRowFixedButton(
+                text = buttonText,
+                isInverted = buttonInverted,
+                trailingIconRes = trailingIconRes,
+                fullWidth = true,
+                onClick = onButtonClick
+            )
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onButtonClick)
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            copyBlock(Modifier.weight(1f))
+            SettingsRowFixedButton(
+                text = buttonText,
+                isInverted = buttonInverted,
+                trailingIconRes = trailingIconRes,
+                minWidth = buttonMinWidth,
+                onClick = onButtonClick
+            )
+        }
     }
 }
 
@@ -1376,7 +1345,7 @@ private fun SettingsActionRow(
 internal fun SettingsActionLabel(
     text: String,
     color: Color,
-    showArrow: Boolean = false
+    @DrawableRes trailingIconRes: Int? = null
 ) {
     Row(
         horizontalArrangement = Arrangement.Center,
@@ -1392,10 +1361,10 @@ internal fun SettingsActionLabel(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        if (showArrow) {
+        if (trailingIconRes != null) {
             Spacer(modifier = Modifier.width(6.dp))
             Icon(
-                painter = painterResource(id = R.drawable.ic_open_in_new),
+                painter = painterResource(id = trailingIconRes),
                 contentDescription = null,
                 tint = color,
                 modifier = Modifier.size(15.dp)
@@ -1405,30 +1374,35 @@ internal fun SettingsActionLabel(
 }
 
 @Composable
-private fun SettingsRowFixedButton(
+internal fun SettingsRowFixedButton(
     text: String,
     isInverted: Boolean,
     modifier: Modifier = Modifier,
-    showArrow: Boolean = false,
+    @DrawableRes trailingIconRes: Int? = null,
+    minWidth: Dp = 116.dp,
+    fullWidth: Boolean = false,
     onClick: () -> Unit
 ) {
     val bg = if (isInverted) EinkBlack else EinkWhite
     val fg = if (isInverted) EinkWhite else EinkBlack
-    BrutalistShadowBox(shadowOffset = 2.dp) {
+    BrutalistShadowBox(
+        modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier,
+        shadowOffset = 2.dp
+    ) {
         Box(
             modifier = modifier
-                .width(116.dp)
+                .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.widthIn(min = minWidth, max = 200.dp))
                 .defaultMinSize(minHeight = 42.dp)
                 .background(bg, RectangleShape)
                 .border(2.dp, EinkBlack, RectangleShape)
                 .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             SettingsActionLabel(
                 text = text,
                 color = fg,
-                showArrow = showArrow
+                trailingIconRes = trailingIconRes
             )
         }
     }
@@ -1439,7 +1413,8 @@ internal fun DocGridButton(
     title: String,
     actionLabel: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    @DrawableRes trailingIconRes: Int? = R.drawable.ic_arrow_forward
 ) {
     BrutalistShadowBox(modifier = modifier, shadowOffset = 2.dp) {
         Row(
@@ -1467,14 +1442,14 @@ internal fun DocGridButton(
             SettingsActionLabel(
                 text = actionLabel,
                 color = EinkBlack,
-                showArrow = true
+                trailingIconRes = trailingIconRes
             )
         }
     }
 }
 
 @Composable
-private fun DashedDivider() {
+internal fun DashedDivider() {
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f) }
     Canvas(
         modifier = Modifier

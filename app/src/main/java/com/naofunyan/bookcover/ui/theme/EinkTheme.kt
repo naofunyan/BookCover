@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -333,7 +334,9 @@ fun BrutalistPrimaryButton(
             fontWeight = FontWeight.Bold,
             fontSize = BooxTextSizes.BodySecondary,
             letterSpacing = 0.4.sp,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            lineHeight = 19.sp,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -420,7 +423,10 @@ fun BrutalistActionButton(
                 fontWeight = FontWeight.Bold,
                 fontSize = BooxTextSizes.Control,
                 letterSpacing = 0.5.sp,
-                maxLines = 1
+                textAlign = TextAlign.Center,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

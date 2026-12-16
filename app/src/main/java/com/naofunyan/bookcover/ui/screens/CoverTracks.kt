@@ -19,13 +19,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
@@ -62,13 +66,119 @@ internal fun BrutalistTrackDivider() {
 }
 
 @Composable
+internal fun rememberTextsFit(
+    texts: List<String>,
+    maxWidthPx: Int,
+    style: TextStyle
+): Boolean {
+    val textMeasurer = rememberTextMeasurer()
+    return remember(textMeasurer, texts, maxWidthPx, style) {
+        if (maxWidthPx <= 0 || texts.isEmpty()) return@remember true
+        texts.all { label ->
+            textMeasurer.measure(
+                text = label,
+                style = style,
+                softWrap = false,
+                maxLines = 1
+            ).size.width <= maxWidthPx
+        }
+    }
+}
+
+@Composable
+internal fun rememberFittingFontSize(
+    texts: List<String>,
+    maxWidthPx: Int,
+    baseStyle: TextStyle,
+    maxFontSize: TextUnit,
+    minFontSize: TextUnit = 10.5.sp,
+    stepSp: Float = 0.5f
+): TextUnit {
+    val textMeasurer = rememberTextMeasurer()
+    return remember(textMeasurer, texts, maxWidthPx, baseStyle, maxFontSize, minFontSize, stepSp) {
+        if (maxWidthPx <= 0 || texts.isEmpty()) return@remember maxFontSize
+        var candidateSp = maxFontSize.value
+        val floorSp = minFontSize.value
+        while (candidateSp > floorSp) {
+            val style = baseStyle.copy(fontSize = candidateSp.sp)
+            val fitsAll = texts.all { label ->
+                textMeasurer.measure(
+                    text = label,
+                    style = style,
+                    softWrap = false,
+                    maxLines = 1
+                ).size.width <= maxWidthPx
+            }
+            if (fitsAll) return@remember candidateSp.sp
+            candidateSp = (candidateSp - stepSp).coerceAtLeast(floorSp)
+        }
+        floorSp.sp
+    }
+}
+
+@Composable
+internal fun rememberTextWidthPx(
+    text: String,
+    style: TextStyle
+): Int {
+    val textMeasurer = rememberTextMeasurer()
+    return remember(textMeasurer, text, style) {
+        if (text.isEmpty()) {
+            0
+        } else {
+            textMeasurer.measure(
+                text = text,
+                style = style,
+                softWrap = false,
+                maxLines = 1
+            ).size.width
+        }
+    }
+}
+
+@Composable
+internal fun rememberCombinedTextFittingFontSize(
+    texts: List<String>,
+    maxCombinedWidthPx: Int,
+    baseStyle: TextStyle,
+    maxFontSize: TextUnit,
+    minFontSize: TextUnit = 10.5.sp,
+    stepSp: Float = 0.5f
+): TextUnit? {
+    val textMeasurer = rememberTextMeasurer()
+    return remember(textMeasurer, texts, maxCombinedWidthPx, baseStyle, maxFontSize, minFontSize, stepSp) {
+        if (texts.isEmpty()) return@remember maxFontSize
+        if (maxCombinedWidthPx <= 0) return@remember null
+        var candidateSp = maxFontSize.value
+        val floorSp = minFontSize.value
+        while (true) {
+            val style = baseStyle.copy(fontSize = candidateSp.sp)
+            val totalWidth = texts.sumOf { label ->
+                textMeasurer.measure(
+                    text = label,
+                    style = style,
+                    softWrap = false,
+                    maxLines = 1
+                ).size.width
+            }
+            if (totalWidth <= maxCombinedWidthPx) return@remember candidateSp.sp
+            if (candidateSp <= floorSp) break
+            candidateSp = (candidateSp - stepSp).coerceAtLeast(floorSp)
+        }
+        null
+    }
+}
+
+@Composable
 internal fun BrutalistSegmentItem(
     text: String,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     @DrawableRes iconRes: Int? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    compact: Boolean = false,
+    fontSize: TextUnit = BooxTextSizes.Control
 ) {
     val containerColor = when {
         !enabled -> EinkLightGray
@@ -86,7 +196,7 @@ internal fun BrutalistSegmentItem(
             .fillMaxHeight()
             .background(containerColor)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 10.dp),
+            .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -104,8 +214,8 @@ internal fun BrutalistSegmentItem(
             color = contentColor,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Control,
-            letterSpacing = 0.4.sp,
+            fontSize = fontSize,
+            letterSpacing = if (compact) 0.sp else 0.4.sp,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis

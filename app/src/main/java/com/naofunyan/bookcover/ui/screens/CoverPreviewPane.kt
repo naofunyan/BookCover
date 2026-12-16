@@ -52,18 +52,21 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
@@ -80,12 +83,15 @@ import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
 import com.naofunyan.bookcover.ui.UiTestTags
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
+import com.naofunyan.bookcover.ui.theme.BooxUiGroup
 import com.naofunyan.bookcover.ui.theme.BrutalistShadowBox
 import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
 import com.naofunyan.bookcover.ui.theme.EinkBlack
 import com.naofunyan.bookcover.ui.theme.EinkDarkGray
 import com.naofunyan.bookcover.ui.theme.EinkLightGray
+import com.naofunyan.bookcover.ui.theme.EinkSurfaceTint
 import com.naofunyan.bookcover.ui.theme.EinkWhite
+import com.naofunyan.bookcover.ui.theme.LocalBooxUiProfile
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -191,40 +197,191 @@ internal fun ColumnScope.PreviewSectionContent(
     val showingFallbackChip = state.forceFallbackPreview ||
         (!state.isRenderingPreview && rendered?.isFallback == true && rendered.accessDeniedPath == null)
 
-    // Header: single horizontal row on medium/wide cards (>= 300.dp), stacked on very narrow cards
+    // Header: single horizontal row on medium/wide cards, exact measured compact fit on narrow/scaled phones
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
     ) {
-        val stackHeader = maxWidth < 300.dp
-        if (stackHeader) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CanvasPreviewHeaderTitle()
-                PreviewSourceChips(
-                    showingFallback = showingFallbackChip,
-                    illustrationAvailable = illustrationAvailable,
-                    onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
-                    equalWidth = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+        val density = LocalDensity.current
+        val maxWidthPx = with(density) { maxWidth.toPx().toInt() }
+        val headerTitle = stringResource(R.string.preview_header_title)
+        val leftChipLabel = stringResource(
+            if (illustrationAvailable) R.string.preview_chip_illustration else R.string.preview_chip_no_cover
+        )
+        val rightChipLabel = stringResource(R.string.preview_chip_fallback)
+        val chipLabels = listOf(leftChipLabel, rightChipLabel)
+
+        val titleNormalPx = rememberTextWidthPx(
+            text = headerTitle,
+            style = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.SectionHeader,
+                letterSpacing = 0.8.sp
+            )
+        )
+        val titleMediumPx = rememberTextWidthPx(
+            text = headerTitle,
+            style = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.SectionHeader,
+                letterSpacing = 0.4.sp
+            )
+        )
+        val titleCompactPx = rememberTextWidthPx(
+            text = headerTitle,
+            style = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                letterSpacing = 0.2.sp
+            )
+        )
+
+        val normalChromePx = with(density) { (8.dp + 10.dp * 4 + 2.dp + 4.dp).toPx().toInt() }
+        val normalBudgetPx = (maxWidthPx - titleNormalPx - normalChromePx).coerceAtLeast(0)
+        val fitsNormalRow = rememberCombinedTextFittingFontSize(
+            texts = chipLabels,
+            maxCombinedWidthPx = normalBudgetPx,
+            baseStyle = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.2.sp
+            ),
+            maxFontSize = BooxTextSizes.Caption,
+            minFontSize = BooxTextSizes.Caption
+        ) != null
+
+        val mediumChromePx = with(density) { (6.dp + 7.dp * 4 + 2.dp + 4.dp).toPx().toInt() }
+        val mediumBudgetPx = (maxWidthPx - titleMediumPx - mediumChromePx).coerceAtLeast(0)
+        val mediumChipFontSize = rememberCombinedTextFittingFontSize(
+            texts = chipLabels,
+            maxCombinedWidthPx = mediumBudgetPx,
+            baseStyle = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.sp
+            ),
+            maxFontSize = BooxTextSizes.Caption,
+            minFontSize = 11.5.sp
+        )
+
+        val tightChromePx = with(density) { (6.dp + 6.dp * 4 + 2.dp + 4.dp).toPx().toInt() }
+        val tightBudgetPx = (maxWidthPx - titleCompactPx - tightChromePx).coerceAtLeast(0)
+        val tightChipFontSize = rememberCombinedTextFittingFontSize(
+            texts = chipLabels,
+            maxCombinedWidthPx = tightBudgetPx,
+            baseStyle = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.sp
+            ),
+            maxFontSize = BooxTextSizes.Caption,
+            minFontSize = 10.5.sp
+        )
+
+        val stackedCellPx = with(density) {
+            ((maxWidth - 6.dp) / 2f - 12.dp).toPx().toInt().coerceAtLeast(0)
+        }
+        val stackedChipFontSize = rememberFittingFontSize(
+            texts = chipLabels,
+            maxWidthPx = stackedCellPx,
+            baseStyle = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.sp
+            ),
+            maxFontSize = BooxTextSizes.Caption,
+            minFontSize = 10.5.sp
+        )
+
+        when {
+            fitsNormalRow -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CanvasPreviewHeaderTitle()
+                    Spacer(modifier = Modifier.width(8.dp))
+                    PreviewSourceChips(
+                        showingFallback = showingFallbackChip,
+                        illustrationAvailable = illustrationAvailable,
+                        onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                        equalWidth = false,
+                        horizontalPadding = 10.dp,
+                        verticalPadding = 9.dp,
+                        fontSize = BooxTextSizes.Caption,
+                        letterSpacing = 0.2.sp
+                    )
+                }
             }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                CanvasPreviewHeaderTitle()
-                PreviewSourceChips(
-                    showingFallback = showingFallbackChip,
-                    illustrationAvailable = illustrationAvailable,
-                    onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
-                    equalWidth = false
-                )
+            mediumChipFontSize != null -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CanvasPreviewHeaderTitle(
+                        fontSize = BooxTextSizes.SectionHeader,
+                        letterSpacing = 0.4.sp
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    PreviewSourceChips(
+                        showingFallback = showingFallbackChip,
+                        illustrationAvailable = illustrationAvailable,
+                        onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                        equalWidth = false,
+                        horizontalPadding = 7.dp,
+                        verticalPadding = 6.dp,
+                        fontSize = mediumChipFontSize,
+                        letterSpacing = 0.sp
+                    )
+                }
+            }
+            tightChipFontSize != null -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CanvasPreviewHeaderTitle(
+                        fontSize = 14.sp,
+                        letterSpacing = 0.2.sp
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    PreviewSourceChips(
+                        showingFallback = showingFallbackChip,
+                        illustrationAvailable = illustrationAvailable,
+                        onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                        equalWidth = false,
+                        horizontalPadding = 6.dp,
+                        verticalPadding = 6.dp,
+                        fontSize = tightChipFontSize,
+                        letterSpacing = 0.sp
+                    )
+                }
+            }
+            else -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CanvasPreviewHeaderTitle()
+                    PreviewSourceChips(
+                        showingFallback = showingFallbackChip,
+                        illustrationAvailable = illustrationAvailable,
+                        onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                        equalWidth = true,
+                        horizontalPadding = 6.dp,
+                        verticalPadding = 7.dp,
+                        fontSize = stackedChipFontSize,
+                        letterSpacing = 0.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }
@@ -250,29 +407,49 @@ internal fun ColumnScope.PreviewSectionContent(
     ) {
         val isLandscapeCanvas = panelAspect > 1f
         val hasRenderablePreview = rendered != null && rendered.accessDeniedPath == null
-        val dockBarBelowLandscape = hasRenderablePreview && isLandscapeCanvas
-        val barReserve = if (dockBarBelowLandscape) 48.dp else 0.dp
-        val baseAvailableHeight = if (fillAvailableHeight) {
-            min((maxHeight - barReserve).coerceAtLeast(100.dp), maxPreviewHeight)
+        val showCompactEmptyState = !fillAvailableHeight && !hasRenderablePreview && !state.isRenderingPreview
+        val unreservedAvailableHeight = if (fillAvailableHeight) {
+            min(maxHeight.coerceAtLeast(100.dp), maxPreviewHeight)
         } else {
             maxPreviewHeight
         }
         val candidateWidth = min(maxWidth * maxPreviewWidthFraction, 420.dp)
         val cappedWidth = min(candidateWidth, maxWidth)
         val widthLimitedHeight = cappedWidth / panelAspect
+        val unreservedBaseHeight = min(widthLimitedHeight, unreservedAvailableHeight)
+            .coerceAtLeast(min(100.dp, widthLimitedHeight))
+        val unreservedBaseWidth = unreservedBaseHeight * panelAspect
+        val unreservedSideSlack = maxWidth - unreservedBaseWidth
+        // At 115%/125% UI scale, use both blank side spaces (Rotate bottom-left, Fullscreen bottom-right)
+        // so the cover stays centered with zero extra row. At 90%/100%, keep the original layout untouched.
+        val booxUiProfile = LocalBooxUiProfile.current
+        val isMobilePreview = booxUiProfile.group == BooxUiGroup.G1 || panelAspect < 0.65f
+        val isLargeUiScale = state.appUiScale >= 1.15f
+        val dockActionsOutside = !isLandscapeCanvas && !isMobilePreview && hasRenderablePreview && !isLargeUiScale && unreservedSideSlack >= 58.dp
+        val dockBarBelowCover = hasRenderablePreview &&
+            (isLandscapeCanvas || isMobilePreview || (fillAvailableHeight && !dockActionsOutside && maxHeight >= 220.dp))
+        val splitSideButtons = !isLandscapeCanvas && !isMobilePreview && hasRenderablePreview && isLargeUiScale && !dockBarBelowCover && maxWidth >= 236.dp
+        val barReserve = if (dockBarBelowCover) 48.dp else 0.dp
+        val baseAvailableHeight = if (fillAvailableHeight) {
+            min((maxHeight - barReserve).coerceAtLeast(100.dp), maxPreviewHeight)
+        } else {
+            maxPreviewHeight
+        }
         val baseFinalHeight = min(widthLimitedHeight, baseAvailableHeight)
             .coerceAtLeast(min(100.dp, widthLimitedHeight))
         val baseFinalWidth = baseFinalHeight * panelAspect
+        val actionBarWidth = if (isMobilePreview) maxWidth else maxOf(baseFinalWidth, 160.dp).coerceAtMost(maxWidth)
         val sideSlack = maxWidth - baseFinalWidth
-        // At 115%/125% UI scale, use both blank side spaces (Rotate bottom-left, Fullscreen bottom-right)
-        // so the cover stays centered with zero extra row. At 90%/100%, keep the original layout untouched.
-        val isLargeUiScale = state.appUiScale >= 1.15f
-        val splitSideButtons = !dockBarBelowLandscape && hasRenderablePreview && isLargeUiScale && maxWidth >= 236.dp
-        val dockActionsOutside = !dockBarBelowLandscape && hasRenderablePreview && !isLargeUiScale && sideSlack >= 58.dp
         val keepCoverCentered = dockActionsOutside && sideSlack >= 116.dp
 
-        if (dockBarBelowLandscape) {
+        if (showCompactEmptyState) {
+            CompactEmptyPreviewCard(
+                state = state,
+                panelAspect = panelAspect
+            )
+        } else if (dockBarBelowCover) {
             Column(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -290,7 +467,7 @@ internal fun ColumnScope.PreviewSectionContent(
                     onRotateRight = { callbacks.onRotateCover(90) },
                     onOpenFullscreen = onOpenFullscreen,
                     barHeight = 38.dp,
-                    modifier = Modifier.width(baseFinalWidth)
+                    modifier = Modifier.width(actionBarWidth)
                 )
             }
         } else if (splitSideButtons) {
@@ -409,6 +586,8 @@ internal fun LandscapeSideBySidePreviewContent(
     onOpenFullscreen: () -> Unit
 ) {
     val rendered = state.renderedResult
+    val hasRenderablePreview = rendered != null && rendered.accessDeniedPath == null
+    val isEmptyState = !hasRenderablePreview && !state.isRenderingPreview
     val illustrationAvailable = rendered == null || state.isRenderingPreview ||
         (rendered.accessDeniedPath == null && !rendered.isFallback) || state.forceFallbackPreview
     val showingFallbackChip = state.forceFallbackPreview ||
@@ -443,7 +622,8 @@ internal fun LandscapeSideBySidePreviewContent(
                 isVerticalAxis = isVerticalAxis,
                 width = finalWidth,
                 height = finalHeight,
-                onOpenFullscreen = null
+                onOpenFullscreen = null,
+                showEmptyCopy = !isEmptyState
             )
         }
 
@@ -453,8 +633,55 @@ internal fun LandscapeSideBySidePreviewContent(
                 .weight(0.46f)
                 .fillMaxHeight()
         ) {
-            val stackSourceChips = maxWidth < 120.dp
-            val compactSourceChips = maxWidth < 210.dp
+            val density = LocalDensity.current
+            val railWidth = maxWidth
+            val railWidthPx = with(density) { railWidth.toPx().toInt() }
+            val leftChipLabel = stringResource(
+                if (illustrationAvailable) R.string.preview_chip_illustration else R.string.preview_chip_no_cover
+            )
+            val rightChipLabel = stringResource(R.string.preview_chip_fallback)
+            val chipLabels = listOf(leftChipLabel, rightChipLabel)
+
+            val equalNormalCellPx = with(density) {
+                ((maxWidth - 6.dp) / 2f - 12.dp).toPx().toInt().coerceAtLeast(0)
+            }
+            val fitsEqualNormal = rememberTextsFit(
+                texts = chipLabels,
+                maxWidthPx = equalNormalCellPx,
+                style = TextStyle(
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Caption,
+                    letterSpacing = 0.2.sp
+                )
+            )
+            val proportionalHorizontalPadding = if (railWidth < 170.dp) 4.dp else 6.dp
+            val proportionalChromePx = with(density) { (proportionalHorizontalPadding * 4 + 6.dp).toPx().toInt() }
+            val proportionalBudgetPx = (railWidthPx - proportionalChromePx).coerceAtLeast(0)
+            val proportionalFontSize = rememberCombinedTextFittingFontSize(
+                texts = chipLabels,
+                maxCombinedWidthPx = proportionalBudgetPx,
+                baseStyle = TextStyle(
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.sp
+                ),
+                maxFontSize = BooxTextSizes.Caption,
+                minFontSize = 10.5.sp
+            )
+            val measuredFontSize = proportionalFontSize ?: 10.5.sp
+            val chipMeasureStyle = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = measuredFontSize,
+                letterSpacing = 0.sp
+            )
+            val leftMeasuredPx = rememberTextWidthPx(leftChipLabel, chipMeasureStyle)
+            val rightMeasuredPx = rememberTextWidthPx(rightChipLabel, chipMeasureStyle)
+            val chipPadPx = with(density) { (proportionalHorizontalPadding * 2).toPx() }
+            val propLeftWeight = (leftMeasuredPx + chipPadPx).coerceAtLeast(1f)
+            val propRightWeight = (rightMeasuredPx + chipPadPx).coerceAtLeast(1f)
+
             val compactRail = maxHeight < 255.dp
             val alignRowHeight = if (compactRail) 27.dp else 34.dp
             val actionBarHeight = if (compactRail) 33.dp else 40.dp
@@ -463,62 +690,112 @@ internal fun LandscapeSideBySidePreviewContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(railScrollState),
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = if (isEmptyState) {
+                    Arrangement.spacedBy(if (compactRail) 8.dp else 14.dp)
+                } else {
+                    Arrangement.SpaceBetween
+                }
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(if (compactRail) 3.dp else 8.dp)
                 ) {
                     CanvasPreviewHeaderTitle(compact = compactRail)
-                    if (stackSourceChips) {
-                        StackedPreviewSourceChips(
-                            showingFallback = showingFallbackChip,
-                            illustrationAvailable = illustrationAvailable,
-                            onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
-                            rowHeight = if (compactRail) 24.dp else 30.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        PreviewSourceChips(
-                            showingFallback = showingFallbackChip,
-                            illustrationAvailable = illustrationAvailable,
-                            onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
-                            equalWidth = true,
-                            compact = compactSourceChips,
-                            tightVertical = compactRail,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    when {
+                        fitsEqualNormal -> {
+                            PreviewSourceChips(
+                                showingFallback = showingFallbackChip,
+                                illustrationAvailable = illustrationAvailable,
+                                onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                                equalWidth = true,
+                                horizontalPadding = 6.dp,
+                                tightVertical = compactRail,
+                                fontSize = BooxTextSizes.Caption,
+                                letterSpacing = 0.2.sp,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        proportionalFontSize != null && railWidth >= 120.dp -> {
+                            PreviewSourceChips(
+                                showingFallback = showingFallbackChip,
+                                illustrationAvailable = illustrationAvailable,
+                                onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                                equalWidth = true,
+                                leftWeight = propLeftWeight,
+                                rightWeight = propRightWeight,
+                                horizontalPadding = proportionalHorizontalPadding,
+                                tightVertical = compactRail,
+                                fontSize = proportionalFontSize,
+                                letterSpacing = 0.sp,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        else -> {
+                            StackedPreviewSourceChips(
+                                showingFallback = showingFallbackChip,
+                                illustrationAvailable = illustrationAvailable,
+                                onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                                rowHeight = if (compactRail) 24.dp else 30.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
 
-                if (isAlignAdjustable) {
+                if (isEmptyState) {
+                    val (emptyTitle, emptyBody) = resolveEmptyPreviewCopy(state)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = if (compactRail) 2.dp else 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (compactRail) 3.dp else 6.dp)
+                            .padding(top = if (compactRail) 2.dp else 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        LandscapeQuickAlignmentSection(
-                            state = state,
-                            callbacks = callbacks,
-                            activeScaleMode = activeScaleMode,
-                            isVerticalAxis = isVerticalAxis,
-                            rowHeight = alignRowHeight,
-                            showDragHint = !compactRail
+                        Text(
+                            text = emptyTitle,
+                            color = EinkBlack,
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.Control,
+                            letterSpacing = 0.5.sp
+                        )
+                        Text(
+                            text = emptyBody,
+                            color = EinkDarkGray,
+                            fontFamily = GoogleSansFlex,
+                            fontSize = if (compactRail) 13.sp else 14.sp,
+                            lineHeight = if (compactRail) 17.sp else 19.sp
                         )
                     }
                 } else {
-                    Spacer(modifier = Modifier.height(if (compactRail) 4.dp else 8.dp))
-                }
+                    if (isAlignAdjustable) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = if (compactRail) 2.dp else 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (compactRail) 3.dp else 6.dp)
+                        ) {
+                            LandscapeQuickAlignmentSection(
+                                state = state,
+                                callbacks = callbacks,
+                                activeScaleMode = activeScaleMode,
+                                isVerticalAxis = isVerticalAxis,
+                                rowHeight = alignRowHeight,
+                                showDragHint = !compactRail
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(if (compactRail) 4.dp else 8.dp))
+                    }
 
-                if (rendered != null) {
-                    PreviewQuickActionBar(
-                        showRotateAction = showRotateAction,
-                        onRotateRight = { callbacks.onRotateCover(90) },
-                        onOpenFullscreen = onOpenFullscreen,
-                        barHeight = actionBarHeight,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (rendered != null) {
+                        PreviewQuickActionBar(
+                            showRotateAction = showRotateAction,
+                            onRotateRight = { callbacks.onRotateCover(90) },
+                            onOpenFullscreen = onOpenFullscreen,
+                            barHeight = actionBarHeight,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
@@ -872,15 +1149,17 @@ private fun PreviewCanvasBox(
     isVerticalAxis: Boolean,
     width: Dp,
     height: Dp,
-    onOpenFullscreen: (() -> Unit)?
+    onOpenFullscreen: (() -> Unit)?,
+    showEmptyCopy: Boolean = true
 ) {
     val rendered = state.renderedResult
+    val isEmptyPlaceholder = !state.isRenderingPreview && (rendered == null || rendered.accessDeniedPath != null)
     Box(
         modifier = Modifier
             .size(width = width, height = height)
             .testTag(UiTestTags.COVER_PREVIEW_CANVAS)
             .border(2.dp, EinkBlack, RectangleShape)
-            .background(EinkWhite),
+            .background(if (isEmptyPlaceholder) EinkSurfaceTint else EinkWhite),
         contentAlignment = Alignment.Center
     ) {
         when {
@@ -890,19 +1169,28 @@ private fun PreviewCanvasBox(
                     color = EinkBlack,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Caption
+                    fontSize = BooxTextSizes.Caption,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(
+                        horizontal = if (width < 160.dp) 8.dp else 16.dp,
+                        vertical = 12.dp
+                    )
                 )
             }
             rendered != null && rendered.accessDeniedPath != null -> {
-                Text(
-                    text = stringResource(R.string.preview_empty_permission),
-                    color = EinkBlack,
-                    fontFamily = GoogleSansFlex,
-                    fontSize = BooxTextSizes.Caption,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 17.sp,
-                    modifier = Modifier.padding(16.dp)
-                )
+                if (showEmptyCopy) {
+                    CenteredEmptyPreviewContent(
+                        state = state,
+                        panelAspect = panelAspectRatio(state),
+                        canvasWidth = width,
+                        canvasHeight = height
+                    )
+                } else {
+                    EmptyPreviewDeviceWireframe(
+                        panelAspect = panelAspectRatio(state),
+                        compact = height < 220.dp
+                    )
+                }
             }
             rendered != null -> {
                 val effectiveScaleMode = state.renderConfig.effectiveScaleMode(rendered.isFallback)
@@ -1074,21 +1362,19 @@ private fun PreviewCanvasBox(
                 }
             }
             else -> {
-                Text(
-                    text = stringResource(
-                        if (!state.hasPermission) {
-                            R.string.preview_empty_permission
-                        } else {
-                            R.string.preview_empty_no_book
-                        }
-                    ),
-                    color = EinkBlack,
-                    fontFamily = GoogleSansFlex,
-                    fontSize = BooxTextSizes.Caption,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 17.sp,
-                    modifier = Modifier.padding(16.dp)
-                )
+                if (showEmptyCopy) {
+                    CenteredEmptyPreviewContent(
+                        state = state,
+                        panelAspect = panelAspectRatio(state),
+                        canvasWidth = width,
+                        canvasHeight = height
+                    )
+                } else {
+                    EmptyPreviewDeviceWireframe(
+                        panelAspect = panelAspectRatio(state),
+                        compact = height < 220.dp
+                    )
+                }
             }
         }
 
@@ -1115,7 +1401,7 @@ private fun PreviewCanvasBox(
                         activeProgressPos == ProgressOverlayPosition.BOTTOM_LEFT -> 58.dp
                 state.renderConfig.showProgressOverlay &&
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
-                        activeProgressPos == ProgressOverlayPosition.BOTTOM -> 24.dp
+                        activeProgressPos == ProgressOverlayPosition.BOTTOM -> 18.dp
                 else -> 10.dp
             }
             val startOffset = if (
@@ -1123,7 +1409,7 @@ private fun PreviewCanvasBox(
                 state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
                 activeProgressPos == ProgressOverlayPosition.LEFT
             ) {
-                24.dp
+                18.dp
             } else {
                 10.dp
             }
@@ -1137,6 +1423,166 @@ private fun PreviewCanvasBox(
                     .padding(start = startOffset, bottom = bottomOffset)
             )
         }
+    }
+}
+
+@Composable
+private fun resolveEmptyPreviewCopy(state: BookCoverUiState): Pair<String, String> {
+    val needsPermission = !state.hasPermission || state.renderedResult?.accessDeniedPath != null
+    val singleReaderName = remember(state.readerSourceStatuses) {
+        resolveSingleEnabledReaderName(state.readerSourceStatuses)
+    }
+    val titleText = stringResource(
+        if (needsPermission) R.string.preview_empty_permission_title else R.string.preview_empty_no_book_title
+    )
+    val bodyText = when {
+        needsPermission -> stringResource(R.string.preview_empty_permission_body)
+        singleReaderName != null -> stringResource(R.string.preview_empty_no_book_body_reader, singleReaderName)
+        else -> stringResource(R.string.preview_empty_no_book_body)
+    }
+    return titleText to bodyText
+}
+
+@Composable
+private fun CenteredEmptyPreviewContent(
+    state: BookCoverUiState,
+    panelAspect: Float,
+    canvasWidth: Dp,
+    canvasHeight: Dp
+) {
+    val (titleText, bodyText) = resolveEmptyPreviewCopy(state)
+    val isCompact = canvasHeight < 290.dp || canvasWidth < 200.dp
+    val showWireframe = canvasHeight >= 165.dp
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                horizontal = if (isCompact) 12.dp else 20.dp,
+                vertical = if (isCompact) 10.dp else 16.dp
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(
+            space = if (isCompact) 6.dp else 12.dp,
+            alignment = Alignment.CenterVertically
+        )
+    ) {
+        if (showWireframe) {
+            EmptyPreviewDeviceWireframe(
+                panelAspect = panelAspect,
+                compact = isCompact
+            )
+        }
+        Text(
+            text = titleText,
+            color = EinkBlack,
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Control,
+            letterSpacing = 0.6.sp,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = bodyText,
+            color = EinkDarkGray,
+            fontFamily = GoogleSansFlex,
+            fontSize = if (isCompact) 13.sp else 14.sp,
+            lineHeight = if (isCompact) 17.sp else 19.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 4,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 220.dp)
+        )
+    }
+}
+
+@Composable
+private fun CompactEmptyPreviewCard(
+    state: BookCoverUiState,
+    panelAspect: Float
+) {
+    val (titleText, bodyText) = resolveEmptyPreviewCopy(state)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .border(2.dp, EinkBlack, RectangleShape)
+            .background(EinkSurfaceTint)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        EmptyPreviewDeviceWireframe(panelAspect = panelAspect)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = titleText,
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Control,
+                letterSpacing = 0.5.sp
+            )
+            Text(
+                text = bodyText,
+                color = EinkDarkGray,
+                fontFamily = GoogleSansFlex,
+                fontSize = 14.sp,
+                lineHeight = 19.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyPreviewDeviceWireframe(
+    panelAspect: Float,
+    compact: Boolean = false
+) {
+    val wireframeHeight = when {
+        compact -> 52.dp
+        panelAspect > 1f -> 58.dp
+        else -> 78.dp
+    }
+    val wireframeWidth = (wireframeHeight * panelAspect).coerceIn(32.dp, 84.dp)
+
+    Canvas(
+        modifier = Modifier
+            .size(width = wireframeWidth, height = wireframeHeight)
+            .border(2.dp, EinkBlack, RectangleShape)
+            .background(EinkWhite)
+    ) {
+        val innerPadX = size.width * 0.16f
+        val innerPadY = size.height * 0.16f
+        val innerW = (size.width - innerPadX * 2f).coerceAtLeast(8f)
+        val innerH = (size.height - innerPadY * 2f).coerceAtLeast(10f)
+        drawRect(
+            color = EinkDarkGray,
+            topLeft = Offset(innerPadX, innerPadY),
+            size = Size(innerW, innerH),
+            style = Stroke(width = 1.5.dp.toPx())
+        )
+        val lineStroke = 1.5.dp.toPx()
+        val lineStart = innerPadX + innerW * 0.22f
+        val line1End = innerPadX + innerW * 0.78f
+        val line2End = innerPadX + innerW * 0.62f
+        val line1Y = innerPadY + innerH * 0.34f
+        val line2Y = innerPadY + innerH * 0.48f
+        drawLine(
+            color = EinkDarkGray,
+            start = Offset(lineStart, line1Y),
+            end = Offset(line1End, line1Y),
+            strokeWidth = lineStroke
+        )
+        drawLine(
+            color = EinkDarkGray,
+            start = Offset(lineStart, line2Y),
+            end = Offset(line2End, line2Y),
+            strokeWidth = lineStroke
+        )
     }
 }
 
@@ -1434,14 +1880,18 @@ private fun FullscreenRotationSection(
 }
 
 @Composable
-private fun CanvasPreviewHeaderTitle(compact: Boolean = false) {
+private fun CanvasPreviewHeaderTitle(
+    compact: Boolean = false,
+    fontSize: TextUnit? = null,
+    letterSpacing: TextUnit = 0.8.sp
+) {
     Text(
         text = stringResource(R.string.preview_header_title),
         color = EinkBlack,
         fontFamily = GoogleSansFlex,
         fontWeight = FontWeight.Bold,
-        fontSize = if (compact) BooxTextSizes.Control else BooxTextSizes.SectionHeader,
-        letterSpacing = 0.8.sp,
+        fontSize = fontSize ?: if (compact) BooxTextSizes.Control else BooxTextSizes.SectionHeader,
+        letterSpacing = letterSpacing,
         maxLines = 1
     )
 }
@@ -1453,11 +1903,18 @@ private fun PreviewSourceChips(
     onToggleFallbackPreview: (Boolean) -> Unit,
     equalWidth: Boolean,
     modifier: Modifier = Modifier,
+    leftWeight: Float = 1f,
+    rightWeight: Float = 1f,
     compact: Boolean = false,
-    tightVertical: Boolean = false
+    tightVertical: Boolean = false,
+    horizontalPadding: Dp? = null,
+    verticalPadding: Dp? = null,
+    fontSize: TextUnit = BooxTextSizes.Caption,
+    letterSpacing: TextUnit? = null
 ) {
     BrutalistConnectedTrack(modifier = modifier) {
-        val chipModifier = if (equalWidth) Modifier.weight(1f) else Modifier
+        val leftModifier = if (equalWidth) Modifier.weight(leftWeight) else Modifier
+        val rightModifier = if (equalWidth) Modifier.weight(rightWeight) else Modifier
         PreviewSourceChip(
             label = stringResource(
                 if (illustrationAvailable) R.string.preview_chip_illustration else R.string.preview_chip_no_cover
@@ -1466,8 +1923,12 @@ private fun PreviewSourceChips(
             enabled = illustrationAvailable,
             compact = compact,
             tightVertical = tightVertical,
+            horizontalPadding = horizontalPadding,
+            verticalPadding = verticalPadding,
+            fontSize = fontSize,
+            letterSpacing = letterSpacing,
             onClick = { onToggleFallbackPreview(false) },
-            modifier = chipModifier
+            modifier = leftModifier.testTag(UiTestTags.COVER_PREVIEW_CHIP_ART)
         )
         BrutalistTrackDivider()
         PreviewSourceChip(
@@ -1476,8 +1937,12 @@ private fun PreviewSourceChips(
             enabled = true,
             compact = compact,
             tightVertical = tightVertical,
+            horizontalPadding = horizontalPadding,
+            verticalPadding = verticalPadding,
+            fontSize = fontSize,
+            letterSpacing = letterSpacing,
             onClick = { onToggleFallbackPreview(true) },
-            modifier = chipModifier
+            modifier = rightModifier.testTag(UiTestTags.COVER_PREVIEW_CHIP_FALLBACK)
         )
     }
 }
@@ -1529,7 +1994,11 @@ private fun PreviewSourceChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    tightVertical: Boolean = false
+    tightVertical: Boolean = false,
+    horizontalPadding: Dp? = null,
+    verticalPadding: Dp? = null,
+    fontSize: TextUnit = BooxTextSizes.Caption,
+    letterSpacing: TextUnit? = null
 ) {
     val bg = when {
         !enabled -> EinkLightGray
@@ -1547,8 +2016,8 @@ private fun PreviewSourceChip(
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(
-                horizontal = if (compact) 3.dp else 10.dp,
-                vertical = when {
+                horizontal = horizontalPadding ?: if (compact) 3.dp else 10.dp,
+                vertical = verticalPadding ?: when {
                     tightVertical -> 5.dp
                     compact -> 7.dp
                     else -> 9.dp
@@ -1561,8 +2030,8 @@ private fun PreviewSourceChip(
             color = fg,
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Caption,
-            letterSpacing = if (compact) 0.sp else 0.2.sp,
+            fontSize = fontSize,
+            letterSpacing = letterSpacing ?: if (compact) 0.sp else 0.2.sp,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
@@ -1584,50 +2053,65 @@ private fun ReadingProgressPreviewOverlay(
     Box(modifier = modifier) {
         when (style) {
             ProgressOverlayStyle.EDGE_BAR -> {
-                if (position == ProgressOverlayPosition.LEFT || position == ProgressOverlayPosition.RIGHT) {
-                    val isLeft = position == ProgressOverlayPosition.LEFT
-                    Box(
-                        modifier = Modifier
-                            .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
-                            .fillMaxHeight()
-                            .width(12.dp)
-                            .background(EinkWhite)
-                    ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(2.dp)
+                ) {
+                    val barThickness = (minOf(maxWidth, maxHeight) * 0.022f).coerceIn(5.dp, 8.dp)
+                    val dividerThickness = 1.5.dp
+                    if (position == ProgressOverlayPosition.LEFT || position == ProgressOverlayPosition.RIGHT) {
+                        val isLeft = position == ProgressOverlayPosition.LEFT
+                        val fillHeight = (maxHeight * fraction).coerceAtLeast(4.dp).coerceAtMost(maxHeight)
                         Box(
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
+                                .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .width(barThickness)
+                                .background(EinkLightGray)
+                        ) {
+                            if (fraction > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .height(fillHeight)
+                                        .background(EinkBlack)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(if (isLeft) Alignment.CenterEnd else Alignment.CenterStart)
+                                    .fillMaxHeight()
+                                    .width(dividerThickness)
+                                    .background(EinkBlack)
+                            )
+                        }
+                    } else {
+                        val isTop = position == ProgressOverlayPosition.TOP
+                        val fillWidth = (maxWidth * fraction).coerceAtLeast(4.dp).coerceAtMost(maxWidth)
+                        Box(
+                            modifier = Modifier
+                                .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .fillMaxHeight(fraction)
-                                .background(EinkBlack)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(if (isLeft) Alignment.CenterEnd else Alignment.CenterStart)
-                                .fillMaxHeight()
-                                .width(2.dp)
-                                .background(EinkBlack)
-                        )
-                    }
-                } else {
-                    val isTop = position == ProgressOverlayPosition.TOP
-                    Box(
-                        modifier = Modifier
-                            .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(12.dp)
-                            .background(EinkWhite)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(fraction)
-                                .background(EinkBlack)
-                        )
-                        HorizontalDivider(
-                            thickness = 2.dp,
-                            color = EinkBlack,
-                            modifier = Modifier.align(if (isTop) Alignment.BottomCenter else Alignment.TopCenter)
-                        )
+                                .height(barThickness)
+                                .background(EinkLightGray)
+                        ) {
+                            if (fraction > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .fillMaxHeight()
+                                        .width(fillWidth)
+                                        .background(EinkBlack)
+                                )
+                            }
+                            HorizontalDivider(
+                                thickness = dividerThickness,
+                                color = EinkBlack,
+                                modifier = Modifier.align(if (isTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            )
+                        }
                     }
                 }
             }

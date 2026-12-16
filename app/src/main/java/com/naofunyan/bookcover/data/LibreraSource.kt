@@ -2,6 +2,8 @@ package com.naofunyan.bookcover.data
 
 import android.annotation.SuppressLint
 import android.content.Context
+import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.storage.StorageAccessor
 import com.naofunyan.bookcover.storage.StorageEntry
 import kotlinx.coroutines.Dispatchers
@@ -191,20 +193,21 @@ class LibreraSource(
         storageAccessor: StorageAccessor,
         customFolderPath: String?
     ): BookQueryResult = withContext(Dispatchers.IO) {
+        val localized = AppLocalization.localizedContext(context)
         val installed = isPackageInstalled(context)
         val root = resolveRootDir(customFolderPath)
         if (storageAccessor.flavorName.equals("play", ignoreCase = true) &&
             root.contains("/Android/data/", ignoreCase = true)
         ) {
             return@withContext BookQueryResult.Error(
-                reason = "Librera profiles inside Android/data are unsupported on Play Store builds."
+                reason = localized.getString(R.string.librera_play_android_data_unsupported)
             )
         }
         if (!storageAccessor.isPathCoveredByGrant(root)) {
             return@withContext BookQueryResult.EmptyLibrary(
                 providerResolved = false,
                 neoReaderInstalled = installed,
-                diagnosticNote = "Librera folder access is missing ($root)."
+                diagnosticNote = localized.getString(R.string.librera_folder_missing, root)
             )
         }
 
@@ -216,7 +219,7 @@ class LibreraSource(
             return@withContext BookQueryResult.EmptyLibrary(
                 providerResolved = true,
                 neoReaderInstalled = installed,
-                diagnosticNote = "No Librera device profile found in $profileRoot."
+                diagnosticNote = localized.getString(R.string.librera_no_profile_note, profileRoot)
             )
         }
 
@@ -244,21 +247,21 @@ class LibreraSource(
             ?: return@withContext BookQueryResult.EmptyLibrary(
                 providerResolved = true,
                 neoReaderInstalled = installed,
-                diagnosticNote = "No $RECENT_FILE_NAME found in Librera profile."
+                diagnosticNote = localized.getString(R.string.librera_no_recent_file_note, RECENT_FILE_NAME)
             )
 
         val recentText = readBoundedText(storageAccessor, recentFileEntry.absolutePath)
             ?: return@withContext BookQueryResult.EmptyLibrary(
                 providerResolved = true,
                 neoReaderInstalled = installed,
-                diagnosticNote = "Could not read $RECENT_FILE_NAME."
+                diagnosticNote = localized.getString(R.string.librera_read_recent_failed_note, RECENT_FILE_NAME)
             )
 
         val recentBook = parseLatestRecentEntry(recentText)
             ?: return@withContext BookQueryResult.EmptyLibrary(
                 providerResolved = true,
                 neoReaderInstalled = installed,
-                diagnosticNote = "No recent books recorded in Librera."
+                diagnosticNote = localized.getString(R.string.librera_empty_note)
             )
 
         val progressMatch = selectedProgressEntry?.let { entry ->

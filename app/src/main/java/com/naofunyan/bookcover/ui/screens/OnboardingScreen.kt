@@ -408,6 +408,7 @@ fun OnboardingScreen(
                                         hasActiveBook = state.hasPermission && state.bookResult is BookQueryResult.Success,
                                         fileSizeBytes = state.fileSizeBytes,
                                         hasOpenedBooxSettings = hasOpenedBooxSettings,
+                                        isLinkConfirmed = stage2Confirmed,
                                         wallpaperSignalState = wallpaperSignalState,
                                         onRetryGenerateStarter = onRetryGenerateStarter,
                                         onClearConflictingCover = callbacks.onClearConflictingCover,

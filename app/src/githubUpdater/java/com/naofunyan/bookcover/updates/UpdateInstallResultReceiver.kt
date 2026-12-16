@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.util.Log
 import androidx.core.content.IntentCompat
+import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.localization.AppLocalization
 
 /**
  * Receives commit results from Android's [PackageInstaller] for in-app GitHub updates.
@@ -23,6 +25,7 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
         if (context == null || intent == null) return
         if (intent.action != ACTION_INSTALL_RESULT) return
 
+        val localized = AppLocalization.localizedContext(context)
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val statusMessage = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
 
@@ -39,7 +42,9 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
                     Log.w(TAG, "STATUS_PENDING_USER_ACTION received without EXTRA_INTENT")
                     GithubAppUpdateInstaller.onInstallFailed(
                         context,
-                        statusMessage.ifBlank { "Installer confirmation prompt was unavailable" }
+                        statusMessage.ifBlank {
+                            localized.getString(R.string.update_install_error_confirm_unavailable)
+                        }
                     )
                 }
             }
@@ -53,7 +58,9 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
                 Log.w(TAG, "PackageInstaller failed (status=$status): $statusMessage")
                 GithubAppUpdateInstaller.onInstallFailed(
                     context,
-                    statusMessage.ifBlank { "Installer returned status $status" }
+                    statusMessage.ifBlank {
+                        localized.getString(R.string.update_install_error_status, status)
+                    }
                 )
             }
         }

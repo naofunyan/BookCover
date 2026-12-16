@@ -13,7 +13,8 @@ class ActiveBookResolver(
     private val foregroundDetector: ForegroundReaderDetector,
     private val clockMillis: () -> Long = System::currentTimeMillis,
     private val foregroundRecencyWindowMillis: Long = DEFAULT_FOREGROUND_RECENCY_WINDOW_MS,
-    private val noEnabledSourcesNoteProvider: () -> String = { "No reading apps are enabled." }
+    private val noEnabledSourcesNoteProvider: () -> String = { "No reading apps are enabled." },
+    private val queryErrorFallbackProvider: () -> String = { "Reader source query failed." }
 ) {
 
     companion object {
@@ -42,7 +43,7 @@ class ActiveBookResolver(
                     source.queryCurrentBook(storageAccessor, customFolder)
                 } catch (e: Exception) {
                     BookQueryResult.Error(
-                        reason = e.message ?: "Reader source query failed",
+                        reason = e.message ?: queryErrorFallbackProvider(),
                         exceptionType = e.javaClass.simpleName
                     )
                 }

@@ -2,17 +2,21 @@ package com.naofunyan.bookcover.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,49 +30,60 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.data.ReaderSourceStatus
 import com.naofunyan.bookcover.ui.UiTestTags
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
 import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
-import com.naofunyan.bookcover.ui.theme.BrutalistActionButton
-import com.naofunyan.bookcover.ui.theme.BrutalistPrimaryButton
 import com.naofunyan.bookcover.ui.theme.EinkBlack
+import com.naofunyan.bookcover.ui.theme.EinkDarkGray
+import com.naofunyan.bookcover.ui.theme.EinkLightGray
 import com.naofunyan.bookcover.ui.theme.EinkWhite
+import com.naofunyan.bookcover.ui.theme.LocalBooxUiProfile
 import java.util.Locale
 import kotlin.math.roundToInt
+
+internal fun resolveSingleEnabledReaderName(statuses: List<ReaderSourceStatus>): String? {
+    val enabled = statuses.filter { it.isEnabled }
+    return if (enabled.size == 1) enabled.first().displayName else null
+}
 
 @Composable
 internal fun CoverStatusBanners(
     state: BookCoverUiState,
-    callbacks: BookCoverCallbacks
+    callbacks: BookCoverCallbacks,
+    alignToWideSplit: Boolean = false
 ) {
     if (!state.isAppEnabled) {
-        AppDisabledCard(
-            onTurnOn = { callbacks.onToggleAppEnabled(true) }
-        )
+        AppDisabledCard()
     }
     if (!state.hasPermission) {
         PermissionOnboardingCard(
             storageFlavor = state.storageFlavor,
             permissionSummary = state.permissionSummary,
+            alignToWideSplit = alignToWideSplit,
             onRequestPermission = callbacks.onRequestStoragePermission
         )
     } else if (!state.missingBookFolderPath.isNullOrBlank()) {
         MissingFolderAccessCard(
             folderPath = state.missingBookFolderPath,
+            alignToWideSplit = alignToWideSplit,
             onGrantAccess = { callbacks.onGrantMissingFolder(state.missingBookFolderPath) }
         )
     } else if (state.isNotOwnerConflict) {
         NotOwnerConflictCard(
             isSyncing = state.isSyncing,
+            alignToWideSplit = alignToWideSplit,
             onClearConflictingCover = callbacks.onClearConflictingCover,
             onRetrySync = callbacks.onSyncNow
         )
@@ -76,6 +91,8 @@ internal fun CoverStatusBanners(
         BookNoticeCard(
             bookResult = state.bookResult,
             isRefreshing = state.isRefreshing,
+            readerSourceStatuses = state.readerSourceStatuses,
+            alignToWideSplit = alignToWideSplit,
             onRefresh = callbacks.onRefresh,
             onOpenReadingApps = callbacks.onOpenReadingApps
         )
@@ -85,8 +102,16 @@ internal fun CoverStatusBanners(
 @Composable
 internal fun ReadingSubHeaderTicker(
     hasPermission: Boolean,
-    bookResult: BookQueryResult?
+    bookResult: BookQueryResult?,
+    readerSourceStatuses: List<ReaderSourceStatus> = emptyList()
 ) {
+    val singleReaderName = remember(readerSourceStatuses) {
+        resolveSingleEnabledReaderName(readerSourceStatuses)
+    }
+    val useMiddleTruncation = hasPermission && bookResult is BookQueryResult.Success
+    val booxUiProfile = LocalBooxUiProfile.current
+    val isCompactMobile = booxUiProfile.effectiveWidthDp < 420f
+    val isLandscape = booxUiProfile.isLandscape
     val badgeText: String
     val mainText: String
     val authorText: String?
@@ -109,13 +134,21 @@ internal fun ReadingSubHeaderTicker(
         }
         bookResult is BookQueryResult.EmptyLibrary || bookResult is BookQueryResult.Error -> {
             badgeText = stringResource(R.string.ticker_badge_waiting)
-            mainText = stringResource(R.string.ticker_msg_waiting)
+            mainText = if (singleReaderName != null) {
+                stringResource(R.string.ticker_msg_waiting_reader, singleReaderName)
+            } else {
+                stringResource(R.string.ticker_msg_waiting)
+            }
             authorText = null
             extBadge = null
         }
         else -> {
             badgeText = stringResource(R.string.ticker_badge_syncing)
-            mainText = stringResource(R.string.ticker_msg_syncing)
+            mainText = if (singleReaderName != null) {
+                stringResource(R.string.ticker_msg_syncing_reader, singleReaderName)
+            } else {
+                stringResource(R.string.ticker_msg_syncing)
+            }
             authorText = null
             extBadge = null
         }
@@ -129,7 +162,10 @@ internal fun ReadingSubHeaderTicker(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(
+                    horizontal = if (isCompactMobile) 12.dp else 16.dp,
+                    vertical = if (isCompactMobile || isLandscape) 9.dp else 12.dp
+                )
                 .height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -137,7 +173,10 @@ internal fun ReadingSubHeaderTicker(
                 modifier = Modifier
                     .fillMaxHeight()
                     .background(EinkBlack)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(
+                        horizontal = if (isCompactMobile) 8.dp else 10.dp,
+                        vertical = 4.dp
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -148,7 +187,7 @@ internal fun ReadingSubHeaderTicker(
                     fontSize = BooxTextSizes.Control
                 )
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(if (isCompactMobile) 10.dp else 14.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
@@ -159,30 +198,40 @@ internal fun ReadingSubHeaderTicker(
                     fontWeight = FontWeight.Bold,
                     fontSize = BooxTextSizes.Title
                 )
-                val textMeasurer = rememberTextMeasurer()
-                var maxWidthPx by remember { mutableIntStateOf(0) }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { size -> maxWidthPx = size.width }
-                ) {
-                    val displayTitle = remember(mainText, maxWidthPx, titleStyle) {
-                        if (maxWidthPx <= 0) {
-                            mainText
-                        } else {
-                            middleTruncateText(
-                                text = mainText,
-                                style = titleStyle,
-                                maxWidthPx = maxWidthPx,
-                                textMeasurer = textMeasurer
-                            )
+                if (useMiddleTruncation) {
+                    val textMeasurer = rememberTextMeasurer()
+                    var maxWidthPx by remember { mutableIntStateOf(0) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { size -> maxWidthPx = size.width }
+                    ) {
+                        val displayTitle = remember(mainText, maxWidthPx, titleStyle) {
+                            if (maxWidthPx <= 0) {
+                                mainText
+                            } else {
+                                middleTruncateText(
+                                    text = mainText,
+                                    style = titleStyle,
+                                    maxWidthPx = maxWidthPx,
+                                    textMeasurer = textMeasurer
+                                )
+                            }
                         }
+                        Text(
+                            text = displayTitle,
+                            style = titleStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                } else {
                     Text(
-                        text = displayTitle,
+                        text = mainText,
                         style = titleStyle,
-                        maxLines = 1,
-                        softWrap = false,
+                        lineHeight = 20.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -297,37 +346,231 @@ private fun middleTruncateText(
     return best
 }
 
+private data class BannerActionSpec(
+    val text: String,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val testTag: String? = null
+)
+
+@Composable
+private fun BannerButton(
+    spec: BannerActionSpec,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    compactHorizontal: Boolean = false
+) {
+    val containerColor = when {
+        !spec.enabled -> EinkLightGray
+        primary -> EinkBlack
+        else -> EinkWhite
+    }
+    val contentColor = when {
+        !spec.enabled -> EinkDarkGray
+        primary -> EinkWhite
+        else -> EinkBlack
+    }
+    val borderColor = if (spec.enabled) EinkBlack else EinkDarkGray
+
+    Row(
+        modifier = modifier
+            .then(spec.testTag?.let { Modifier.testTag(it) } ?: Modifier)
+            .defaultMinSize(minHeight = if (compactHorizontal) 42.dp else 46.dp)
+            .background(containerColor, RectangleShape)
+            .border(2.dp, borderColor, RectangleShape)
+            .clickable(enabled = spec.enabled, role = Role.Button, onClick = spec.onClick)
+            .padding(
+                horizontal = if (compactHorizontal) 8.dp else 14.dp,
+                vertical = if (compactHorizontal) 8.dp else 10.dp
+            ),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = spec.text,
+            color = contentColor,
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Control,
+            letterSpacing = if (compactHorizontal) 0.25.sp else 0.5.sp,
+            textAlign = TextAlign.Center,
+            lineHeight = if (compactHorizontal) 16.sp else 17.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Suppress("UnusedBoxWithConstraintsScope")
 @Composable
 private fun BrutalistBannerCard(
     title: String,
     message: String,
+    primaryAction: BannerActionSpec? = null,
+    secondaryAction: BannerActionSpec? = null,
+    alignToWideSplit: Boolean = false,
     titleLetterSpacingSp: Float = 0f,
-    spacingDp: Int = 8,
-    actions: @Composable () -> Unit
+    spacingDp: Int = 10
 ) {
-    Column(
+    val isLandscape = LocalBooxUiProfile.current.isLandscape
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .border(2.dp, EinkBlack, RectangleShape)
             .background(EinkWhite)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(spacingDp.dp)
+            .padding(horizontal = 14.dp, vertical = if (isLandscape) 10.dp else 14.dp)
     ) {
-        Text(
-            text = title,
-            color = EinkBlack,
-            fontFamily = GoogleSansFlex,
-            fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Title,
-            letterSpacing = if (titleLetterSpacingSp > 0f) titleLetterSpacingSp.sp else androidx.compose.ui.unit.TextUnit.Unspecified
-        )
-        Text(
-            text = message,
-            color = EinkBlack,
-            fontSize = BooxTextSizes.Body,
-            lineHeight = 21.sp
-        )
-        actions()
+        val splitGap = 14.dp
+        val outerRowWidth = maxWidth + 28.dp
+        val wideLeftSlotWidth = ((outerRowWidth - splitGap) * 0.55f - 14.dp).coerceAtLeast(120.dp)
+        val wideRightSlotWidth = (maxWidth - wideLeftSlotWidth - splitGap).coerceAtLeast(120.dp)
+
+        val titleLetterSpacing = if (titleLetterSpacingSp > 0f) {
+            titleLetterSpacingSp.sp
+        } else {
+            androidx.compose.ui.unit.TextUnit.Unspecified
+        }
+        val renderCopy: @Composable (Modifier) -> Unit = { copyModifier ->
+            Column(
+                modifier = copyModifier,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Title,
+                    letterSpacing = titleLetterSpacing
+                )
+                Text(
+                    text = message,
+                    color = EinkBlack,
+                    fontSize = BooxTextSizes.Body,
+                    lineHeight = 21.sp
+                )
+            }
+        }
+
+        if (primaryAction == null) {
+            renderCopy(Modifier.fillMaxWidth())
+        } else if (secondaryAction == null) {
+            if (maxWidth >= 520.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    renderCopy(Modifier.weight(1f))
+                    BannerButton(
+                        spec = primaryAction,
+                        primary = true,
+                        modifier = Modifier.widthIn(min = 160.dp, max = 260.dp)
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacingDp.dp)
+                ) {
+                    renderCopy(Modifier.fillMaxWidth())
+                    BannerButton(
+                        spec = primaryAction,
+                        primary = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        } else {
+            when {
+                maxWidth >= 760.dp -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (alignToWideSplit) splitGap else 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        renderCopy(
+                            if (alignToWideSplit) Modifier.width(wideLeftSlotWidth) else Modifier.weight(1f)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .width(if (alignToWideSplit) wideRightSlotWidth else 340.dp)
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            BannerButton(
+                                spec = primaryAction,
+                                primary = true,
+                                compactHorizontal = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                            BannerButton(
+                                spec = secondaryAction,
+                                primary = false,
+                                compactHorizontal = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                    }
+                }
+                maxWidth >= 480.dp -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(spacingDp.dp)
+                    ) {
+                        renderCopy(Modifier.fillMaxWidth())
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(if (alignToWideSplit) splitGap else 10.dp)
+                        ) {
+                            BannerButton(
+                                spec = primaryAction,
+                                primary = true,
+                                modifier = Modifier
+                                    .then(if (alignToWideSplit) Modifier.width(wideLeftSlotWidth) else Modifier.weight(1f))
+                                    .fillMaxHeight()
+                            )
+                            BannerButton(
+                                spec = secondaryAction,
+                                primary = false,
+                                modifier = Modifier
+                                    .then(if (alignToWideSplit) Modifier.width(wideRightSlotWidth) else Modifier.weight(1f))
+                                    .fillMaxHeight()
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(spacingDp.dp)
+                    ) {
+                        renderCopy(Modifier.fillMaxWidth())
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            BannerButton(
+                                spec = primaryAction,
+                                primary = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            BannerButton(
+                                spec = secondaryAction,
+                                primary = false,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -335,6 +578,7 @@ private fun BrutalistBannerCard(
 private fun PermissionOnboardingCard(
     storageFlavor: String,
     permissionSummary: String,
+    alignToWideSplit: Boolean = false,
     onRequestPermission: () -> Unit
 ) {
     BrutalistBannerCard(
@@ -344,115 +588,138 @@ private fun PermissionOnboardingCard(
         } else {
             permissionSummary
         },
-        titleLetterSpacingSp = 0.6f,
-        spacingDp = 10
-    ) {
-        BrutalistPrimaryButton(
+        primaryAction = BannerActionSpec(
             text = if (storageFlavor == "play") {
                 stringResource(R.string.banner_perm_play_cta)
             } else {
                 stringResource(R.string.banner_perm_direct_cta)
             },
             onClick = onRequestPermission
-        )
-    }
+        ),
+        alignToWideSplit = alignToWideSplit,
+        titleLetterSpacingSp = 0.6f,
+        spacingDp = 10
+    )
 }
 
 @Composable
-private fun AppDisabledCard(
-    onTurnOn: () -> Unit
-) {
+private fun AppDisabledCard() {
     BrutalistBannerCard(
         title = stringResource(R.string.banner_app_off_title),
         message = stringResource(R.string.banner_app_off_body)
-    ) {
-        BrutalistPrimaryButton(
-            text = stringResource(R.string.banner_app_off_cta),
-            onClick = onTurnOn
-        )
-    }
+    )
 }
 
 @Composable
 private fun NotOwnerConflictCard(
     isSyncing: Boolean,
+    alignToWideSplit: Boolean = false,
     onClearConflictingCover: () -> Unit,
     onRetrySync: () -> Unit
 ) {
     BrutalistBannerCard(
         title = stringResource(R.string.banner_conflict_title),
-        message = stringResource(R.string.banner_conflict_body)
-    ) {
-        BrutalistPrimaryButton(
+        message = stringResource(R.string.banner_conflict_body),
+        primaryAction = BannerActionSpec(
             text = stringResource(R.string.banner_conflict_cta),
             enabled = !isSyncing,
             onClick = onClearConflictingCover
-        )
-        BrutalistActionButton(
+        ),
+        secondaryAction = BannerActionSpec(
             text = if (isSyncing) {
                 stringResource(R.string.banner_conflict_retrying)
             } else {
                 stringResource(R.string.banner_conflict_retry_now)
             },
-            onClick = { if (!isSyncing) onRetrySync() },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
+            enabled = !isSyncing,
+            onClick = onRetrySync
+        ),
+        alignToWideSplit = alignToWideSplit
+    )
 }
 
 @Composable
 private fun MissingFolderAccessCard(
     folderPath: String,
+    alignToWideSplit: Boolean = false,
     onGrantAccess: () -> Unit
 ) {
     BrutalistBannerCard(
         title = stringResource(R.string.banner_missing_folder_title),
         message = stringResource(R.string.banner_missing_folder_body, folderPath),
-        titleLetterSpacingSp = 0.6f,
-        spacingDp = 10
-    ) {
-        BrutalistPrimaryButton(
+        primaryAction = BannerActionSpec(
             text = stringResource(R.string.banner_missing_folder_cta),
             onClick = onGrantAccess,
-            modifier = Modifier.testTag(UiTestTags.BANNER_MISSING_FOLDER)
-        )
-    }
+            testTag = UiTestTags.BANNER_MISSING_FOLDER
+        ),
+        alignToWideSplit = alignToWideSplit,
+        titleLetterSpacingSp = 0.6f,
+        spacingDp = 10
+    )
 }
 
 @Composable
 private fun BookNoticeCard(
     bookResult: BookQueryResult,
     isRefreshing: Boolean,
+    readerSourceStatuses: List<ReaderSourceStatus> = emptyList(),
+    alignToWideSplit: Boolean = false,
     onRefresh: () -> Unit,
     onOpenReadingApps: () -> Unit
 ) {
+    val singleReaderName = remember(readerSourceStatuses) {
+        resolveSingleEnabledReaderName(readerSourceStatuses)
+    }
+    val noReadersEnabled = remember(readerSourceStatuses) {
+        readerSourceStatuses.isNotEmpty() && readerSourceStatuses.none { it.isEnabled }
+    }
     val (title, message) = when (bookResult) {
-        is BookQueryResult.EmptyLibrary ->
-            stringResource(R.string.banner_notice_empty_title) to bookResult.diagnosticNote
-        is BookQueryResult.Error ->
-            stringResource(R.string.banner_notice_error_title) to bookResult.reason
+        is BookQueryResult.EmptyLibrary -> {
+            val emptyTitle = if (noReadersEnabled) {
+                stringResource(R.string.settings_reading_apps_none_enabled_title)
+            } else {
+                stringResource(R.string.banner_notice_empty_title)
+            }
+            emptyTitle to bookResult.diagnosticNote
+        }
+        is BookQueryResult.Error -> {
+            val errorTitle = if (singleReaderName != null) {
+                stringResource(R.string.banner_notice_error_title_reader, singleReaderName.uppercase(Locale.US))
+            } else {
+                stringResource(R.string.banner_notice_error_title)
+            }
+            errorTitle to bookResult.reason
+        }
         is BookQueryResult.Success -> return
+    }
+
+    val refreshAction = BannerActionSpec(
+        text = if (isRefreshing) {
+            stringResource(R.string.common_checking)
+        } else {
+            stringResource(R.string.banner_notice_refresh)
+        },
+        enabled = !isRefreshing,
+        onClick = onRefresh
+    )
+    val readingAppsAction = BannerActionSpec(
+        text = stringResource(R.string.banner_choose_reading_apps_cta),
+        onClick = onOpenReadingApps,
+        testTag = UiTestTags.BANNER_CHOOSE_READING_APPS
+    )
+
+    val (primaryAction, secondaryAction) = if (bookResult is BookQueryResult.EmptyLibrary && noReadersEnabled) {
+        readingAppsAction to refreshAction
+    } else {
+        refreshAction to readingAppsAction
     }
 
     BrutalistBannerCard(
         title = title,
-        message = message
-    ) {
-        BrutalistActionButton(
-            text = if (isRefreshing) {
-                stringResource(R.string.common_checking)
-            } else {
-                stringResource(R.string.banner_notice_refresh)
-            },
-            onClick = { if (!isRefreshing) onRefresh() },
-            modifier = Modifier.fillMaxWidth()
-        )
-        BrutalistActionButton(
-            text = stringResource(R.string.banner_choose_reading_apps_cta),
-            onClick = onOpenReadingApps,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(UiTestTags.BANNER_CHOOSE_READING_APPS)
-        )
-    }
+        message = message,
+        primaryAction = primaryAction,
+        secondaryAction = secondaryAction,
+        alignToWideSplit = alignToWideSplit,
+        spacingDp = 10
+    )
 }
