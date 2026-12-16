@@ -1,0 +1,5 @@
+BookCover 1.1.0:
+- Added KOReader (with optional live-progress helper patch) and Librera support alongside NeoReader
+- New Welcome screen, reorganized Settings sub-screens, and responsive E-Ink UI polish
+- Localized reader diagnostics and clearer onboarding guidance
+- Security & privacy hardening: locked Gradle dependencies, sanitized release logs, path/symlink guards, and broadcast rate-limiting

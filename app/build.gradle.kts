@@ -35,8 +35,8 @@ android {
         // Intentionally pinned to Android 16 (API 36) to meet Google Play's August 2026 targetSdk requirement
         //noinspection OldTargetApi
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.0.0"
+        versionCode = 13
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -174,6 +174,13 @@ android {
             "AndroidGradlePluginVersion",
             "NewerVersionAvailable"
         )
+    }
+}
+
+configurations.configureEach {
+    val isAppClasspath = name.endsWith("CompileClasspath") || name.endsWith("RuntimeClasspath")
+    if (isCanBeResolved && isAppClasspath && !name.startsWith("_internal") && !name.contains("Lint", ignoreCase = true)) {
+        resolutionStrategy.activateDependencyLocking()
     }
 }
 

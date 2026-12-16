@@ -22,10 +22,18 @@ Please include:
 
 As a solo-maintained project, I handle security reports on a best-effort basis. I aim to acknowledge reports within a few days, investigate and coordinate a fix, and publish a signed patch release along with a GitHub Security Advisory once resolved.
 
+## Security Incidents & Verification
+
+- Confirmed security advisories, affected version ranges, and compromised-release notices are published via [GitHub Security Advisories](https://github.com/naofunyan/BookCover/security/advisories) and GitHub Release notes.
+- Because Android enforces monotonic `versionCode` upgrades (and the `github` updater rejects downgrades), emergency rollbacks are shipped as **forward-versioned** signed releases rather than in-place downgrades.
+- You can verify official release authenticity against the published `signing-cert-sha256.txt`, `checksums-sha256.txt`, `checksums-sha256.txt.sigstore.json` (keyless Cosign), and SLSA build provenance attestations (`gh attestation verify`).
+- See [THREAT_MODEL.md](THREAT_MODEL.md) for the project's trust boundaries, assets, and STRIDE controls.
+
 ## In-Scope Security Surfaces
 
-- **Document & Image Parsers:** `EPUB`, `PDF`, `CBZ`, `MOBI`/`AZW3`, XML/OPF parsing, and bitmap decoding.
-- **Storage Boundaries:** Direct storage root restrictions, Storage Access Framework (SAF) access, and screensaver output path confinement.
-- **In-App Updater (`github` flavor):** Release URL/redirect allowlists, SHA-256 checksum verification, signing certificate checks, and anti-downgrade protection.
-- **Exported Android Components & IPC:** Activities, Quick Settings tile, broadcast receivers, and Onyx `ContentProvider` queries.
-- **Crash-Reporting Privacy Scrubbing (`github` & `play` flavors):** Opt-in Sentry reporting and on-device redaction of file paths, book titles, and URIs.
+- **Document, Sidecar & Image Parsers:** `EPUB`, `PDF`, `CBZ`, `MOBI`/`AZW3`, XML/OPF parsing, bitmap decoding, KOReader Lua table parsing (`LuaTableMiniParser`), and Librera JSON profile parsing (`LibreraSource`).
+- **Storage Boundaries & Local Patch Management:** Direct storage canonical-root/symlink restrictions (`DirectFileStorageAccessor`, `LibreraSource`), Storage Access Framework (SAF) boundaries (`SafStorageAccessor`), screensaver output path confinement (`ScreensaverWriter`), and KOReader live-progress patch management (`koreader/patches/2-bookcover-live-progress.lua` on `github`/`fdroid`).
+- **In-App Updater (`github` flavor):** Release URL/redirect allowlists, SHA-256 checksum verification (`checksums-sha256.txt`), signing certificate checks, size caps, and anti-downgrade protection (`GithubAppUpdateInstaller`).
+- **Exported Android Components & IPC:** Exported activities/services/receivers, Quick Settings tile, rate-limited `RECEIVER_EXPORTED` dynamic broadcast receivers (`CoverSyncService`, `PlayLiveAutoSyncObserver`), and Onyx `ContentProvider` queries.
+- **Privacy Scrubbing & Release Logging:** Opt-in Sentry on-device redaction (`CrashReporter`), R8 release log stripping (`Log.v`/`Log.d`/`Log.i`) and sanitized `Log.w`/`Log.e` output, and offline network isolation in `fdroid`.
+- **Build & Supply Chain:** Gradle dependency verification (`gradle/verification-metadata.xml`), locked classpaths (`app/gradle.lockfile`), Trivy/Gitleaks/CodeQL CI checks, SLSA build provenance, and Sigstore Cosign checksum signatures.

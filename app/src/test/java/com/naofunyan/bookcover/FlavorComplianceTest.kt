@@ -217,6 +217,13 @@ class FlavorComplianceTest {
             "proguard-rules.pro must NOT keep LegacyUiActivity",
             proguardFile.readText().contains("LegacyUiActivity")
         )
+        val proguardText = proguardFile.readText()
+        assertTrue(
+            "proguard-rules.pro must strip Log.v/d/i in release builds",
+            proguardText.contains("public static int v(...);") &&
+                proguardText.contains("public static int d(...);") &&
+                proguardText.contains("public static int i(...);")
+        )
 
         // Verify network_security_config.xml blocks cleartext globally
         val nscDoc = parseXmlFile(File(resolveAppSrcDir(), "main/res/xml/network_security_config.xml"))
@@ -349,5 +356,44 @@ class FlavorComplianceTest {
             }
             else -> error("Unexpected FLAVOR_DISTRIBUTION: ${BuildConfig.FLAVOR_DISTRIBUTION}")
         }
+    }
+
+    @Test
+    fun `production release log calls do not interpolate sensitive paths, URIs, or book titles`() {
+        val appSrcDir = resolveAppSrcDir()
+        val prodSourceDirs = listOf("main", "github", "fdroid", "play", "sentry", "githubUpdater", "noUpdater")
+            .map { File(appSrcDir, "$it/java") }
+            .filter { it.isDirectory }
+        val forbiddenTokens = listOf(
+            "result.reason",
+            "result.summary",
+            "dir.absolutePath",
+            "targetUri",
+            "book.title",
+            "book.nativeAbsolutePath"
+        )
+        val warnOrErrorRegex = Regex("""\b(?:Log\.[we]|logWarn)\s*\(""")
+        val violations = mutableListOf<String>()
+
+        for (dir in prodSourceDirs) {
+            dir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { ktFile ->
+                    ktFile.readLines().forEachIndexed { idx, line ->
+                        if (warnOrErrorRegex.containsMatchIn(line)) {
+                            for (token in forbiddenTokens) {
+                                if (line.contains(token)) {
+                                    violations.add("${ktFile.name}:${idx + 1} interpolates '$token': ${line.trim()}")
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+
+        assertTrue(
+            "Found sensitive data interpolated into release-level logs:\n${violations.joinToString("\n")}",
+            violations.isEmpty()
+        )
     }
 }

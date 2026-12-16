@@ -301,4 +301,76 @@ class DirectSyncServiceAndBootTest {
 
         controller.destroy()
     }
+
+    @Test
+    fun coverSyncService_rateLimitsSpoofedBeforeSleepAndSleepSaveWhileKeepingOsScreenOffWorking() {
+        prefs.isAppEnabled = true
+        prefs.isAutoSyncEnabled = false
+        val controller = Robolectric.buildService(CoverSyncService::class.java).create()
+        val service = controller.get()
+
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(10))
+
+        fun waitUntilReleased(lock: android.os.PowerManager.WakeLock) {
+            val deadline = System.currentTimeMillis() + 2_000L
+            while (lock.isHeld && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10L)
+            }
+            Thread.sleep(30L)
+        }
+
+        // 1. First custom BEFORE_GOING_TO_SLEEP broadcast acquires a WakeLock
+        app.sendBroadcast(Intent(AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val firstWakeLock = ShadowPowerManager.getLatestWakeLock()
+        assertNotNull("Expected initial sleep broadcast to acquire WakeLock", firstWakeLock)
+
+        // Advance 2s (past 1.5s coalesce, within 5s rate limit) -> rate-limited even after sleepSyncJob finishes
+        waitUntilReleased(firstWakeLock)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(2000))
+        app.sendBroadcast(Intent(AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(
+            "Spoofed BEFORE_GOING_TO_SLEEP within 5s rate limit must NOT acquire a second WakeLock",
+            ShadowPowerManager.getLatestWakeLock() === firstWakeLock
+        )
+
+        // 2. Rapid spoofed DOCUMENT_SAVED during sleep window: first succeeds, 2nd within 2s is rate-limited
+        app.sendBroadcast(Intent(AutoSyncRuntime.ACTION_DOCUMENT_SAVED))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val saveWakeLock = ShadowPowerManager.getLatestWakeLock()
+        assertNotNull(saveWakeLock)
+        assertFalse("Expected first sleep-window save to acquire a WakeLock", saveWakeLock === firstWakeLock)
+        waitUntilReleased(saveWakeLock)
+
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500))
+        app.sendBroadcast(Intent(AutoSyncRuntime.ACTION_DOCUMENT_SAVED))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(
+            "Rapid spoofed DOCUMENT_SAVED within 2s rate limit must NOT acquire another WakeLock",
+            ShadowPowerManager.getLatestWakeLock() === saveWakeLock
+        )
+
+        // 3. OS-protected Intent.ACTION_SCREEN_OFF is NOT blocked by the BEFORE_GOING_TO_SLEEP rate limit
+        service.broadcastRateLimiter.reset()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(1))
+        app.sendBroadcast(Intent(AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val beforeSleepLock = ShadowPowerManager.getLatestWakeLock()
+        assertFalse("Expected BEFORE_GOING_TO_SLEEP after reset to acquire a fresh WakeLock", beforeSleepLock === saveWakeLock)
+        waitUntilReleased(beforeSleepLock)
+
+        // Advance past 1500ms coalesce window (still < 5s BEFORE_SLEEP cooldown) and send OS ACTION_SCREEN_OFF
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(2000))
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val screenOffLock = ShadowPowerManager.getLatestWakeLock()
+        assertFalse(
+            "OS-protected ACTION_SCREEN_OFF after coalesce window must still acquire a WakeLock",
+            screenOffLock === beforeSleepLock
+        )
+        waitUntilReleased(screenOffLock)
+
+        controller.destroy()
+    }
 }

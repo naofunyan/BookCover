@@ -69,6 +69,7 @@ object PlayLiveAutoSyncObserver {
     private var lastSleepTriggerElapsedMs: Long = 0L
     private var lastSleepAction: String? = null
     private val lastDreamRefreshedSyncTimestamp = AtomicLong(0L)
+    internal val broadcastRateLimiter = AutoSyncBroadcastRateLimiter()
 
     private fun isInSleepProgressWindow(appContext: Context): Boolean {
         val isInteractive = appContext.getSystemService(PowerManager::class.java)?.isInteractive ?: true
@@ -224,6 +225,7 @@ object PlayLiveAutoSyncObserver {
             sleepSyncJob = null
             lastSleepTriggerElapsedMs = 0L
             lastSleepAction = null
+            broadcastRateLimiter.reset()
             isActive = false
             Log.i(TAG, "Play in-process live auto-sync observer stopped.")
         }
@@ -284,6 +286,10 @@ object PlayLiveAutoSyncObserver {
                     AutoSyncRuntime.isNeoReaderBookAction(action) -> {
                         Log.d(TAG, "NeoReader broadcast received ($action)")
                         if (isInSleepProgressWindow(appContext) && action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED) {
+                            if (!broadcastRateLimiter.tryAcquireSleepSave()) {
+                                Log.d(TAG, "Rate-limiting rapid Play sleep-save broadcast")
+                                return
+                            }
                             // Screen is turning off or in sleep flush window: hold goAsync() and skip debounce
                             val pendingResult = goAsync()
                             observerScope.launch {
@@ -301,7 +307,8 @@ object PlayLiveAutoSyncObserver {
                                 } catch (ce: kotlinx.coroutines.CancellationException) {
                                     throw ce
                                 } catch (e: Exception) {
-                                    Log.w(TAG, "Play screen-off save sync failed: ${e.message}")
+                                    Log.w(TAG, "Play screen-off save sync failed: ${e.javaClass.simpleName}")
+                                    Log.d(TAG, "Play screen-off save sync error detail: ${e.message}")
                                 } finally {
                                     try {
                                         pendingResult?.finish()
@@ -309,8 +316,12 @@ object PlayLiveAutoSyncObserver {
                                 }
                             }
                         } else {
+                            if (!broadcastRateLimiter.tryAcquireBookAction(action)) {
+                                Log.d(TAG, "Rate-limiting rapid Play NeoReader book broadcast ($action)")
+                                return
+                            }
                             debouncedTrigger?.trigger()
-                        readingProgressDebouncer?.trigger()
+                            readingProgressDebouncer?.trigger()
                             if (action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED) {
                                 readingProgressDebouncer?.trigger()
                             }
@@ -324,6 +335,12 @@ object PlayLiveAutoSyncObserver {
                         }
                     }
                     AutoSyncRuntime.isSleepAction(action) -> {
+                        if (action == AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP &&
+                            !broadcastRateLimiter.tryAcquireBeforeSleep()
+                        ) {
+                            Log.d(TAG, "Rate-limiting rapid Play BEFORE_GOING_TO_SLEEP broadcast")
+                            return
+                        }
                         val nowElapsed = SystemClock.elapsedRealtime()
                         if (AutoSyncRuntime.shouldCoalesceSleepEvent(
                                 action = action,
@@ -369,7 +386,8 @@ object PlayLiveAutoSyncObserver {
                             } catch (ce: kotlinx.coroutines.CancellationException) {
                                 throw ce
                             } catch (e: Exception) {
-                                Log.w(TAG, "Play screen-off sync failed: ${e.message}")
+                                Log.w(TAG, "Play screen-off sync failed: ${e.javaClass.simpleName}")
+                                Log.d(TAG, "Play screen-off sync error detail: ${e.message}")
                             } finally {
                                 try {
                                     pendingResult?.finish()
@@ -390,7 +408,7 @@ object PlayLiveAutoSyncObserver {
                         readingProgressDebouncer?.trigger()
                     }
                     action == AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE -> {
-                        if (!isInSleepProgressWindow(appContext)) {
+                        if (!isInSleepProgressWindow(appContext) && broadcastRateLimiter.tryAcquireAppSwitch()) {
                             appSwitchDebouncer?.trigger()
                         }
                     }

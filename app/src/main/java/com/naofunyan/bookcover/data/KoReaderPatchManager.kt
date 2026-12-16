@@ -180,7 +180,8 @@ object KoReaderPatchManager {
             }
             KoReaderPatchResult.INSTALLED
         } catch (e: Exception) {
-            runCatching { Log.w(TAG, "Failed to install KOReader live-progress patch: ${e.message}") }
+            runCatching { Log.w(TAG, "Failed to install KOReader live-progress patch: ${e.javaClass.simpleName}") }
+            runCatching { Log.d(TAG, "KOReader patch install error detail: ${e.message}") }
             KoReaderPatchResult.ERROR
         }
     }
@@ -224,7 +225,8 @@ object KoReaderPatchManager {
                 KoReaderPatchResult.ERROR
             }
         } catch (e: Exception) {
-            runCatching { Log.w(TAG, "Failed to remove KOReader live-progress patch: ${e.message}") }
+            runCatching { Log.w(TAG, "Failed to remove KOReader live-progress patch: ${e.javaClass.simpleName}") }
+            runCatching { Log.d(TAG, "KOReader patch remove error detail: ${e.message}") }
             KoReaderPatchResult.ERROR
         }
     }

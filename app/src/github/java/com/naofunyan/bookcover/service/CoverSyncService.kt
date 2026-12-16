@@ -157,6 +157,7 @@ class CoverSyncService : Service() {
     private var lastSleepTriggerElapsedMs: Long = 0L
     private var lastSleepAction: String? = null
     private val lastDreamRefreshedSyncTimestamp = AtomicLong(0L)
+    internal val broadcastRateLimiter = AutoSyncBroadcastRateLimiter()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -351,6 +352,7 @@ class CoverSyncService : Service() {
         seedObserversJob?.cancel()
         followUpJob?.cancel()
         sleepSyncJob?.cancel()
+        broadcastRateLimiter.reset()
         serviceScope.cancel()
 
         val prefs = SyncPreferences(this)
@@ -458,7 +460,8 @@ class CoverSyncService : Service() {
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                Log.e(TAG, "Error in screen off sync ($triggerSource): ${e.message}", e)
+                Log.e(TAG, "Error in screen off sync ($triggerSource): ${e.javaClass.simpleName}")
+                Log.d(TAG, "Screen off sync error detail ($triggerSource): ${e.message}", e)
             } finally {
                 try {
                     if (wakeLock?.isHeld == true) {
@@ -519,12 +522,20 @@ class CoverSyncService : Service() {
                 when {
                     AutoSyncRuntime.isNeoReaderBookAction(action) -> {
                         if (action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED && isInSleepProgressWindow()) {
+                            if (!broadcastRateLimiter.tryAcquireSleepSave()) {
+                                Log.d(TAG, "Rate-limiting rapid sleep-save broadcast")
+                                return
+                            }
                             Log.i(TAG, "NeoReader DOCUMENT_SAVED during sleep window; refreshing progress immediately...")
                             launchSleepProgressSync(
                                 triggerSource = "Auto-Sync (Screen Off Save)",
                                 withFollowUps = false
                             )
                         } else {
+                            if (!broadcastRateLimiter.tryAcquireBookAction(action)) {
+                                Log.d(TAG, "Rate-limiting rapid NeoReader book broadcast ($action)")
+                                return
+                            }
                             Log.i(TAG, "NeoReader book event received ($action). Synchronizing active book...")
                             debouncedTrigger.trigger()
                             if (action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED) {
@@ -540,6 +551,12 @@ class CoverSyncService : Service() {
                         }
                     }
                     AutoSyncRuntime.isSleepAction(action) -> {
+                        if (action == AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP &&
+                            !broadcastRateLimiter.tryAcquireBeforeSleep()
+                        ) {
+                            Log.d(TAG, "Rate-limiting rapid BEFORE_GOING_TO_SLEEP broadcast")
+                            return
+                        }
                         val nowElapsed = SystemClock.elapsedRealtime()
                         if (AutoSyncRuntime.shouldCoalesceSleepEvent(
                                 action = action,
@@ -582,7 +599,10 @@ class CoverSyncService : Service() {
                         readingProgressDebouncer.trigger()
                     }
                     action == AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE -> {
-                        if (!isInSleepProgressWindow() && hasEnabledThirdPartySource()) {
+                        if (!isInSleepProgressWindow() &&
+                            hasEnabledThirdPartySource() &&
+                            broadcastRateLimiter.tryAcquireAppSwitch()
+                        ) {
                             appSwitchDebouncer.trigger()
                         }
                     }
@@ -641,7 +661,8 @@ class CoverSyncService : Service() {
             observer.startWatching()
             observer
         }.onFailure { e ->
-            Log.w(TAG, "Failed to start $failureLabel on ${dir.absolutePath}: ${e.message}")
+            Log.w(TAG, "Failed to start $failureLabel (${e.javaClass.simpleName})")
+            Log.d(TAG, "Failed to start $failureLabel on ${dir.absolutePath}: ${e.message}")
         }.getOrNull()
     }
 

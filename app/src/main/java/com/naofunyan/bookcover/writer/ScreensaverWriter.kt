@@ -684,7 +684,7 @@ class ScreensaverWriter(
 
         fun recoverOrphanedRowAndRetry(): ScreensaverWriteResult? {
             if (isNewInsert || !allowOrphanRetry) return null
-            logWarn("Existing MediaStore row $targetUri appears orphaned; removing stale row and retrying fresh insert")
+            logWarn("Existing MediaStore row appears orphaned; removing stale row and retrying fresh insert")
             try {
                 context.contentResolver.delete(targetUri, null, null)
             } catch (_: Exception) {}

@@ -281,4 +281,51 @@ class AutoSyncRuntimeTest {
         )
         assertEquals(3000L, lastRefreshed.get())
     }
+
+    @Test
+    fun testAutoSyncBroadcastRateLimiterEnforcesPerActionCooldownsAndResetsCleanly() {
+        var fakeNowMs = 10_000L
+        val limiter = AutoSyncBroadcastRateLimiter(nowElapsedMs = { fakeNowMs })
+
+        // ACTION_BEFORE_GOING_TO_SLEEP: 5_000ms cooldown
+        assertTrue(limiter.tryAcquireBeforeSleep())
+        fakeNowMs += 4_999L
+        assertFalse(limiter.tryAcquireBeforeSleep())
+        fakeNowMs += 1L
+        assertTrue(limiter.tryAcquireBeforeSleep())
+
+        // Sleep-window DOCUMENT_SAVED: 2_000ms cooldown
+        assertTrue(limiter.tryAcquireSleepSave())
+        fakeNowMs += 1_999L
+        assertFalse(limiter.tryAcquireSleepSave())
+        fakeNowMs += 1L
+        assertTrue(limiter.tryAcquireSleepSave())
+
+        // Awake book events: 1_000ms cooldown, DOCUMENT_SAVED independent from other actions
+        assertTrue(limiter.tryAcquireBookAction(AutoSyncRuntime.ACTION_DOCUMENT_SAVED))
+        assertTrue(limiter.tryAcquireBookAction("com.onyx.kreader.action.DOCUMENT_ACTIVATED"))
+        assertFalse(limiter.tryAcquireBookAction(AutoSyncRuntime.ACTION_DOCUMENT_SAVED))
+        assertFalse(limiter.tryAcquireBookAction("com.onyx.kreader.action.DOCUMENT_ACTIVATED"))
+        fakeNowMs += 1_000L
+        assertTrue(limiter.tryAcquireBookAction(AutoSyncRuntime.ACTION_DOCUMENT_SAVED))
+        assertTrue(limiter.tryAcquireBookAction("com.onyx.kreader.action.DOCUMENT_ACTIVATED"))
+
+        // App switch: 500ms cooldown
+        assertTrue(limiter.tryAcquireAppSwitch())
+        fakeNowMs += 499L
+        assertFalse(limiter.tryAcquireAppSwitch())
+        fakeNowMs += 1L
+        assertTrue(limiter.tryAcquireAppSwitch())
+
+        // reset() clears all cooldowns immediately
+        assertFalse(limiter.tryAcquireBeforeSleep())
+        assertFalse(limiter.tryAcquireSleepSave())
+        assertFalse(limiter.tryAcquireBookAction(AutoSyncRuntime.ACTION_DOCUMENT_SAVED))
+        assertFalse(limiter.tryAcquireAppSwitch())
+        limiter.reset()
+        assertTrue(limiter.tryAcquireBeforeSleep())
+        assertTrue(limiter.tryAcquireSleepSave())
+        assertTrue(limiter.tryAcquireBookAction(AutoSyncRuntime.ACTION_DOCUMENT_SAVED))
+        assertTrue(limiter.tryAcquireAppSwitch())
+    }
 }

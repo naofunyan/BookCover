@@ -37,6 +37,10 @@ internal object AutoSyncRuntime {
     const val READING_PROGRESS_DEBOUNCE_MS = 250L
     const val APP_SWITCH_DEBOUNCE_MS = 350L
     const val SLEEP_OBSERVER_COALESCE_MS = 80L
+    const val BEFORE_SLEEP_BROADCAST_MIN_INTERVAL_MS = 5_000L
+    const val SLEEP_SAVE_BROADCAST_MIN_INTERVAL_MS = 2_000L
+    const val BOOK_BROADCAST_MIN_INTERVAL_MS = 1_000L
+    const val APP_SWITCH_BROADCAST_MIN_INTERVAL_MS = 500L
     val SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS = longArrayOf(450L, 1100L, 2000L)
     const val ACTION_BEFORE_GOING_TO_SLEEP = "com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP"
     const val ACTION_ONYX_DREAM_REFRESH = "onyx_dream_refresh"
@@ -296,11 +300,13 @@ internal object AutoSyncRuntime {
                 false
             }
             is HeadlessSyncResult.Failure -> {
-                Log.w(tag, "$triggerSource sync failed: ${result.reason}")
+                Log.w(tag, "$triggerSource sync failed (notOwner=${result.isNotOwnerError})")
+                Log.d(tag, "$triggerSource sync failure detail: ${result.reason}")
                 false
             }
             is HeadlessSyncResult.PermissionMissing -> {
-                Log.w(tag, "$triggerSource permission missing: ${result.summary}")
+                Log.w(tag, "$triggerSource permission missing (storage access required)")
+                Log.d(tag, "$triggerSource permission missing detail: ${result.summary}")
                 false
             }
             is HeadlessSyncResult.NoActiveBook -> {
@@ -349,5 +355,62 @@ internal object AutoSyncRuntime {
                 msg to Toast.LENGTH_LONG
             }
         }
+    }
+}
+
+/**
+ * Per-action cooldown limiter guarding `RECEIVER_EXPORTED` dynamic broadcast receivers
+ * against rapid third-party broadcast spoofing / WakeLock abuse while keeping OS-protected
+ * broadcasts (such as `Intent.ACTION_SCREEN_OFF`) unthrottled by rate limits.
+ */
+internal class AutoSyncBroadcastRateLimiter(
+    nowElapsedMs: () -> Long = {
+        try {
+            android.os.SystemClock.elapsedRealtime()
+        } catch (_: Throwable) {
+            System.nanoTime() / 1_000_000L
+        }
+    }
+) {
+    private val beforeSleepLimiter = ExternalSyncRateLimiter(
+        minIntervalMs = AutoSyncRuntime.BEFORE_SLEEP_BROADCAST_MIN_INTERVAL_MS,
+        nowElapsedMs = nowElapsedMs
+    )
+    private val sleepSaveLimiter = ExternalSyncRateLimiter(
+        minIntervalMs = AutoSyncRuntime.SLEEP_SAVE_BROADCAST_MIN_INTERVAL_MS,
+        nowElapsedMs = nowElapsedMs
+    )
+    private val documentSavedLimiter = ExternalSyncRateLimiter(
+        minIntervalMs = AutoSyncRuntime.BOOK_BROADCAST_MIN_INTERVAL_MS,
+        nowElapsedMs = nowElapsedMs
+    )
+    private val bookEventLimiter = ExternalSyncRateLimiter(
+        minIntervalMs = AutoSyncRuntime.BOOK_BROADCAST_MIN_INTERVAL_MS,
+        nowElapsedMs = nowElapsedMs
+    )
+    private val appSwitchLimiter = ExternalSyncRateLimiter(
+        minIntervalMs = AutoSyncRuntime.APP_SWITCH_BROADCAST_MIN_INTERVAL_MS,
+        nowElapsedMs = nowElapsedMs
+    )
+
+    fun tryAcquireBeforeSleep(): Boolean = beforeSleepLimiter.tryAcquire()
+
+    fun tryAcquireSleepSave(): Boolean = sleepSaveLimiter.tryAcquire()
+
+    fun tryAcquireBookAction(action: String?): Boolean =
+        if (action == AutoSyncRuntime.ACTION_DOCUMENT_SAVED) {
+            documentSavedLimiter.tryAcquire()
+        } else {
+            bookEventLimiter.tryAcquire()
+        }
+
+    fun tryAcquireAppSwitch(): Boolean = appSwitchLimiter.tryAcquire()
+
+    fun reset() {
+        beforeSleepLimiter.reset()
+        sleepSaveLimiter.reset()
+        documentSavedLimiter.reset()
+        bookEventLimiter.reset()
+        appSwitchLimiter.reset()
     }
 }

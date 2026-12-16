@@ -109,7 +109,8 @@ class ContentTriggerSyncJobService : JobService() {
                     allowProgressRefreshOnSameBook = true
                 )
             } catch (e: Exception) {
-                Log.w(TAG, "Play JobScheduler auto-sync failed: ${e.message}", e)
+                Log.w(TAG, "Play JobScheduler auto-sync failed: ${e.javaClass.simpleName}")
+                Log.d(TAG, "Play JobScheduler auto-sync failure detail: ${e.message}", e)
             } finally {
                 isJobRunning = false
                 if (!stoppedBySystem) {

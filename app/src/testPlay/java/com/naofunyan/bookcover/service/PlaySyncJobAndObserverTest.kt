@@ -221,4 +221,29 @@ class PlaySyncJobAndObserverTest {
         assertTrue(PlayLiveAutoSyncObserver.isActive)
         assertNull(shadowApp.nextStartedService)
     }
+
+    @Test
+    fun playLiveAutoSyncObserver_rateLimitsSpoofedBeforeSleepAndResetsOnStop() {
+        prefs.isAppEnabled = true
+        prefs.isAutoSyncEnabled = true
+        PlayLiveAutoSyncObserver.ensureRunning(context)
+        assertTrue(PlayLiveAutoSyncObserver.isActive)
+
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(10))
+
+        // First BEFORE_GOING_TO_SLEEP passes and consumes the 5s BEFORE_SLEEP bucket
+        app.sendBroadcast(Intent(AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(
+            "Expected BEFORE_GOING_TO_SLEEP cooldown bucket to be consumed",
+            PlayLiveAutoSyncObserver.broadcastRateLimiter.tryAcquireBeforeSleep()
+        )
+
+        // Stopping PlayLiveAutoSyncObserver resets its broadcast rate limiter cleanly
+        PlayLiveAutoSyncObserver.stop(context)
+        assertTrue(
+            "Expected broadcastRateLimiter to reset on stop()",
+            PlayLiveAutoSyncObserver.broadcastRateLimiter.tryAcquireBeforeSleep()
+        )
+    }
 }

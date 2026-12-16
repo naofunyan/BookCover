@@ -1,0 +1,5 @@
+BookCover 1.1.0:
+- Hỗ trợ thêm KOReader (kèm bản vá tiến độ trực tiếp tùy chọn) và Librera bên cạnh NeoReader
+- Màn hình Chào mừng mới, bố cục Cài đặt theo mục rõ ràng hơn và tối ưu giao diện E-Ink
+- Việt hóa chẩn đoán ứng dụng đọc sách và cải thiện hướng dẫn thiết lập ban đầu
+- Tăng cường bảo mật & quyền riêng tư: khóa thư viện Gradle, làm sạch log phát hành, kiểm tra đường dẫn và giới hạn tần suất broadcast

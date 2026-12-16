@@ -80,7 +80,8 @@ class SyncTrampolineActivity : Activity() {
                 )
                 Toast.makeText(applicationContext, toastMsg, toastLength).show()
             } catch (e: Exception) {
-                Log.e(TAG, "Error in trampoline sync: ${e.message}", e)
+                Log.e(TAG, "Error in trampoline sync: ${e.javaClass.simpleName}")
+                Log.d(TAG, "Trampoline sync error detail: ${e.message}", e)
             } finally {
                 syncInFlight.set(false)
                 finishQuietly()

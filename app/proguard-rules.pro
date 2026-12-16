@@ -19,8 +19,9 @@
     public static ** valueOf(java.lang.String);
 }
 
-# Strip verbose and debug logs in release builds so book titles/paths never leak to logcat
+# Strip verbose, debug, and info logs in release builds so book titles/paths never leak to logcat
 -assumenosideeffects class android.util.Log {
     public static int v(...);
     public static int d(...);
+    public static int i(...);
 }

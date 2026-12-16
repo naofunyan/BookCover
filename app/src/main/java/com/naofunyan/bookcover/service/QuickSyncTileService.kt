@@ -192,7 +192,8 @@ class QuickSyncTileService : TileService() {
                     }
                     showToast(appContext, toastMsg, toastLength)
                 } catch (e: Exception) {
-                    Log.e(TAG, "Unexpected error during tile sync", e)
+                    Log.e(TAG, "Unexpected error during tile sync: ${e.javaClass.simpleName}")
+                    Log.d(TAG, "Tile sync error detail: ${e.message}", e)
                     showToast(appContext, localized.getString(R.string.toast_sync_error, e.message.orEmpty()), Toast.LENGTH_LONG)
                 } finally {
                     isSyncing = false

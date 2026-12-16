@@ -9,11 +9,14 @@ import com.naofunyan.bookcover.storage.StorageAccessor
 import com.naofunyan.bookcover.storage.StorageEntry
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
@@ -21,10 +24,14 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class LibreraSourceTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private lateinit var app: Application
     private lateinit var context: Context
@@ -137,5 +144,58 @@ class LibreraSourceTest {
         val emptyRes = source.queryCurrentBook(badStorage)
         assertTrue(emptyRes is BookQueryResult.EmptyLibrary)
         assertNull(LibreraSource.parseLatestRecentEntry("{not-valid"))
+    }
+
+    @Test
+    fun watchedDirectories_enforcesAllowedRootsAndRejectsSymlinkEscapes() {
+        val allowedRoot = tempFolder.newFolder("allowed_root")
+        val privateRoot = tempFolder.newFolder("private_root")
+        val libreraRoot = File(allowedRoot, "Librera").apply { mkdirs() }
+        val profileDir = File(libreraRoot, "profile.Librera").apply { mkdirs() }
+        val validDeviceDir = File(profileDir, "device.GoColor7").apply { mkdirs() }
+        val outsideTarget = File(privateRoot, "device.Secret").apply { mkdirs() }
+
+        val source = LibreraSource(context)
+        val allowedRoots = listOf(allowedRoot)
+
+        // Path traversal / outside root rejected completely
+        assertTrue(
+            source.watchedDirectories(
+                customFolderPath = File(allowedRoot, "../private_root").path,
+                explicitAllowedRoots = allowedRoots
+            ).isEmpty()
+        )
+        assertTrue(
+            source.watchedDirectories(
+                customFolderPath = "/data/data/com.naofunyan.bookcover/files",
+                explicitAllowedRoots = allowedRoots
+            ).isEmpty()
+        )
+
+        // Symlinked device.* child pointing outside allowedRoots must be filtered out
+        val symlinkDeviceDir = File(profileDir, "device.EscapeSymlink").toPath()
+        var symlinkCreated = false
+        try {
+            Files.createSymbolicLink(symlinkDeviceDir, outsideTarget.toPath())
+            symlinkCreated = true
+        } catch (_: Throwable) {
+            // Symlink creation may require Developer Mode on Windows; canonical check below still runs
+        }
+
+        val specs = source.watchedDirectories(
+            customFolderPath = libreraRoot.absolutePath,
+            explicitAllowedRoots = allowedRoots
+        )
+        val watchedPaths = specs.map { it.directoryPath }.toSet()
+        assertEquals(
+            setOf(profileDir.canonicalPath, validDeviceDir.canonicalPath),
+            watchedPaths
+        )
+        if (symlinkCreated) {
+            assertFalse(
+                "Symlink escaping allowed roots must not be watched",
+                outsideTarget.canonicalPath in watchedPaths
+            )
+        }
     }
 }

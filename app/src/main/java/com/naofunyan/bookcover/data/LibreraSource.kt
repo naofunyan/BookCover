@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.localization.AppLocalization
+import com.naofunyan.bookcover.storage.DirectFileStorageAccessor
 import com.naofunyan.bookcover.storage.StorageAccessor
 import com.naofunyan.bookcover.storage.StorageEntry
 import kotlinx.coroutines.Dispatchers
@@ -146,25 +147,51 @@ class LibreraSource(
         return normalizeLibreraPath(raw).trimEnd('/')
     }
 
-    override fun watchedDirectories(customFolderPath: String?): List<WatchedDirectorySpec> {
+    override fun watchedDirectories(customFolderPath: String?): List<WatchedDirectorySpec> =
+        watchedDirectories(customFolderPath, explicitAllowedRoots = null)
+
+    internal fun watchedDirectories(
+        customFolderPath: String?,
+        explicitAllowedRoots: List<File>?
+    ): List<WatchedDirectorySpec> {
         val root = resolveRootDir(customFolderPath)
-        val profileRoot = "$root/$PROFILE_DIR_NAME"
+        if (root.isBlank() || root.indexOf('\u0000') >= 0) return emptyList()
+
+        val canonicalRoot = runCatching { File(root).canonicalFile }.getOrNull() ?: return emptyList()
+        if (!DirectFileStorageAccessor.isCanonicalPathAllowed(canonicalRoot.path, explicitRoots = explicitAllowedRoots)) {
+            return emptyList()
+        }
+
+        val canonicalProfileRoot = runCatching { File(canonicalRoot, PROFILE_DIR_NAME).canonicalFile }
+            .getOrNull() ?: return emptyList()
+        if (!DirectFileStorageAccessor.isCanonicalPathAllowed(canonicalProfileRoot.path, explicitRoots = explicitAllowedRoots)) {
+            return emptyList()
+        }
+
         val specs = mutableListOf(
             WatchedDirectorySpec(
-                directoryPath = profileRoot,
+                directoryPath = canonicalProfileRoot.path,
                 fileNameFilter = { it.startsWith("device.") }
             )
         )
         runCatching {
-            File(profileRoot).listFiles()
-                ?.filter { it.isDirectory && it.name.startsWith("device.") }
+            canonicalProfileRoot.listFiles()
+                ?.filter { it.name.startsWith("device.") }
                 ?.forEach { deviceDir ->
-                    specs.add(
-                        WatchedDirectorySpec(
-                            directoryPath = deviceDir.absolutePath,
-                            fileNameFilter = { it == RECENT_FILE_NAME || it == PROGRESS_FILE_NAME }
+                    val canonicalDeviceDir = runCatching { deviceDir.canonicalFile }.getOrNull() ?: return@forEach
+                    if (canonicalDeviceDir.isDirectory &&
+                        DirectFileStorageAccessor.isCanonicalPathAllowed(
+                            canonicalDeviceDir.path,
+                            explicitRoots = explicitAllowedRoots
                         )
-                    )
+                    ) {
+                        specs.add(
+                            WatchedDirectorySpec(
+                                directoryPath = canonicalDeviceDir.path,
+                                fileNameFilter = { it == RECENT_FILE_NAME || it == PROGRESS_FILE_NAME }
+                            )
+                        )
+                    }
                 }
         }
         return specs
