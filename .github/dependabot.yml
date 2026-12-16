@@ -1,10 +1,13 @@
+# Version-update PRs are disabled (`open-pull-requests-limit: 0`) because
+# `gradle/verification-metadata.xml` and `app/gradle.lockfile` require local
+# checksum/lockfile regeneration; Dependabot security alerts remain active.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
       github-actions:
         patterns:
@@ -15,7 +18,7 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     groups:
       androidx:
         patterns:
