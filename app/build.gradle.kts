@@ -326,6 +326,12 @@ dependencies {
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
 
+    constraints {
+        testImplementation("com.google.guava:guava:33.8.0-jre") {
+            because("Mitigates CVE-2026-102554 (HIGH) in transitive unit-test Guava dependency")
+        }
+    }
+
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core.ktx)
