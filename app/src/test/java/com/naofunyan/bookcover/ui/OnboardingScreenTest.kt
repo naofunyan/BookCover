@@ -677,10 +677,11 @@ class OnboardingScreenTest {
     }
 
     @Test
-    fun step2_hidesContinueButtonUntilBooxWallpaperOpened_thenShowsContinueToStep3() {
+    fun step2_defersContinueButtonUntilReturnFromBooxWallpaper_thenShowsContinueToStep3() {
         var openWallpaperCalls = 0
         var lastStage = ""
         var lastLinkConfirmed = false
+        var signalState by mutableStateOf(WallpaperSignalState.IDLE)
 
         composeRule.setContent {
             EinkTheme {
@@ -696,7 +697,7 @@ class OnboardingScreenTest {
                     isInitialCoverReady = true,
                     isGeneratingStarter = false,
                     starterError = null,
-                    wallpaperSignalState = WallpaperSignalState.IDLE,
+                    wallpaperSignalState = signalState,
                     initialStageName = "LINK_BOOX",
                     onOnboardingProgressChanged = { stage, linkConfirmed ->
                         lastStage = stage
@@ -717,12 +718,19 @@ class OnboardingScreenTest {
             .performScrollTo()
             .assertIsDisplayed()
 
+        // Tapping Open Boox Wallpaper must not immediately flash Continue to Step 3 while IDLE
         composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_OPEN_WALLPAPER_CTA)
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
 
         assertEquals(1, openWallpaperCalls)
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_CONTINUE_CTA).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_SKIP_LINK).assertIsDisplayed()
+
+        // Returning to BookCover (onResume updates wallpaperSignalState) swaps skip link for Continue CTA
+        signalState = WallpaperSignalState.NOT_DETECTED
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_SKIP_LINK).assertDoesNotExist()
         composeRule.onNodeWithText("CONTINUE TO STEP 3").assertIsDisplayed()
         composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP2_CONTINUE_CTA)

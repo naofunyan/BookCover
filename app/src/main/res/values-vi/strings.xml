@@ -428,16 +428,7 @@
     <string name="toast_autosync_disabled">Đã tắt tự động đồng bộ nền</string>
     <string name="toast_crash_reporting_enabled">Đã bật chia sẻ nhật ký sự cố</string>
     <string name="toast_crash_reporting_disabled">Đã tắt chia sẻ nhật ký sự cố</string>
-    <string name="sync_toast_mode_fit">Hiện trọn bìa</string>
-    <string name="sync_toast_mode_fill">Tràn màn hình</string>
-    <string name="sync_toast_mode_stretch">Kéo giãn</string>
-    <string name="sync_toast_mode_framed">Đóng khung</string>
-    <string name="sync_toast_pos_top">Trên</string>
-    <string name="sync_toast_pos_left">Trái</string>
-    <string name="sync_toast_pos_bottom">Dưới</string>
-    <string name="sync_toast_pos_right">Phải</string>
-    <string name="sync_toast_pos_center">Giữa</string>
-    <string name="toast_screensaver_saved">Đã lưu màn hình chờ (%1$s)</string>
+    <string name="toast_screensaver_saved">Đã lưu màn hình chờ</string>
     <string name="toast_save_failed">Không thể lưu màn hình chờ: %1$s</string>
     <string name="toast_select_cover_png">Hãy chọn cover.png trong thư mục Pictures/</string>
     <string name="toast_could_not_remove_cover">Không thể xóa cover.png cũ. Hãy xóa Pictures/cover.png trong trình quản lý tệp rồi thử lại.</string>

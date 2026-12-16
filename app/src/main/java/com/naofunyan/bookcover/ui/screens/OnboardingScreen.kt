@@ -37,7 +37,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,7 +130,6 @@ fun OnboardingScreen(
     var stage2Confirmed by remember {
         mutableStateOf(state.hasPermission && initialLinkConfirmed)
     }
-    var hasOpenedBooxSettings by rememberSaveable { mutableStateOf(false) }
     var isLanguageMenuOpen by remember { mutableStateOf(false) }
     var isReadingAppsOpen by remember { mutableStateOf(false) }
 
@@ -407,7 +405,6 @@ fun OnboardingScreen(
                                         starterThumbnail = starterThumbnail,
                                         hasActiveBook = state.hasPermission && state.bookResult is BookQueryResult.Success,
                                         fileSizeBytes = state.fileSizeBytes,
-                                        hasOpenedBooxSettings = hasOpenedBooxSettings,
                                         isLinkConfirmed = stage2Confirmed,
                                         wallpaperSignalState = wallpaperSignalState,
                                         onRetryGenerateStarter = onRetryGenerateStarter,
@@ -415,10 +412,7 @@ fun OnboardingScreen(
                                         onGoToStep1 = {
                                             updateOnboardingProgress(stage = OnboardingStage.ACCESS)
                                         },
-                                        onOpenBooxSettings = {
-                                            hasOpenedBooxSettings = true
-                                            callbacks.onOpenBooxScreensaverSettings()
-                                        },
+                                        onOpenBooxSettings = callbacks.onOpenBooxScreensaverSettings,
                                         onConfirmSelected = {
                                             updateOnboardingProgress(
                                                 stage = OnboardingStage.SYNC,

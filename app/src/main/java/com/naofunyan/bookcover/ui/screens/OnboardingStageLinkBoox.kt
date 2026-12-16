@@ -61,7 +61,6 @@ internal fun OnboardingStageLinkBoox(
     starterThumbnail: Bitmap?,
     hasActiveBook: Boolean,
     fileSizeBytes: Long,
-    hasOpenedBooxSettings: Boolean,
     isLinkConfirmed: Boolean = false,
     wallpaperSignalState: WallpaperSignalState,
     onRetryGenerateStarter: () -> Unit,
@@ -113,7 +112,6 @@ internal fun OnboardingStageLinkBoox(
                     starterThumbnail = starterThumbnail,
                     hasActiveBook = hasActiveBook,
                     fileSizeBytes = fileSizeBytes,
-                    hasOpenedBooxSettings = hasOpenedBooxSettings,
                     isLinkConfirmed = isLinkConfirmed,
                     wallpaperSignalState = wallpaperSignalState,
                     onRetryGenerateStarter = onRetryGenerateStarter,
@@ -143,7 +141,6 @@ internal fun OnboardingStageLinkBoox(
                 starterThumbnail = starterThumbnail,
                 hasActiveBook = hasActiveBook,
                 fileSizeBytes = fileSizeBytes,
-                hasOpenedBooxSettings = hasOpenedBooxSettings,
                 isLinkConfirmed = isLinkConfirmed,
                 wallpaperSignalState = wallpaperSignalState,
                 onRetryGenerateStarter = onRetryGenerateStarter,
@@ -576,7 +573,6 @@ private fun LinkBooxInstructionsContent(
     starterThumbnail: Bitmap?,
     hasActiveBook: Boolean,
     fileSizeBytes: Long,
-    hasOpenedBooxSettings: Boolean,
     isLinkConfirmed: Boolean,
     wallpaperSignalState: WallpaperSignalState,
     onRetryGenerateStarter: () -> Unit,
@@ -592,7 +588,7 @@ private fun LinkBooxInstructionsContent(
     val canOpenBooxWallpaper = isCoverReady && !isGeneratingStarter
     val isSignalDetected = wallpaperSignalState == WallpaperSignalState.DETECTED
     val isNoSignal = wallpaperSignalState == WallpaperSignalState.NOT_DETECTED
-    val showContinueButton = hasOpenedBooxSettings || isSignalDetected || isLinkConfirmed
+    val showContinueButton = isSignalDetected || isNoSignal || isLinkConfirmed
 
     Column(
         modifier = Modifier.fillMaxWidth(),

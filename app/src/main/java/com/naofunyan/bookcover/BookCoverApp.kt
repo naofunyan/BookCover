@@ -51,7 +51,6 @@ import com.naofunyan.bookcover.pipeline.RenderedScreensaverResult
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import com.naofunyan.bookcover.pipeline.ScreensaverSyncOutcome
 import com.naofunyan.bookcover.preferences.FallbackMode
-import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.preferences.SideButtonAction
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
@@ -649,53 +648,9 @@ fun BookCoverApp(
                         is ScreensaverSyncOutcome.Success -> {
                             starterCoverIsNotOwner = false
                             starterCoverError = null
-                            val effectiveScaleMode = renderConfig.effectiveScaleMode(outcome.renderedMetadata.isFallback)
-                            val effectiveOrientation = renderConfig.effectiveCanvasOrientation(outcome.renderedMetadata.isFallback)
-                            val (canvasW, canvasH) = EinkCanvasRenderer.resolveCanvasDimensions(
-                                panelWidth = profile.panelWidth,
-                                panelHeight = profile.panelHeight,
-                                canvasOrientation = effectiveOrientation,
-                                srcWidth = outcome.renderedMetadata.originalWidth,
-                                srcHeight = outcome.renderedMetadata.originalHeight,
-                                rotationDegrees = syncRotation
-                            )
-                            val placement = EinkCanvasRenderer.computeDestinationRect(
-                                srcWidth = outcome.renderedMetadata.originalWidth,
-                                srcHeight = outcome.renderedMetadata.originalHeight,
-                                dstWidth = canvasW,
-                                dstHeight = canvasH,
-                                scaleMode = effectiveScaleMode,
-                                rotationDegrees = syncRotation
-                            )
-                            val slackX = kotlin.math.abs(canvasW - placement.width)
-                            val slackY = kotlin.math.abs(canvasH - placement.height)
-                            val isVerticalAxis = slackY >= slackX
-                            val activeVal = if (isVerticalAxis) syncCropY else syncCropX
-                            val modeLabel = localizedContext.getString(
-                                when (effectiveScaleMode) {
-                                    ScaleMode.FIT_CENTER -> R.string.sync_toast_mode_fit
-                                    ScaleMode.CENTER_CROP -> R.string.sync_toast_mode_fill
-                                    ScaleMode.STRETCH -> R.string.sync_toast_mode_stretch
-                                    ScaleMode.FRAMED -> R.string.sync_toast_mode_framed
-                                }
-                            )
-                            val isAlignableMode = effectiveScaleMode == ScaleMode.FIT_CENTER ||
-                                    effectiveScaleMode == ScaleMode.CENTER_CROP
-                            val alignName = if (!isAlignableMode || (slackX < 2f && slackY < 2f)) {
-                                modeLabel
-                            } else {
-                                val posLabel = localizedContext.getString(
-                                    when {
-                                        activeVal <= 0.05f -> if (isVerticalAxis) R.string.sync_toast_pos_top else R.string.sync_toast_pos_left
-                                        activeVal >= 0.95f -> if (isVerticalAxis) R.string.sync_toast_pos_bottom else R.string.sync_toast_pos_right
-                                        else -> R.string.sync_toast_pos_center
-                                    }
-                                )
-                                localizedContext.getString(R.string.common_dash_pair, modeLabel, posLabel)
-                            }
                             Toast.makeText(
                                 localizedContext,
-                                localizedContext.getString(R.string.toast_screensaver_saved, alignName),
+                                localizedContext.getString(R.string.toast_screensaver_saved),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -1488,10 +1443,9 @@ fun BookCoverApp(
             }
         },
         onOpenBooxScreensaverSettings = {
-            if (showOnboarding) {
+            if (BooxScreensaverLauncher.openScreensaverSettings(localizedContext) && showOnboarding) {
                 openedBooxWallpaperPending = true
             }
-            BooxScreensaverLauncher.openScreensaverSettings(localizedContext)
         },
         onOpenBatteryWhitelist = {
             BooxOptimizationLauncher.openBatteryOptimizationSettings(localizedContext)
