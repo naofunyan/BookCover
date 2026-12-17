@@ -458,6 +458,31 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
         return null
     }
 
+    override fun getLastModifiedMillis(path: String): Long = getFileStamp(path).lastModifiedMillis
+
+    override fun getFileStamp(path: String): FileStamp {
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_SIZE
+        )
+        return openWithCachedUri(path) { uri ->
+            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val lastMod = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
+                    val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
+                    FileStamp(
+                        lastModifiedMillis = lastMod.coerceAtLeast(0L),
+                        sizeBytes = size.coerceAtLeast(0L)
+                    )
+                } else {
+                    null
+                }
+            }
+        } ?: FileStamp()
+    }
+
     override fun probeFileAccess(path: String): FileProbeResult {
         val localized = AppLocalization.localizedContext(context)
         val folders = getGrantedFolders()

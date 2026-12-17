@@ -8,11 +8,13 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.naofunyan.bookcover.data.KoReaderSource
 import com.naofunyan.bookcover.data.NeoReaderRepository
 import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceRegistry
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import com.naofunyan.bookcover.preferences.SyncPreferences
+import com.naofunyan.bookcover.storage.FileStamp
 import com.naofunyan.bookcover.storage.StorageAccessorFactory
 import com.naofunyan.bookcover.telemetry.BatterySessionMonitor
 import com.naofunyan.bookcover.writer.ScreensaverWriter
@@ -25,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -42,6 +45,15 @@ import kotlin.time.Duration.Companion.milliseconds
 object PlayLiveAutoSyncObserver {
 
     private const val TAG = "PlayLiveAutoSync"
+    private const val KOREADER_WATCH_FAST_POLL_MS = 600L
+    private const val KOREADER_WATCH_STEADY_POLL_MS = 1500L
+    private const val KOREADER_WATCH_FAST_WINDOW_MS = 60_000L
+
+    private data class KoReaderWatchSnapshot(
+        val historyStamp: FileStamp,
+        val settingsStamp: FileStamp,
+        val sidecarStamp: FileStamp
+    )
 
     private val observerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val syncMutex = Mutex()
@@ -52,10 +64,23 @@ object PlayLiveAutoSyncObserver {
         private set
 
     @Volatile
+    internal var isKoReaderWatchActive: Boolean = false
+        private set
+
+    @Volatile
     var lastProcessedUuid: String? = null
 
     @Volatile
     var lastProcessedProgressSignature: String? = null
+
+    @Volatile
+    private var isKoReaderForeground: Boolean = false
+
+    @Volatile
+    private var lastKnownKoReaderBookPath: String? = null
+
+    @Volatile
+    private var lastObservedKoReaderSnapshot: KoReaderWatchSnapshot? = null
 
     private var statsObserver: ContentObserver? = null
     private var metadataObserver: ContentObserver? = null
@@ -66,10 +91,16 @@ object PlayLiveAutoSyncObserver {
     private var sleepObserverDebouncer: DebouncedSyncTrigger? = null
     private var followUpJob: Job? = null
     private var sleepSyncJob: Job? = null
+    private var koReaderWatchJob: Job? = null
+    private var koReaderFastPollUntilElapsedMs: Long = 0L
     private var lastSleepTriggerElapsedMs: Long = 0L
     private var lastSleepAction: String? = null
     private val lastDreamRefreshedSyncTimestamp = AtomicLong(0L)
     internal val broadcastRateLimiter = AutoSyncBroadcastRateLimiter()
+
+    private fun hasEnabledThirdPartySource(prefs: SyncPreferences): Boolean =
+        prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER) ||
+            prefs.isReaderSourceEnabled(ReaderSourceIds.LIBRERA)
 
     private fun isInSleepProgressWindow(appContext: Context): Boolean {
         val isInteractive = appContext.getSystemService(PowerManager::class.java)?.isInteractive ?: true
@@ -139,16 +170,23 @@ object PlayLiveAutoSyncObserver {
                         return@DebouncedSyncTrigger
                     }
                     val prefs = SyncPreferences(appContext)
-                    val hasThirdParty = prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER) ||
-                        prefs.isReaderSourceEnabled(ReaderSourceIds.LIBRERA)
-                    if (!hasThirdParty) {
+                    if (!hasEnabledThirdPartySource(prefs)) {
                         return@DebouncedSyncTrigger
                     }
-                    evaluateAndSync(
+                    val synced = evaluateAndSync(
                         context = appContext,
                         triggerSource = "Auto-Sync (Play App Switch)",
                         allowProgressRefreshOnSameBook = true
                     )
+                    if (!synced && !isInSleepProgressWindow(appContext) && !isKoReaderWatchActive) {
+                        scheduleFollowUps(
+                            appContext = appContext,
+                            delaysMs = longArrayOf(1200L, 2600L),
+                            triggerSource = "Auto-Sync (Play App Switch Follow-up)",
+                            allowProgressRefreshOnSameBook = true,
+                            stopIfSynced = true
+                        )
+                    }
                 }
 
                 sleepObserverDebouncer = DebouncedSyncTrigger(
@@ -223,6 +261,13 @@ object PlayLiveAutoSyncObserver {
             followUpJob = null
             sleepSyncJob?.cancel()
             sleepSyncJob = null
+            koReaderWatchJob?.cancel()
+            koReaderWatchJob = null
+            isKoReaderWatchActive = false
+            isKoReaderForeground = false
+            lastKnownKoReaderBookPath = null
+            lastObservedKoReaderSnapshot = null
+            koReaderFastPollUntilElapsedMs = 0L
             lastSleepTriggerElapsedMs = 0L
             lastSleepAction = null
             broadcastRateLimiter.reset()
@@ -231,7 +276,13 @@ object PlayLiveAutoSyncObserver {
         }
     }
 
-    private fun scheduleFollowUps(appContext: Context, delaysMs: LongArray, triggerSource: String) {
+    private fun scheduleFollowUps(
+        appContext: Context,
+        delaysMs: LongArray,
+        triggerSource: String,
+        allowProgressRefreshOnSameBook: Boolean = false,
+        stopIfSynced: Boolean = false
+    ) {
         synchronized(lock) {
             if (!isActive) return
             followUpJob?.cancel()
@@ -243,9 +294,159 @@ object PlayLiveAutoSyncObserver {
                         delay(waitMs.milliseconds)
                     }
                     elapsed = targetDelay
-                    evaluateAndSync(context = appContext, triggerSource = triggerSource)
+                    if (stopIfSynced && isInSleepProgressWindow(appContext)) {
+                        return@launch
+                    }
+                    val didSync = evaluateAndSync(
+                        context = appContext,
+                        triggerSource = triggerSource,
+                        allowProgressRefreshOnSameBook = allowProgressRefreshOnSameBook
+                    )
+                    if (didSync && stopIfSynced) {
+                        break
+                    }
                 }
             }
+        }
+    }
+
+    private fun updateKoReaderForegroundState(appContext: Context, topPackage: String?) {
+        if (topPackage == null) return
+        if (topPackage in KoReaderSource.PACKAGE_NAMES) {
+            isKoReaderForeground = true
+            koReaderFastPollUntilElapsedMs = SystemClock.elapsedRealtime() + KOREADER_WATCH_FAST_WINDOW_MS
+            if (!isInSleepProgressWindow(appContext)) {
+                startKoReaderForegroundWatch(appContext)
+            }
+        } else {
+            isKoReaderForeground = false
+            stopKoReaderForegroundWatch()
+        }
+    }
+
+    private fun startKoReaderForegroundWatch(appContext: Context) {
+        val prefs = SyncPreferences(appContext)
+        if (!prefs.isAppEnabled ||
+            !prefs.isAutoSyncEnabled ||
+            !prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER)
+        ) {
+            return
+        }
+
+        synchronized(lock) {
+            if (!isActive || koReaderWatchJob?.isActive == true) {
+                return
+            }
+            isKoReaderWatchActive = true
+            koReaderWatchJob = observerScope.launch {
+                val selfJob = coroutineContext[Job]
+                try {
+                    val storageAccessor = StorageAccessorFactory.create(appContext)
+                    val koReaderRoot = KoReaderSource.resolveRootDir(
+                        SyncPreferences(appContext).getReaderCustomFolderPath(ReaderSourceIds.KOREADER)
+                    )
+                    if (!storageAccessor.isPathCoveredByGrant(koReaderRoot)) {
+                        return@launch
+                    }
+
+                    var cachedBookPathForSidecar: String? = null
+                    var cachedExistingSidecarPath: String? = null
+
+                    fun readSnapshot(): KoReaderWatchSnapshot {
+                        val currentBookPath = lastKnownKoReaderBookPath
+                        if (currentBookPath != cachedBookPathForSidecar) {
+                            cachedBookPathForSidecar = currentBookPath
+                            cachedExistingSidecarPath = if (!currentBookPath.isNullOrBlank()) {
+                                val normalizedBookPath = KoReaderSource.normalizeStoragePath(currentBookPath)
+                                KoReaderSource.buildSidecarCandidatePaths(koReaderRoot, normalizedBookPath)
+                                    .firstOrNull { candidate ->
+                                        if (!storageAccessor.isPathCoveredByGrant(candidate)) {
+                                            false
+                                        } else {
+                                            val stamp = storageAccessor.getFileStamp(candidate)
+                                            stamp.lastModifiedMillis > 0L || stamp.sizeBytes > 0L
+                                        }
+                                    }
+                            } else {
+                                null
+                            }
+                        }
+
+                        val historyStamp = storageAccessor.getFileStamp("$koReaderRoot/history.lua")
+                        val settingsStamp = storageAccessor.getFileStamp("$koReaderRoot/settings.reader.lua")
+                        val sidecarStamp = cachedExistingSidecarPath?.let(storageAccessor::getFileStamp) ?: FileStamp()
+                        return KoReaderWatchSnapshot(
+                            historyStamp = historyStamp,
+                            settingsStamp = settingsStamp,
+                            sidecarStamp = sidecarStamp
+                        )
+                    }
+
+                    val initialSnapshot = readSnapshot()
+                    val previousSnapshot = lastObservedKoReaderSnapshot
+                    if (previousSnapshot != null && initialSnapshot != previousSnapshot) {
+                        lastObservedKoReaderSnapshot = initialSnapshot
+                        observerScope.launch {
+                            evaluateAndSync(
+                                context = appContext,
+                                triggerSource = "Auto-Sync (Play KOReader Watch)",
+                                allowProgressRefreshOnSameBook = true
+                            )
+                        }
+                    } else {
+                        lastObservedKoReaderSnapshot = initialSnapshot
+                    }
+
+                    while (isActive && isKoReaderForeground && !isInSleepProgressWindow(appContext)) {
+                        val pollDelayMs = if (SystemClock.elapsedRealtime() < koReaderFastPollUntilElapsedMs) {
+                            KOREADER_WATCH_FAST_POLL_MS
+                        } else {
+                            KOREADER_WATCH_STEADY_POLL_MS
+                        }
+                        delay(pollDelayMs.milliseconds)
+
+                        if (!isActive || !isKoReaderForeground || isInSleepProgressWindow(appContext)) {
+                            break
+                        }
+                        val latestPrefs = SyncPreferences(appContext)
+                        if (!latestPrefs.isAppEnabled ||
+                            !latestPrefs.isAutoSyncEnabled ||
+                            !latestPrefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER)
+                        ) {
+                            break
+                        }
+
+                        val currentSnapshot = readSnapshot()
+                        if (currentSnapshot != lastObservedKoReaderSnapshot) {
+                            lastObservedKoReaderSnapshot = currentSnapshot
+                            koReaderFastPollUntilElapsedMs =
+                                SystemClock.elapsedRealtime() + KOREADER_WATCH_FAST_WINDOW_MS
+                            observerScope.launch {
+                                evaluateAndSync(
+                                    context = appContext,
+                                    triggerSource = "Auto-Sync (Play KOReader Watch)",
+                                    allowProgressRefreshOnSameBook = true
+                                )
+                            }
+                        }
+                    }
+                } finally {
+                    synchronized(lock) {
+                        if (koReaderWatchJob === selfJob) {
+                            koReaderWatchJob = null
+                            isKoReaderWatchActive = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopKoReaderForegroundWatch() {
+        synchronized(lock) {
+            koReaderWatchJob?.cancel()
+            koReaderWatchJob = null
+            isKoReaderWatchActive = false
         }
     }
 
@@ -335,10 +536,10 @@ object PlayLiveAutoSyncObserver {
                         }
                     }
                     AutoSyncRuntime.isSleepAction(action) -> {
-                        if (action == AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP &&
+                        if (AutoSyncRuntime.isPreSleepAction(action) &&
                             !broadcastRateLimiter.tryAcquireBeforeSleep()
                         ) {
-                            Log.d(TAG, "Rate-limiting rapid Play BEFORE_GOING_TO_SLEEP broadcast")
+                            Log.d(TAG, "Rate-limiting rapid Play pre-sleep broadcast ($action)")
                             return
                         }
                         val nowElapsed = SystemClock.elapsedRealtime()
@@ -356,13 +557,15 @@ object PlayLiveAutoSyncObserver {
                         lastSleepAction = action
                         readingProgressDebouncer?.cancel()
                         appSwitchDebouncer?.cancel()
+                        stopKoReaderForegroundWatch()
                         val sleepStartWallMs = System.currentTimeMillis()
                         val pendingResult = goAsync()
                         sleepSyncJob = observerScope.launch {
                             try {
                                 val didSync = AutoSyncRuntime.runSleepProgressSync(
                                     shouldRunFollowUps = {
-                                        SyncPreferences(appContext).loadConfig().showProgressOverlay
+                                        val prefs = SyncPreferences(appContext)
+                                        prefs.loadConfig().showProgressOverlay || hasEnabledThirdPartySource(prefs)
                                     },
                                     isStillSleeping = { isInSleepProgressWindow(appContext) },
                                     syncAttempt = {
@@ -378,6 +581,13 @@ object PlayLiveAutoSyncObserver {
                                             .lastSyncedTimestampMillis >= sleepStartWallMs
                                     }
                                 )
+                                if (didSync) {
+                                    // If cover.png finished writing mid-sleep transition, nudge OnyxDaydreamService once settled
+                                    delay(350.milliseconds)
+                                    if (isInSleepProgressWindow(appContext)) {
+                                        appContext.sendBroadcast(Intent(AutoSyncRuntime.ACTION_ONYX_DREAM_REFRESH))
+                                    }
+                                }
                                 AutoSyncRuntime.maybeBroadcastDreamRefresh(
                                     context = appContext,
                                     didSync = didSync,
@@ -401,6 +611,9 @@ object PlayLiveAutoSyncObserver {
                         sleepSyncJob = null
                         lastSleepTriggerElapsedMs = 0L
                         lastSleepAction = null
+                        if (isKoReaderForeground) {
+                            startKoReaderForegroundWatch(appContext)
+                        }
                         observerScope.launch {
                             BatterySessionMonitor.syncPowerState(appContext)
                         }
@@ -408,6 +621,10 @@ object PlayLiveAutoSyncObserver {
                         readingProgressDebouncer?.trigger()
                     }
                     action == AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE -> {
+                        updateKoReaderForegroundState(
+                            appContext = appContext,
+                            topPackage = AutoSyncRuntime.extractTopComponentPackage(intent)
+                        )
                         if (!isInSleepProgressWindow(appContext) && broadcastRateLimiter.tryAcquireAppSwitch()) {
                             appSwitchDebouncer?.trigger()
                         }
@@ -482,6 +699,11 @@ object PlayLiveAutoSyncObserver {
                 allowProgressRefreshOnSameBook = allowProgressRefreshOnSameBook,
                 lastProcessedUuid = lastProcessedUuid,
                 lastProcessedProgressSignature = lastProcessedProgressSignature,
+                onActiveBookResolved = { book ->
+                    if (book.sourceId == ReaderSourceIds.KOREADER && book.nativeAbsolutePath.isNotBlank()) {
+                        lastKnownKoReaderBookPath = book.nativeAbsolutePath
+                    }
+                },
                 onProcessedStateUpdated = ::updateProcessedState,
                 updateProcessedStateOnSkip = true
             )

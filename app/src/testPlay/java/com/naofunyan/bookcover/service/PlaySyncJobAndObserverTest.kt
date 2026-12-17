@@ -3,13 +3,17 @@ package com.naofunyan.bookcover.service
 import android.app.Application
 import android.app.job.JobInfo
 import android.app.job.JobScheduler
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.provider.DocumentsContract
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import com.naofunyan.bookcover.data.NeoReaderRepository
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.preferences.SyncPreferences
+import com.naofunyan.bookcover.storage.SafStorageAccessor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -243,6 +247,80 @@ class PlaySyncJobAndObserverTest {
         PlayLiveAutoSyncObserver.stop(context)
         assertTrue(
             "Expected broadcastRateLimiter to reset on stop()",
+            PlayLiveAutoSyncObserver.broadcastRateLimiter.tryAcquireBeforeSleep()
+        )
+    }
+
+    @Test
+    fun playLiveAutoSyncObserver_rateLimitsSystemGoingToSleepAndManagesKoReaderWatchLifecycle() {
+        val koReaderTreeUri = DocumentsContract.buildTreeDocumentUri(
+            "com.android.externalstorage.documents",
+            "primary:koreader"
+        )
+        context.getSharedPreferences(SafStorageAccessor.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit(commit = true) { clear() }
+        val safAccessor = SafStorageAccessor(context)
+        context.contentResolver.takePersistableUriPermission(
+            koReaderTreeUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+        safAccessor.addTreeUri(koReaderTreeUri)
+
+        prefs.isAppEnabled = true
+        prefs.isAutoSyncEnabled = true
+        prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, true)
+        PlayLiveAutoSyncObserver.ensureRunning(context)
+        assertTrue(PlayLiveAutoSyncObserver.isActive)
+        assertFalse(PlayLiveAutoSyncObserver.isKoReaderWatchActive)
+
+        // Switching to KOReader starts foreground watch
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra(
+                    "args_component",
+                    ComponentName("org.koreader.launcher", "org.koreader.launcher.MainActivity")
+                )
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(
+            "Expected KOReader foreground watch to activate on KOReader top component change",
+            PlayLiveAutoSyncObserver.isKoReaderWatchActive
+        )
+
+        // Switching away stops foreground watch
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra("args_component", ComponentName("com.onyx", "com.onyx.StartupActivity"))
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(
+            "Expected KOReader foreground watch to stop when leaving KOReader",
+            PlayLiveAutoSyncObserver.isKoReaderWatchActive
+        )
+
+        // Switching back to KOReader restarts watch, and ONYX_SYSTEM_GOING_TO_SLEEP stops it & consumes pre-sleep cooldown
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(10))
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra(
+                    "args_component",
+                    ComponentName("org.koreader.launcher", "org.koreader.launcher.MainActivity")
+                )
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(PlayLiveAutoSyncObserver.isKoReaderWatchActive)
+
+        app.sendBroadcast(Intent(AutoSyncRuntime.ACTION_ONYX_SYSTEM_GOING_TO_SLEEP))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(
+            "Expected KOReader foreground watch to stop on ONYX_SYSTEM_GOING_TO_SLEEP",
+            PlayLiveAutoSyncObserver.isKoReaderWatchActive
+        )
+        assertFalse(
+            "Expected ONYX_SYSTEM_GOING_TO_SLEEP to consume BEFORE_SLEEP cooldown bucket",
             PlayLiveAutoSyncObserver.broadcastRateLimiter.tryAcquireBeforeSleep()
         )
     }

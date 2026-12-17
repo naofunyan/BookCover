@@ -429,9 +429,10 @@ class CoverSyncService : Service() {
         val launchedJob = serviceScope.launch {
             try {
                 val didSync = if (withFollowUps) {
-                    AutoSyncRuntime.runSleepProgressSync(
+                    val followUpSynced = AutoSyncRuntime.runSleepProgressSync(
                         shouldRunFollowUps = {
-                            SyncPreferences(this@CoverSyncService).loadConfig().showProgressOverlay
+                            SyncPreferences(this@CoverSyncService).loadConfig().showProgressOverlay ||
+                                hasEnabledThirdPartySource()
                         },
                         isStillSleeping = { isInSleepProgressWindow() },
                         syncAttempt = {
@@ -446,6 +447,13 @@ class CoverSyncService : Service() {
                                 .lastSyncedTimestampMillis >= sleepStartWallMs
                         }
                     )
+                    if (followUpSynced) {
+                        delay(350.milliseconds)
+                        if (isInSleepProgressWindow()) {
+                            sendBroadcast(Intent(AutoSyncRuntime.ACTION_ONYX_DREAM_REFRESH))
+                        }
+                    }
+                    followUpSynced
                 } else {
                     evaluateAndSync(
                         triggerSource = triggerSource,
@@ -551,10 +559,10 @@ class CoverSyncService : Service() {
                         }
                     }
                     AutoSyncRuntime.isSleepAction(action) -> {
-                        if (action == AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP &&
+                        if (AutoSyncRuntime.isPreSleepAction(action) &&
                             !broadcastRateLimiter.tryAcquireBeforeSleep()
                         ) {
-                            Log.d(TAG, "Rate-limiting rapid BEFORE_GOING_TO_SLEEP broadcast")
+                            Log.d(TAG, "Rate-limiting rapid pre-sleep broadcast ($action)")
                             return
                         }
                         val nowElapsed = SystemClock.elapsedRealtime()

@@ -36,7 +36,8 @@ class KoReaderSourceTest {
     private class MemoryStorageAccessor(
         override val flavorName: String = "play",
         private val filesByPath: Map<String, String>,
-        private val coveredPaths: Set<String> = filesByPath.keys + "/storage/emulated/0/koreader"
+        private val coveredPaths: Set<String> = filesByPath.keys + "/storage/emulated/0/koreader",
+        private val fileMtimes: Map<String, Long> = emptyMap()
     ) : StorageAccessor {
         override fun hasStoragePermission(): Boolean = true
         override fun isPathCoveredByGrant(path: String): Boolean =
@@ -46,6 +47,7 @@ class KoReaderSourceTest {
         override fun openInputStream(path: String): InputStream? =
             filesByPath[path]?.let { ByteArrayInputStream(it.toByteArray(Charsets.UTF_8)) }
         override fun resolveDirectFile(path: String): File? = null
+        override fun getLastModifiedMillis(path: String): Long = fileMtimes[path] ?: 0L
         override fun probeFileAccess(path: String) = FileProbeResult(true, 100L, false, "OK")
     }
 
@@ -186,5 +188,93 @@ class KoReaderSourceTest {
 
         val nonKoBook = koBook.copy(sourceId = ReaderSourceIds.NEOREADER)
         assertTrue(source.activeBookWatchedDirectories(nonKoBook).isEmpty())
+    }
+
+    @Test
+    fun queryCurrentBook_usesSafLastModifiedFromSidecarWhenPlayFlavorReturnsNullDirectFile() = runTest {
+        val historyLua = """
+            return {
+                [1] = {
+                    ["time"] = 1796526000,
+                    ["file"] = "/storage/emulated/0/Books/Dune.epub",
+                },
+            }
+        """.trimIndent()
+        val sidecarLua = """
+            return {
+                ["doc_pages"] = 400,
+                ["last_page"] = 120,
+                ["percent_finished"] = 0.30,
+            }
+        """.trimIndent()
+        val sidecarPath = "/storage/emulated/0/Books/Dune.sdr/metadata.epub.lua"
+        val resumedMillis = 1796529999_000L
+        val storage = MemoryStorageAccessor(
+            flavorName = "play",
+            filesByPath = mapOf(
+                "/storage/emulated/0/koreader/history.lua" to historyLua,
+                sidecarPath to sidecarLua
+            ),
+            coveredPaths = setOf(
+                "/storage/emulated/0/koreader",
+                "/storage/emulated/0/Books"
+            ),
+            fileMtimes = mapOf(sidecarPath to resumedMillis)
+        )
+
+        val result = KoReaderSource(context).queryCurrentBook(storage) as BookQueryResult.Success
+        assertEquals(resumedMillis, result.book.lastAccessMillis)
+    }
+
+    @Test
+    fun queryCurrentBook_prefersNewerSettingsLastFileAndBumpsTimestampOnPlaySaf() = runTest {
+        val historyLua = """
+            return {
+                [1] = {
+                    ["time"] = 1796526000,
+                    ["file"] = "/storage/emulated/0/Books/Older.epub",
+                },
+            }
+        """.trimIndent()
+        val matchingSettingsLua = """
+            return {
+                ["lastfile"] = "/storage/emulated/0/Books/Older.epub",
+            }
+        """.trimIndent()
+        val switchedSettingsLua = """
+            return {
+                ["lastfile"] = "/storage/emulated/0/Books/Newer.epub",
+            }
+        """.trimIndent()
+        val settingsPath = "/storage/emulated/0/koreader/settings.reader.lua"
+        val newerSettingsMillis = 1796529500_000L
+
+        val bumpedResult = KoReaderSource(context).queryCurrentBook(
+            MemoryStorageAccessor(
+                flavorName = "play",
+                filesByPath = mapOf(
+                    "/storage/emulated/0/koreader/history.lua" to historyLua,
+                    settingsPath to matchingSettingsLua
+                ),
+                coveredPaths = setOf("/storage/emulated/0/koreader"),
+                fileMtimes = mapOf(settingsPath to newerSettingsMillis)
+            )
+        ) as BookQueryResult.Success
+        assertEquals("/storage/emulated/0/Books/Older.epub", bumpedResult.book.nativeAbsolutePath)
+        assertEquals(newerSettingsMillis, bumpedResult.book.lastAccessMillis)
+
+        val switchedResult = KoReaderSource(context).queryCurrentBook(
+            MemoryStorageAccessor(
+                flavorName = "play",
+                filesByPath = mapOf(
+                    "/storage/emulated/0/koreader/history.lua" to historyLua,
+                    settingsPath to switchedSettingsLua
+                ),
+                coveredPaths = setOf("/storage/emulated/0/koreader"),
+                fileMtimes = mapOf(settingsPath to newerSettingsMillis)
+            )
+        ) as BookQueryResult.Success
+        assertEquals("/storage/emulated/0/Books/Newer.epub", switchedResult.book.nativeAbsolutePath)
+        assertEquals(newerSettingsMillis, switchedResult.book.lastAccessMillis)
     }
 }

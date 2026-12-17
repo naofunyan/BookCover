@@ -1,5 +1,6 @@
 package com.naofunyan.bookcover.service
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -43,6 +44,7 @@ internal object AutoSyncRuntime {
     const val APP_SWITCH_BROADCAST_MIN_INTERVAL_MS = 500L
     val SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS = longArrayOf(450L, 1100L, 2000L)
     const val ACTION_BEFORE_GOING_TO_SLEEP = "com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP"
+    const val ACTION_ONYX_SYSTEM_GOING_TO_SLEEP = "com.onyx.action.ONYX_SYSTEM_GOING_TO_SLEEP"
     const val ACTION_ONYX_DREAM_REFRESH = "onyx_dream_refresh"
     const val ACTION_DOCUMENT_SAVED = "com.onyx.kreader.action.DOCUMENT_SAVED"
     const val ACTION_ONYX_TOP_COMPONENT_CHANGE = "onyx.action.top.component.change"
@@ -66,8 +68,38 @@ internal object AutoSyncRuntime {
 
     fun isNeoReaderBookAction(action: String?): Boolean = action != null && action in NEOREADER_BOOK_ACTIONS
 
+    fun isPreSleepAction(action: String?): Boolean =
+        action == ACTION_BEFORE_GOING_TO_SLEEP || action == ACTION_ONYX_SYSTEM_GOING_TO_SLEEP
+
     fun isSleepAction(action: String?): Boolean =
-        action == Intent.ACTION_SCREEN_OFF || action == ACTION_BEFORE_GOING_TO_SLEEP
+        action == Intent.ACTION_SCREEN_OFF || isPreSleepAction(action)
+
+    /**
+     * Extracts the foreground package name from Onyx's `onyx.action.top.component.change` intent.
+     * Supports `ComponentName` parcelables as well as stringified component formats.
+     */
+    fun extractTopComponentPackage(intent: Intent?): String? {
+        val rawValue = runCatching {
+            @Suppress("DEPRECATION")
+            intent?.extras?.get("args_component")
+        }.getOrNull() ?: return null
+
+        return when (rawValue) {
+            is ComponentName -> rawValue.packageName.takeIf { it.isNotBlank() }
+            is String -> {
+                val trimmed = rawValue.trim()
+                val unwrapped = if (trimmed.startsWith("ComponentInfo{") && trimmed.endsWith("}")) {
+                    trimmed.substring("ComponentInfo{".length, trimmed.length - 1).trim()
+                } else {
+                    trimmed
+                }
+                val slashIdx = unwrapped.indexOf('/')
+                val pkg = if (slashIdx >= 0) unwrapped.substring(0, slashIdx) else unwrapped
+                pkg.trim().takeIf { it.isNotBlank() }
+            }
+            else -> null
+        }
+    }
 
     fun isInSleepProgressWindow(
         isScreenInteractive: Boolean,
@@ -127,6 +159,7 @@ internal object AutoSyncRuntime {
     fun buildAutoSyncEventIntentFilter(): IntentFilter = IntentFilter().apply {
         addAction(Intent.ACTION_SCREEN_OFF)
         addAction(ACTION_BEFORE_GOING_TO_SLEEP)
+        addAction(ACTION_ONYX_SYSTEM_GOING_TO_SLEEP)
         addAction(Intent.ACTION_SCREEN_ON)
         addAction(Intent.ACTION_USER_PRESENT)
         addAction(Intent.ACTION_POWER_DISCONNECTED)

@@ -1,14 +1,22 @@
 package com.naofunyan.bookcover.service
 
+import android.app.Application
+import android.content.ComponentName
 import android.content.Intent
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicLong
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoSyncRuntimeTest {
 
@@ -327,5 +335,44 @@ class AutoSyncRuntimeTest {
         assertTrue(limiter.tryAcquireSleepSave())
         assertTrue(limiter.tryAcquireBookAction(AutoSyncRuntime.ACTION_DOCUMENT_SAVED))
         assertTrue(limiter.tryAcquireAppSwitch())
+    }
+
+    @Test
+    fun testSleepActionRecognizesSystemGoingToSleepAndIncludesInIntentFilter() {
+        assertTrue(AutoSyncRuntime.isPreSleepAction(AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP))
+        assertTrue(AutoSyncRuntime.isPreSleepAction(AutoSyncRuntime.ACTION_ONYX_SYSTEM_GOING_TO_SLEEP))
+        assertFalse(AutoSyncRuntime.isPreSleepAction(Intent.ACTION_SCREEN_OFF))
+
+        assertTrue(AutoSyncRuntime.isSleepAction(Intent.ACTION_SCREEN_OFF))
+        assertTrue(AutoSyncRuntime.isSleepAction(AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP))
+        assertTrue(AutoSyncRuntime.isSleepAction(AutoSyncRuntime.ACTION_ONYX_SYSTEM_GOING_TO_SLEEP))
+        assertFalse(AutoSyncRuntime.isSleepAction(Intent.ACTION_SCREEN_ON))
+
+        val filter = AutoSyncRuntime.buildAutoSyncEventIntentFilter()
+        assertTrue(filter.hasAction(AutoSyncRuntime.ACTION_ONYX_SYSTEM_GOING_TO_SLEEP))
+        assertTrue(filter.hasAction(AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP))
+        assertTrue(filter.hasAction(Intent.ACTION_SCREEN_OFF))
+    }
+
+    @Test
+    fun testExtractTopComponentPackageHandlesComponentNameAndStrings() {
+        val componentIntent = Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+            putExtra("args_component", ComponentName("org.koreader.launcher", "org.koreader.launcher.MainActivity"))
+        }
+        assertEquals("org.koreader.launcher", AutoSyncRuntime.extractTopComponentPackage(componentIntent))
+
+        val wrappedStringIntent = Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+            putExtra("args_component", "ComponentInfo{org.koreader.launcher/org.koreader.launcher.MainActivity}")
+        }
+        assertEquals("org.koreader.launcher", AutoSyncRuntime.extractTopComponentPackage(wrappedStringIntent))
+
+        val slashStringIntent = Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+            putExtra("args_component", "org.koreader.launcher/.MainActivity")
+        }
+        assertEquals("org.koreader.launcher", AutoSyncRuntime.extractTopComponentPackage(slashStringIntent))
+
+        val emptyIntent = Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE)
+        assertNull(AutoSyncRuntime.extractTopComponentPackage(emptyIntent))
+        assertNull(AutoSyncRuntime.extractTopComponentPackage(null))
     }
 }

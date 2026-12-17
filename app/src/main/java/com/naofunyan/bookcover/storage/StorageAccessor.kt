@@ -25,6 +25,11 @@ data class StorageEntry(
     val lastModifiedMillis: Long
 )
 
+data class FileStamp(
+    val lastModifiedMillis: Long = 0L,
+    val sizeBytes: Long = 0L
+)
+
 /**
  * Unified storage abstraction shielding the cover extractors from
  * whether the app runs under MANAGE_EXTERNAL_STORAGE (github / fdroid flavor)
@@ -70,6 +75,29 @@ interface StorageAccessor {
      * or returns null if scoped to SAF URIs (play).
      */
     fun resolveDirectFile(path: String): File?
+
+    /**
+     * Returns the file's last-modified epoch timestamp in milliseconds, or `0L` if unavailable.
+     * Works across both direct-file (`github`/`fdroid`) and SAF (`play`) flavors.
+     */
+    fun getLastModifiedMillis(path: String): Long = resolveDirectFile(path)?.lastModified() ?: 0L
+
+    /**
+     * Returns the file's modification timestamp and size in a single metadata lookup where supported.
+     */
+    fun getFileStamp(path: String): FileStamp {
+        val file = resolveDirectFile(path)
+        if (file != null) {
+            return FileStamp(
+                lastModifiedMillis = file.lastModified().coerceAtLeast(0L),
+                sizeBytes = if (file.isFile) file.length().coerceAtLeast(0L) else 0L
+            )
+        }
+        return FileStamp(
+            lastModifiedMillis = getLastModifiedMillis(path).coerceAtLeast(0L),
+            sizeBytes = 0L
+        )
+    }
 
     /**
      * Probes the given book path to diagnose whether it can be read.

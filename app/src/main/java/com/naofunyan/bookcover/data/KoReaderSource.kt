@@ -17,6 +17,16 @@ class KoReaderSource(
         const val DEFAULT_DATA_FOLDER = "/storage/emulated/0/koreader"
         private const val EPOCH_SECONDS_THRESHOLD = 10_000_000_000L
 
+        val PACKAGE_NAMES: Set<String> = setOf(
+            "org.koreader.launcher",
+            "org.koreader.launcher.fdroid"
+        )
+
+        internal fun resolveRootDir(customFolderPath: String?): String {
+            val raw = customFolderPath?.takeIf { it.isNotBlank() } ?: DEFAULT_DATA_FOLDER
+            return normalizeStoragePath(raw).trimEnd('/')
+        }
+
         @SuppressLint("SdCardPath")
         internal fun normalizeStoragePath(path: String): String {
             val trimmed = path.trim()
@@ -138,17 +148,9 @@ class KoReaderSource(
 
     override val id: String = ReaderSourceIds.KOREADER
     override val displayName: String = "KOReader"
-    override val candidatePackages: List<String> = listOf(
-        "org.koreader.launcher",
-        "org.koreader.launcher.fdroid"
-    )
+    override val candidatePackages: List<String> = PACKAGE_NAMES.toList()
     override val defaultDataFolders: List<String> = listOf(DEFAULT_DATA_FOLDER)
     override val supportsAutoTriggerOnPlay: Boolean = false
-
-    private fun resolveRootDir(customFolderPath: String?): String {
-        val raw = customFolderPath?.takeIf { it.isNotBlank() } ?: DEFAULT_DATA_FOLDER
-        return normalizeStoragePath(raw).trimEnd('/')
-    }
 
     override fun watchedDirectories(customFolderPath: String?): List<WatchedDirectorySpec> {
         val root = resolveRootDir(customFolderPath)
@@ -223,17 +225,29 @@ class KoReaderSource(
         readBoundedText(storageAccessor, historyPath)?.let { historyText ->
             parseHistoryLatestEntry(historyText)?.let { (path, timeMs) ->
                 rawBookPath = path
-                lastAccessMillis = timeMs
+                val historyMtime = storageAccessor.getLastModifiedMillis(historyPath)
+                lastAccessMillis = maxOf(timeMs, historyMtime)
             }
         }
 
-        if (rawBookPath == null) {
-            readBoundedText(storageAccessor, settingsPath)?.let { settingsText ->
-                parseSettingsLastFile(settingsText)?.let { path ->
-                    rawBookPath = path
-                    lastAccessMillis = storageAccessor.resolveDirectFile(settingsPath)?.lastModified() ?: 0L
-                    querySyntax = "KOReader settings.reader.lua (lastfile)"
-                }
+        val settingsLastFile = readBoundedText(storageAccessor, settingsPath)?.let(::parseSettingsLastFile)
+        val settingsMtime = if (settingsLastFile != null) {
+            storageAccessor.getLastModifiedMillis(settingsPath)
+        } else {
+            0L
+        }
+        val currentRawPath = rawBookPath
+        if (currentRawPath == null && settingsLastFile != null) {
+            rawBookPath = settingsLastFile
+            lastAccessMillis = settingsMtime
+            querySyntax = "KOReader settings.reader.lua (lastfile)"
+        } else if (currentRawPath != null && settingsLastFile != null && settingsMtime > lastAccessMillis) {
+            if (normalizeStoragePath(settingsLastFile) == normalizeStoragePath(currentRawPath)) {
+                lastAccessMillis = settingsMtime
+            } else {
+                rawBookPath = settingsLastFile
+                lastAccessMillis = settingsMtime
+                querySyntax = "KOReader settings.reader.lua (lastfile)"
             }
         }
 
@@ -252,7 +266,7 @@ class KoReaderSource(
             val parsed = parseSidecarMetadata(sidecarText)
             if (parsed != null) {
                 sidecar = parsed
-                val sidecarMtime = storageAccessor.resolveDirectFile(candidateSidecar)?.lastModified() ?: 0L
+                val sidecarMtime = storageAccessor.getLastModifiedMillis(candidateSidecar)
                 if (sidecarMtime > lastAccessMillis) {
                     lastAccessMillis = sidecarMtime
                 }

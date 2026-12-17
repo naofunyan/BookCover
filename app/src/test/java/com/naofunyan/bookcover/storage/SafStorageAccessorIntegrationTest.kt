@@ -199,6 +199,39 @@ class SafStorageAccessorIntegrationTest {
         assertEquals("4A21-0000:Manga", DocumentsContract.getDocumentId(suggestedSd!!))
     }
 
+    @Test
+    fun getFileStamp_returnsLastModifiedAndSizeInSingleQuery() {
+        val docUri = DocumentsContract.buildDocumentUriUsingTree(
+            booksTreeUri,
+            "primary:Books/SciFi/Dune.epub"
+        )
+        val matrix = MatrixCursor(
+            arrayOf(
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                DocumentsContract.Document.COLUMN_SIZE
+            )
+        ).apply {
+            addRow(arrayOf<Any>(1_700_000_123_000L, 4096L))
+        }
+
+        val providerInfo = ProviderInfo().apply { authority = "com.android.externalstorage.documents" }
+        Robolectric.buildContentProvider(FakeDocumentsProvider::class.java)
+            .create(providerInfo)
+            .get()
+            .cursorsByUri[docUri] = matrix
+
+        context.contentResolver.takePersistableUriPermission(
+            booksTreeUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+        accessor.addTreeUri(booksTreeUri)
+
+        val stamp = accessor.getFileStamp("/storage/emulated/0/Books/SciFi/Dune.epub")
+        assertEquals(1_700_000_123_000L, stamp.lastModifiedMillis)
+        assertEquals(4096L, stamp.sizeBytes)
+        assertEquals(1_700_000_123_000L, accessor.getLastModifiedMillis("/storage/emulated/0/Books/SciFi/Dune.epub"))
+    }
+
     class FakeDocumentsProvider : ContentProvider() {
         val filesByUri = mutableMapOf<Uri, File>()
         val cursorsByUri = mutableMapOf<Uri, Cursor>()
