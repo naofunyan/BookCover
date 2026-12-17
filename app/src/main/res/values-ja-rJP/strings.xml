@@ -414,16 +414,7 @@
     <string name="toast_autosync_disabled">Background auto-sync turned off</string>
     <string name="toast_crash_reporting_enabled">Crash log sharing turned on</string>
     <string name="toast_crash_reporting_disabled">Crash log sharing turned off</string>
-    <string name="sync_toast_mode_fit">Fit Cover</string>
-    <string name="sync_toast_mode_fill">Fill</string>
-    <string name="sync_toast_mode_stretch">Stretch</string>
-    <string name="sync_toast_mode_framed">Framed</string>
-    <string name="sync_toast_pos_top">Top</string>
-    <string name="sync_toast_pos_left">Left</string>
-    <string name="sync_toast_pos_bottom">Bottom</string>
-    <string name="sync_toast_pos_right">Right</string>
-    <string name="sync_toast_pos_center">Center</string>
-    <string name="toast_screensaver_saved">Screensaver saved (%1$s)</string>
+    <string name="toast_screensaver_saved">Screensaver saved</string>
     <string name="toast_save_failed">Couldn\'t save screensaver: %1$s</string>
     <string name="toast_select_cover_png">Choose cover.png inside Pictures/</string>
     <string name="toast_could_not_remove_cover">Couldn\'t remove the old cover.png. Delete Pictures/cover.png in your file manager, then try again.</string>
