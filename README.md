@@ -13,6 +13,8 @@
 
 <a href="https://github.com/naofunyan/BookCover/releases/latest"><img src="assets/get-it-on-github.svg" height="54" alt="Get it on GitHub" /></a>
 &nbsp;
+<a href="https://play.google.com/store/apps/details?id=com.naofunyan.bookcover"><img src="assets/get-it-on-google-play.svg" height="54" alt="Get it on Google Play" /></a>
+&nbsp;
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/naofunyan/BookCover"><img src="assets/get-it-on-obtainium.svg" height="54" alt="Get it on Obtainium" /></a>
 
 </div>
@@ -72,7 +74,7 @@ BookCover comes in three versions depending on how you prefer to install and use
 | Version | File to Download | Best for | Book & Folder Access | Background Auto-Sync | Internet & Updates |
 | --- | --- | --- | --- | --- | --- |
 | **`github`** *(Recommended)* | `BookCover-vX.Y.Z-github.apk` | Most users installing from GitHub | Automatic (one-time full storage permission) | Instant & reliable | Built-in update checker; optional crash reports |
-| **`play`** | *Via Google Play Store (coming soon)* | Users who prefer not granting full storage access | Manual (you choose specific folders) | Scheduled by Android (may have a brief delay) | Managed by Google Play Store; optional crash reports |
+| **`play`** | [Google Play Store](https://play.google.com/store/apps/details?id=com.naofunyan.bookcover) | Users who prefer not granting full storage access | Manual (you choose specific folders) | Scheduled by Android (may have a brief delay) | Managed by Google Play Store; optional crash reports |
 | **`fdroid`** | `BookCover-vX.Y.Z-fdroid.apk` *(or via F-Droid, coming soon)* | Users who want a **100% offline** app | Automatic (one-time full storage permission) | Instant & reliable | **Completely offline** (no internet access or crash reports) |
 
 > [!TIP]
@@ -80,7 +82,7 @@ BookCover comes in three versions depending on how you prefer to install and use
 > - Download **`BookCover-vX.Y.Z-github.apk`** to install BookCover on your Onyx Boox device (or **`BookCover-vX.Y.Z-fdroid.apk`** if you want a 100% offline version with no internet access).
 > - **You can ignore the other files:** `.aab` is only for the Google Play Store (it cannot be installed directly on your Boox device), and the `.txt` / `.json` files are optional download verification files.
 
-Download the APK from [GitHub Releases](https://github.com/naofunyan/BookCover/releases/latest), install it on your Onyx Boox device, and follow the in-app onboarding guide to finish setup.
+Install BookCover from the [Google Play Store](https://play.google.com/store/apps/details?id=com.naofunyan.bookcover) or download the APK from [GitHub Releases](https://github.com/naofunyan/BookCover/releases/latest), then follow the in-app onboarding guide to finish setup.
 
 <a id="language-support"></a>
 ## 🌐 Language support
@@ -94,8 +96,11 @@ Would you like to help translate BookCover into your language? You can jump in a
 <a id="roadmap"></a>
 ## 🎯 Roadmap
 
-- [x] Release on GitHub.
-- [x] Support cover extraction from third-party reading apps (KOReader & Librera).
+### v1.2.0
+
+- [ ] Automatic E-Ink cover optimization.
+- [ ] Smart margin fill.
+- [ ] Local sidecar covers & metadata.
 
 Have an idea or feature request? Feel free to share it in [Issues](https://github.com/naofunyan/BookCover/issues)!
 
@@ -104,7 +109,7 @@ Have an idea or feature request? Feel free to share it in [Issues](https://githu
 
 - **Privacy & Security:** BookCover is local-first: your books, documents, and reading progress stay on your device. Read the [Privacy Policy](PRIVACY_POLICY.md), [Security Policy](.github/SECURITY.md), and [Threat Model](.github/THREAT_MODEL.md) for details, or report vulnerabilities privately via [GitHub Security Advisories](https://github.com/naofunyan/BookCover/security/advisories/new).
 - **Disclaimer & Liability:** BookCover is provided "AS IS" and used at your own risk. The developers and contributors are not liable for any claims, damages, or legal consequences arising from your use of the app; you are solely responsible for how you use it.
-- **Trademarks:** BookCover is an unofficial, independent project and is not affiliated with or endorsed by Onyx International Inc., KOReader, or Librera. ONYX, BOOX, ONYX BOOX, and NeoReader are trademarks of Onyx International Inc., and KOReader and Librera belong to their respective owners and projects.
+- **Trademarks:** BookCover is an unofficial, independent project and is not affiliated with or endorsed by Onyx International Inc., KOReader, or Librera. ONYX, BOOX, ONYX BOOX, and NeoReader are trademarks of Onyx International Inc., and KOReader and Librera belong to their respective owners and projects. Google Play and the Google Play logo are trademarks of Google LLC.
 
 <a id="license"></a>
 ## 📄 License
