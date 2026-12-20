@@ -95,6 +95,7 @@
     <string name="framing_scale_framed">FRAMED</string>
     <string name="framing_margin_label_typo">BACKGROUND COLOR</string>
     <string name="framing_margin_label_cover">MARGIN COLOR</string>
+    <string name="framing_margin_auto">AUTO</string>
     <string name="framing_margin_white">WHITE</string>
     <string name="framing_margin_black">BLACK</string>
     <string name="framing_orientation_label">ORIENTATION</string>
@@ -298,6 +299,9 @@
     <string name="settings_cat_appearance_controls">APPEARANCE &amp; CONTROLS</string>
     <string name="settings_language_title">LANGUAGE</string>
     <string name="settings_language_desc">Choose the display language for BookCover.</string>
+    <string name="settings_eink_enhancement_title">E-INK COVER ENHANCEMENT</string>
+    <string name="settings_eink_enhancement_desc_on">Optimizes cover contrast, shadow detail, and clarity for E-Ink displays. Custom wallpapers stay untouched.</string>
+    <string name="settings_eink_enhancement_desc_off">Book covers render with their original colors and contrast.</string>
     <string name="settings_ui_scale_title">INTERFACE SCALE</string>
     <string name="settings_ui_scale_desc">Adjust text and button size across BookCover.</string>
     <string name="settings_ui_scale_default">DEFAULT</string>

@@ -34,6 +34,8 @@
 
 BookCover is a free, open-source, local-first utility for Onyx Boox E-Ink devices that automatically detects your currently open book in **NeoReader**, **KOReader**, or **Librera**, extracts its cover artwork, and updates your standby screensaver across all E-Ink screen sizes and aspect ratios.
 
+<img src="assets/about.png" width="2000" alt="BookCover About" />
+
 ### Technologies
 
 - `Kotlin`

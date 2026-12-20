@@ -173,8 +173,19 @@ fun BookCoverApp(
     var isRenderingPreview by remember { mutableStateOf(false) }
     var cachedIllustrationKey by remember { mutableStateOf<String?>(null) }
     var cachedIllustrationResult by remember { mutableStateOf<RenderedScreensaverResult?>(null) }
-    var cachedFallbackKey by remember { mutableStateOf<String?>(null) }
-    var cachedFallbackResult by remember { mutableStateOf<RenderedScreensaverResult?>(null) }
+    val cachedFallbackResults = remember { LinkedHashMap<String, RenderedScreensaverResult>() }
+    var cachedFallbackBookKey by remember { mutableStateOf<String?>(null) }
+    var activeFallbackCacheKey by remember { mutableStateOf<String?>(null) }
+    var knownCoverlessSourceKey by remember { mutableStateOf<String?>(null) }
+    var knownCoverlessAuthor by remember { mutableStateOf<String?>(null) }
+    val putFallbackCache: (String, RenderedScreensaverResult) -> Unit = { key, value ->
+        cachedFallbackResults.remove(key)
+        cachedFallbackResults[key] = value
+        while (cachedFallbackResults.size > 4) {
+            val eldestKey = cachedFallbackResults.keys.firstOrNull() ?: break
+            cachedFallbackResults.remove(eldestKey)
+        }
+    }
     val currentWallpaperModified = remember(renderConfig.hasCustomWallpaper, renderConfig.customWallpaperRevision) {
         syncPrefs.getCustomWallpaperLastModified()
     }
@@ -193,6 +204,13 @@ fun BookCoverApp(
     var savedWallpaperRotation by remember { mutableIntStateOf(syncPrefs.getWallpaperRotationDegrees()) }
     var lastRenderedSourceKey by remember { mutableStateOf<String?>(null) }
     var previewRequestId by remember { mutableIntStateOf(0) }
+    var previewReloadNonce by remember { mutableIntStateOf(0) }
+    val activeBook = (bookResult as? BookQueryResult.Success)?.book
+    val activeIllustratedSourceKey = activeBook?.let {
+        "${it.uuid}|${it.nativeAbsolutePath}|${it.coverImagePath.orEmpty()}|${it.lastAccessMillis}|${profile.panelWidth}x${profile.panelHeight}|$previewReloadNonce"
+    }
+    val isActiveBookCoverless = activeIllustratedSourceKey != null &&
+        knownCoverlessSourceKey == activeIllustratedSourceKey
 
     var syncHistory by remember { mutableStateOf(syncPrefs.loadSyncHistory()) }
     var fileStatus by remember {
@@ -206,6 +224,7 @@ fun BookCoverApp(
         )
     }
     var isSyncing by remember { mutableStateOf(false) }
+    var proactiveSettingsSyncJob by remember { mutableStateOf<Job?>(null) }
     var lastSyncOutcome by remember { mutableStateOf<ScreensaverSyncOutcome?>(null) }
 
     var isAppEnabled by remember { mutableStateOf(syncPrefs.isAppEnabled) }
@@ -577,6 +596,7 @@ fun BookCoverApp(
     val onSyncNow: () -> Unit = {
         val book = (bookResult as? BookQueryResult.Success)?.book
         if (isAppEnabled && book != null && hasPermission && !isSyncing) {
+            proactiveSettingsSyncJob?.cancel()
             isSyncing = true
             coroutineScope.launch {
                 try {
@@ -585,6 +605,9 @@ fun BookCoverApp(
                     } else {
                         null
                     }
+                    val prevSidecarPath = activeIllustration?.sidecarCoverPath.orEmpty()
+                    val prevSidecarMtime = activeIllustration?.sidecarFileLastModified ?: 0L
+                    val prevSidecarSize = activeIllustration?.sidecarFileSize ?: 0L
                     val isCoverlessCustomWallpaper = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
                         (activeIllustration?.isFallback == true ||
                             (!forceFallbackPreview && renderedResult?.isFallback == true))
@@ -648,6 +671,20 @@ fun BookCoverApp(
                         is ScreensaverSyncOutcome.Success -> {
                             starterCoverIsNotOwner = false
                             starterCoverError = null
+                            if (syncHistory.lastSyncedSidecarPath.orEmpty() != prevSidecarPath ||
+                                syncHistory.lastSyncedSidecarLastModified != prevSidecarMtime ||
+                                syncHistory.lastSyncedSidecarSize != prevSidecarSize
+                            ) {
+                                cachedIllustrationKey = null
+                                cachedIllustrationResult = null
+                                knownCoverlessSourceKey = null
+                                knownCoverlessAuthor = null
+                                cachedFallbackResults.clear()
+                                cachedFallbackBookKey = null
+                                activeFallbackCacheKey = null
+                                screensaverPipeline.clearPreviewCache()
+                                previewReloadNonce++
+                            }
                             Toast.makeText(
                                 localizedContext,
                                 localizedContext.getString(R.string.toast_screensaver_saved),
@@ -1026,12 +1063,15 @@ fun BookCoverApp(
         renderConfig.fallbackMode,
         renderConfig.hasCustomWallpaper,
         renderConfig.customWallpaperRevision,
+        renderConfig.einkEnhancementEnabled,
         forceFallbackPreview,
         selectedLanguageCode,
         hasPermission,
         grantedBookFolders,
         profile.panelWidth,
-        profile.panelHeight
+        profile.panelHeight,
+        profile.isColorEink,
+        previewReloadNonce
     ) {
         val requestId = ++previewRequestId
         val book = (bookResult as? BookQueryResult.Success)?.book
@@ -1040,66 +1080,96 @@ fun BookCoverApp(
             renderedResult = null
             cachedIllustrationKey = null
             cachedIllustrationResult = null
-            cachedFallbackKey = null
-            cachedFallbackResult = null
+            cachedFallbackResults.clear()
+            cachedFallbackBookKey = null
+            activeFallbackCacheKey = null
+            knownCoverlessSourceKey = null
+            knownCoverlessAuthor = null
             isRenderingPreview = false
             return@LaunchedEffect
         }
 
+        val illustratedSourceKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.coverImagePath.orEmpty()}|${book.lastAccessMillis}|${profile.panelWidth}x${profile.panelHeight}|$previewReloadNonce"
+        val isKnownCoverless = knownCoverlessSourceKey == illustratedSourceKey
+        if (cachedFallbackBookKey != illustratedSourceKey) {
+            cachedFallbackResults.clear()
+            activeFallbackCacheKey = null
+            cachedFallbackBookKey = illustratedSourceKey
+        }
         val isShowingCustomWallpaper = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
-            (forceFallbackPreview || renderedResult?.isFallback == true)
+            (forceFallbackPreview || isKnownCoverless || renderedResult?.isFallback == true)
         val sourceKey = "${book.uuid}|$forceFallbackPreview|$isShowingCustomWallpaper|${renderConfig.fallbackMode}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}"
         val isNewSource = sourceKey != lastRenderedSourceKey
 
-        val illustrationKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.coverImagePath.orEmpty()}|${book.lastAccessMillis}|${renderConfig.scaleMode}|${renderConfig.marginColor}|${renderConfig.canvasOrientation}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
-        val fallbackKey = "${book.uuid}|${book.title}|${book.lastAccessMillis}|${renderConfig.fallbackMode}|${renderConfig.fallbackScaleMode}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|${profile.panelWidth}x${profile.panelHeight}"
-
-        if (!forceFallbackPreview && cachedIllustrationKey == illustrationKey && cachedIllustrationResult != null) {
-            val cached = cachedIllustrationResult!!
-            if (isNewSource) {
-                val useWallpaperCrop = cached.isFallback &&
-                    renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
-                val (savedX, savedY) = if (useWallpaperCrop) {
-                    syncPrefs.getWallpaperCropOffset().also { savedWallpaperCropOffset = it }
-                } else {
-                    syncPrefs.getCropOffset(book.uuid).also { savedBookCropOffset = it }
-                }
-                val savedRot = if (useWallpaperCrop) {
-                    syncPrefs.getWallpaperRotationDegrees().also { savedWallpaperRotation = it }
-                } else {
-                    syncPrefs.getRotationDegrees(book.uuid).also { savedBookRotation = it }
-                }
-                cropOffsetX = savedX
-                cropOffsetY = savedY
-                rotationDegrees = savedRot
-            }
-            lastRenderedSourceKey = sourceKey
-            renderedResult = cached
-            isRenderingPreview = false
-            return@LaunchedEffect
+        val coverlessIllustrationKey = "$illustratedSourceKey|${renderConfig.fallbackMode}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode"
+        val effectiveKnownAuthor = if (isKnownCoverless) {
+            knownCoverlessAuthor
+        } else {
+            cachedIllustrationResult
+                ?.takeIf { cachedIllustrationKey?.startsWith("${book.uuid}|") == true }
+                ?.extractedAuthor
         }
-        if (forceFallbackPreview && cachedFallbackKey == fallbackKey && cachedFallbackResult != null) {
-            if (isNewSource) {
-                val (savedX, savedY) = if (isCustomWallpaperPreview) {
-                    syncPrefs.getWallpaperCropOffset().also { savedWallpaperCropOffset = it }
-                } else {
-                    syncPrefs.getCropOffset(book.uuid).also { savedBookCropOffset = it }
-                }
-                val savedRot = if (isCustomWallpaperPreview) {
-                    syncPrefs.getWallpaperRotationDegrees().also { savedWallpaperRotation = it }
-                } else {
-                    0
-                }
-                cropOffsetX = savedX
-                cropOffsetY = savedY
-                rotationDegrees = savedRot
+        val buildFallbackCacheKey: (String?) -> String = { author ->
+            if (renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER && renderConfig.hasCustomWallpaper) {
+                "$illustratedSourceKey|CUSTOM_WALLPAPER|${renderConfig.customWallpaperRevision}"
+            } else {
+                "$illustratedSourceKey|TYPOGRAPHIC|${book.title}|${author.orEmpty()}|${renderConfig.effectiveTypographicMarginColor()}|${renderConfig.fallbackCanvasOrientation}|$selectedLanguageCode"
             }
-            lastRenderedSourceKey = sourceKey
-            renderedResult = cachedFallbackResult
-            isRenderingPreview = false
-            return@LaunchedEffect
+        }
+        val fallbackCacheKey = buildFallbackCacheKey(effectiveKnownAuthor)
+
+        if (forceFallbackPreview || isKnownCoverless) {
+            val cachedFallback = cachedFallbackResults[fallbackCacheKey]
+            if (cachedFallback != null) {
+                if (isNewSource) {
+                    val useWallpaperCrop = cachedFallback.sourceFormat == "CUSTOM_WALLPAPER"
+                    val (savedX, savedY) = if (useWallpaperCrop) {
+                        syncPrefs.getWallpaperCropOffset().also { savedWallpaperCropOffset = it }
+                    } else {
+                        syncPrefs.getCropOffset(book.uuid).also { savedBookCropOffset = it }
+                    }
+                    val savedRot = if (useWallpaperCrop) {
+                        syncPrefs.getWallpaperRotationDegrees().also { savedWallpaperRotation = it }
+                    } else {
+                        0
+                    }
+                    cropOffsetX = savedX
+                    cropOffsetY = savedY
+                    rotationDegrees = savedRot
+                }
+                lastRenderedSourceKey = sourceKey
+                activeFallbackCacheKey = fallbackCacheKey
+                if (!forceFallbackPreview && cachedFallback.accessDeniedPath == null) {
+                    cachedIllustrationKey = coverlessIllustrationKey
+                    cachedIllustrationResult = cachedFallback
+                }
+                renderedResult = cachedFallback
+                isRenderingPreview = false
+                return@LaunchedEffect
+            }
+        } else {
+            val cachedIllustration = cachedIllustrationResult
+            if (cachedIllustration != null &&
+                cachedIllustration.accessDeniedPath == null &&
+                !cachedIllustration.isFallback &&
+                cachedIllustrationKey == illustratedSourceKey
+            ) {
+                if (isNewSource) {
+                    val (savedX, savedY) = syncPrefs.getCropOffset(book.uuid).also { savedBookCropOffset = it }
+                    val savedRot = syncPrefs.getRotationDegrees(book.uuid).also { savedBookRotation = it }
+                    cropOffsetX = savedX
+                    cropOffsetY = savedY
+                    rotationDegrees = savedRot
+                }
+                lastRenderedSourceKey = sourceKey
+                activeFallbackCacheKey = null
+                renderedResult = cachedIllustration
+                isRenderingPreview = false
+                return@LaunchedEffect
+            }
         }
 
+        val shouldForceFallback = forceFallbackPreview || isKnownCoverless
         isRenderingPreview = true
         try {
             val result = screensaverPipeline.renderForPreview(
@@ -1107,10 +1177,11 @@ fun BookCoverApp(
                 book = book,
                 config = renderConfig,
                 profile = profile,
-                forceFallback = forceFallbackPreview,
+                forceFallback = shouldForceFallback,
                 cropOffsetX = if (isNewSource) null else cropOffsetX,
                 cropOffsetY = if (isNewSource) null else cropOffsetY,
-                rotationDegrees = if (isNewSource) null else rotationDegrees
+                rotationDegrees = if (isNewSource) null else rotationDegrees,
+                knownFallbackAuthor = if (shouldForceFallback) effectiveKnownAuthor else null
             )
             // Update crop offset, rotation, and rendered image together in the same frame so the
             // old image never visibly shifts before the new image appears.
@@ -1128,12 +1199,40 @@ fun BookCoverApp(
             }
             lastRenderedSourceKey = sourceKey
             renderedResult = result
-            if (forceFallbackPreview) {
-                cachedFallbackKey = fallbackKey
-                cachedFallbackResult = result
+            if (shouldForceFallback) {
+                val resolvedKey = buildFallbackCacheKey(effectiveKnownAuthor ?: result.extractedAuthor)
+                putFallbackCache(resolvedKey, result)
+                activeFallbackCacheKey = resolvedKey
+                if (!forceFallbackPreview && result.accessDeniedPath == null) {
+                    cachedIllustrationKey = coverlessIllustrationKey
+                    cachedIllustrationResult = result
+                }
+            } else if (result.accessDeniedPath == null) {
+                if (result.isFallback) {
+                    knownCoverlessSourceKey = illustratedSourceKey
+                    knownCoverlessAuthor = result.extractedAuthor
+                    val resolvedKey = buildFallbackCacheKey(result.extractedAuthor)
+                    putFallbackCache(resolvedKey, result)
+                    activeFallbackCacheKey = resolvedKey
+                    cachedIllustrationKey = coverlessIllustrationKey
+                    cachedIllustrationResult = result
+                } else {
+                    if (knownCoverlessSourceKey == illustratedSourceKey) {
+                        knownCoverlessSourceKey = null
+                        knownCoverlessAuthor = null
+                    }
+                    activeFallbackCacheKey = null
+                    cachedIllustrationKey = illustratedSourceKey
+                    cachedIllustrationResult = result
+                }
             } else {
-                cachedIllustrationKey = illustrationKey
-                cachedIllustrationResult = result
+                if (knownCoverlessSourceKey == illustratedSourceKey) {
+                    knownCoverlessSourceKey = null
+                    knownCoverlessAuthor = null
+                }
+                activeFallbackCacheKey = null
+                cachedIllustrationKey = null
+                cachedIllustrationResult = null
             }
         } catch (e: CancellationException) {
             throw e
@@ -1147,7 +1246,6 @@ fun BookCoverApp(
         }
     }
 
-    val activeBook = (bookResult as? BookQueryResult.Success)?.book
     val activeProgressSignature = activeBook?.let {
         ScreensaverPipeline.computeProgressSignature(it.readingProgress, renderConfig)
     } ?: ""
@@ -1168,10 +1266,14 @@ fun BookCoverApp(
         activeBook,
         syncMetaResult?.sourceFileLastModified,
         syncMetaResult?.sourceFileSize,
+        syncMetaResult?.sidecarCoverPath,
+        syncMetaResult?.sidecarFileLastModified,
+        syncMetaResult?.sidecarFileSize,
         renderConfig,
         currentWallpaperModified,
         profile.panelWidth,
         profile.panelHeight,
+        profile.isColorEink,
         activeProgressSignature,
         isCoverlessCustomWallpaperSync,
         isCustomWallpaperActive,
@@ -1210,7 +1312,10 @@ fun BookCoverApp(
                 cropOffsetX = targetCropX.coerceIn(0f, 1f),
                 cropOffsetY = targetCropY.coerceIn(0f, 1f),
                 progressSignature = activeProgressSignature,
-                rotationDegrees = targetRotation
+                rotationDegrees = targetRotation,
+                sidecarCoverPath = syncMetaResult.sidecarCoverPath,
+                sidecarLastModified = syncMetaResult.sidecarFileLastModified,
+                sidecarSize = syncMetaResult.sidecarFileSize
             )
         } else {
             null
@@ -1237,6 +1342,7 @@ fun BookCoverApp(
         isRefreshing = isRefreshing,
         renderConfig = renderConfig,
         forceFallbackPreview = forceFallbackPreview,
+        isActiveBookCoverless = isActiveBookCoverless,
         renderedResult = renderedResult,
         isRenderingPreview = isRenderingPreview,
         cropOffsetX = cropOffsetX,
@@ -1294,13 +1400,17 @@ fun BookCoverApp(
                         book.readingProgress,
                         renderConfig
                     ),
-                    rotationDegrees = nextRotation
+                    rotationDegrees = nextRotation,
+                    sidecarCoverPath = currentRendered.sidecarCoverPath,
+                    sidecarLastModified = currentRendered.sidecarFileLastModified,
+                    sidecarSize = currentRendered.sidecarFileSize
                 )
             )
             renderedResult = updated
-            if (forceFallbackPreview) {
-                cachedFallbackResult = updated
-            } else {
+            if (forceFallbackPreview || isActiveBookCoverless) {
+                activeFallbackCacheKey?.let { putFallbackCache(it, updated) }
+            }
+            if (!forceFallbackPreview) {
                 cachedIllustrationResult = updated
             }
         }
@@ -1309,8 +1419,14 @@ fun BookCoverApp(
     val callbacks = BookCoverCallbacks(
         onRefresh = {
             cachedIllustrationKey = null
-            cachedFallbackKey = null
+            cachedIllustrationResult = null
+            cachedFallbackResults.clear()
+            cachedFallbackBookKey = null
+            activeFallbackCacheKey = null
+            knownCoverlessSourceKey = null
+            knownCoverlessAuthor = null
             screensaverPipeline.clearPreviewCache()
+            previewReloadNonce++
             refreshData()
         },
         onRequestStoragePermission = {
@@ -1387,10 +1503,60 @@ fun BookCoverApp(
             }
             renderConfig = syncPrefs.loadConfig()
         },
+        onToggleEinkEnhancement = { enabled ->
+            syncPrefs.isEinkEnhancementEnabled = enabled
+            val updatedConfig = syncPrefs.loadConfig()
+            renderConfig = updatedConfig
+            val activeBook = (bookResult as? BookQueryResult.Success)?.book
+            val isCustomWallpaperFallback = updatedConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+                renderedResult?.isFallback == true
+            if (isAppEnabled && isAutoSyncEnabled && activeBook != null && hasPermission && !isCustomWallpaperFallback) {
+                proactiveSettingsSyncJob?.cancel()
+                proactiveSettingsSyncJob = coroutineScope.launch {
+                    try {
+                        val (syncCropX, syncCropY) = syncPrefs.getCropOffset(activeBook.uuid)
+                        val syncRotation = syncPrefs.getRotationDegrees(activeBook.uuid)
+                        val outcome = screensaverPipeline.syncActiveBook(
+                            storageAccessor = storageAccessor,
+                            book = activeBook,
+                            config = updatedConfig,
+                            profile = profile,
+                            skipIfAlreadyInSync = false,
+                            cropOffsetX = syncCropX,
+                            cropOffsetY = syncCropY,
+                            rotationDegrees = syncRotation,
+                            triggerSource = "Settings Update"
+                        )
+                        if (outcome is ScreensaverSyncOutcome.Success) {
+                            syncHistory = syncPrefs.loadSyncHistory()
+                            fileStatus = withContext(Dispatchers.IO) {
+                                screensaverWriter.inspectExistingScreensaverFile()
+                            }
+                            autoSyncController.updateLastProcessedUuid(
+                                uuid = activeBook.uuid,
+                                progressSignature = ScreensaverPipeline.computeProgressSignature(
+                                    activeBook.readingProgress,
+                                    updatedConfig
+                                )
+                            )
+                        }
+                    } catch (_: CancellationException) {
+                        // Superseded by a newer toggle
+                    } catch (_: Exception) {
+                        // Best-effort proactive sync; next sleep or manual sync will still catch up
+                    }
+                }
+            }
+        },
         onFallbackModeChange = { mode ->
             syncPrefs.setFallbackMode(mode)
             renderConfig = syncPrefs.loadConfig()
-            if (!forceFallbackPreview && mode == FallbackMode.CUSTOM_WALLPAPER && !renderConfig.hasCustomWallpaper) {
+            if (!forceFallbackPreview &&
+                !isActiveBookCoverless &&
+                renderedResult?.isFallback != true &&
+                mode == FallbackMode.CUSTOM_WALLPAPER &&
+                !renderConfig.hasCustomWallpaper
+            ) {
                 forceFallbackPreview = true
             }
         },
@@ -1632,7 +1798,10 @@ fun BookCoverApp(
             if (storageAccessor.flavorName == "play") {
                 pendingSafFolderSourceId = sourceId
                 val initialUri = suggestedPath?.let { SafStorageAccessor.buildSuggestedInitialUri(it) }
-                    ?: SafStorageAccessor.buildSuggestedInitialUri("/sdcard/Books")
+                    ?: DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents",
+                        "primary:Books"
+                    )
                 safTreeLauncher.launch(initialUri)
             }
         },
@@ -1658,7 +1827,10 @@ fun BookCoverApp(
         onGrantMissingFolder = { folderPath ->
             if (storageAccessor.flavorName == "play") {
                 val initialUri = SafStorageAccessor.buildSuggestedInitialUri(folderPath)
-                    ?: SafStorageAccessor.buildSuggestedInitialUri("/sdcard/Books")
+                    ?: DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents",
+                        "primary:Books"
+                    )
                 safTreeLauncher.launch(initialUri)
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 onRequestGithubPermissions()

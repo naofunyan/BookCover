@@ -21,6 +21,7 @@ import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.storage.FileProbeResult
 import com.naofunyan.bookcover.storage.StorageAccessor
+import com.naofunyan.bookcover.storage.StorageEntry
 import com.naofunyan.bookcover.writer.ScreensaverWriter
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -659,5 +660,125 @@ class ScreensaverPipelineTest {
         )
         assertTrue(headlessResult is HeadlessSyncResult.PermissionMissing)
         assertTrue(coverFile.readBytes().contentEquals(existingCoverBytes))
+    }
+
+    @Test
+    fun syncActiveBook_andRenderForPreview_trackSidecarStampAndInvalidateOnChangeOrDelete() = runTest {
+        val epub = createSyntheticEpub("sidecar_book.epub", includeCover = true)
+        val sidecarFile = File(tempDir, "sidecar_book.jpg").apply {
+            writeBytes(createValidPngBytes(120, 160, Color.rgb(180, 40, 40)))
+        }
+        val storage = object : StorageAccessor {
+            override val flavorName: String = "test"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun listChildren(dirPath: String): List<StorageEntry> {
+                val d = File(dirPath)
+                if (!d.isDirectory) return emptyList()
+                return d.listFiles().orEmpty().map { f ->
+                    StorageEntry(
+                        name = f.name,
+                        absolutePath = f.absolutePath,
+                        isDirectory = f.isDirectory,
+                        sizeBytes = if (f.isFile) f.length() else 0L,
+                        lastModifiedMillis = f.lastModified()
+                    )
+                }
+            }
+            override fun getPermissionSummary(): String = "Granted"
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? =
+                File(path).takeIf { it.isFile }?.let { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+            override fun openInputStream(path: String): InputStream? =
+                File(path).takeIf { it.isFile }?.let { FileInputStream(it) }
+            override fun resolveDirectFile(path: String): File? = File(path).takeIf { it.isFile }
+            override fun probeFileAccess(path: String): FileProbeResult = FileProbeResult(true, 0L, true, "ok")
+        }
+        val book = bookFor(epub)
+        val config = RenderConfig(scaleMode = ScaleMode.FIT_CENTER, marginColor = MarginColor.AUTO)
+
+        // 1. Preview miss discovers sidecar and caches metadata
+        val miss = pipeline.renderForPreview(storage, book, config, testProfile)
+        assertEquals(sidecarFile.absolutePath, miss.sidecarCoverPath)
+        assertFalse(miss.strategyDescription.contains("(Cached)"))
+
+        // 2. Preview hit keeps sidecar fields intact
+        val hit = pipeline.renderForPreview(storage, book, config, testProfile)
+        assertTrue(hit.strategyDescription.contains("(Cached)"))
+        assertEquals(sidecarFile.absolutePath, hit.sidecarCoverPath)
+        assertEquals(miss.cacheKey, hit.cacheKey)
+
+        // 3. First sync writes cover.png and records sidecar stamp in SyncHistoryRecord
+        val firstSync = pipeline.syncActiveBook(storage, book, config, testProfile, skipIfAlreadyInSync = true)
+        assertTrue(firstSync is ScreensaverSyncOutcome.Success)
+        assertFalse((firstSync as ScreensaverSyncOutcome.Success).isSkipped)
+        assertEquals(sidecarFile.absolutePath, prefs.loadSyncHistory().lastSyncedSidecarPath)
+
+        // 4. Unchanged sync skips via O(1) bound-sidecar check
+        val skippedSync = pipeline.syncActiveBook(storage, book, config, testProfile, skipIfAlreadyInSync = true)
+        assertTrue(skippedSync is ScreensaverSyncOutcome.Success)
+        assertTrue((skippedSync as ScreensaverSyncOutcome.Success).isSkipped)
+
+        // 5. Editing the sidecar invalidates both preview cache and skipIfAlreadyInSync
+        sidecarFile.writeBytes(createValidPngBytes(120, 160, Color.rgb(30, 180, 60)))
+        sidecarFile.setLastModified(sidecarFile.lastModified() + 5_000L)
+        val previewAfterEdit = pipeline.renderForPreview(storage, book, config, testProfile)
+        assertFalse(previewAfterEdit.strategyDescription.contains("(Cached)"))
+
+        val syncAfterEdit = pipeline.syncActiveBook(storage, book, config, testProfile, skipIfAlreadyInSync = true)
+        assertTrue(syncAfterEdit is ScreensaverSyncOutcome.Success)
+        assertFalse((syncAfterEdit as ScreensaverSyncOutcome.Success).isSkipped)
+
+        // 6. Deleting the sidecar invalidates skipIfAlreadyInSync and falls back to embedded cover
+        assertTrue(sidecarFile.delete())
+        val syncAfterDelete = pipeline.syncActiveBook(storage, book, config, testProfile, skipIfAlreadyInSync = true)
+        assertTrue(syncAfterDelete is ScreensaverSyncOutcome.Success)
+        assertFalse((syncAfterDelete as ScreensaverSyncOutcome.Success).isSkipped)
+        assertEquals(null, prefs.loadSyncHistory().lastSyncedSidecarPath)
+    }
+
+    @Test
+    fun renderForPreview_forceFallbackWithKnownAuthor_skipsCoverExtractionAndPreservesAuthor() = runTest {
+        val textOnlyEpub = createSyntheticEpub("known_author_fallback.epub", includeCover = false)
+        var openStreamCalls = 0
+        var openPfdCalls = 0
+        var listChildrenCalls = 0
+        val countingStorage = object : StorageAccessor {
+            override val flavorName: String = "test"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun getPermissionSummary(): String = "Granted"
+            override fun listChildren(dirPath: String): List<StorageEntry> {
+                listChildrenCalls++
+                return emptyList()
+            }
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? {
+                openPfdCalls++
+                return ParcelFileDescriptor.open(textOnlyEpub, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+            override fun openInputStream(path: String): InputStream {
+                openStreamCalls++
+                return FileInputStream(textOnlyEpub)
+            }
+            override fun resolveDirectFile(path: String): File? =
+                if (path == textOnlyEpub.absolutePath) textOnlyEpub else null
+            override fun probeFileAccess(path: String): FileProbeResult =
+                FileProbeResult(true, textOnlyEpub.length(), true, "Test probe")
+        }
+
+        val result = pipeline.renderForPreview(
+            storageAccessor = countingStorage,
+            book = bookFor(textOnlyEpub).copy(authors = ""),
+            config = RenderConfig(fallbackMode = FallbackMode.TYPOGRAPHIC_COVER),
+            profile = testProfile,
+            forceFallback = true,
+            knownFallbackAuthor = "OPF Sidecar Author"
+        )
+
+        assertEquals(0, openStreamCalls)
+        assertEquals(0, openPfdCalls)
+        assertEquals(0, listChildrenCalls)
+        assertTrue(result.isFallback)
+        assertEquals("TYPOGRAPHIC_COVER", result.sourceFormat)
+        assertEquals("OPF Sidecar Author", result.extractedAuthor)
     }
 }

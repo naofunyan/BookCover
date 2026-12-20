@@ -48,17 +48,52 @@ class SyncPreferencesTest {
 
         val config = prefs.loadConfig()
         assertEquals(ScaleMode.FIT_CENTER, config.scaleMode)
-        assertEquals(MarginColor.WHITE, config.marginColor)
+        assertEquals(MarginColor.AUTO, config.marginColor)
         assertEquals(CanvasOrientation.AUTO, config.canvasOrientation)
         assertEquals(ScaleMode.FIT_CENTER, config.fallbackScaleMode)
-        assertEquals(MarginColor.WHITE, config.fallbackMarginColor)
+        assertEquals(MarginColor.AUTO, config.fallbackMarginColor)
+        assertEquals(MarginColor.WHITE, config.effectiveTypographicMarginColor())
         assertEquals(CanvasOrientation.AUTO, config.fallbackCanvasOrientation)
         assertEquals(FallbackMode.TYPOGRAPHIC_COVER, config.fallbackMode)
+        assertTrue(config.einkEnhancementEnabled)
         assertFalse(config.hasCustomWallpaper)
         assertEquals(0L, config.customWallpaperRevision)
         assertFalse(config.showProgressOverlay)
         assertEquals(ProgressOverlayStyle.EDGE_BAR, config.progressOverlayStyle)
         assertEquals(ProgressFormat.PERCENT, config.progressFormat)
+    }
+
+    @Test
+    fun freshInstallMarginAuto_persistsAcrossOnboardingInitialSync_andExistingUpgraderDefaultsToWhite() {
+        // Fresh install resolves AUTO and persists KEY_MARGIN_COLOR immediately
+        val initial = prefs.loadConfig()
+        assertEquals(MarginColor.AUTO, initial.marginColor)
+        assertEquals(MarginColor.WHITE, initial.effectiveTypographicMarginColor())
+
+        // Simulate Onboarding Step 2 initial sync writing lastSyncedTimestampMillis > 0
+        prefs.recordSuccessfulSync(
+            uuid = "onboarding-book",
+            title = "Welcome",
+            cacheKey = "key-1",
+            timestampMillis = 1_700_000_000_000L,
+            writeMethod = "MediaStore",
+            mediaUri = null
+        )
+        assertEquals(MarginColor.AUTO, prefs.loadConfig().marginColor)
+
+        // Simulate v1.1.0 upgrader: completed onboarding OR synced previously without KEY_MARGIN_COLOR
+        val raw = context.getSharedPreferences(SyncPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        raw.edit(commit = true) {
+            clear()
+            putBoolean("has_completed_onboarding", true)
+        }
+        assertEquals(MarginColor.WHITE, prefs.loadConfig().marginColor)
+
+        raw.edit(commit = true) {
+            clear()
+            putLong("last_synced_timestamp", 1_700_000_000_000L)
+        }
+        assertEquals(MarginColor.WHITE, prefs.loadConfig().marginColor)
     }
 
     @Test
@@ -81,10 +116,11 @@ class SyncPreferencesTest {
 
         val config = prefs.loadConfig()
         assertEquals(ScaleMode.FIT_CENTER, config.scaleMode)
-        assertEquals(MarginColor.WHITE, config.marginColor)
+        assertEquals(MarginColor.AUTO, config.marginColor)
         assertEquals(CanvasOrientation.AUTO, config.canvasOrientation)
         assertEquals(ScaleMode.FIT_CENTER, config.fallbackScaleMode)
-        assertEquals(MarginColor.WHITE, config.fallbackMarginColor)
+        assertEquals(MarginColor.AUTO, config.fallbackMarginColor)
+        assertEquals(MarginColor.WHITE, config.effectiveTypographicMarginColor())
         assertEquals(CanvasOrientation.AUTO, config.fallbackCanvasOrientation)
         assertEquals(FallbackMode.TYPOGRAPHIC_COVER, config.fallbackMode)
         assertEquals(ProgressOverlayStyle.EDGE_BAR, config.progressOverlayStyle)
@@ -236,7 +272,11 @@ class SyncPreferencesTest {
             timestampMillis = 1_700_000_000_000L,
             writeMethod = "MediaStore",
             mediaUri = "content://media/external/images/media/42",
-            progressSignature = "CORNER_PILL:BOTTOM_RIGHT:PERCENT:42%:42"
+            progressSignature = "CORNER_PILL:BOTTOM_RIGHT:PERCENT:42%:42",
+            configFingerprint = "fp-1",
+            sidecarCoverPath = "/storage/emulated/0/Books/Dune.jpg",
+            sidecarFileLastModified = 123456L,
+            sidecarFileSize = 98765L
         )
 
         val record1 = prefs.loadSyncHistory()
@@ -247,8 +287,12 @@ class SyncPreferencesTest {
         assertEquals("MediaStore", record1.lastSyncedWriteMethod)
         assertEquals("content://media/external/images/media/42", record1.lastSyncedMediaUri)
         assertEquals("CORNER_PILL:BOTTOM_RIGHT:PERCENT:42%:42", record1.lastSyncedProgressSignature)
+        assertEquals("fp-1", record1.lastSyncedConfigFingerprint)
+        assertEquals("/storage/emulated/0/Books/Dune.jpg", record1.lastSyncedSidecarPath)
+        assertEquals(123456L, record1.lastSyncedSidecarLastModified)
+        assertEquals(98765L, record1.lastSyncedSidecarSize)
 
-        // Recording a subsequent sync with null progressSignature removes the stale signature
+        // Recording a subsequent sync with null progressSignature/sidecar removes stale fields
         prefs.recordSuccessfulSync(
             uuid = "uuid-beta",
             title = "Foundation",
@@ -256,7 +300,9 @@ class SyncPreferencesTest {
             timestampMillis = 1_700_000_005_000L,
             writeMethod = "Direct",
             mediaUri = null,
-            progressSignature = null
+            progressSignature = null,
+            configFingerprint = null,
+            sidecarCoverPath = null
         )
 
         val record2 = prefs.loadSyncHistory()
@@ -264,6 +310,14 @@ class SyncPreferencesTest {
         assertEquals("Foundation", record2.lastSyncedBookTitle)
         assertNull(record2.lastSyncedMediaUri)
         assertNull(record2.lastSyncedProgressSignature)
+        assertNull(record2.lastSyncedConfigFingerprint)
+        assertNull(record2.lastSyncedSidecarPath)
+        assertEquals(0L, record2.lastSyncedSidecarLastModified)
+        assertEquals(0L, record2.lastSyncedSidecarSize)
+
+        prefs.isEinkEnhancementEnabled = false
+        assertFalse(prefs.isEinkEnhancementEnabled)
+        assertFalse(prefs.loadConfig().einkEnhancementEnabled)
     }
 
     @Test

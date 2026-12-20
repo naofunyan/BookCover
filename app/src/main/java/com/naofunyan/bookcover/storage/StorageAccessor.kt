@@ -100,6 +100,19 @@ interface StorageAccessor {
     }
 
     /**
+     * Fast O(1) file existence + stamp lookup without directory traversal.
+     * Returns null if the file does not exist, is not readable, or cannot be resolved directly.
+     */
+    fun getDirectFileStamp(path: String): FileStamp? {
+        val file = resolveDirectFile(path) ?: return null
+        if (!file.exists() || !file.isFile || !file.canRead()) return null
+        return FileStamp(
+            lastModifiedMillis = file.lastModified().coerceAtLeast(0L),
+            sizeBytes = file.length().coerceAtLeast(0L)
+        )
+    }
+
+    /**
      * Probes the given book path to diagnose whether it can be read.
      */
     fun probeFileAccess(path: String): FileProbeResult

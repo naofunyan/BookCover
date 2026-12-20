@@ -25,6 +25,8 @@ import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
 
 data class PlacementRect(
     val left: Float,
@@ -165,15 +167,23 @@ object EinkCanvasRenderer {
         marginColor: MarginColor,
         cropOffsetX: Float = 0.5f,
         cropOffsetY: Float = 0.5f,
-        rotationDegrees: Int = 0
+        rotationDegrees: Int = 0,
+        isColorEink: Boolean = false,
+        einkEnhancementEnabled: Boolean = false
     ): Bitmap {
         val targetBitmap = createBitmap(panelWidth, panelHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(targetBitmap)
 
-        val bgColor = if (marginColor == MarginColor.WHITE) Color.WHITE else Color.BLACK
-        canvas.drawColor(bgColor)
-
         val normalizedRotation = normalizeRotationDegrees(rotationDegrees)
+        val analysis = if (einkEnhancementEnabled) {
+            EinkImageOptimizer.analyzeCover(sourceBitmap)
+        } else {
+            null
+        }
+        val plan = analysis
+            ?.let { EinkImageOptimizer.planEnhancement(it, isColorEink) }
+            ?.takeUnless { it.isNoOp }
+
         val placement = computeDestinationRect(
             srcWidth = sourceBitmap.width,
             srcHeight = sourceBitmap.height,
@@ -185,22 +195,142 @@ object EinkCanvasRenderer {
             rotationDegrees = normalizedRotation
         )
 
-        val srcRect = Rect(0, 0, sourceBitmap.width, sourceBitmap.height)
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val marginSpec: SmartMarginSpec?
+        val resolvedMarginBgArgb: Int
+        when (marginColor) {
+            MarginColor.WHITE -> {
+                marginSpec = null
+                resolvedMarginBgArgb = Color.WHITE
+                canvas.drawColor(Color.WHITE)
+            }
+            MarginColor.BLACK -> {
+                marginSpec = null
+                resolvedMarginBgArgb = Color.BLACK
+                canvas.drawColor(Color.BLACK)
+            }
+            MarginColor.AUTO -> {
+                val samplingEdges = EinkImageOptimizer.resolveTouchingSourceEdges(
+                    placement = placement,
+                    canvasWidth = panelWidth,
+                    canvasHeight = panelHeight,
+                    scaleMode = scaleMode,
+                    rotationDegrees = normalizedRotation
+                )
+                val sampled = EinkImageOptimizer.sampleSmartMargin(
+                    sourceBitmap = sourceBitmap,
+                    plan = plan,
+                    scaleMode = scaleMode,
+                    isColorEink = isColorEink,
+                    samplingEdges = samplingEdges
+                )
+                marginSpec = sampled
+                when (sampled) {
+                    is SmartMarginSpec.SolidColor -> {
+                        resolvedMarginBgArgb = sampled.argb
+                        canvas.drawColor(sampled.argb)
+                    }
+                    is SmartMarginSpec.BlurredBackdrop -> {
+                        resolvedMarginBgArgb = sampled.fallbackArgb
+                        canvas.drawColor(sampled.fallbackArgb)
+                        val blurred = EinkImageOptimizer.renderBlurredBackdropBitmap(
+                            sourceBitmap = sourceBitmap,
+                            plan = plan,
+                            isColorEink = isColorEink
+                        )
+                        try {
+                            val backdropPlacement = computeDestinationRect(
+                                srcWidth = blurred.width,
+                                srcHeight = blurred.height,
+                                dstWidth = panelWidth,
+                                dstHeight = panelHeight,
+                                scaleMode = ScaleMode.CENTER_CROP,
+                                cropOffsetX = 0.5f,
+                                cropOffsetY = 0.5f,
+                                rotationDegrees = normalizedRotation
+                            )
+                            val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+                            drawBitmapWithRotation(
+                                canvas = canvas,
+                                bitmap = blurred,
+                                placement = backdropPlacement,
+                                rotationDegrees = normalizedRotation,
+                                paint = backdropPaint
+                            )
+                        } finally {
+                            if (!blurred.isRecycled) {
+                                blurred.recycle()
+                            }
+                        }
+                        canvas.drawColor(sampled.scrimArgb)
+                    }
+                }
+            }
+        }
 
-        if (normalizedRotation == 0) {
-            val dstRect = RectF(placement.left, placement.top, placement.right, placement.bottom)
-            canvas.drawBitmap(sourceBitmap, srcRect, dstRect, paint)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        val enhanceSourceBeforeDraw = plan != null && analysis.hasTrueTransparency
+        if (enhanceSourceBeforeDraw) {
+            val enhancedSource = sourceBitmap.copy(Bitmap.Config.ARGB_8888, true)
+            try {
+                EinkImageOptimizer.applyPlanToRegionInPlace(
+                    targetBitmap = enhancedSource,
+                    region = Rect(0, 0, enhancedSource.width, enhancedSource.height),
+                    plan = plan
+                )
+                drawBitmapWithRotation(
+                    canvas = canvas,
+                    bitmap = enhancedSource,
+                    placement = placement,
+                    rotationDegrees = normalizedRotation,
+                    paint = paint
+                )
+            } finally {
+                if (!enhancedSource.isRecycled) {
+                    enhancedSource.recycle()
+                }
+            }
         } else {
-            val cx = (placement.left + placement.right) / 2f
-            val cy = (placement.top + placement.bottom) / 2f
-            val isSideways = normalizedRotation == 90 || normalizedRotation == 270
-            val preW = if (isSideways) placement.height else placement.width
-            val preH = if (isSideways) placement.width else placement.height
-            canvas.withTranslation(cx, cy) {
-                rotate(normalizedRotation.toFloat())
-                val preRect = RectF(-preW / 2f, -preH / 2f, preW / 2f, preH / 2f)
-                drawBitmap(sourceBitmap, srcRect, preRect, paint)
+            drawBitmapWithRotation(
+                canvas = canvas,
+                bitmap = sourceBitmap,
+                placement = placement,
+                rotationDegrees = normalizedRotation,
+                paint = paint
+            )
+            if (plan != null) {
+                val placementRectInt = Rect(
+                    floor(placement.left).toInt(),
+                    floor(placement.top).toInt(),
+                    ceil(placement.right).toInt(),
+                    ceil(placement.bottom).toInt()
+                )
+                EinkImageOptimizer.applyPlanToRegionInPlace(
+                    targetBitmap = targetBitmap,
+                    region = placementRectInt,
+                    plan = plan
+                )
+            }
+        }
+
+        if (marginSpec is SmartMarginSpec.BlurredBackdrop && scaleMode == ScaleMode.FIT_CENTER) {
+            val hairlineStroke = 2f
+            val half = hairlineStroke / 2f
+            val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = marginSpec.hairlineArgb
+                style = Paint.Style.STROKE
+                strokeWidth = hairlineStroke
+            }
+            if (placement.left > 1f) {
+                canvas.drawLine(placement.left - half, placement.top, placement.left - half, placement.bottom, hairlinePaint)
+            }
+            if (placement.right < panelWidth - 1f) {
+                canvas.drawLine(placement.right + half, placement.top, placement.right + half, placement.bottom, hairlinePaint)
+            }
+            if (placement.top > 1f) {
+                canvas.drawLine(placement.left, placement.top - half, placement.right, placement.top - half, hairlinePaint)
+            }
+            if (placement.bottom < panelHeight - 1f) {
+                canvas.drawLine(placement.left, placement.bottom + half, placement.right, placement.bottom + half, hairlinePaint)
             }
         }
 
@@ -209,7 +339,7 @@ object EinkCanvasRenderer {
             val stroke = (unit * 0.003f).coerceAtLeast(2f)
             val offset = stroke * 1.5f
             val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (marginColor == MarginColor.WHITE) Color.BLACK else Color.WHITE
+                color = EinkImageOptimizer.contrastStrokeColor(resolvedMarginBgArgb)
                 style = Paint.Style.STROKE
                 strokeWidth = stroke
             }
@@ -222,6 +352,31 @@ object EinkCanvasRenderer {
             )
         }
         return targetBitmap
+    }
+
+    private fun drawBitmapWithRotation(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        placement: PlacementRect,
+        rotationDegrees: Int,
+        paint: Paint
+    ) {
+        val srcRect = Rect(0, 0, bitmap.width, bitmap.height)
+        if (rotationDegrees == 0) {
+            val dstRect = RectF(placement.left, placement.top, placement.right, placement.bottom)
+            canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+        } else {
+            val cx = (placement.left + placement.right) / 2f
+            val cy = (placement.top + placement.bottom) / 2f
+            val isSideways = rotationDegrees == 90 || rotationDegrees == 270
+            val preW = if (isSideways) placement.height else placement.width
+            val preH = if (isSideways) placement.width else placement.height
+            canvas.withTranslation(cx, cy) {
+                rotate(rotationDegrees.toFloat())
+                val preRect = RectF(-preW / 2f, -preH / 2f, preW / 2f, preH / 2f)
+                drawBitmap(bitmap, srcRect, preRect, paint)
+            }
+        }
     }
 
     @Volatile
@@ -274,7 +429,7 @@ object EinkCanvasRenderer {
         val targetBitmap = createBitmap(panelWidth, panelHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(targetBitmap)
 
-        val isWhiteBg = marginColor == MarginColor.WHITE
+        val isWhiteBg = marginColor != MarginColor.BLACK
         val bgColor = if (isWhiteBg) Color.WHITE else Color.BLACK
         val fgColor = if (isWhiteBg) Color.BLACK else Color.WHITE
         val grayColor = if (isWhiteBg) Color.DKGRAY else Color.LTGRAY

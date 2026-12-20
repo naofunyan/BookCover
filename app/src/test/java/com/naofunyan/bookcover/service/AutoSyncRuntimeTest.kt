@@ -375,4 +375,190 @@ class AutoSyncRuntimeTest {
         assertNull(AutoSyncRuntime.extractTopComponentPackage(emptyIntent))
         assertNull(AutoSyncRuntime.extractTopComponentPackage(null))
     }
+
+    @Test
+    fun testEvaluateAndSyncLocked_reprocessesOnConfigFingerprintOrBoundSidecarChange() = runTest {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        context.getSharedPreferences(
+            com.naofunyan.bookcover.preferences.SyncPreferences.PREFS_NAME,
+            android.content.Context.MODE_PRIVATE
+        ).edit().clear().commit()
+
+        val prefs = com.naofunyan.bookcover.preferences.SyncPreferences(context)
+        val writer = com.naofunyan.bookcover.writer.ScreensaverWriter(context, isPlayFlavor = false)
+        val pipeline = com.naofunyan.bookcover.pipeline.ScreensaverPipeline(context, syncPreferences = prefs, screensaverWriter = writer)
+        val coverFile = com.naofunyan.bookcover.writer.ScreensaverWriter.getPrimaryOnyxScreensaverFile().apply {
+            parentFile?.mkdirs()
+            writeBytes(byteArrayOf(1, 2, 3, 4))
+        }
+        val tempDir = java.io.File(context.cacheDir, "autosync_runtime_test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val bookFile = java.io.File(tempDir, "Book.epub").apply { writeBytes(byteArrayOf(10, 20)) }
+        val sidecarFile = java.io.File(tempDir, "Book.jpg")
+        val baos = java.io.ByteArrayOutputStream()
+        com.naofunyan.bookcover.writer.ScreensaverWriter.encodeRgbStripsToPng(40, 60, baos) { _, rows, dest ->
+            dest.fill(android.graphics.Color.rgb(60, 90, 120), 0, 40 * rows)
+        }
+        sidecarFile.writeBytes(baos.toByteArray())
+
+        val storage = object : com.naofunyan.bookcover.storage.StorageAccessor {
+            override val flavorName: String = "test"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun listChildren(dirPath: String): List<com.naofunyan.bookcover.storage.StorageEntry> {
+                val d = java.io.File(dirPath)
+                if (!d.isDirectory) return emptyList()
+                return d.listFiles().orEmpty().map { f ->
+                    com.naofunyan.bookcover.storage.StorageEntry(
+                        name = f.name,
+                        absolutePath = f.absolutePath,
+                        isDirectory = f.isDirectory,
+                        sizeBytes = if (f.isFile) f.length() else 0L,
+                        lastModifiedMillis = f.lastModified()
+                    )
+                }
+            }
+            override fun getPermissionSummary(): String = "Granted"
+            override fun openParcelFileDescriptor(path: String): android.os.ParcelFileDescriptor? =
+                java.io.File(path).takeIf { it.isFile }?.let {
+                    android.os.ParcelFileDescriptor.open(it, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                }
+            override fun openInputStream(path: String): java.io.InputStream? =
+                java.io.File(path).takeIf { it.isFile }?.let { java.io.FileInputStream(it) }
+            override fun resolveDirectFile(path: String): java.io.File? = java.io.File(path).takeIf { it.isFile }
+            override fun probeFileAccess(path: String): com.naofunyan.bookcover.storage.FileProbeResult =
+                com.naofunyan.bookcover.storage.FileProbeResult(true, 0L, true, "ok")
+        }
+
+        val book = com.naofunyan.bookcover.data.ActiveBook(
+            uuid = "uuid-autosync-v12",
+            title = "Auto Book",
+            authors = "Author",
+            nativeAbsolutePath = bookFile.absolutePath,
+            lastAccessMillis = bookFile.lastModified(),
+            extension = "epub",
+            querySyntaxUsed = "Test"
+        )
+        val source = object : com.naofunyan.bookcover.data.ReaderSource {
+            override val id: String = com.naofunyan.bookcover.data.ReaderSourceIds.NEOREADER
+            override val displayName: String = "NeoReader"
+            override val candidatePackages: List<String> = emptyList()
+            override val defaultDataFolders: List<String> = emptyList()
+            override val supportsAutoTriggerOnPlay: Boolean = true
+            override suspend fun inspectAvailability(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ) = com.naofunyan.bookcover.data.ReaderSourceAvailability.READY
+            override suspend fun queryCurrentBook(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ) = com.naofunyan.bookcover.data.BookQueryResult.Success(book)
+        }
+        val fakeForegroundDetector = object : ForegroundReaderDetector {
+            override val isSupportedOnFlavor: Boolean = false
+            override fun hasUsageAccessPermission(): Boolean = false
+            override suspend fun getLastForegroundReader(
+                candidatePackages: Set<String>,
+                lookbackWindowMillis: Long
+            ): ForegroundReaderEvent? = null
+        }
+        val resolver = com.naofunyan.bookcover.data.ActiveBookResolver(
+            sources = listOf(source),
+            syncPreferences = prefs,
+            foregroundDetector = fakeForegroundDetector
+        )
+        val neoRepo = com.naofunyan.bookcover.data.NeoReaderRepository(context)
+
+        try {
+            // Seed v1.1.0-style history with null configFingerprint and same UUID -> triggers forceReprocess
+            prefs.recordSuccessfulSync(
+                uuid = book.uuid,
+                title = book.title,
+                cacheKey = "legacy-key",
+                timestampMillis = 1_700_000_000_000L,
+                writeMethod = "Direct",
+                mediaUri = null,
+                configFingerprint = null
+            )
+            val upgraded = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Upgrade",
+                allowProgressRefreshOnSameBook = false,
+                lastProcessedUuid = book.uuid,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { _, _ -> },
+                isColorEink = false
+            )
+            assertTrue("Missing configFingerprint must force reprocess on upgrade", upgraded)
+            assertEquals(sidecarFile.absolutePath, prefs.loadSyncHistory().lastSyncedSidecarPath)
+
+            // Same config & unchanged sidecar -> skipped in O(1)
+            val unchanged = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Unchanged",
+                allowProgressRefreshOnSameBook = false,
+                lastProcessedUuid = book.uuid,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { _, _ -> },
+                isColorEink = false
+            )
+            assertFalse("Unchanged config and sidecar must skip sync", unchanged)
+
+            // Toggling E-Ink enhancement forces reprocess
+            prefs.isEinkEnhancementEnabled = false
+            val afterToggle = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Toggle",
+                allowProgressRefreshOnSameBook = false,
+                lastProcessedUuid = book.uuid,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { _, _ -> },
+                isColorEink = false
+            )
+            assertTrue("Toggling E-Ink enhancement must force reprocess", afterToggle)
+
+            // Deleting bound sidecar forces reprocess
+            assertTrue(sidecarFile.delete())
+            val afterSidecarDelete = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Sidecar Delete",
+                allowProgressRefreshOnSameBook = false,
+                lastProcessedUuid = book.uuid,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { _, _ -> },
+                isColorEink = false
+            )
+            assertTrue("Deleting bound sidecar must force reprocess", afterSidecarDelete)
+            assertNull(prefs.loadSyncHistory().lastSyncedSidecarPath)
+        } finally {
+            coverFile.delete()
+            tempDir.deleteRecursively()
+        }
+    }
 }

@@ -309,24 +309,107 @@ internal fun FramingPositionContent(
                         }
                     )
                 )
-                BrutalistConnectedTrack(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                ) {
-                    BrutalistSegmentItem(
-                        text = stringResource(R.string.framing_margin_white),
-                        isSelected = activeMarginColor == MarginColor.WHITE,
-                        onClick = { callbacks.onMarginColorChange(MarginColor.WHITE, isFallbackFraming) },
-                        modifier = Modifier.weight(1f)
+                if (isTypoFallback) {
+                    val effectiveTypoMargin = state.renderConfig.effectiveTypographicMarginColor()
+                    BrutalistConnectedTrack(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    ) {
+                        BrutalistSegmentItem(
+                            text = stringResource(R.string.framing_margin_white),
+                            isSelected = effectiveTypoMargin == MarginColor.WHITE,
+                            onClick = { callbacks.onMarginColorChange(MarginColor.WHITE, isFallbackFraming) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(UiTestTags.COVER_MARGIN_WHITE)
+                        )
+                        BrutalistTrackDivider()
+                        BrutalistSegmentItem(
+                            text = stringResource(R.string.framing_margin_black),
+                            isSelected = effectiveTypoMargin == MarginColor.BLACK,
+                            onClick = { callbacks.onMarginColorChange(MarginColor.BLACK, isFallbackFraming) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(UiTestTags.COVER_MARGIN_BLACK)
+                        )
+                    }
+                } else {
+                    val marginLabels = listOf(
+                        stringResource(R.string.framing_margin_auto),
+                        stringResource(R.string.framing_margin_white),
+                        stringResource(R.string.framing_margin_black)
                     )
-                    BrutalistTrackDivider()
-                    BrutalistSegmentItem(
-                        text = stringResource(R.string.framing_margin_black),
-                        isSelected = activeMarginColor == MarginColor.BLACK,
-                        onClick = { callbacks.onMarginColorChange(MarginColor.BLACK, isFallbackFraming) },
-                        modifier = Modifier.weight(1f)
+                    val marginNormalCellPx = with(density) {
+                        ((cardMaxWidth - 8.dp) / 3f - 12.dp).toPx().toInt().coerceAtLeast(0)
+                    }
+                    val marginCompactCellPx = with(density) {
+                        ((cardMaxWidth - 8.dp) / 3f - 8.dp).toPx().toInt().coerceAtLeast(0)
+                    }
+                    val marginNormalFits = rememberTextsFit(
+                        texts = marginLabels,
+                        maxWidthPx = marginNormalCellPx,
+                        style = TextStyle(
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.Control,
+                            letterSpacing = 0.4.sp
+                        )
                     )
+                    val marginCompact = !marginNormalFits
+                    val marginFontSize = if (marginNormalFits) {
+                        BooxTextSizes.Control
+                    } else {
+                        rememberFittingFontSize(
+                            texts = marginLabels,
+                            maxWidthPx = marginCompactCellPx,
+                            baseStyle = TextStyle(
+                                fontFamily = GoogleSansFlex,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.sp
+                            ),
+                            maxFontSize = BooxTextSizes.Control,
+                            minFontSize = 10.sp
+                        )
+                    }
+                    BrutalistConnectedTrack(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                    ) {
+                        BrutalistSegmentItem(
+                            text = marginLabels[0],
+                            isSelected = activeMarginColor == MarginColor.AUTO,
+                            onClick = { callbacks.onMarginColorChange(MarginColor.AUTO, isFallbackFraming) },
+                            compact = marginCompact,
+                            fontSize = marginFontSize,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(UiTestTags.COVER_MARGIN_AUTO)
+                        )
+                        BrutalistTrackDivider()
+                        BrutalistSegmentItem(
+                            text = marginLabels[1],
+                            isSelected = activeMarginColor == MarginColor.WHITE,
+                            onClick = { callbacks.onMarginColorChange(MarginColor.WHITE, isFallbackFraming) },
+                            compact = marginCompact,
+                            fontSize = marginFontSize,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(UiTestTags.COVER_MARGIN_WHITE)
+                        )
+                        BrutalistTrackDivider()
+                        BrutalistSegmentItem(
+                            text = marginLabels[2],
+                            isSelected = activeMarginColor == MarginColor.BLACK,
+                            onClick = { callbacks.onMarginColorChange(MarginColor.BLACK, isFallbackFraming) },
+                            compact = marginCompact,
+                            fontSize = marginFontSize,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(UiTestTags.COVER_MARGIN_BLACK)
+                        )
+                    }
                 }
             }
 

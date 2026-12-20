@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -16,6 +17,7 @@ import com.naofunyan.bookcover.data.ActiveBook
 import com.naofunyan.bookcover.data.ActiveBookResolver
 import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.NeoReaderRepository
+import com.naofunyan.bookcover.hardware.DeviceProfileResolver
 import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.pipeline.HeadlessSyncResult
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
@@ -269,7 +271,8 @@ internal object AutoSyncRuntime {
         onActiveBookResolved: (ActiveBook) -> Unit = {},
         onProcessedStateUpdated: (uuid: String, progressSignature: String?) -> Unit,
         onBookSyncedOrUnchanged: (ActiveBook) -> Unit = {},
-        updateProcessedStateOnSkip: Boolean = false
+        updateProcessedStateOnSkip: Boolean = false,
+        isColorEink: Boolean = DeviceProfileResolver.detectColorEinkPanel(Build.MODEL, Build.DEVICE)
     ): Boolean {
         val bookResult = activeBookResolver.resolveActiveBook(storageAccessor)
         val book = (bookResult as? BookQueryResult.Success)?.book ?: return false
@@ -280,6 +283,19 @@ internal object AutoSyncRuntime {
         val history = syncPrefs.loadSyncHistory()
         val effectiveLastUuid = lastProcessedUuid ?: history.lastSyncedBookUuid
         val effectiveLastProgressSig = lastProcessedProgressSignature ?: history.lastSyncedProgressSignature
+
+        val currentConfigFingerprint = ScreensaverPipeline.computeRenderConfigFingerprint(config, isColorEink)
+        val boundSidecar = history.lastSyncedSidecarPath.orEmpty()
+        val boundSidecarChanged = if (boundSidecar.isNotBlank()) {
+            val stamp = storageAccessor.getDirectFileStamp(boundSidecar)
+            stamp == null ||
+                stamp.lastModifiedMillis != history.lastSyncedSidecarLastModified ||
+                stamp.sizeBytes != history.lastSyncedSidecarSize
+        } else {
+            false
+        }
+        val configChanged = currentConfigFingerprint != history.lastSyncedConfigFingerprint
+        val forceReprocess = configChanged || boundSidecarChanged
 
         val progressSigForBook = if (config.showProgressOverlay) {
             ScreensaverPipeline.computeProgressSignature(book.readingProgress, config)
@@ -294,12 +310,13 @@ internal object AutoSyncRuntime {
             lastProcessedUuid = effectiveLastUuid,
             targetFileExists = fileStatus.exists && fileStatus.fileSizeBytes > 0L,
             currentProgressSignature = effectiveCurrentSig,
-            lastProcessedProgressSignature = effectiveLastProgressSig
+            lastProcessedProgressSignature = effectiveLastProgressSig,
+            forceReprocess = forceReprocess
         )
 
         Log.d(
             tag,
-            "evaluateAndSync($triggerSource): book='${book.title}', uuid=${book.uuid}, shouldProcess=$shouldProcess"
+            "evaluateAndSync($triggerSource): book='${book.title}', uuid=${book.uuid}, shouldProcess=$shouldProcess, forceReprocess=$forceReprocess"
         )
 
         if (!shouldProcess) {
@@ -315,7 +332,7 @@ internal object AutoSyncRuntime {
                 neoReaderRepository = neoReaderRepository,
                 triggerSource = triggerSource,
                 skipIfAlreadyInSync = false,
-                lastProcessedUuid = effectiveLastUuid,
+                lastProcessedUuid = if (forceReprocess) null else effectiveLastUuid,
                 targetBook = book,
                 activeBookResolver = activeBookResolver
             )

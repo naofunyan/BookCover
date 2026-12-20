@@ -95,6 +95,7 @@
     <string name="framing_scale_framed">ĐÓNG KHUNG</string>
     <string name="framing_margin_label_typo">MÀU NỀN</string>
     <string name="framing_margin_label_cover">MÀU VIỀN</string>
+    <string name="framing_margin_auto">TỰ ĐỘNG</string>
     <string name="framing_margin_white">TRẮNG</string>
     <string name="framing_margin_black">ĐEN</string>
     <string name="framing_orientation_label">HƯỚNG HIỂN THỊ</string>
@@ -298,6 +299,9 @@
     <string name="settings_cat_appearance_controls">GIAO DIỆN &amp; ĐIỀU KHIỂN</string>
     <string name="settings_language_title">NGÔN NGỮ</string>
     <string name="settings_language_desc">Chọn ngôn ngữ hiển thị cho BookCover.</string>
+    <string name="settings_eink_enhancement_title">TỐI ƯU BÌA SÁCH CHO MÀN E-INK</string>
+    <string name="settings_eink_enhancement_desc_on">Tối ưu độ tương phản, chi tiết vùng tối và độ sắc nét của bìa sách cho màn hình E-Ink. Hình nền tùy chỉnh được giữ nguyên.</string>
+    <string name="settings_eink_enhancement_desc_off">Bìa sách hiển thị với màu sắc và độ tương phản gốc.</string>
     <string name="settings_ui_scale_title">TỶ LỆ GIAO DIỆN</string>
     <string name="settings_ui_scale_desc">Điều chỉnh kích thước chữ và nút bấm trong BookCover.</string>
     <string name="settings_ui_scale_default">MẶC ĐỊNH</string>

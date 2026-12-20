@@ -28,9 +28,11 @@ object AutoSyncDeduplicator {
         lastProcessedUuid: String?,
         targetFileExists: Boolean,
         currentProgressSignature: String? = null,
-        lastProcessedProgressSignature: String? = null
+        lastProcessedProgressSignature: String? = null,
+        forceReprocess: Boolean = false
     ): Boolean {
         if (currentUuid.isBlank()) return false
+        if (forceReprocess) return true
         if (lastProcessedUuid == null) return true
         if (!targetFileExists) return true
         if (currentUuid != lastProcessedUuid) return true

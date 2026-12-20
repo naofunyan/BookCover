@@ -522,4 +522,94 @@ class ScreensaverPipelineCacheKeyTest {
         assertEquals(baseKey, explicitEmptyKey)
         assertNotEquals(baseKey, withCoverKey)
     }
+
+    @Test
+    fun testComputeCacheKey_sensitiveToEinkEnhancementPanelAndSidecarStamp() {
+        val base = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-v12",
+            filePath = "/storage/emulated/0/Books/Dune.epub",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.AUTO,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            einkEnhancementEnabled = true,
+            isColorEink = true
+        )
+        val bwPanel = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-v12",
+            filePath = "/storage/emulated/0/Books/Dune.epub",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.AUTO,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            einkEnhancementEnabled = true,
+            isColorEink = false
+        )
+        val disabled = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-v12",
+            filePath = "/storage/emulated/0/Books/Dune.epub",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.AUTO,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            einkEnhancementEnabled = false,
+            isColorEink = true
+        )
+        val withSidecar = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-v12",
+            filePath = "/storage/emulated/0/Books/Dune.epub",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.AUTO,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            einkEnhancementEnabled = true,
+            isColorEink = true,
+            sidecarCoverPath = "/storage/emulated/0/Books/Dune.jpg",
+            sidecarLastModified = 5000L,
+            sidecarSize = 12345L
+        )
+        val editedSidecar = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-v12",
+            filePath = "/storage/emulated/0/Books/Dune.epub",
+            fileLastModified = 1000L,
+            fileSize = 2000L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.AUTO,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            einkEnhancementEnabled = true,
+            isColorEink = true,
+            sidecarCoverPath = "/storage/emulated/0/Books/Dune.jpg",
+            sidecarLastModified = 6000L,
+            sidecarSize = 12345L
+        )
+
+        assertNotEquals(base, bwPanel)
+        assertNotEquals(base, disabled)
+        assertNotEquals(base, withSidecar)
+        assertNotEquals(withSidecar, editedSidecar)
+    }
 }

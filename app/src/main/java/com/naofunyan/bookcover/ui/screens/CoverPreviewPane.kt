@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -45,7 +46,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -81,7 +84,13 @@ import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
+import com.naofunyan.bookcover.renderer.EinkImageOptimizer
+import com.naofunyan.bookcover.renderer.PreparedPreviewBitmaps
+import com.naofunyan.bookcover.renderer.PreviewRenderCache
+import com.naofunyan.bookcover.renderer.SmartMarginSpec
 import com.naofunyan.bookcover.ui.UiTestTags
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
 import com.naofunyan.bookcover.ui.theme.BooxUiGroup
 import com.naofunyan.bookcover.ui.theme.BrutalistShadowBox
@@ -111,9 +120,30 @@ internal fun isCoverRotatable(state: BookCoverUiState): Boolean {
     return !rendered.isFallback || state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
 }
 
+internal fun isFallbackFramingActive(state: BookCoverUiState): Boolean =
+    state.forceFallbackPreview ||
+        state.isActiveBookCoverless ||
+        (!state.isRenderingPreview && state.renderedResult?.isFallback == true)
+
+internal fun isIllustrationChipAvailable(state: BookCoverUiState): Boolean {
+    val rendered = state.renderedResult
+    return !state.isActiveBookCoverless &&
+        (rendered == null ||
+            state.isRenderingPreview ||
+            (rendered.accessDeniedPath == null && !rendered.isFallback) ||
+            state.forceFallbackPreview)
+}
+
+internal fun isFallbackChipSelected(state: BookCoverUiState): Boolean {
+    val rendered = state.renderedResult
+    return state.forceFallbackPreview ||
+        state.isActiveBookCoverless ||
+        (!state.isRenderingPreview && rendered?.isFallback == true && rendered.accessDeniedPath == null)
+}
+
 internal fun resolvePreviewCanvasDimensions(state: BookCoverUiState): Pair<Int, Int> {
     val rendered = state.renderedResult
-    val isFallbackFraming = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
+    val isFallbackFraming = isFallbackFramingActive(state)
     val activeOrientation = state.renderConfig.effectiveCanvasOrientation(isFallbackFraming)
     val isTypoFallback = isFallbackFraming &&
         state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER
@@ -142,7 +172,7 @@ private fun panelAspectRatio(state: BookCoverUiState): Float {
 
 internal fun computePreviewAlignmentState(state: BookCoverUiState): PreviewAlignmentState {
     val rendered = state.renderedResult
-    val isFallbackFraming = state.forceFallbackPreview || (!state.isRenderingPreview && rendered?.isFallback == true)
+    val isFallbackFraming = isFallbackFramingActive(state)
     val activeScaleMode = state.renderConfig.effectiveScaleMode(isFallbackFraming)
     val activeMarginColor = state.renderConfig.effectiveMarginColor(isFallbackFraming)
     val activeCanvasOrientation = state.renderConfig.effectiveCanvasOrientation(isFallbackFraming)
@@ -192,10 +222,8 @@ internal fun ColumnScope.PreviewSectionContent(
     onOpenFullscreen: () -> Unit
 ) {
     val rendered = state.renderedResult
-    val illustrationAvailable = rendered == null || state.isRenderingPreview ||
-        (rendered.accessDeniedPath == null && !rendered.isFallback) || state.forceFallbackPreview
-    val showingFallbackChip = state.forceFallbackPreview ||
-        (!state.isRenderingPreview && rendered?.isFallback == true && rendered.accessDeniedPath == null)
+    val illustrationAvailable = isIllustrationChipAvailable(state)
+    val showingFallbackChip = isFallbackChipSelected(state)
 
     // Header: single horizontal row on medium/wide cards, exact measured compact fit on narrow/scaled phones
     BoxWithConstraints(
@@ -588,10 +616,8 @@ internal fun LandscapeSideBySidePreviewContent(
     val rendered = state.renderedResult
     val hasRenderablePreview = rendered != null && rendered.accessDeniedPath == null
     val isEmptyState = !hasRenderablePreview && !state.isRenderingPreview
-    val illustrationAvailable = rendered == null || state.isRenderingPreview ||
-        (rendered.accessDeniedPath == null && !rendered.isFallback) || state.forceFallbackPreview
-    val showingFallbackChip = state.forceFallbackPreview ||
-        (!state.isRenderingPreview && rendered?.isFallback == true && rendered.accessDeniedPath == null)
+    val illustrationAvailable = isIllustrationChipAvailable(state)
+    val showingFallbackChip = isFallbackChipSelected(state)
     val showRotateAction = isCoverRotatable(state)
     val panelAspect = panelAspectRatio(state)
     val railScrollState = rememberScrollState()
@@ -1141,6 +1167,19 @@ internal fun FullscreenPreviewOverlay(
     }
 }
 
+private data class PreparedPreviewRender(
+    val displayBitmap: ImageBitmap,
+    val smartMarginSpec: SmartMarginSpec?,
+    val blurredBackdrop: ImageBitmap?
+)
+
+private fun PreparedPreviewBitmaps.toPreparedPreviewRender(): PreparedPreviewRender =
+    PreparedPreviewRender(
+        displayBitmap = displayBitmap.asImageBitmap(),
+        smartMarginSpec = smartMarginSpec,
+        blurredBackdrop = blurredBackdrop?.asImageBitmap()
+    )
+
 @Composable
 private fun PreviewCanvasBox(
     state: BookCoverUiState,
@@ -1163,7 +1202,7 @@ private fun PreviewCanvasBox(
         contentAlignment = Alignment.Center
     ) {
         when {
-            state.isRenderingPreview && (rendered == null || state.forceFallbackPreview != rendered.isFallback) -> {
+            state.isRenderingPreview && (rendered == null || (state.forceFallbackPreview || state.isActiveBookCoverless) != rendered.isFallback) -> {
                 Text(
                     text = stringResource(R.string.preview_rendering_canvas),
                     color = EinkBlack,
@@ -1258,15 +1297,78 @@ private fun PreviewCanvasBox(
                 val sourcePreview = rendered.sourcePreviewBitmap
                 val effectiveMarginColor = state.renderConfig.effectiveMarginColor(rendered.isFallback)
                 if (sourcePreview != null) {
-                    val sourceImageBitmap = remember(sourcePreview) {
-                        sourcePreview.asImageBitmap()
+                    val applyEnhancement = state.renderConfig.einkEnhancementEnabled && !rendered.isFallback
+                    val isColorEink = state.profile.isColorEink
+                    val (previewCanvasW, previewCanvasH) = resolvePreviewCanvasDimensions(state)
+                    val normalizedRotForMargin = EinkCanvasRenderer.normalizeRotationDegrees(state.rotationDegrees)
+                    val previewPlacement = EinkCanvasRenderer.computeDestinationRect(
+                        srcWidth = sourcePreview.width,
+                        srcHeight = sourcePreview.height,
+                        dstWidth = previewCanvasW,
+                        dstHeight = previewCanvasH,
+                        scaleMode = effectiveScaleMode,
+                        rotationDegrees = normalizedRotForMargin
+                    )
+                    val samplingEdges = EinkImageOptimizer.resolveTouchingSourceEdges(
+                        placement = previewPlacement,
+                        canvasWidth = previewCanvasW,
+                        canvasHeight = previewCanvasH,
+                        scaleMode = effectiveScaleMode,
+                        rotationDegrees = normalizedRotForMargin
+                    )
+                    val cachedBitmaps = PreviewRenderCache.peek(
+                        sourceBitmap = sourcePreview,
+                        isColorEink = isColorEink,
+                        applyEnhancement = applyEnhancement,
+                        marginColor = effectiveMarginColor,
+                        scaleMode = effectiveScaleMode,
+                        samplingEdges = samplingEdges
+                    )
+                    val initialPrepared = remember(
+                        sourcePreview,
+                        cachedBitmaps
+                    ) {
+                        cachedBitmaps?.toPreparedPreviewRender() ?: PreparedPreviewRender(
+                            displayBitmap = sourcePreview.asImageBitmap(),
+                            smartMarginSpec = null,
+                            blurredBackdrop = null
+                        )
                     }
-                    val canvasBgColor = if (effectiveMarginColor == MarginColor.WHITE) {
-                        EinkWhite
-                    } else {
-                        EinkBlack
+                    val preparedPreview by produceState(
+                        initialValue = initialPrepared,
+                        sourcePreview,
+                        isColorEink,
+                        applyEnhancement,
+                        effectiveMarginColor,
+                        effectiveScaleMode,
+                        samplingEdges
+                    ) {
+                        value = if (cachedBitmaps != null) {
+                            initialPrepared
+                        } else {
+                            withContext(Dispatchers.Default) {
+                                PreviewRenderCache.getOrPrepare(
+                                    sourceBitmap = sourcePreview,
+                                    isColorEink = isColorEink,
+                                    applyEnhancement = applyEnhancement,
+                                    marginColor = effectiveMarginColor,
+                                    scaleMode = effectiveScaleMode,
+                                    samplingEdges = samplingEdges
+                                ).toPreparedPreviewRender()
+                            }
+                        }
                     }
                     val previewContentDesc = stringResource(R.string.preview_image_cd)
+                    val resolvedMarginBgArgb = when (effectiveMarginColor) {
+                        MarginColor.WHITE -> android.graphics.Color.WHITE
+                        MarginColor.BLACK -> android.graphics.Color.BLACK
+                        MarginColor.AUTO -> when (val spec = preparedPreview.smartMarginSpec) {
+                            is SmartMarginSpec.SolidColor -> spec.argb
+                            is SmartMarginSpec.BlurredBackdrop -> spec.fallbackArgb
+                            null -> android.graphics.Color.WHITE
+                        }
+                    }
+                    val canvasBgColor = Color(resolvedMarginBgArgb)
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1278,9 +1380,63 @@ private fun PreviewCanvasBox(
                         val drawCropX = if (isDragging) localDragX else state.cropOffsetX
                         val drawCropY = if (isDragging) localDragY else state.cropOffsetY
                         val normalizedRot = EinkCanvasRenderer.normalizeRotationDegrees(state.rotationDegrees)
+                        val displayImage = preparedPreview.displayBitmap
+                        val smartSpec = preparedPreview.smartMarginSpec
+                        val blurredBackdrop = preparedPreview.blurredBackdrop
+
+                        if (smartSpec is SmartMarginSpec.BlurredBackdrop && blurredBackdrop != null) {
+                            val backdropPlacement = EinkCanvasRenderer.computeDestinationRect(
+                                srcWidth = blurredBackdrop.width,
+                                srcHeight = blurredBackdrop.height,
+                                dstWidth = size.width.roundToInt().coerceAtLeast(1),
+                                dstHeight = size.height.roundToInt().coerceAtLeast(1),
+                                scaleMode = ScaleMode.CENTER_CROP,
+                                cropOffsetX = 0.5f,
+                                cropOffsetY = 0.5f,
+                                rotationDegrees = normalizedRot
+                            )
+                            if (normalizedRot == 0) {
+                                drawImage(
+                                    image = blurredBackdrop,
+                                    dstOffset = IntOffset(
+                                        backdropPlacement.left.roundToInt(),
+                                        backdropPlacement.top.roundToInt()
+                                    ),
+                                    dstSize = IntSize(
+                                        backdropPlacement.width.roundToInt().coerceAtLeast(1),
+                                        backdropPlacement.height.roundToInt().coerceAtLeast(1)
+                                    ),
+                                    filterQuality = FilterQuality.Low
+                                )
+                            } else {
+                                val bcx = (backdropPlacement.left + backdropPlacement.right) / 2f
+                                val bcy = (backdropPlacement.top + backdropPlacement.bottom) / 2f
+                                val isSideways = normalizedRot == 90 || normalizedRot == 270
+                                val bPreW = if (isSideways) backdropPlacement.height else backdropPlacement.width
+                                val bPreH = if (isSideways) backdropPlacement.width else backdropPlacement.height
+                                withTransform({
+                                    rotate(degrees = normalizedRot.toFloat(), pivot = Offset(bcx, bcy))
+                                }) {
+                                    drawImage(
+                                        image = blurredBackdrop,
+                                        dstOffset = IntOffset(
+                                            (bcx - bPreW / 2f).roundToInt(),
+                                            (bcy - bPreH / 2f).roundToInt()
+                                        ),
+                                        dstSize = IntSize(
+                                            bPreW.roundToInt().coerceAtLeast(1),
+                                            bPreH.roundToInt().coerceAtLeast(1)
+                                        ),
+                                        filterQuality = FilterQuality.Low
+                                    )
+                                }
+                            }
+                            drawRect(color = Color(smartSpec.scrimArgb), size = size)
+                        }
+
                         val placement = EinkCanvasRenderer.computeDestinationRect(
-                            srcWidth = sourceImageBitmap.width,
-                            srcHeight = sourceImageBitmap.height,
+                            srcWidth = displayImage.width,
+                            srcHeight = displayImage.height,
                             dstWidth = size.width.roundToInt().coerceAtLeast(1),
                             dstHeight = size.height.roundToInt().coerceAtLeast(1),
                             scaleMode = effectiveScaleMode,
@@ -1290,7 +1446,7 @@ private fun PreviewCanvasBox(
                         )
                         if (normalizedRot == 0) {
                             drawImage(
-                                image = sourceImageBitmap,
+                                image = displayImage,
                                 dstOffset = IntOffset(
                                     placement.left.roundToInt(),
                                     placement.top.roundToInt()
@@ -1311,7 +1467,7 @@ private fun PreviewCanvasBox(
                                 rotate(degrees = normalizedRot.toFloat(), pivot = Offset(cx, cy))
                             }) {
                                 drawImage(
-                                    image = sourceImageBitmap,
+                                    image = displayImage,
                                     dstOffset = IntOffset(
                                         (cx - preW / 2f).roundToInt(),
                                         (cy - preH / 2f).roundToInt()
@@ -1324,15 +1480,50 @@ private fun PreviewCanvasBox(
                                 )
                             }
                         }
+
+                        if (smartSpec is SmartMarginSpec.BlurredBackdrop && effectiveScaleMode == ScaleMode.FIT_CENTER) {
+                            val hairlinePx = 2f
+                            val half = hairlinePx / 2f
+                            val hairlineColor = Color(smartSpec.hairlineArgb)
+                            if (placement.left > 1f) {
+                                drawLine(
+                                    color = hairlineColor,
+                                    start = Offset(placement.left - half, placement.top),
+                                    end = Offset(placement.left - half, placement.bottom),
+                                    strokeWidth = hairlinePx
+                                )
+                            }
+                            if (placement.right < size.width - 1f) {
+                                drawLine(
+                                    color = hairlineColor,
+                                    start = Offset(placement.right + half, placement.top),
+                                    end = Offset(placement.right + half, placement.bottom),
+                                    strokeWidth = hairlinePx
+                                )
+                            }
+                            if (placement.top > 1f) {
+                                drawLine(
+                                    color = hairlineColor,
+                                    start = Offset(placement.left, placement.top - half),
+                                    end = Offset(placement.right, placement.top - half),
+                                    strokeWidth = hairlinePx
+                                )
+                            }
+                            if (placement.bottom < size.height - 1f) {
+                                drawLine(
+                                    color = hairlineColor,
+                                    start = Offset(placement.left, placement.bottom + half),
+                                    end = Offset(placement.right, placement.bottom + half),
+                                    strokeWidth = hairlinePx
+                                )
+                            }
+                        }
+
                         if (effectiveScaleMode == ScaleMode.FRAMED) {
                             val unit = minOf(size.width, size.height)
                             val strokePx = (unit * 0.003f).coerceAtLeast(2.dp.toPx())
                             val offset = strokePx * 1.5f
-                            val frameColor = if (effectiveMarginColor == MarginColor.WHITE) {
-                                EinkBlack
-                            } else {
-                                EinkWhite
-                            }
+                            val frameColor = Color(EinkImageOptimizer.contrastStrokeColor(resolvedMarginBgArgb))
                             drawRect(
                                 color = frameColor,
                                 topLeft = Offset(
@@ -2039,6 +2230,7 @@ private fun PreviewSourceChip(
     }
 }
 
+@Suppress("UnusedBoxWithConstraintsScope")
 @Composable
 private fun ReadingProgressPreviewOverlay(
     progress: ReadingProgress,

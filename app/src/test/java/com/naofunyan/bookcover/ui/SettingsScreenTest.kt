@@ -160,6 +160,33 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun einkEnhancementRow_displaysAndTogglesEnabledState() {
+        var enabled by mutableStateOf(true)
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = com.naofunyan.bookcover.preferences.RenderConfig(
+                            einkEnhancementEnabled = enabled
+                        )
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onToggleEinkEnhancement = { enabled = it }
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_EINK_ENHANCEMENT_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, enabled)
+    }
+
+    @Test
     fun settingsModalsAndLegalViews_openAndDismissCleanly() {
         composeRule.setContent {
             EinkTheme {

@@ -232,9 +232,51 @@ class SafStorageAccessorIntegrationTest {
         assertEquals(1_700_000_123_000L, accessor.getLastModifiedMillis("/storage/emulated/0/Books/SciFi/Dune.epub"))
     }
 
+    @Test
+    fun getDirectFileStamp_returnsNullOnMissingFileWithoutDocumentFileFallback() {
+        val docUri = DocumentsContract.buildDocumentUriUsingTree(
+            booksTreeUri,
+            "primary:Books/SciFi/Sidecar.jpg"
+        )
+        val matrix = MatrixCursor(
+            arrayOf(
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                DocumentsContract.Document.COLUMN_SIZE
+            )
+        ).apply {
+            addRow(arrayOf<Any>(1_700_000_555_000L, 2048L))
+        }
+        val provider = Robolectric.buildContentProvider(FakeDocumentsProvider::class.java)
+            .create(ProviderInfo().apply { authority = "com.android.externalstorage.documents" })
+            .get()
+        provider.cursorsByUri[docUri] = matrix
+
+        context.contentResolver.takePersistableUriPermission(
+            booksTreeUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+        accessor.addTreeUri(booksTreeUri)
+
+        // Present direct URI returns FileStamp
+        val hit = accessor.getDirectFileStamp("/storage/emulated/0/Books/SciFi/Sidecar.jpg")
+        assertNotNull(hit)
+        assertEquals(1_700_000_555_000L, hit!!.lastModifiedMillis)
+        assertEquals(2048L, hit.sizeBytes)
+
+        // Missing file returns null WITHOUT issuing a child-directory traversal query
+        provider.queriedUris.clear()
+        val miss = accessor.getDirectFileStamp("/storage/emulated/0/Books/SciFi/Deleted.jpg")
+        assertNull(miss)
+        assertTrue(
+            "getDirectFileStamp must never trigger child/directory DocumentFile.findFile() queries: ${provider.queriedUris}",
+            provider.queriedUris.none { it.toString().contains("/children") }
+        )
+    }
+
     class FakeDocumentsProvider : ContentProvider() {
         val filesByUri = mutableMapOf<Uri, File>()
         val cursorsByUri = mutableMapOf<Uri, Cursor>()
+        val queriedUris = mutableListOf<Uri>()
 
         override fun onCreate(): Boolean = true
 
@@ -249,7 +291,10 @@ class SafStorageAccessorIntegrationTest {
             selection: String?,
             selectionArgs: Array<out String>?,
             sortOrder: String?
-        ): Cursor? = cursorsByUri[uri]
+        ): Cursor? {
+            queriedUris.add(uri)
+            return cursorsByUri[uri]
+        }
 
         override fun getType(uri: Uri): String = "application/epub+zip"
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null

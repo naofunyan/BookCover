@@ -94,6 +94,27 @@ class AutoSyncDeduplicatorTest {
     }
 
     @Test
+    fun testForceReprocessOverridesSameUuidDeduplication() {
+        val uuid = "92ff6f6da4744c49b73cbba9913fb78c"
+        assertTrue(
+            AutoSyncDeduplicator.shouldProcessBook(
+                currentUuid = uuid,
+                lastProcessedUuid = uuid,
+                targetFileExists = true,
+                forceReprocess = true
+            )
+        )
+        assertFalse(
+            AutoSyncDeduplicator.shouldProcessBook(
+                currentUuid = "",
+                lastProcessedUuid = uuid,
+                targetFileExists = true,
+                forceReprocess = true
+            )
+        )
+    }
+
+    @Test
     fun testDebouncedSyncTriggerCoalescesRapidBursts() = runTest {
         val testDispatcher = StandardTestDispatcher(testScheduler)
         val testScope = TestScope(testDispatcher)

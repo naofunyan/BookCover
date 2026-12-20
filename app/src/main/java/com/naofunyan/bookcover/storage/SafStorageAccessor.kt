@@ -466,21 +466,48 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             DocumentsContract.Document.COLUMN_SIZE
         )
         return openWithCachedUri(path) { uri ->
-            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                    val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                    val lastMod = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
-                    val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
-                    FileStamp(
-                        lastModifiedMillis = lastMod.coerceAtLeast(0L),
-                        sizeBytes = size.coerceAtLeast(0L)
-                    )
-                } else {
-                    null
-                }
-            }
+            queryFileStamp(uri, projection)
         } ?: FileStamp()
+    }
+
+    override fun getDirectFileStamp(path: String): FileStamp? {
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_SIZE
+        )
+        resolvedUriCache[path]?.let { cachedUri ->
+            try {
+                queryFileStamp(cachedUri, projection)?.let { return it }
+            } catch (_: Exception) {}
+            resolvedUriCache.remove(path, cachedUri)
+        }
+        // Strictly O(1): only try direct tree-document URIs; never fall back to DocumentFile.findFile().
+        for (directUri in resolveDirectCandidateUris(path)) {
+            try {
+                queryFileStamp(directUri, projection)?.let {
+                    resolvedUriCache[path] = directUri
+                    return it
+                }
+            } catch (_: Exception) {}
+        }
+        return null
+    }
+
+    private fun queryFileStamp(uri: Uri, projection: Array<String>): FileStamp? {
+        return context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val lastMod = if (modIdx >= 0 && !cursor.isNull(modIdx)) cursor.getLong(modIdx) else 0L
+                val size = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else 0L
+                FileStamp(
+                    lastModifiedMillis = lastMod.coerceAtLeast(0L),
+                    sizeBytes = size.coerceAtLeast(0L)
+                )
+            } else {
+                null
+            }
+        }
     }
 
     override fun probeFileAccess(path: String): FileProbeResult {

@@ -123,4 +123,44 @@ class PreviewCoverCacheTest {
             tmpDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun testSidecarValidation_andRoundTrip() {
+        val tmpDir = createTempDirectory("preview_cache_sidecar_test").toFile()
+        try {
+            val meta = sampleMetadata().copy(
+                sidecarCoverPath = "/storage/4A21-0000/Books/Rascal.jpg",
+                sidecarFileLastModified = 1700000001234L,
+                sidecarFileSize = 44556L
+            )
+            val file = File(tmpDir, "meta.properties")
+            PreviewCoverCache.writeMetadata(file, meta)
+            assertEquals(meta, PreviewCoverCache.readMetadata(file))
+
+            assertTrue(
+                PreviewCoverCache.isSidecarValid(
+                    meta,
+                    com.naofunyan.bookcover.storage.FileStamp(1700000001234L, 44556L)
+                )
+            )
+            assertFalse(
+                PreviewCoverCache.isSidecarValid(meta, null)
+            )
+            assertFalse(
+                PreviewCoverCache.isSidecarValid(
+                    meta,
+                    com.naofunyan.bookcover.storage.FileStamp(1700000009999L, 44556L)
+                )
+            )
+            assertFalse(
+                PreviewCoverCache.isSidecarValid(
+                    meta,
+                    com.naofunyan.bookcover.storage.FileStamp(1700000001234L, 99999L)
+                )
+            )
+            assertTrue(PreviewCoverCache.isSidecarValid(sampleMetadata(), null))
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
 }

@@ -238,11 +238,49 @@ class CoverScreenTest {
         assertEquals(ScaleMode.STRETCH, scaleMode)
         composeRule.onNodeWithText(marginLabel).assertDoesNotExist()
 
-        // FRAMED shows Margin Color
+        // FRAMED shows Margin Color with 3 segments (Auto | White | Black)
         composeRule.onNodeWithTag(UiTestTags.COVER_FRAMED_MODE).performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(ScaleMode.FRAMED, scaleMode)
         composeRule.onNodeWithText(marginLabel).assertExists()
+        composeRule.onNodeWithTag(UiTestTags.COVER_MARGIN_AUTO).assertExists()
+        composeRule.onNodeWithTag(UiTestTags.COVER_MARGIN_WHITE).assertExists()
+        composeRule.onNodeWithTag(UiTestTags.COVER_MARGIN_BLACK).assertExists()
+    }
+
+    @Test
+    fun marginTrack_showsThreeSegmentsForCover_andTwoSegmentsForTypographicFallback() {
+        var isFallback by mutableStateOf(false)
+        var marginColor by mutableStateOf(com.naofunyan.bookcover.preferences.MarginColor.AUTO)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(
+                            scaleMode = ScaleMode.FIT_CENTER,
+                            marginColor = marginColor,
+                            fallbackMarginColor = marginColor
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult().copy(isFallback = isFallback)
+                    ).copy(forceFallbackPreview = isFallback),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onMarginColorChange = { c, _ -> marginColor = c }
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_MARGIN_AUTO).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_MARGIN_WHITE).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_MARGIN_BLACK).assertIsDisplayed()
+
+        // Typographic fallback hides AUTO and keeps WHITE | BLACK (WHITE highlighted when AUTO)
+        isFallback = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_MARGIN_AUTO).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.COVER_MARGIN_WHITE).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_MARGIN_BLACK).assertIsDisplayed()
     }
 
     @Test
@@ -1357,5 +1395,53 @@ class CoverScreenTest {
             "Expected WHEN COVER IS MISSING (${fallbackLabelBounds.bottom}) above SCALING (${scaleLabelBounds.top})",
             fallbackLabelBounds.bottom < scaleLabelBounds.top
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun coverlessFallbackSwitch_keepsFallbackLayoutAndNoCoverChipStableWhileRendering() {
+        var isActiveBookCoverless by mutableStateOf(true)
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val profile = UiTestFixtures.sampleProfile(
+            model = "GoColor7",
+            panelWidth = 1264,
+            panelHeight = 1680
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = profile,
+                        renderConfig = RenderConfig(
+                            fallbackMode = FallbackMode.CUSTOM_WALLPAPER
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp).copy(isFallback = true)
+                    ).copy(
+                        forceFallbackPreview = false,
+                        isActiveBookCoverless = isActiveBookCoverless,
+                        isRenderingPreview = true
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.framing_title_fallback)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.framing_fallback_label)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.framing_fallback_typographic)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.framing_fallback_custom)).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_ART)
+            .assertIsNotEnabled()
+            .assertTextContains(context.getString(R.string.preview_chip_no_cover))
+        composeRule.onNodeWithText(context.getString(R.string.preview_rendering_canvas)).assertDoesNotExist()
+
+        // Non-coverless book switching from Fallback back to Illustration should still show cover framing & rendering state
+        isActiveBookCoverless = false
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.framing_title_cover)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.preview_rendering_canvas)).assertIsDisplayed()
     }
 }

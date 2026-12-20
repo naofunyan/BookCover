@@ -47,22 +47,37 @@ class DirectFileStorageAccessor(
             if (canonicalPath.isBlank() || canonicalPath.indexOf('\u0000') >= 0) return false
 
             if (explicitRoots != null) {
-                return explicitRoots.any { root ->
-                    val canonicalRoot = normalizeDirCanonical(root) ?: return@any false
+                val explicitPairs = explicitRoots.mapNotNull { root ->
+                    val canonicalRoot = normalizeDirCanonical(root) ?: return@mapNotNull null
                     val prefix = if (canonicalRoot.endsWith(File.separator)) canonicalRoot else canonicalRoot + File.separator
+                    canonicalRoot to prefix
+                }
+                return isCanonicalPathAllowedWithPrecomputed(canonicalPath, explicitPairs, null, null)
+            }
+
+            val primaryCanonical = primaryExternalRoot?.let(::normalizeDirCanonical)
+            val primaryPrefix = primaryExternalRoot?.let(::normalizeDirPrefix)
+            return isCanonicalPathAllowedWithPrecomputed(canonicalPath, null, primaryCanonical, primaryPrefix)
+        }
+
+        private fun isCanonicalPathAllowedWithPrecomputed(
+            canonicalPath: String,
+            explicitCanonicalPairs: List<Pair<String, String>>?,
+            primaryCanonicalRoot: String?,
+            primaryPrefix: String?
+        ): Boolean {
+            if (canonicalPath.isBlank() || canonicalPath.indexOf('\u0000') >= 0) return false
+
+            if (explicitCanonicalPairs != null) {
+                return explicitCanonicalPairs.any { (canonicalRoot, prefix) ->
                     canonicalPath == canonicalRoot || canonicalPath.startsWith(prefix)
                 }
             }
 
-            // Primary shared external storage (e.g. /storage/emulated/0/...)
-            primaryExternalRoot?.let { extRoot ->
-                val canonicalRoot = normalizeDirCanonical(extRoot)
-                val prefix = normalizeDirPrefix(extRoot)
-                if ((canonicalRoot != null && canonicalPath == canonicalRoot) ||
-                    (prefix != null && canonicalPath.startsWith(prefix))
-                ) {
-                    return true
-                }
+            if ((primaryCanonicalRoot != null && canonicalPath == primaryCanonicalRoot) ||
+                (primaryPrefix != null && canonicalPath.startsWith(primaryPrefix))
+            ) {
+                return true
             }
 
             // Standard Android external storage & removable SD / OTG volumes (blocks /data, /proc, /etc, /sys, etc.)
@@ -117,21 +132,34 @@ class DirectFileStorageAccessor(
     override fun listChildren(dirPath: String): List<StorageEntry> {
         val dir = resolveAllowedReadableDir(dirPath) ?: return emptyList()
         val children = dir.listFiles() ?: return emptyList()
+        val explicitPairs = allowedReadRoots?.mapNotNull { root ->
+            val canonicalRoot = normalizeDirCanonical(root) ?: return@mapNotNull null
+            val prefix = if (canonicalRoot.endsWith(File.separator)) canonicalRoot else canonicalRoot + File.separator
+            canonicalRoot to prefix
+        }
+        val primaryRoot = if (explicitPairs == null) {
+            runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+        } else {
+            null
+        }
+        val primaryCanonical = primaryRoot?.let(::normalizeDirCanonical)
+        val primaryPrefix = primaryRoot?.let(::normalizeDirPrefix)
         return children.mapNotNull { child ->
             val canonicalChild = try {
                 child.canonicalFile
             } catch (_: Exception) {
                 null
             } ?: return@mapNotNull null
-            if (!isCanonicalPathAllowed(canonicalChild.path, explicitRoots = allowedReadRoots)) {
+            if (!isCanonicalPathAllowedWithPrecomputed(canonicalChild.path, explicitPairs, primaryCanonical, primaryPrefix)) {
                 runCatching { Log.w(TAG, "Filtered symlink/child outside allowed external storage roots") }
                 return@mapNotNull null
             }
+            val isDir = canonicalChild.isDirectory
             StorageEntry(
                 name = child.name,
                 absolutePath = child.absolutePath,
-                isDirectory = canonicalChild.isDirectory,
-                sizeBytes = if (canonicalChild.isFile) canonicalChild.length() else 0L,
+                isDirectory = isDir,
+                sizeBytes = if (!isDir && canonicalChild.isFile) canonicalChild.length() else 0L,
                 lastModifiedMillis = canonicalChild.lastModified()
             )
         }
@@ -189,6 +217,14 @@ class DirectFileStorageAccessor(
     }
 
     override fun resolveDirectFile(path: String): File? = resolveAllowedReadableFile(path)
+
+    override fun getDirectFileStamp(path: String): FileStamp? {
+        val file = resolveAllowedReadableFile(path) ?: return null
+        return FileStamp(
+            lastModifiedMillis = file.lastModified().coerceAtLeast(0L),
+            sizeBytes = file.length().coerceAtLeast(0L)
+        )
+    }
 
     override fun probeFileAccess(path: String): FileProbeResult {
         val localized = AppLocalization.localizedContext(context)

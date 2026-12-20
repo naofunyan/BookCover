@@ -961,6 +961,29 @@ private fun AppearanceAndControlsCategory(
             }
         }
 
+        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+
+        // Row 3: E-Ink Cover Enhancement
+        SettingsActionRow(
+            title = stringResource(R.string.settings_eink_enhancement_title),
+            description = stringResource(
+                if (state.renderConfig.einkEnhancementEnabled) {
+                    R.string.settings_eink_enhancement_desc_on
+                } else {
+                    R.string.settings_eink_enhancement_desc_off
+                }
+            ),
+            buttonText = stringResource(
+                if (state.renderConfig.einkEnhancementEnabled) R.string.common_on else R.string.common_off
+            ),
+            buttonInverted = state.renderConfig.einkEnhancementEnabled,
+            stackButtonAtBottom = stackButtonAtBottom,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_EINK_ENHANCEMENT_ROW),
+            onButtonClick = {
+                callbacks.onToggleEinkEnhancement(!state.renderConfig.einkEnhancementEnabled)
+            }
+        )
+
         if (state.profile.hasSideButtons) {
             HorizontalDivider(thickness = 2.dp, color = EinkBlack)
             SideButtonsDropdownRow(

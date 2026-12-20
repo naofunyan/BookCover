@@ -18,6 +18,7 @@ enum class ScaleMode {
 }
 
 enum class MarginColor {
+    AUTO,
     WHITE,
     BLACK
 }
@@ -138,13 +139,17 @@ data class RenderConfig(
     val showProgressOverlay: Boolean = false,
     val progressOverlayStyle: ProgressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
     val progressFormat: ProgressFormat = ProgressFormat.PERCENT,
-    val progressPositions: Map<ProgressOverlayStyle, ProgressOverlayPosition> = emptyMap()
+    val progressPositions: Map<ProgressOverlayStyle, ProgressOverlayPosition> = emptyMap(),
+    val einkEnhancementEnabled: Boolean = true
 ) {
     fun effectiveScaleMode(isFallback: Boolean): ScaleMode =
         if (isFallback) fallbackScaleMode else scaleMode
 
     fun effectiveMarginColor(isFallback: Boolean): MarginColor =
         if (isFallback) fallbackMarginColor else marginColor
+
+    fun effectiveTypographicMarginColor(): MarginColor =
+        if (fallbackMarginColor == MarginColor.BLACK) MarginColor.BLACK else MarginColor.WHITE
 
     fun effectiveCanvasOrientation(isFallback: Boolean): CanvasOrientation =
         if (isFallback) fallbackCanvasOrientation else canvasOrientation
@@ -163,7 +168,11 @@ data class SyncHistoryRecord(
     val lastSyncedTimestampMillis: Long = 0L,
     val lastSyncedWriteMethod: String? = null,
     val lastSyncedMediaUri: String? = null,
-    val lastSyncedProgressSignature: String? = null
+    val lastSyncedProgressSignature: String? = null,
+    val lastSyncedConfigFingerprint: String? = null,
+    val lastSyncedSidecarPath: String? = null,
+    val lastSyncedSidecarLastModified: Long = 0L,
+    val lastSyncedSidecarSize: Long = 0L
 )
 
 class SyncPreferences(private val context: Context) {
@@ -183,6 +192,7 @@ class SyncPreferences(private val context: Context) {
         const val KEY_PROGRESS_OVERLAY_STYLE = "progress_overlay_style"
         const val KEY_PROGRESS_FORMAT = "progress_format"
         const val KEY_PROGRESS_POS_PREFIX = "progress_pos_"
+        const val KEY_EINK_ENHANCEMENT_ENABLED = "eink_enhancement_enabled"
         private const val KEY_LAST_SYNCED_UUID = "last_synced_book_uuid"
         private const val KEY_LAST_SYNCED_TITLE = "last_synced_book_title"
         private const val KEY_LAST_SYNCED_CACHE_KEY = "last_synced_cache_key"
@@ -190,6 +200,10 @@ class SyncPreferences(private val context: Context) {
         private const val KEY_LAST_SYNCED_WRITE_METHOD = "last_synced_write_method"
         private const val KEY_LAST_SYNCED_MEDIA_URI = "last_synced_media_uri"
         private const val KEY_LAST_SYNCED_PROGRESS_SIG = "last_synced_progress_sig"
+        private const val KEY_LAST_SYNCED_CONFIG_FINGERPRINT = "last_synced_config_fingerprint"
+        private const val KEY_LAST_SYNCED_SIDECAR_PATH = "last_synced_sidecar_path"
+        private const val KEY_LAST_SYNCED_SIDECAR_MTIME = "last_synced_sidecar_mtime"
+        private const val KEY_LAST_SYNCED_SIDECAR_SIZE = "last_synced_sidecar_size"
         private const val KEY_APP_ENABLED = "app_enabled"
         private const val KEY_AUTO_SYNC_ENABLED = "auto_sync_enabled"
         private const val KEY_NAVIBALL_QUICK_SYNC = "naviball_quick_sync"
@@ -267,7 +281,15 @@ class SyncPreferences(private val context: Context) {
         }
 
         val scaleMode = readEnum(KEY_SCALE_MODE, ScaleMode.FIT_CENTER)
-        val marginColor = readEnum(KEY_MARGIN_COLOR, MarginColor.WHITE)
+        val isExistingInstall = prefs.getBoolean(KEY_HAS_COMPLETED_ONBOARDING, false) ||
+            prefs.getLong(KEY_LAST_SYNCED_TIMESTAMP, 0L) > 0L
+        val defaultMargin = if (isExistingInstall) MarginColor.WHITE else MarginColor.AUTO
+        val marginColor = if (prefs.contains(KEY_MARGIN_COLOR)) {
+            readEnum(KEY_MARGIN_COLOR, defaultMargin)
+        } else {
+            prefs.edit(commit = true) { putString(KEY_MARGIN_COLOR, defaultMargin.name) }
+            defaultMargin
+        }
         val canvasOrientation = readEnum(KEY_CANVAS_ORIENTATION, CanvasOrientation.AUTO)
 
         // Default fallback scaling to FIT_CENTER ("Fit Cover") so switching to Custom Image
@@ -286,6 +308,7 @@ class SyncPreferences(private val context: Context) {
             val parsed = readEnum("$KEY_PROGRESS_POS_PREFIX${style.name}", defaultPos)
             if (parsed in ProgressOverlayPosition.optionsFor(style)) parsed else defaultPos
         }
+        val einkEnhancementEnabled = prefs.getBoolean(KEY_EINK_ENHANCEMENT_ENABLED, true)
 
         return RenderConfig(
             scaleMode = scaleMode,
@@ -300,7 +323,8 @@ class SyncPreferences(private val context: Context) {
             showProgressOverlay = showProgressOverlay,
             progressOverlayStyle = progressOverlayStyle,
             progressFormat = progressFormat,
-            progressPositions = progressPositions
+            progressPositions = progressPositions,
+            einkEnhancementEnabled = einkEnhancementEnabled
         )
     }
 
@@ -439,6 +463,12 @@ class SyncPreferences(private val context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_SYNC_ENABLED, false)
         set(value) {
             prefs.edit(commit = true) { putBoolean(KEY_AUTO_SYNC_ENABLED, value) }
+        }
+
+    var isEinkEnhancementEnabled: Boolean
+        get() = prefs.getBoolean(KEY_EINK_ENHANCEMENT_ENABLED, true)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_EINK_ENHANCEMENT_ENABLED, value) }
         }
 
     var isNaviBallQuickSyncEnabled: Boolean
@@ -675,7 +705,11 @@ class SyncPreferences(private val context: Context) {
         timestampMillis: Long,
         writeMethod: String,
         mediaUri: String?,
-        progressSignature: String? = null
+        progressSignature: String? = null,
+        configFingerprint: String? = null,
+        sidecarCoverPath: String? = null,
+        sidecarFileLastModified: Long = 0L,
+        sidecarFileSize: Long = 0L
     ) {
         prefs.edit(commit = true) {
             putString(KEY_LAST_SYNCED_UUID, uuid)
@@ -689,6 +723,20 @@ class SyncPreferences(private val context: Context) {
             } else {
                 remove(KEY_LAST_SYNCED_PROGRESS_SIG)
             }
+            if (configFingerprint != null) {
+                putString(KEY_LAST_SYNCED_CONFIG_FINGERPRINT, configFingerprint)
+            } else {
+                remove(KEY_LAST_SYNCED_CONFIG_FINGERPRINT)
+            }
+            if (!sidecarCoverPath.isNullOrBlank()) {
+                putString(KEY_LAST_SYNCED_SIDECAR_PATH, sidecarCoverPath)
+                putLong(KEY_LAST_SYNCED_SIDECAR_MTIME, sidecarFileLastModified)
+                putLong(KEY_LAST_SYNCED_SIDECAR_SIZE, sidecarFileSize)
+            } else {
+                remove(KEY_LAST_SYNCED_SIDECAR_PATH)
+                remove(KEY_LAST_SYNCED_SIDECAR_MTIME)
+                remove(KEY_LAST_SYNCED_SIDECAR_SIZE)
+            }
         }
     }
 
@@ -700,7 +748,11 @@ class SyncPreferences(private val context: Context) {
             lastSyncedTimestampMillis = prefs.getLong(KEY_LAST_SYNCED_TIMESTAMP, 0L),
             lastSyncedWriteMethod = prefs.getString(KEY_LAST_SYNCED_WRITE_METHOD, null),
             lastSyncedMediaUri = prefs.getString(KEY_LAST_SYNCED_MEDIA_URI, null),
-            lastSyncedProgressSignature = prefs.getString(KEY_LAST_SYNCED_PROGRESS_SIG, null)
+            lastSyncedProgressSignature = prefs.getString(KEY_LAST_SYNCED_PROGRESS_SIG, null),
+            lastSyncedConfigFingerprint = prefs.getString(KEY_LAST_SYNCED_CONFIG_FINGERPRINT, null),
+            lastSyncedSidecarPath = prefs.getString(KEY_LAST_SYNCED_SIDECAR_PATH, null),
+            lastSyncedSidecarLastModified = prefs.getLong(KEY_LAST_SYNCED_SIDECAR_MTIME, 0L),
+            lastSyncedSidecarSize = prefs.getLong(KEY_LAST_SYNCED_SIDECAR_SIZE, 0L)
         )
     }
 

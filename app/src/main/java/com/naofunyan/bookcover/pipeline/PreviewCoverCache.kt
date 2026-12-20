@@ -2,6 +2,7 @@ package com.naofunyan.bookcover.pipeline
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.naofunyan.bookcover.storage.FileStamp
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -17,7 +18,10 @@ internal data class CachedPreviewMetadata(
     val extractedAuthor: String?,
     val fileLastModified: Long,
     val fileSize: Long,
-    val coverImagePath: String = ""
+    val coverImagePath: String = "",
+    val sidecarCoverPath: String = "",
+    val sidecarFileLastModified: Long = 0L,
+    val sidecarFileSize: Long = 0L
 )
 
 internal data class LoadedPreviewCache(
@@ -57,6 +61,16 @@ internal class PreviewCoverCache(cacheRootDir: File) {
             return true
         }
 
+        internal fun isSidecarValid(
+            metadata: CachedPreviewMetadata,
+            currentStamp: FileStamp?
+        ): Boolean {
+            if (metadata.sidecarCoverPath.isBlank()) return true
+            if (currentStamp == null) return false
+            return currentStamp.lastModifiedMillis == metadata.sidecarFileLastModified &&
+                currentStamp.sizeBytes == metadata.sidecarFileSize
+        }
+
         private fun replaceAtomically(tmpFile: File, targetFile: File) {
             if (!tmpFile.renameTo(targetFile)) {
                 if (targetFile.exists()) targetFile.delete()
@@ -79,6 +93,9 @@ internal class PreviewCoverCache(cacheRootDir: File) {
             setProperty("fileLastModified", metadata.fileLastModified.toString())
             setProperty("fileSize", metadata.fileSize.toString())
             setProperty("coverImagePath", metadata.coverImagePath)
+            setProperty("sidecarCoverPath", metadata.sidecarCoverPath)
+            setProperty("sidecarFileLastModified", metadata.sidecarFileLastModified.toString())
+            setProperty("sidecarFileSize", metadata.sidecarFileSize.toString())
         }
 
         internal fun writeMetadata(targetFile: File, metadata: CachedPreviewMetadata) {
@@ -116,7 +133,10 @@ internal class PreviewCoverCache(cacheRootDir: File) {
                     extractedAuthor = if (hasAuthor) rawAuthor else null,
                     fileLastModified = props.getProperty("fileLastModified")?.toLongOrNull() ?: 0L,
                     fileSize = props.getProperty("fileSize")?.toLongOrNull() ?: 0L,
-                    coverImagePath = props.getProperty("coverImagePath").orEmpty()
+                    coverImagePath = props.getProperty("coverImagePath").orEmpty(),
+                    sidecarCoverPath = props.getProperty("sidecarCoverPath").orEmpty(),
+                    sidecarFileLastModified = props.getProperty("sidecarFileLastModified")?.toLongOrNull() ?: 0L,
+                    sidecarFileSize = props.getProperty("sidecarFileSize")?.toLongOrNull() ?: 0L
                 )
             } catch (_: Exception) {
                 null
@@ -130,12 +150,18 @@ internal class PreviewCoverCache(cacheRootDir: File) {
         filePath: String,
         directFileMtime: Long?,
         directFileSize: Long?,
-        coverImagePath: String = ""
+        coverImagePath: String = "",
+        sidecarStampLookup: ((String) -> FileStamp?)? = null
     ): LoadedPreviewCache? {
         if (!imageFile.exists() || imageFile.length() <= 0L) return null
         val metadata = readMetadata(metaFile) ?: return null
         if (!isMetadataMatch(metadata, uuid, filePath, directFileMtime, directFileSize, coverImagePath)) {
             return null
+        }
+        if (metadata.sidecarCoverPath.isNotBlank() && sidecarStampLookup != null) {
+            if (!isSidecarValid(metadata, sidecarStampLookup(metadata.sidecarCoverPath))) {
+                return null
+            }
         }
         val bitmap = try {
             BitmapFactory.decodeFile(imageFile.absolutePath)
