@@ -5,13 +5,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -22,12 +31,17 @@ import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.ui.components.BookCoverBottomBar
 import com.naofunyan.bookcover.ui.components.BookCoverTab
 import com.naofunyan.bookcover.ui.components.BookCoverTopBar
+import com.naofunyan.bookcover.ui.components.resolvePrivacyButtonStyle
 import com.naofunyan.bookcover.ui.screens.CoverScreen
 import com.naofunyan.bookcover.ui.screens.OnboardingScreen
 import com.naofunyan.bookcover.ui.screens.SettingsScreen
+import com.naofunyan.bookcover.ui.theme.EinkBlack
+import com.naofunyan.bookcover.ui.theme.EinkLightGray
+import com.naofunyan.bookcover.ui.theme.EinkSecondaryGray
 import com.naofunyan.bookcover.ui.theme.EinkTheme
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.ui.theme.LocalBooxUiProfile
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -429,5 +443,428 @@ class MultiDeviceLayoutTest {
             .getUnclippedBoundsInRoot()
         assertTrue("Rotate button must not overlap landscape preview canvas", !rectsOverlap(canvasBounds, rotateBounds))
         assertTrue("Fullscreen button must not overlap landscape preview canvas", !rectsOverlap(canvasBounds, fullscreenBounds))
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xhdpi")
+    fun topBarPrivacyButtonAndUpdateBadge_fitCleanlyOnPalmaAt125Scale() {
+        var scaledViewportWidthDp = 0.dp
+        var privacyClicks = 0
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                scaledViewportWidthDp = LocalBooxUiProfile.current.effectiveWidthDp.dp
+                BookCoverTopBar(
+                    isAppEnabled = true,
+                    onToggleAppEnabled = {},
+                    isPrivacyModeEnabled = false,
+                    onTogglePrivacyMode = { privacyClicks++ },
+                    hasAvailableUpdate = true,
+                    onOpenUpdateModal = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val badgeBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_UPDATE_BADGE)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val privacyBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Badge width too small (${badgeBounds.width})", badgeBounds.width >= 40.dp)
+        assertTrue("Privacy button must sit to the right of update badge", privacyBounds.left >= badgeBounds.right)
+        assertTrue(
+            "Privacy button clipped outside right edge (${privacyBounds.right} > $scaledViewportWidthDp)",
+            privacyBounds.right <= scaledViewportWidthDp
+        )
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON).performClick()
+        assertTrue(privacyClicks == 1)
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun topBarPowerSwitch_squaredToggleGeometryAndSemantics_forOnAndOffStates() {
+        var enabled by mutableStateOf(true)
+        var toggleCount = 0
+        composeRule.setContent {
+            EinkTheme {
+                BookCoverTopBar(
+                    isAppEnabled = enabled,
+                    onToggleAppEnabled = {
+                        toggleCount++
+                        enabled = !enabled
+                    },
+                    isPrivacyModeEnabled = false,
+                    onTogglePrivacyMode = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val onSwitchBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_SWITCH)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val privacyBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val onLabelBounds = composeRule.onNodeWithText("ON", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val onThumbBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_THUMB, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val onGripBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_THUMB_GRIP, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("OFF", useUnmergedTree = true).assertDoesNotExist()
+        assertTrue("ON thumb must be right of ON label", onThumbBounds.left >= onLabelBounds.right)
+        assertTrue("ON thumb must be vertical rectangle (${onThumbBounds.width}x${onThumbBounds.height})", onThumbBounds.height > onThumbBounds.width)
+        assertTrue("ON grip bars must sit inside thumb", onGripBounds.left >= onThumbBounds.left && onGripBounds.right <= onThumbBounds.right)
+        assertTrue("Switch touch target must be >= 48dp (${onSwitchBounds.height})", onSwitchBounds.height >= 48.dp)
+        assertTrue("Privacy touch target must be >= 48dp (${privacyBounds.height})", privacyBounds.height >= 48.dp)
+        assertTrue(
+            "Switch and Privacy heights must align (${onSwitchBounds.height} vs ${privacyBounds.height})",
+            kotlin.math.abs(onSwitchBounds.height.value - privacyBounds.height.value) <= 1f
+        )
+
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_SWITCH).performClick()
+        composeRule.waitForIdle()
+        assertTrue(toggleCount == 1)
+
+        val offSwitchBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_SWITCH)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val offLabelBounds = composeRule.onNodeWithText("OFF", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val offThumbBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_THUMB, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val offGripBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_THUMB_GRIP, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("ON", useUnmergedTree = true).assertDoesNotExist()
+        assertTrue("OFF thumb must be left of OFF label", offThumbBounds.right <= offLabelBounds.left)
+        assertTrue("OFF thumb must be vertical rectangle (${offThumbBounds.width}x${offThumbBounds.height})", offThumbBounds.height > offThumbBounds.width)
+        assertTrue("OFF grip bars must sit inside thumb", offGripBounds.left >= offThumbBounds.left && offGripBounds.right <= offThumbBounds.right)
+        assertTrue(
+            "Switch width must stay constant across ON/OFF (${onSwitchBounds.width} vs ${offSwitchBounds.width})",
+            kotlin.math.abs(onSwitchBounds.width.value - offSwitchBounds.width.value) <= 1f
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun topBar_tablet632dpAt100Scale_staysInTier1English() {
+        assertTier1SingleRow(userUiScale = 1.0f, expectedPrivacyText = "PRIVACY", expectedOnText = "ON")
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun topBar_tablet632dpAt125Scale_staysInTier1English() {
+        assertTier1SingleRow(userUiScale = 1.25f, expectedPrivacyText = "PRIVACY", expectedOnText = "ON")
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w632dp-h840dp-xhdpi")
+    fun topBar_tablet632dpAt100Scale_staysInTier1Vietnamese() {
+        assertTier1SingleRow(userUiScale = 1.0f, expectedPrivacyText = "RIÊNG TƯ", expectedOnText = "BẬT")
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w632dp-h840dp-xhdpi")
+    fun topBar_tablet632dpAt125Scale_staysInTier1Vietnamese() {
+        assertTier1SingleRow(userUiScale = 1.25f, expectedPrivacyText = "RIÊNG TƯ", expectedOnText = "BẬT")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun topBar_phone360dpAt100Scale_preservesFullPrivacyLabelEnglish() {
+        assertSingleRowNoClip(userUiScale = 1.0f, expectedPrivacyText = "PRIVACY", expectedOnText = "ON")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun topBar_phone360dpAt115Scale_preservesFullPrivacyLabelEnglish() {
+        assertSingleRowNoClip(userUiScale = 1.15f, expectedPrivacyText = "PRIVACY", expectedOnText = "ON")
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun topBar_phone360dpAt125Scale_preservesFullPrivacyLabelEnglish() {
+        assertSingleRowNoClip(userUiScale = 1.25f, expectedPrivacyText = "PRIVACY", expectedOnText = "ON")
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w360dp-h780dp-xhdpi")
+    fun topBar_phone360dpAt100Scale_preservesFullPrivacyLabelVietnamese() {
+        assertSingleRowNoClip(userUiScale = 1.0f, expectedPrivacyText = "RIÊNG TƯ", expectedOnText = "BẬT")
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w360dp-h780dp-xhdpi")
+    fun topBar_phone360dpAt115Scale_preservesFullPrivacyLabelVietnamese() {
+        assertSingleRowNoClip(userUiScale = 1.15f, expectedPrivacyText = "RIÊNG TƯ", expectedOnText = "BẬT")
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w360dp-h780dp-xhdpi")
+    fun topBar_phone360dpAt125Scale_preservesFullPrivacyLabelVietnamese() {
+        assertSingleRowNoClip(userUiScale = 1.25f, expectedPrivacyText = "RIÊNG TƯ", expectedOnText = "BẬT")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun topBar_extremeOverflow320dpAt125ScaleAnd130FontScale_triggersTier3English() {
+        assertTier3TwoRow(
+            expectedPrivacyText = "PRIVACY",
+            expectedOnText = "ON"
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w320dp-h640dp-xhdpi")
+    fun topBar_extremeOverflow320dpAt125ScaleAnd130FontScale_triggersTier3Vietnamese() {
+        assertTier3TwoRow(
+            expectedPrivacyText = "RIÊNG TƯ",
+            expectedOnText = "BẬT"
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w360dp-h780dp-xhdpi")
+    fun topBar_extremeOverflow360dpAt125ScaleAnd130FontScale_triggersTier3Vietnamese() {
+        assertTier3TwoRow(
+            expectedPrivacyText = "RIÊNG TƯ",
+            expectedOnText = "BẬT"
+        )
+    }
+
+    private fun assertTier1SingleRow(
+        userUiScale: Float,
+        expectedPrivacyText: String,
+        expectedOnText: String
+    ) {
+        var viewportWidthDp = 0.dp
+        composeRule.setContent {
+            EinkTheme(userUiScale = userUiScale) {
+                val profile = LocalBooxUiProfile.current
+                val cappedUserScale = profile.userUiScale.coerceAtMost(1.15f)
+                viewportWidthDp = (profile.rawPortraitWidthDp / (profile.baseUiScale * cappedUserScale)).dp
+                BookCoverTopBar(
+                    isAppEnabled = true,
+                    onToggleAppEnabled = {},
+                    isPrivacyModeEnabled = false,
+                    onTogglePrivacyMode = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_ICON, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedPrivacyText, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedOnText, useUnmergedTree = true).assertIsDisplayed()
+
+        val wordmarkBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_WORDMARK).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val privacyBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val switchBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_SWITCH).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val thumbBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_THUMB, useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_THUMB_GRIP, useUnmergedTree = true).assertIsDisplayed()
+        assertTrue("Spacious 7\" header should use 34dp thumb height (${thumbBounds.height})", thumbBounds.height >= 33.dp)
+        assertTrue("Spacious 7\" header should use 24dp thumb width (${thumbBounds.width})", thumbBounds.width in 23.dp..25.dp)
+        assertTrue("Spacious 7\" thumb must be vertical rectangle (${thumbBounds.width}x${thumbBounds.height})", thumbBounds.height > thumbBounds.width)
+        assertTrue("Spacious 7\" header should use 70dp row height (switch top=${switchBounds.top})", switchBounds.top >= 10.dp)
+        assertTrue("Wordmark overlaps privacy at $userUiScale", wordmarkBounds.right <= privacyBounds.left)
+        assertTrue("Privacy overlaps switch at $userUiScale", privacyBounds.right <= switchBounds.left)
+        assertTrue("Switch clipped at $userUiScale (${switchBounds.right} > $viewportWidthDp)", switchBounds.right <= viewportWidthDp + 0.5.dp)
+        assertTrue("Privacy and switch must share single row at $userUiScale", kotlin.math.abs(privacyBounds.top.value - switchBounds.top.value) <= 2f)
+    }
+
+    private fun assertSingleRowNoClip(
+        userUiScale: Float,
+        expectedPrivacyText: String,
+        expectedOnText: String
+    ) {
+        var viewportWidthDp = 0.dp
+        composeRule.setContent {
+            EinkTheme(userUiScale = userUiScale) {
+                val profile = LocalBooxUiProfile.current
+                val cappedUserScale = profile.userUiScale.coerceAtMost(1.15f)
+                viewportWidthDp = (profile.rawPortraitWidthDp / (profile.baseUiScale * cappedUserScale)).dp
+                BookCoverTopBar(
+                    isAppEnabled = true,
+                    onToggleAppEnabled = {},
+                    isPrivacyModeEnabled = false,
+                    onTogglePrivacyMode = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val wordmarkBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_WORDMARK).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val privacyBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val switchBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_SWITCH).assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText(expectedPrivacyText, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedOnText, useUnmergedTree = true).assertIsDisplayed()
+
+        assertTrue("Wordmark overlaps privacy at $userUiScale (${wordmarkBounds.right} > ${privacyBounds.left})", wordmarkBounds.right <= privacyBounds.left + 0.5.dp)
+        assertTrue("Privacy overlaps switch at $userUiScale (${privacyBounds.right} > ${switchBounds.left})", privacyBounds.right <= switchBounds.left + 0.5.dp)
+        assertTrue("Switch clipped at $userUiScale (${switchBounds.right} > $viewportWidthDp)", switchBounds.right <= viewportWidthDp + 0.5.dp)
+        assertTrue("Expected single row at $userUiScale (${privacyBounds.top} vs ${switchBounds.top})", kotlin.math.abs(privacyBounds.top.value - switchBounds.top.value) <= 2f)
+    }
+
+    private fun assertTier3TwoRow(
+        expectedPrivacyText: String,
+        expectedOnText: String
+    ) {
+        val userUiScale = 1.25f
+        val systemFontScale = 1.3f
+        var viewportWidthDp = 0.dp
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = systemFontScale)
+            ) {
+                EinkTheme(userUiScale = userUiScale) {
+                    val profile = LocalBooxUiProfile.current
+                    val cappedUserScale = profile.userUiScale.coerceAtMost(1.15f)
+                    viewportWidthDp = (profile.rawPortraitWidthDp / (profile.baseUiScale * cappedUserScale)).dp
+                    BookCoverTopBar(
+                        isAppEnabled = true,
+                        onToggleAppEnabled = {},
+                        isPrivacyModeEnabled = false,
+                        onTogglePrivacyMode = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val wordmarkBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_WORDMARK).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val switchBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_SWITCH).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val privacyBounds = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON).assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_ICON, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedPrivacyText, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedOnText, useUnmergedTree = true).assertIsDisplayed()
+
+        assertTrue("Row 1 wordmark overlaps switch (${wordmarkBounds.right} > ${switchBounds.left})", wordmarkBounds.right <= switchBounds.left + 0.5.dp)
+        assertTrue("Row 1 switch clipped (${switchBounds.right} > $viewportWidthDp)", switchBounds.right <= viewportWidthDp + 0.5.dp)
+        assertTrue(
+            "Tier 3 privacy button must wrap onto Row 2 (${privacyBounds.top} < ${switchBounds.bottom})",
+            privacyBounds.top >= switchBounds.bottom - 2.dp
+        )
+        assertTrue(
+            "Tier 3 privacy button must span near full width (${privacyBounds.width} of $viewportWidthDp)",
+            privacyBounds.width >= viewportWidthDp * 0.85f
+        )
+        assertTrue("Row 2 privacy clipped (${privacyBounds.right} > $viewportWidthDp)", privacyBounds.right <= viewportWidthDp + 0.5.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun topBar_phone360dp_dynamicScaleSwitchFrom100To115And125_adaptsImmediatelyOnFirstPress() {
+        var userScale by mutableFloatStateOf(1.0f)
+        var viewportWidthDp = 0.dp
+        composeRule.setContent {
+            EinkTheme(userUiScale = userScale) {
+                val profile = LocalBooxUiProfile.current
+                val cappedUserScale = profile.userUiScale.coerceAtMost(1.15f)
+                viewportWidthDp = (profile.rawPortraitWidthDp / (profile.baseUiScale * cappedUserScale)).dp
+                BookCoverTopBar(
+                    isAppEnabled = true,
+                    onToggleAppEnabled = {},
+                    isPrivacyModeEnabled = false,
+                    onTogglePrivacyMode = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initial 100% state -> Tier 1 with privacy icon
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_ICON, useUnmergedTree = true).assertIsDisplayed()
+        val initialWordmark = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_WORDMARK).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val initialPrivacy = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("100% wordmark overlaps privacy", initialWordmark.right <= initialPrivacy.left + 0.5.dp)
+
+        // Switch 100% -> 115% -> must adapt immediately on first press (Tier 2, no icon, no squeezed wordmark)
+        userScale = 1.15f
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_ICON, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("PRIVACY", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("ON", useUnmergedTree = true).assertIsDisplayed()
+        val w115 = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_WORDMARK).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val p115 = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val s115 = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_SWITCH).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("115% wordmark squeezed/truncated (${w115.width})", w115.width >= 75.dp)
+        assertTrue("115% wordmark overlaps privacy", w115.right <= p115.left + 0.5.dp)
+        assertTrue("115% privacy overlaps switch", p115.right <= s115.left + 0.5.dp)
+        assertTrue("115% switch clipped (${s115.right} > $viewportWidthDp)", s115.right <= viewportWidthDp + 0.5.dp)
+        assertTrue("115% expected single row", kotlin.math.abs(p115.top.value - s115.top.value) <= 2f)
+
+        // Switch 115% -> 125% -> same clean Tier 2 layout
+        userScale = 1.25f
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_ICON, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithText("PRIVACY", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("ON", useUnmergedTree = true).assertIsDisplayed()
+        val w125 = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_WORDMARK).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val p125 = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val s125 = composeRule.onNodeWithTag(UiTestTags.TOP_BAR_POWER_SWITCH).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("125% wordmark squeezed/truncated (${w125.width})", w125.width >= 75.dp)
+        assertTrue("125% wordmark overlaps privacy", w125.right <= p125.left + 0.5.dp)
+        assertTrue("125% privacy overlaps switch", p125.right <= s125.left + 0.5.dp)
+        assertTrue("125% switch clipped (${s125.right} > $viewportWidthDp)", s125.right <= viewportWidthDp + 0.5.dp)
+        assertTrue("125% expected single row", kotlin.math.abs(p125.top.value - s125.top.value) <= 2f)
+
+        // Switch back 125% -> 100% -> restores Tier 1 icon
+        userScale = 1.0f
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_ICON, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun topBarPrivacyButton_dimsWhenAppIsOffAndRemainsClickable() {
+        val offPrivacyOff = resolvePrivacyButtonStyle(isAppEnabled = false, isPrivacyModeEnabled = false)
+        assertEquals(EinkLightGray, offPrivacyOff.backgroundColor)
+        assertEquals(EinkSecondaryGray, offPrivacyOff.borderColor)
+        assertEquals(EinkSecondaryGray, offPrivacyOff.contentColor)
+        assertEquals(1.5.dp, offPrivacyOff.borderWidth)
+
+        val offPrivacyOn = resolvePrivacyButtonStyle(isAppEnabled = false, isPrivacyModeEnabled = true)
+        assertEquals(EinkLightGray, offPrivacyOn.backgroundColor)
+        assertEquals(EinkSecondaryGray, offPrivacyOn.borderColor)
+        assertEquals(EinkSecondaryGray, offPrivacyOn.contentColor)
+        assertEquals(1.5.dp, offPrivacyOn.borderWidth)
+
+        val onPrivacyOff = resolvePrivacyButtonStyle(isAppEnabled = true, isPrivacyModeEnabled = false)
+        assertEquals(EinkWhite, onPrivacyOff.backgroundColor)
+        assertEquals(EinkBlack, onPrivacyOff.borderColor)
+        assertEquals(EinkBlack, onPrivacyOff.contentColor)
+        assertEquals(2.dp, onPrivacyOff.borderWidth)
+
+        val onPrivacyOn = resolvePrivacyButtonStyle(isAppEnabled = true, isPrivacyModeEnabled = true)
+        assertEquals(EinkBlack, onPrivacyOn.backgroundColor)
+        assertEquals(EinkBlack, onPrivacyOn.borderColor)
+        assertEquals(EinkWhite, onPrivacyOn.contentColor)
+        assertEquals(2.dp, onPrivacyOn.borderWidth)
+
+        var clicks = 0
+        composeRule.setContent {
+            EinkTheme {
+                BookCoverTopBar(
+                    isAppEnabled = false,
+                    onToggleAppEnabled = {},
+                    isPrivacyModeEnabled = true,
+                    onTogglePrivacyMode = { clicks++ }
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.TOP_BAR_PRIVACY_BUTTON)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, clicks)
     }
 }

@@ -6,13 +6,19 @@ import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.ReaderSourceStatus
 import com.naofunyan.bookcover.hardware.DeviceProfile
 import com.naofunyan.bookcover.pipeline.RenderedScreensaverResult
+import com.naofunyan.bookcover.preferences.BookExclusionMatch
 import com.naofunyan.bookcover.preferences.CanvasOrientation
 import com.naofunyan.bookcover.preferences.FallbackMode
+import com.naofunyan.bookcover.preferences.HiddenBookBehavior
+import com.naofunyan.bookcover.preferences.HiddenBooksSortOrder
+import com.naofunyan.bookcover.preferences.IgnoredFormatGroup
 import com.naofunyan.bookcover.preferences.MarginColor
 import com.naofunyan.bookcover.preferences.ProgressFormat
 import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import androidx.compose.foundation.ScrollState
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.preferences.SideButtonAction
@@ -20,6 +26,7 @@ import com.naofunyan.bookcover.preferences.SyncHistoryRecord
 import com.naofunyan.bookcover.storage.SafGrantedFolder
 import com.naofunyan.bookcover.updates.UpdateCheckState
 
+@Immutable
 data class SideButtonScrollEvent(
     val id: Long,
     val direction: Int
@@ -31,6 +38,7 @@ internal suspend fun ScrollState.jumpPage(direction: Int) {
     scrollTo(target)
 }
 
+@Stable
 data class BookCoverUiState(
     val isAppEnabled: Boolean,
     val profile: DeviceProfile,
@@ -62,6 +70,7 @@ data class BookCoverUiState(
     val isBooxFreezeConfirmed: Boolean = false,
     val isNaviBallSyncEnabled: Boolean = false,
     val isQuickTileAdded: Boolean = false,
+    val isPrivacyTileAdded: Boolean = false,
     val sideButtonAction: SideButtonAction = SideButtonAction.SCROLL_PAGE,
     val grantedBookFolders: List<SafGrantedFolder> = emptyList(),
     val selectedLanguageCode: String = "EN",
@@ -73,9 +82,25 @@ data class BookCoverUiState(
     val missingBookFolderPath: String? = null,
     val isUsageAccessSupported: Boolean = false,
     val isUsageAccessGranted: Boolean = false,
-    val isUsageAccessTieBreakerEnabled: Boolean = false
-)
+    val isUsageAccessTieBreakerEnabled: Boolean = false,
+    val activeBookExclusion: BookExclusionMatch? = null,
+    val hideReadingBannerInPrivacyMode: Boolean = false,
+    val prunedHiddenBookTitles: List<String> = emptyList(),
+    val hiddenBooksSortOrder: HiddenBooksSortOrder = HiddenBooksSortOrder.NEWEST,
+    val excludedFoldersSortOrder: HiddenBooksSortOrder = HiddenBooksSortOrder.NEWEST
+) {
+    val isEffectivePrivacyCoverActive: Boolean
+        get() = renderConfig.privacyModeEnabled ||
+            (activeBookExclusion != null &&
+                renderConfig.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.PRIVACY_COVER)
 
+    val isExcludedKeepPreviousActive: Boolean
+        get() = !renderConfig.privacyModeEnabled &&
+            activeBookExclusion != null &&
+            renderConfig.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.KEEP_PREVIOUS_COVER
+}
+
+@Stable
 data class BookCoverCallbacks(
     val onToggleAppEnabled: (Boolean) -> Unit,
     val onRefresh: () -> Unit,
@@ -99,6 +124,23 @@ data class BookCoverCallbacks(
     val onClearConflictingCover: () -> Unit = {},
     val onToggleAutoSync: (Boolean) -> Unit,
     val onAddQuickTile: () -> Unit,
+    val onAddPrivacyQuickTile: () -> Unit = {},
+    val onTogglePrivacyMode: (Boolean) -> Unit = {},
+    val onToggleHideReadingBannerInPrivacyMode: (Boolean) -> Unit = {},
+    val onHiddenBookBehaviorChange: (HiddenBookBehavior) -> Unit = {},
+    val onToggleIgnoredFormat: (IgnoredFormatGroup) -> Unit = {},
+    val onPickIgnoredFolder: () -> Unit = {},
+    val onAddIgnoredFolder: (String) -> Unit = {},
+    val onRemoveIgnoredFolder: (String) -> Unit = {},
+    val onRemoveAllIgnoredFolders: () -> Unit = {},
+    val onExcludedFoldersSortOrderChange: (HiddenBooksSortOrder) -> Unit = {},
+    val onPickHiddenBook: () -> Unit = {},
+    val onHideBook: (uuid: String, title: String, path: String) -> Unit = { _, _, _ -> },
+    val onUnhideBook: (uuid: String, path: String) -> Unit = { _, _ -> },
+    val onUnhideAllBooks: () -> Unit = {},
+    val onPruneMissingHiddenBooks: () -> Unit = {},
+    val onDismissPrunedHiddenBooksNotice: () -> Unit = {},
+    val onHiddenBooksSortOrderChange: (HiddenBooksSortOrder) -> Unit = {},
     val onOpenBooxScreensaverSettings: () -> Unit,
     val onOpenBatteryWhitelist: () -> Unit,
     val onOpenBooxAppManagement: () -> Unit = {},

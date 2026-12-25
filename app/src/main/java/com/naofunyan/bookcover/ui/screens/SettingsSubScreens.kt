@@ -89,7 +89,7 @@ internal fun SettingsBooxSetupView(
         )
         Column(modifier = Modifier.fillMaxSize()) {
             SettingsSubScreenHeader(
-                title = stringResource(R.string.settings_boox_setup_screen_title),
+                title = stringResource(R.string.settings_boox_setup_title),
                 onBack = onBack
             )
 
@@ -109,12 +109,16 @@ internal fun SettingsBooxSetupView(
                         R.string.settings_battery_btn_restricted
                     }
                 )
-                val naviBallToggleText = stringResource(
-                    if (state.isNaviBallSyncEnabled) R.string.common_on else R.string.common_off
-                )
                 val naviBallGuideButtonText = stringResource(R.string.settings_naviball_btn)
                 val tileButtonText = stringResource(
                     if (state.isQuickTileAdded) {
+                        R.string.settings_tile_btn_added
+                    } else {
+                        R.string.settings_tile_btn_add
+                    }
+                )
+                val privacyTileButtonText = stringResource(
+                    if (state.isPrivacyTileAdded) {
                         R.string.settings_tile_btn_added
                     } else {
                         R.string.settings_tile_btn_add
@@ -124,11 +128,11 @@ internal fun SettingsBooxSetupView(
                     buttons = buildList {
                         add(openLabel to true)
                         add(batteryButtonText to false)
-                        add(naviBallToggleText to false)
                         if (state.isNaviBallSyncEnabled) {
                             add(naviBallGuideButtonText to true)
                         }
                         add(tileButtonText to false)
+                        add(privacyTileButtonText to false)
                     }
                 )
 
@@ -254,15 +258,14 @@ internal fun SettingsBooxSetupView(
                         iconRes = R.drawable.ic_terminal
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            SettingsActionRow(
+                            SettingsToggleRow(
                                 title = stringResource(R.string.settings_naviball_title),
                                 description = stringResource(R.string.settings_naviball_desc),
-                                buttonText = naviBallToggleText,
-                                buttonInverted = state.isNaviBallSyncEnabled,
-                                buttonMinWidth = actionButtonWidth,
-                                stackButtonAtBottom = stackRowActions,
-                                modifier = Modifier.testTag(UiTestTags.SETTINGS_NAVIBALL_ROW),
-                                onButtonClick = { callbacks.onToggleNaviBallSync(!state.isNaviBallSyncEnabled) }
+                                checked = state.isNaviBallSyncEnabled,
+                                onCheckedChange = callbacks.onToggleNaviBallSync,
+                                buttonWidth = actionButtonWidth,
+                                stackCompact = stackRowActions,
+                                modifier = Modifier.testTag(UiTestTags.SETTINGS_NAVIBALL_ROW)
                             )
 
                             if (state.isNaviBallSyncEnabled) {
@@ -351,6 +354,19 @@ internal fun SettingsBooxSetupView(
                             stackButtonAtBottom = stackRowActions,
                             onButtonClick = callbacks.onAddQuickTile
                         )
+
+                        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+
+                        SettingsActionRow(
+                            title = stringResource(R.string.settings_privacy_tile_title),
+                            description = stringResource(R.string.settings_privacy_tile_desc),
+                            buttonText = privacyTileButtonText,
+                            buttonInverted = state.isPrivacyTileAdded,
+                            buttonMinWidth = actionButtonWidth,
+                            stackButtonAtBottom = stackRowActions,
+                            modifier = Modifier.testTag(UiTestTags.SETTINGS_BOOX_PRIVACY_TILE_ROW),
+                            onButtonClick = callbacks.onAddPrivacyQuickTile
+                        )
                     }
                 }
             }
@@ -397,7 +413,7 @@ internal fun SettingsDeviceDiagnosticsView(
         )
         Column(modifier = Modifier.fillMaxSize()) {
             SettingsSubScreenHeader(
-                title = stringResource(R.string.settings_diagnostics_screen_title),
+                title = stringResource(R.string.settings_diagnostics_title),
                 onBack = onBack
             )
 

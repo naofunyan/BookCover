@@ -425,4 +425,21 @@ class SyncPreferencesTest {
         prefs.isUsageAccessTieBreakerEnabled = true
         assertTrue(prefs.isUsageAccessTieBreakerEnabled)
     }
+
+    @Test
+    fun privacyModePreferences_persistAndHydrateInLoadConfig() {
+        assertFalse(prefs.isPrivacyModeEnabled)
+        assertFalse(prefs.isPrivacyTileAdded)
+        assertFalse(prefs.loadConfig().privacyModeEnabled)
+
+        prefs.isPrivacyModeEnabled = true
+        prefs.isPrivacyTileAdded = true
+
+        assertTrue(prefs.isPrivacyModeEnabled)
+        assertTrue(prefs.isPrivacyTileAdded)
+        assertTrue(prefs.loadConfig().privacyModeEnabled)
+
+        prefs.isPrivacyModeEnabled = false
+        assertFalse(prefs.loadConfig().privacyModeEnabled)
+    }
 }

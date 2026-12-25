@@ -50,6 +50,14 @@ interface StorageAccessor {
     fun isPathCoveredByGrant(path: String): Boolean = hasStoragePermission()
 
     /**
+     * Returns true ONLY when the storage volume / granted tree covering [path] is actively
+     * mounted and readable, AND [path] itself does not exist as a file.
+     * Conservatively returns false whenever permission is missing, [path] is outside granted
+     * scope, or the volume/tree cannot be verified as mounted.
+     */
+    fun isFileConfirmedMissing(path: String): Boolean = false
+
+    /**
      * Lists direct children of [dirPath] within the granted storage scope, or empty if inaccessible.
      */
     fun listChildren(dirPath: String): List<StorageEntry> = emptyList()

@@ -152,7 +152,8 @@ object PlayLiveAutoSyncObserver {
                     scope = observerScope,
                     debounceMs = AutoSyncRuntime.READING_PROGRESS_DEBOUNCE_MS
                 ) {
-                    if (!SyncPreferences(appContext).loadConfig().showProgressOverlay) {
+                    val config = SyncPreferences(appContext).loadConfig()
+                    if (config.privacyModeEnabled || !config.showProgressOverlay) {
                         return@DebouncedSyncTrigger
                     }
                     evaluateAndSync(
@@ -170,7 +171,7 @@ object PlayLiveAutoSyncObserver {
                         return@DebouncedSyncTrigger
                     }
                     val prefs = SyncPreferences(appContext)
-                    if (!hasEnabledThirdPartySource(prefs)) {
+                    if (prefs.isPrivacyModeEnabled || !hasEnabledThirdPartySource(prefs)) {
                         return@DebouncedSyncTrigger
                     }
                     val synced = evaluateAndSync(
@@ -178,7 +179,11 @@ object PlayLiveAutoSyncObserver {
                         triggerSource = "Auto-Sync (Play App Switch)",
                         allowProgressRefreshOnSameBook = true
                     )
-                    if (!synced && !isInSleepProgressWindow(appContext) && !isKoReaderWatchActive) {
+                    if (!synced &&
+                        !SyncPreferences(appContext).isPrivacyModeEnabled &&
+                        !isInSleepProgressWindow(appContext) &&
+                        !isKoReaderWatchActive
+                    ) {
                         scheduleFollowUps(
                             appContext = appContext,
                             delaysMs = longArrayOf(1200L, 2600L),
@@ -284,7 +289,7 @@ object PlayLiveAutoSyncObserver {
         stopIfSynced: Boolean = false
     ) {
         synchronized(lock) {
-            if (!isActive) return
+            if (!isActive || SyncPreferences(appContext).isPrivacyModeEnabled) return
             followUpJob?.cancel()
             followUpJob = observerScope.launch {
                 var elapsed = 0L
@@ -328,6 +333,7 @@ object PlayLiveAutoSyncObserver {
         val prefs = SyncPreferences(appContext)
         if (!prefs.isAppEnabled ||
             !prefs.isAutoSyncEnabled ||
+            prefs.isPrivacyModeEnabled ||
             !prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER)
         ) {
             return
@@ -411,6 +417,7 @@ object PlayLiveAutoSyncObserver {
                         val latestPrefs = SyncPreferences(appContext)
                         if (!latestPrefs.isAppEnabled ||
                             !latestPrefs.isAutoSyncEnabled ||
+                            latestPrefs.isPrivacyModeEnabled ||
                             !latestPrefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER)
                         ) {
                             break
@@ -565,7 +572,9 @@ object PlayLiveAutoSyncObserver {
                                 val didSync = AutoSyncRuntime.runSleepProgressSync(
                                     shouldRunFollowUps = {
                                         val prefs = SyncPreferences(appContext)
-                                        prefs.loadConfig().showProgressOverlay || hasEnabledThirdPartySource(prefs)
+                                        val config = prefs.loadConfig()
+                                        !config.privacyModeEnabled &&
+                                            (config.showProgressOverlay || hasEnabledThirdPartySource(prefs))
                                     },
                                     isStillSleeping = { isInSleepProgressWindow(appContext) },
                                     syncAttempt = {

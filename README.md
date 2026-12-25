@@ -100,9 +100,10 @@ Would you like to help translate BookCover into your language? You can jump in a
 
 ### v1.2.0
 
-- [ ] Automatic E-Ink cover optimization.
-- [ ] Smart margin fill.
-- [ ] Local sidecar covers & metadata.
+- [x] Automatic E-Ink cover optimization.
+- [x] Smart margin fill.
+- [x] Local sidecar covers & metadata.
+- [ ] Privacy Mode & Exclusions
 
 Have an idea or feature request? Feel free to share it in [Issues](https://github.com/naofunyan/BookCover/issues)!
 

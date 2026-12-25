@@ -4,6 +4,9 @@ import android.app.Activity
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
+import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.localization.AppLocalization
+import com.naofunyan.bookcover.pipeline.HeadlessSyncResult
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +32,8 @@ class SyncTrampolineActivity : Activity() {
         private const val TAG = "SyncTrampoline"
         const val EXTRA_TRIGGER_SOURCE = "extra_trigger_source"
         private const val DEFAULT_TRIGGER_SOURCE = "Quick Settings Tile"
-        private val ALLOWED_TRIGGER_SOURCES = setOf(DEFAULT_TRIGGER_SOURCE, "NaviBall")
+        const val TRIGGER_PRIVACY_MODE_TILE = PrivacyModeTileService.TRIGGER_SOURCE
+        private val ALLOWED_TRIGGER_SOURCES = setOf(DEFAULT_TRIGGER_SOURCE, "NaviBall", TRIGGER_PRIVACY_MODE_TILE)
 
         private val syncInFlight = AtomicBoolean(false)
         internal val syncRateLimiter = ExternalSyncRateLimiter(minIntervalMs = 2_000L)
@@ -49,12 +53,14 @@ class SyncTrampolineActivity : Activity() {
 
         if (!syncInFlight.compareAndSet(false, true)) {
             Log.d(TAG, "Ignoring concurrent trampoline sync trigger")
+            ExternalSyncStateSignal.notifyChanged(isPrivacySyncing = false)
             finishQuietly()
             return
         }
-        if (!syncRateLimiter.tryAcquire()) {
+        if (triggerSource != TRIGGER_PRIVACY_MODE_TILE && !syncRateLimiter.tryAcquire()) {
             syncInFlight.set(false)
             Log.d(TAG, "Rate-limiting rapid trampoline sync trigger")
+            ExternalSyncStateSignal.notifyChanged(isPrivacySyncing = false)
             finishQuietly()
             return
         }
@@ -73,17 +79,26 @@ class SyncTrampolineActivity : Activity() {
                 )
 
                 Log.i(TAG, "Trampoline sync completed with result: ${result::class.simpleName}")
+                BooxOptimizationLauncher.requestTileListeningStateRefresh(applicationContext)
 
-                val (toastMsg, toastLength) = AutoSyncRuntime.resolveHeadlessSyncFeedback(
-                    appContext = applicationContext,
-                    result = result
-                )
+                val (toastMsg, toastLength) = if (triggerSource == TRIGGER_PRIVACY_MODE_TILE &&
+                    result is HeadlessSyncResult.NoActiveBook
+                ) {
+                    val localized = AppLocalization.localizedContext(applicationContext)
+                    localized.getString(R.string.toast_privacy_mode_off_waiting) to Toast.LENGTH_SHORT
+                } else {
+                    AutoSyncRuntime.resolveHeadlessSyncFeedback(
+                        appContext = applicationContext,
+                        result = result
+                    )
+                }
                 Toast.makeText(applicationContext, toastMsg, toastLength).show()
             } catch (e: Exception) {
                 Log.e(TAG, "Error in trampoline sync: ${e.javaClass.simpleName}")
                 Log.d(TAG, "Trampoline sync error detail: ${e.message}", e)
             } finally {
                 syncInFlight.set(false)
+                ExternalSyncStateSignal.notifyChanged(isPrivacySyncing = false)
                 finishQuietly()
             }
         }

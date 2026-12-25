@@ -55,6 +55,8 @@ import com.naofunyan.bookcover.data.ReaderSourceAvailability
 import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceStatus
 import com.naofunyan.bookcover.ui.UiTestTags
+import com.naofunyan.bookcover.ui.components.BrutalistInlineSwitch
+import com.naofunyan.bookcover.ui.components.rememberBrutalistInlineSwitchWidth
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
 import com.naofunyan.bookcover.ui.theme.BrutalistActionButton
 import com.naofunyan.bookcover.ui.theme.BrutalistCloseButton
@@ -101,7 +103,7 @@ internal fun SettingsReadingAppsView(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             SettingsSubScreenHeader(
-                title = stringResource(R.string.settings_reading_apps_screen_title),
+                title = stringResource(R.string.settings_reading_apps_title),
                 onBack = onBack
             )
 
@@ -832,25 +834,37 @@ private fun ReaderAvailabilityBadge(availability: ReaderSourceAvailability) {
 private fun ReaderTogglePill(
     isEnabled: Boolean,
     onToggle: () -> Unit,
-    width: Dp = 72.dp
+    width: Dp? = null
 ) {
-    Box(
-        modifier = Modifier
-            .width(width)
-            .defaultMinSize(minHeight = 38.dp)
-            .background(if (isEnabled) EinkBlack else EinkWhite, RectangleShape)
-            .border(2.dp, EinkBlack, RectangleShape)
-            .clickable(role = Role.Button, onClick = onToggle)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = stringResource(if (isEnabled) R.string.common_on else R.string.common_off),
-            color = if (isEnabled) EinkWhite else EinkBlack,
-            fontFamily = GoogleSansFlex,
-            fontWeight = FontWeight.Bold,
-            fontSize = BooxTextSizes.Control,
-            letterSpacing = 0.5.sp
+    val intrinsicWidth = rememberBrutalistInlineSwitchWidth()
+    val resolvedWidth = if (width != null) maxOf(intrinsicWidth, width) else intrinsicWidth
+    val stateLabel = stringResource(if (isEnabled) R.string.common_on else R.string.common_off)
+    if (width != null) {
+        BrutalistShadowBox(shadowOffset = 2.dp) {
+            BrutalistInlineSwitch(
+                checked = isEnabled,
+                onCheckedChange = { onToggle() },
+                switchWidth = resolvedWidth,
+                visualHeight = 40.dp,
+                minTouchHeight = 40.dp,
+                thumbWidth = 22.dp,
+                gripBarHeight = 14.dp,
+                modifier = Modifier.testTag(UiTestTags.SETTINGS_INLINE_SWITCH),
+                thumbTestTag = UiTestTags.SETTINGS_INLINE_SWITCH_THUMB,
+                gripTestTag = UiTestTags.SETTINGS_INLINE_SWITCH_THUMB_GRIP,
+                stateDescriptionText = stateLabel
+            )
+        }
+    } else {
+        BrutalistInlineSwitch(
+            checked = isEnabled,
+            onCheckedChange = { onToggle() },
+            switchWidth = resolvedWidth,
+            minTouchHeight = 44.dp,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_INLINE_SWITCH),
+            thumbTestTag = UiTestTags.SETTINGS_INLINE_SWITCH_THUMB,
+            gripTestTag = UiTestTags.SETTINGS_INLINE_SWITCH_THUMB_GRIP,
+            stateDescriptionText = stateLabel
         )
     }
 }
@@ -968,7 +982,12 @@ private fun UsageAccessTieBreakerCard(
                 .padding(14.dp)
         ) {
             val isCompactMobile = maxWidth < 400.dp
-            val actionButtonWidth = if (maxWidth >= 600.dp) 188.dp else 140.dp
+            val openSettingsLabel = stringResource(R.string.settings_usage_access_open_btn)
+            val actionButtonWidth = rememberUnifiedSettingsButtonWidth(
+                buttons = listOf(openSettingsLabel to true),
+                minWidth = 116.dp,
+                maxWidth = 160.dp
+            )
 
             if (isCompactMobile) {
                 Column(
@@ -995,8 +1014,7 @@ private fun UsageAccessTieBreakerCard(
                             )
                             ReaderTogglePill(
                                 isEnabled = isEnabled,
-                                onToggle = { onToggle(!isEnabled) },
-                                width = 72.dp
+                                onToggle = { onToggle(!isEnabled) }
                             )
                         }
                         Text(
@@ -1020,7 +1038,7 @@ private fun UsageAccessTieBreakerCard(
                         shadowOffset = 2.dp
                     ) {
                         CompactOutlineButton(
-                            text = stringResource(R.string.settings_usage_access_open_btn),
+                            text = openSettingsLabel,
                             onClick = onOpenDisclosure,
                             modifier = Modifier.fillMaxWidth(),
                             horizontalPadding = 10.dp,
@@ -1090,7 +1108,7 @@ private fun UsageAccessTieBreakerCard(
 
                         BrutalistShadowBox(shadowOffset = 2.dp) {
                             CompactOutlineButton(
-                                text = stringResource(R.string.settings_usage_access_open_btn),
+                                text = openSettingsLabel,
                                 onClick = onOpenDisclosure,
                                 modifier = Modifier
                                     .width(actionButtonWidth)

@@ -561,4 +561,334 @@ class AutoSyncRuntimeTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun evaluateAndSyncLocked_privacyModeSkipsReaderQueriesAndDiskWrites_andRestoresWhenOff() = runTest {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        val prefs = com.naofunyan.bookcover.preferences.SyncPreferences(context)
+        prefs.isAppEnabled = true
+        prefs.isPrivacyModeEnabled = true
+        val writer = com.naofunyan.bookcover.writer.ScreensaverWriter(context, isPlayFlavor = false)
+        val pipeline = com.naofunyan.bookcover.pipeline.ScreensaverPipeline(
+            context = context,
+            syncPreferences = prefs,
+            screensaverWriter = writer
+        )
+        val tempDir = java.io.File(context.cacheDir, "privacy_autosync_${System.nanoTime()}").apply { mkdirs() }
+        val bookFile = java.io.File(tempDir, "book.epub").apply {
+            writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04))
+        }
+        var readerQueryCount = 0
+        val storage = object : com.naofunyan.bookcover.storage.StorageAccessor {
+            override val flavorName: String = "github"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun getPermissionSummary(): String = "Granted"
+            override fun listChildren(dirPath: String): List<com.naofunyan.bookcover.storage.StorageEntry> = emptyList()
+            override fun openParcelFileDescriptor(path: String): android.os.ParcelFileDescriptor? = null
+            override fun openInputStream(path: String): java.io.InputStream? = null
+            override fun resolveDirectFile(path: String): java.io.File? = java.io.File(path).takeIf { it.isFile }
+            override fun probeFileAccess(path: String): com.naofunyan.bookcover.storage.FileProbeResult =
+                com.naofunyan.bookcover.storage.FileProbeResult(true, 0L, true, "ok")
+        }
+        val book = com.naofunyan.bookcover.data.ActiveBook(
+            uuid = "uuid-privacy-restore",
+            title = "Secret Book",
+            authors = "Author",
+            nativeAbsolutePath = bookFile.absolutePath,
+            lastAccessMillis = bookFile.lastModified(),
+            extension = "epub",
+            querySyntaxUsed = "Test"
+        )
+        val source = object : com.naofunyan.bookcover.data.ReaderSource {
+            override val id: String = com.naofunyan.bookcover.data.ReaderSourceIds.NEOREADER
+            override val displayName: String = "NeoReader"
+            override val candidatePackages: List<String> = emptyList()
+            override val defaultDataFolders: List<String> = emptyList()
+            override val supportsAutoTriggerOnPlay: Boolean = true
+            override suspend fun inspectAvailability(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ) = com.naofunyan.bookcover.data.ReaderSourceAvailability.READY
+            override suspend fun queryCurrentBook(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ): com.naofunyan.bookcover.data.BookQueryResult {
+                readerQueryCount++
+                return com.naofunyan.bookcover.data.BookQueryResult.Success(book)
+            }
+        }
+        val fakeForegroundDetector = object : ForegroundReaderDetector {
+            override val isSupportedOnFlavor: Boolean = false
+            override fun hasUsageAccessPermission(): Boolean = false
+            override suspend fun getLastForegroundReader(
+                candidatePackages: Set<String>,
+                lookbackWindowMillis: Long
+            ): ForegroundReaderEvent? = null
+        }
+        val resolver = com.naofunyan.bookcover.data.ActiveBookResolver(
+            sources = listOf(source),
+            syncPreferences = prefs,
+            foregroundDetector = fakeForegroundDetector
+        )
+        val neoRepo = com.naofunyan.bookcover.data.NeoReaderRepository(context)
+        val coverFile = java.io.File(writer.inspectExistingScreensaverFile().absolutePath)
+
+        try {
+            // First run while Privacy Mode is ON writes minimal standby with 0 reader queries
+            val firstWrite = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Privacy On",
+                allowProgressRefreshOnSameBook = true,
+                lastProcessedUuid = null,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { _, _ -> },
+                isColorEink = false
+            )
+            assertTrue(firstWrite)
+            assertEquals(0, readerQueryCount)
+            assertEquals(
+                com.naofunyan.bookcover.pipeline.ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                prefs.loadSyncHistory().lastSyncedBookUuid
+            )
+            val mtimeAfterPrivacyWrite = coverFile.lastModified()
+
+            // Subsequent auto-sync while Privacy Mode stays ON performs 0 reader queries and 0 disk writes
+            var hydratedUuid: String? = null
+            val skipped = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Privacy Skip",
+                allowProgressRefreshOnSameBook = true,
+                lastProcessedUuid = null,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { uuid, _ -> hydratedUuid = uuid },
+                isColorEink = false
+            )
+            assertFalse(skipped)
+            assertEquals(0, readerQueryCount)
+            assertEquals(mtimeAfterPrivacyWrite, coverFile.lastModified())
+            assertEquals(
+                com.naofunyan.bookcover.pipeline.ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                hydratedUuid
+            )
+
+            // Turning Privacy Mode OFF immediately queries reader and restores the book cover
+            prefs.isPrivacyModeEnabled = false
+            val restored = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Privacy Off",
+                allowProgressRefreshOnSameBook = false,
+                lastProcessedUuid = com.naofunyan.bookcover.pipeline.ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { _, _ -> },
+                isColorEink = false
+            )
+            assertTrue(restored)
+            assertTrue(readerQueryCount > 0)
+            assertEquals(book.uuid, prefs.loadSyncHistory().lastSyncedBookUuid)
+
+            // Verify resolveHeadlessSyncFeedback handles PrivacyActive (Privacy Mode ON vs excluded book)
+            val (msgOn, _) = AutoSyncRuntime.resolveHeadlessSyncFeedback(
+                appContext = context,
+                result = com.naofunyan.bookcover.pipeline.HeadlessSyncResult.PrivacyActive(wasUpdated = true)
+            )
+            assertEquals(context.getString(com.naofunyan.bookcover.R.string.toast_privacy_mode_on), msgOn)
+
+            val (msgKept, _) = AutoSyncRuntime.resolveHeadlessSyncFeedback(
+                appContext = context,
+                result = com.naofunyan.bookcover.pipeline.HeadlessSyncResult.PrivacyActive(wasUpdated = false)
+            )
+            assertEquals(context.getString(com.naofunyan.bookcover.R.string.toast_privacy_mode_on), msgKept)
+
+            val (msgExcludedUpdated, _) = AutoSyncRuntime.resolveHeadlessSyncFeedback(
+                appContext = context,
+                result = com.naofunyan.bookcover.pipeline.HeadlessSyncResult.PrivacyActive(
+                    wasUpdated = true,
+                    isExcludedBook = true
+                )
+            )
+            assertEquals(
+                context.getString(com.naofunyan.bookcover.R.string.toast_privacy_excluded_hidden),
+                msgExcludedUpdated
+            )
+
+            val (msgExcludedKept, _) = AutoSyncRuntime.resolveHeadlessSyncFeedback(
+                appContext = context,
+                result = com.naofunyan.bookcover.pipeline.HeadlessSyncResult.PrivacyActive(
+                    wasUpdated = false,
+                    isExcludedBook = true
+                )
+            )
+            assertEquals(
+                context.getString(com.naofunyan.bookcover.R.string.toast_privacy_excluded_hidden),
+                msgExcludedKept
+            )
+        } finally {
+            coverFile.delete()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun evaluateAndSyncLocked_respectsExclusionsUnderBothBehaviors() = kotlinx.coroutines.runBlocking {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = com.naofunyan.bookcover.preferences.SyncPreferences(context)
+        val tempDir = kotlin.io.path.createTempDirectory("bookcover_exclusions_").toFile()
+        val bookFile = java.io.File(tempDir, "WorkReport.pdf").apply {
+            writeBytes(byteArrayOf(1, 2, 3, 4))
+        }
+        val writer = com.naofunyan.bookcover.writer.ScreensaverWriter(context)
+        val pipeline = com.naofunyan.bookcover.pipeline.ScreensaverPipeline(context)
+        val coverFile = java.io.File(writer.inspectExistingScreensaverFile().absolutePath)
+
+        prefs.isAppEnabled = true
+        prefs.isPrivacyModeEnabled = false
+        prefs.setFallbackMode(com.naofunyan.bookcover.preferences.FallbackMode.TYPOGRAPHIC_COVER)
+        prefs.setIgnoredFormatEnabled(com.naofunyan.bookcover.preferences.IgnoredFormatGroup.PDF, true)
+        prefs.setHiddenBookBehavior(com.naofunyan.bookcover.preferences.HiddenBookBehavior.PRIVACY_COVER)
+
+        val storage = object : com.naofunyan.bookcover.storage.StorageAccessor {
+            override val flavorName: String = "github"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun getPermissionSummary(): String = "Granted"
+            override fun listChildren(dirPath: String): List<com.naofunyan.bookcover.storage.StorageEntry> = emptyList()
+            override fun openParcelFileDescriptor(path: String): android.os.ParcelFileDescriptor? = null
+            override fun openInputStream(path: String): java.io.InputStream? = null
+            override fun resolveDirectFile(path: String): java.io.File? = java.io.File(path).takeIf { it.isFile }
+            override fun probeFileAccess(path: String): com.naofunyan.bookcover.storage.FileProbeResult =
+                com.naofunyan.bookcover.storage.FileProbeResult(true, 4L, true, "ok")
+        }
+        val excludedBook = com.naofunyan.bookcover.data.ActiveBook(
+            uuid = "uuid-work-pdf-auto",
+            title = "Work Report",
+            authors = "Corp",
+            nativeAbsolutePath = bookFile.absolutePath,
+            lastAccessMillis = bookFile.lastModified(),
+            extension = "pdf",
+            querySyntaxUsed = "Test"
+        )
+        val source = object : com.naofunyan.bookcover.data.ReaderSource {
+            override val id: String = com.naofunyan.bookcover.data.ReaderSourceIds.NEOREADER
+            override val displayName: String = "NeoReader"
+            override val candidatePackages: List<String> = emptyList()
+            override val defaultDataFolders: List<String> = emptyList()
+            override val supportsAutoTriggerOnPlay: Boolean = true
+            override suspend fun inspectAvailability(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ) = com.naofunyan.bookcover.data.ReaderSourceAvailability.READY
+            override suspend fun queryCurrentBook(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ) = com.naofunyan.bookcover.data.BookQueryResult.Success(excludedBook)
+        }
+        val fakeForegroundDetector = object : ForegroundReaderDetector {
+            override val isSupportedOnFlavor: Boolean = false
+            override fun hasUsageAccessPermission(): Boolean = false
+            override suspend fun getLastForegroundReader(
+                candidatePackages: Set<String>,
+                lookbackWindowMillis: Long
+            ): ForegroundReaderEvent? = null
+        }
+        val resolver = com.naofunyan.bookcover.data.ActiveBookResolver(
+            sources = listOf(source),
+            syncPreferences = prefs,
+            foregroundDetector = fakeForegroundDetector
+        )
+        val neoRepo = com.naofunyan.bookcover.data.NeoReaderRepository(context)
+
+        try {
+            // 1. PRIVACY_COVER writes standby cover once, then fast-skips
+            val firstWrite = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Excluded Privacy",
+                allowProgressRefreshOnSameBook = false,
+                lastProcessedUuid = null,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { _, _ -> },
+                isColorEink = false
+            )
+            assertTrue(firstWrite)
+            assertEquals(
+                com.naofunyan.bookcover.pipeline.ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                prefs.loadSyncHistory().lastSyncedBookUuid
+            )
+            val mtimeAfterFirst = coverFile.lastModified()
+
+            val skippedWrite = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Excluded Skip",
+                allowProgressRefreshOnSameBook = false,
+                lastProcessedUuid = null,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { _, _ -> },
+                isColorEink = false
+            )
+            assertFalse(skippedWrite)
+            assertEquals(mtimeAfterFirst, coverFile.lastModified())
+
+            // 2. KEEP_PREVIOUS_COVER does zero writes
+            prefs.setHiddenBookBehavior(com.naofunyan.bookcover.preferences.HiddenBookBehavior.KEEP_PREVIOUS_COVER)
+            val keptWrite = AutoSyncRuntime.evaluateAndSyncLocked(
+                tag = "Test",
+                syncPrefs = prefs,
+                storageAccessor = storage,
+                activeBookResolver = resolver,
+                neoReaderRepository = neoRepo,
+                screensaverWriter = writer,
+                syncPipeline = pipeline,
+                triggerSource = "Test Excluded Keep",
+                allowProgressRefreshOnSameBook = false,
+                lastProcessedUuid = null,
+                lastProcessedProgressSignature = null,
+                onProcessedStateUpdated = { _, _ -> },
+                isColorEink = false
+            )
+            assertFalse(keptWrite)
+            assertEquals(mtimeAfterFirst, coverFile.lastModified())
+
+            val (keptMsg, _) = AutoSyncRuntime.resolveHeadlessSyncFeedback(
+                appContext = context,
+                result = com.naofunyan.bookcover.pipeline.HeadlessSyncResult.ExcludedKeepPrevious(excludedBook)
+            )
+            assertEquals(
+                context.getString(com.naofunyan.bookcover.R.string.toast_privacy_excluded_kept_previous),
+                keptMsg
+            )
+        } finally {
+            coverFile.delete()
+            tempDir.deleteRecursively()
+        }
+    }
 }

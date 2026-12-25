@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -47,15 +49,21 @@ import com.naofunyan.bookcover.extractor.BitmapDecodeUtils
 import com.naofunyan.bookcover.hardware.DeviceProfileResolver
 import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.pipeline.InitialCoverResult
+import com.naofunyan.bookcover.pipeline.PreviousCoverRestoreOutcome
+import com.naofunyan.bookcover.pipeline.PrivacySyncOutcome
 import com.naofunyan.bookcover.pipeline.RenderedScreensaverResult
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import com.naofunyan.bookcover.pipeline.ScreensaverSyncOutcome
 import com.naofunyan.bookcover.preferences.FallbackMode
+import com.naofunyan.bookcover.preferences.HiddenBookBehavior
+import com.naofunyan.bookcover.preferences.PrivacyExclusionMatcher
+import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.SideButtonAction
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
 import com.naofunyan.bookcover.service.AutoSyncControllerFactory
 import com.naofunyan.bookcover.service.BooxOptimizationLauncher
+import com.naofunyan.bookcover.service.ExternalSyncStateSignal
 import com.naofunyan.bookcover.service.ForegroundReaderDetectorFactory
 import com.naofunyan.bookcover.storage.SafStorageAccessor
 import com.naofunyan.bookcover.storage.StorageAccessor
@@ -63,6 +71,7 @@ import com.naofunyan.bookcover.telemetry.CrashReporter
 import com.naofunyan.bookcover.ui.components.BookCoverBottomBar
 import com.naofunyan.bookcover.ui.components.BookCoverTab
 import com.naofunyan.bookcover.ui.components.BookCoverTopBar
+import com.naofunyan.bookcover.ui.components.KeepAliveTabSlot
 import com.naofunyan.bookcover.ui.screens.BookCoverCallbacks
 import com.naofunyan.bookcover.ui.screens.BookCoverUiState
 import com.naofunyan.bookcover.ui.screens.CoverScreen
@@ -75,6 +84,7 @@ import com.naofunyan.bookcover.ui.screens.UpdateReleaseModal
 import com.naofunyan.bookcover.ui.screens.WallpaperSignalState
 import com.naofunyan.bookcover.ui.screens.WelcomeScreen
 import com.naofunyan.bookcover.ui.screens.isCoverRotatable
+import com.naofunyan.bookcover.ui.screens.isRenderedResultStaleForPrivacy
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.updates.AppUpdateInstallerFactory
 import com.naofunyan.bookcover.updates.GithubUpdateChecker
@@ -87,10 +97,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun BookCoverApp(
@@ -176,6 +188,8 @@ fun BookCoverApp(
     val cachedFallbackResults = remember { LinkedHashMap<String, RenderedScreensaverResult>() }
     var cachedFallbackBookKey by remember { mutableStateOf<String?>(null) }
     var activeFallbackCacheKey by remember { mutableStateOf<String?>(null) }
+    val cachedPrivacyResults = remember { LinkedHashMap<String, RenderedScreensaverResult>() }
+    var activePrivacyCacheKey by remember { mutableStateOf<String?>(null) }
     var knownCoverlessSourceKey by remember { mutableStateOf<String?>(null) }
     var knownCoverlessAuthor by remember { mutableStateOf<String?>(null) }
     val putFallbackCache: (String, RenderedScreensaverResult) -> Unit = { key, value ->
@@ -186,14 +200,36 @@ fun BookCoverApp(
             cachedFallbackResults.remove(eldestKey)
         }
     }
+    val putPrivacyCache: (String, RenderedScreensaverResult) -> Unit = { key, value ->
+        cachedPrivacyResults.remove(key)
+        cachedPrivacyResults[key] = value
+        while (cachedPrivacyResults.size > 2) {
+            val eldestKey = cachedPrivacyResults.keys.firstOrNull() ?: break
+            cachedPrivacyResults.remove(eldestKey)
+        }
+    }
     val currentWallpaperModified = remember(renderConfig.hasCustomWallpaper, renderConfig.customWallpaperRevision) {
         syncPrefs.getCustomWallpaperLastModified()
     }
 
-    val currentUuid = (bookResult as? BookQueryResult.Success)?.book?.uuid
+    val currentBook = (bookResult as? BookQueryResult.Success)?.book
+    val currentUuid = currentBook?.uuid
+    val activeBookExclusion = remember(currentBook, renderConfig.privacyExclusions) {
+        currentBook?.let { PrivacyExclusionMatcher.match(it, renderConfig.privacyExclusions) }
+    }
+    val effectivePrivacyCoverActive = renderConfig.privacyModeEnabled ||
+        (activeBookExclusion != null &&
+            renderConfig.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.PRIVACY_COVER)
+    val effectiveKeepPreviousActive = !renderConfig.privacyModeEnabled &&
+        activeBookExclusion != null &&
+        renderConfig.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.KEEP_PREVIOUS_COVER
     val isCustomWallpaperPreview = forceFallbackPreview && renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
     val isCustomWallpaperActive = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
-        (forceFallbackPreview || renderedResult?.isFallback == true)
+        if (effectivePrivacyCoverActive) {
+            renderConfig.hasCustomWallpaper
+        } else {
+            forceFallbackPreview || renderedResult?.isFallback == true
+        }
 
     var savedBookCropOffset by remember { mutableStateOf(syncPrefs.getDefaultCropOffset()) }
     var cropOffsetX by remember { mutableFloatStateOf(savedBookCropOffset.first) }
@@ -203,7 +239,7 @@ fun BookCoverApp(
     var savedBookRotation by remember { mutableIntStateOf(0) }
     var savedWallpaperRotation by remember { mutableIntStateOf(syncPrefs.getWallpaperRotationDegrees()) }
     var lastRenderedSourceKey by remember { mutableStateOf<String?>(null) }
-    var previewRequestId by remember { mutableIntStateOf(0) }
+    val previewRequestId = remember { IntArray(1) }
     var previewReloadNonce by remember { mutableIntStateOf(0) }
     val activeBook = (bookResult as? BookQueryResult.Success)?.book
     val activeIllustratedSourceKey = activeBook?.let {
@@ -224,7 +260,10 @@ fun BookCoverApp(
         )
     }
     var isSyncing by remember { mutableStateOf(false) }
+    var isPrivacySyncing by remember { mutableStateOf(false) }
     var proactiveSettingsSyncJob by remember { mutableStateOf<Job?>(null) }
+    var privacySyncJob by remember { mutableStateOf<Job?>(null) }
+    var privacySyncGeneration by remember { mutableIntStateOf(0) }
     var lastSyncOutcome by remember { mutableStateOf<ScreensaverSyncOutcome?>(null) }
 
     var isAppEnabled by remember { mutableStateOf(syncPrefs.isAppEnabled) }
@@ -242,8 +281,14 @@ fun BookCoverApp(
         mutableStateOf(syncPrefs.isNaviBallQuickSyncEnabled)
     }
     var isQuickTileAdded by remember { mutableStateOf(syncPrefs.isQuickTileAdded) }
+    var isPrivacyTileAdded by remember { mutableStateOf(syncPrefs.isPrivacyTileAdded) }
+    var hideReadingBannerInPrivacyMode by remember { mutableStateOf(syncPrefs.hideReadingBannerInPrivacyMode) }
+    var hiddenBooksSortOrder by remember { mutableStateOf(syncPrefs.hiddenBooksSortOrder) }
+    var excludedFoldersSortOrder by remember { mutableStateOf(syncPrefs.excludedFoldersSortOrder) }
+    var prunedHiddenBookTitles by remember { mutableStateOf<List<String>>(emptyList()) }
     var sideButtonAction by remember { mutableStateOf(syncPrefs.sideButtonAction) }
-    var sideButtonScrollEvent by remember { mutableStateOf<SideButtonScrollEvent?>(null) }
+    var coverSideButtonScrollEvent by remember { mutableStateOf<SideButtonScrollEvent?>(null) }
+    var settingsSideButtonScrollEvent by remember { mutableStateOf<SideButtonScrollEvent?>(null) }
     var sideButtonScrollSeq by remember { mutableLongStateOf(0L) }
     var isCrashReportingEnabled by remember { mutableStateOf(syncPrefs.isCrashReportingEnabled) }
     val updateInstaller = remember { AppUpdateInstallerFactory.create() }
@@ -570,10 +615,552 @@ fun BookCoverApp(
             }
             showToggleToast(localizedContext.getString(R.string.toast_app_enabled))
         } else {
+            ++privacySyncGeneration
+            privacySyncJob?.cancel()
+            isPrivacySyncing = false
             autoSyncController.pause()
             showToggleToast(localizedContext.getString(R.string.toast_app_disabled))
         }
+        BooxOptimizationLauncher.requestTileListeningStateRefresh(baseContext)
         onAppEnabledChanged(enable)
+    }
+
+    val computePrivacyPreviewCacheKey: (RenderConfig) -> String = { targetConfig ->
+        val isWpPrivacy = targetConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+            targetConfig.hasCustomWallpaper
+        if (isWpPrivacy) {
+            "PRIVACY|CUSTOM_WALLPAPER|${targetConfig.customWallpaperRevision}|${profile.panelWidth}x${profile.panelHeight}"
+        } else {
+            "PRIVACY|STANDBY|${targetConfig.effectiveTypographicMarginColor()}|${targetConfig.fallbackCanvasOrientation}|${profile.panelWidth}x${profile.panelHeight}|$selectedLanguageCode"
+        }
+    }
+
+    val applyImmediatePrivacyPreviewTransition: (RenderConfig) -> Unit = { targetConfig ->
+        val showPrivacyPreview = targetConfig.privacyModeEnabled ||
+            (currentBook != null &&
+                PrivacyExclusionMatcher.match(currentBook, targetConfig.privacyExclusions) != null &&
+                targetConfig.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.PRIVACY_COVER)
+        if (showPrivacyPreview) {
+            val isWpPrivacy = targetConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+                targetConfig.hasCustomWallpaper
+            val sourceKey = "PRIVACY|$isWpPrivacy|${targetConfig.fallbackMode}|${targetConfig.hasCustomWallpaper}|${targetConfig.customWallpaperRevision}"
+            val privacyCacheKey = computePrivacyPreviewCacheKey(targetConfig)
+            val cachedPrivacy = cachedPrivacyResults[privacyCacheKey]
+            if (cachedPrivacy != null) {
+                if (isWpPrivacy) {
+                    val (wpX, wpY) = syncPrefs.getWallpaperCropOffset().also { savedWallpaperCropOffset = it }
+                    val wpRot = syncPrefs.getWallpaperRotationDegrees().also { savedWallpaperRotation = it }
+                    cropOffsetX = wpX
+                    cropOffsetY = wpY
+                    rotationDegrees = wpRot
+                } else {
+                    cropOffsetX = 0.5f
+                    cropOffsetY = 0.5f
+                    rotationDegrees = 0
+                }
+                lastRenderedSourceKey = sourceKey
+                activePrivacyCacheKey = privacyCacheKey
+                renderedResult = cachedPrivacy
+                isRenderingPreview = false
+            } else {
+                isRenderingPreview = true
+            }
+        } else {
+            val book = (bookResult as? BookQueryResult.Success)?.book
+            if (book != null && hasPermission) {
+                val illustratedSourceKey = "${book.uuid}|${book.nativeAbsolutePath}|${book.coverImagePath.orEmpty()}|${book.lastAccessMillis}|${profile.panelWidth}x${profile.panelHeight}|$previewReloadNonce"
+                val isKnownCoverless = knownCoverlessSourceKey == illustratedSourceKey
+                val isShowingCustomWallpaper = targetConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+                    (forceFallbackPreview || isKnownCoverless)
+                val sourceKey = "${book.uuid}|$forceFallbackPreview|$isShowingCustomWallpaper|${targetConfig.fallbackMode}|${targetConfig.hasCustomWallpaper}|${targetConfig.customWallpaperRevision}"
+                val effectiveKnownAuthor = if (isKnownCoverless) {
+                    knownCoverlessAuthor
+                } else {
+                    cachedIllustrationResult
+                        ?.takeIf { cachedIllustrationKey?.startsWith("${book.uuid}|") == true }
+                        ?.extractedAuthor
+                }
+                val fallbackCacheKey = if (targetConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER && targetConfig.hasCustomWallpaper) {
+                    "$illustratedSourceKey|CUSTOM_WALLPAPER|${targetConfig.customWallpaperRevision}"
+                } else {
+                    "$illustratedSourceKey|TYPOGRAPHIC|${book.title}|${effectiveKnownAuthor.orEmpty()}|${targetConfig.effectiveTypographicMarginColor()}|${targetConfig.fallbackCanvasOrientation}|$selectedLanguageCode"
+                }
+                val cachedIllustration = cachedIllustrationResult
+                val cachedFallback = cachedFallbackResults[fallbackCacheKey]
+                when {
+                    !forceFallbackPreview && !isKnownCoverless &&
+                        cachedIllustration != null &&
+                        cachedIllustration.accessDeniedPath == null &&
+                        !cachedIllustration.isFallback &&
+                        cachedIllustrationKey == illustratedSourceKey -> {
+                        val (savedX, savedY) = syncPrefs.getCropOffset(book.uuid).also { savedBookCropOffset = it }
+                        val savedRot = syncPrefs.getRotationDegrees(book.uuid).also { savedBookRotation = it }
+                        cropOffsetX = savedX
+                        cropOffsetY = savedY
+                        rotationDegrees = savedRot
+                        lastRenderedSourceKey = sourceKey
+                        activeFallbackCacheKey = null
+                        renderedResult = cachedIllustration
+                        isRenderingPreview = false
+                    }
+                    (forceFallbackPreview || isKnownCoverless) && cachedFallback != null -> {
+                        val useWallpaperCrop = cachedFallback.sourceFormat == "CUSTOM_WALLPAPER"
+                        val (savedX, savedY) = if (useWallpaperCrop) {
+                            syncPrefs.getWallpaperCropOffset().also { savedWallpaperCropOffset = it }
+                        } else {
+                            syncPrefs.getCropOffset(book.uuid).also { savedBookCropOffset = it }
+                        }
+                        val savedRot = if (useWallpaperCrop) {
+                            syncPrefs.getWallpaperRotationDegrees().also { savedWallpaperRotation = it }
+                        } else {
+                            0
+                        }
+                        cropOffsetX = savedX
+                        cropOffsetY = savedY
+                        rotationDegrees = savedRot
+                        lastRenderedSourceKey = sourceKey
+                        activeFallbackCacheKey = fallbackCacheKey
+                        renderedResult = cachedFallback
+                        isRenderingPreview = false
+                    }
+                    else -> {
+                        isRenderingPreview = true
+                    }
+                }
+            }
+        }
+    }
+
+    val syncAfterExclusionChange: (RenderConfig) -> Unit = { updatedConfig ->
+        val book = (bookResult as? BookQueryResult.Success)?.book
+        val exclusion = book?.let { PrivacyExclusionMatcher.match(it, updatedConfig.privacyExclusions) }
+        val wantsPrivacyCover = !updatedConfig.privacyModeEnabled &&
+            exclusion != null &&
+            updatedConfig.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.PRIVACY_COVER &&
+            (storageAccessor.flavorName == "play" || hasPermission)
+        val shouldRestoreBook = !updatedConfig.privacyModeEnabled &&
+            exclusion == null &&
+            book != null &&
+            hasPermission &&
+            (syncHistory.lastSyncedBookUuid == ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID || isAutoSyncEnabled)
+        val isDisplayingPrivacyOrExcludedBook =
+            syncHistory.lastSyncedBookUuid == ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID ||
+                (book != null && syncHistory.lastSyncedBookUuid == book.uuid)
+        val shouldRestorePreviousCover = !updatedConfig.privacyModeEnabled &&
+            exclusion != null &&
+            updatedConfig.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.KEEP_PREVIOUS_COVER &&
+            isDisplayingPrivacyOrExcludedBook &&
+            (storageAccessor.flavorName == "play" || hasPermission)
+        BooxOptimizationLauncher.requestTileListeningStateRefresh(baseContext)
+        if (!isAppEnabled || updatedConfig.privacyModeEnabled) {
+            // Respect global Power OFF and global Privacy Mode overrides.
+        } else if (wantsPrivacyCover || shouldRestoreBook || shouldRestorePreviousCover) {
+            val generation = ++privacySyncGeneration
+            proactiveSettingsSyncJob?.cancel()
+            privacySyncJob?.cancel()
+            if (selectedTab == BookCoverTab.COVER) {
+                isPrivacySyncing = true
+            }
+            privacySyncJob = coroutineScope.launch {
+                try {
+                    delay(450.milliseconds)
+                    if (privacySyncGeneration != generation) return@launch
+                    if (wantsPrivacyCover) {
+                        when (
+                            val outcome = screensaverPipeline.syncPrivacyCover(
+                                config = updatedConfig,
+                                profile = profile,
+                                skipIfAlreadyInSync = false,
+                                cropOffsetX = null,
+                                cropOffsetY = null,
+                                rotationDegrees = null,
+                                triggerSource = "Settings Update"
+                            )
+                        ) {
+                            is PrivacySyncOutcome.Success -> {
+                                if (privacySyncGeneration != generation) return@launch
+                                starterCoverIsNotOwner = false
+                                starterCoverError = null
+                                clearNotOwnerErrorIfNeeded()
+                                syncHistory = syncPrefs.loadSyncHistory()
+                                fileStatus = withContext(Dispatchers.IO) {
+                                    screensaverWriter.inspectExistingScreensaverFile()
+                                }
+                                autoSyncController.updateLastProcessedUuid(
+                                    uuid = ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                                    progressSignature = null
+                                )
+                            }
+                            is PrivacySyncOutcome.Error -> {
+                                if (privacySyncGeneration != generation) return@launch
+                                if (outcome.isNotOwnerError) {
+                                    starterCoverIsNotOwner = true
+                                    starterCoverError = outcome.reason
+                                }
+                            }
+                        }
+                    } else if (shouldRestorePreviousCover) {
+                        when (
+                            val outcome = screensaverPipeline.restorePreviousBookCover(
+                                config = updatedConfig,
+                                currentBook = book,
+                                triggerSource = "Settings Update"
+                            )
+                        ) {
+                            is PreviousCoverRestoreOutcome.Success -> {
+                                if (privacySyncGeneration != generation) return@launch
+                                starterCoverIsNotOwner = false
+                                starterCoverError = null
+                                clearNotOwnerErrorIfNeeded()
+                                syncHistory = syncPrefs.loadSyncHistory()
+                                fileStatus = withContext(Dispatchers.IO) {
+                                    screensaverWriter.inspectExistingScreensaverFile()
+                                }
+                                autoSyncController.updateLastProcessedUuid(
+                                    uuid = outcome.snapshot.uuid,
+                                    progressSignature = outcome.snapshot.progressSignature
+                                )
+                            }
+                            is PreviousCoverRestoreOutcome.Error -> {
+                                if (privacySyncGeneration != generation) return@launch
+                                if (outcome.isNotOwnerError) {
+                                    starterCoverIsNotOwner = true
+                                    starterCoverError = outcome.reason
+                                }
+                            }
+                            is PreviousCoverRestoreOutcome.Unavailable -> {
+                                if (syncHistory.lastSyncedBookUuid == book.uuid) {
+                                    when (
+                                        val fallbackOutcome = screensaverPipeline.syncPrivacyCover(
+                                            config = updatedConfig,
+                                            profile = profile,
+                                            skipIfAlreadyInSync = false,
+                                            cropOffsetX = null,
+                                            cropOffsetY = null,
+                                            rotationDegrees = null,
+                                            triggerSource = "Settings Update"
+                                        )
+                                    ) {
+                                        is PrivacySyncOutcome.Success -> {
+                                            if (privacySyncGeneration != generation) return@launch
+                                            starterCoverIsNotOwner = false
+                                            starterCoverError = null
+                                            clearNotOwnerErrorIfNeeded()
+                                            syncHistory = syncPrefs.loadSyncHistory()
+                                            fileStatus = withContext(Dispatchers.IO) {
+                                                screensaverWriter.inspectExistingScreensaverFile()
+                                            }
+                                            autoSyncController.updateLastProcessedUuid(
+                                                uuid = ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                                                progressSignature = null
+                                            )
+                                        }
+                                        is PrivacySyncOutcome.Error -> {
+                                            if (privacySyncGeneration != generation) return@launch
+                                            if (fallbackOutcome.isNotOwnerError) {
+                                                starterCoverIsNotOwner = true
+                                                starterCoverError = fallbackOutcome.reason
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val targetBook = requireNotNull(book)
+                        val (syncCropX, syncCropY) = syncPrefs.getCropOffset(targetBook.uuid)
+                        val syncRotation = syncPrefs.getRotationDegrees(targetBook.uuid)
+                        val outcome = screensaverPipeline.syncActiveBook(
+                            storageAccessor = storageAccessor,
+                            book = targetBook,
+                            config = updatedConfig,
+                            profile = profile,
+                            skipIfAlreadyInSync = false,
+                            cropOffsetX = syncCropX,
+                            cropOffsetY = syncCropY,
+                            rotationDegrees = syncRotation,
+                            triggerSource = "Settings Update"
+                        )
+                        if (privacySyncGeneration != generation) return@launch
+                        lastSyncOutcome = outcome
+                        syncHistory = syncPrefs.loadSyncHistory()
+                        fileStatus = withContext(Dispatchers.IO) {
+                            screensaverWriter.inspectExistingScreensaverFile()
+                        }
+                        if (outcome is ScreensaverSyncOutcome.Success) {
+                            starterCoverIsNotOwner = false
+                            starterCoverError = null
+                            autoSyncController.updateLastProcessedUuid(
+                                uuid = targetBook.uuid,
+                                progressSignature = ScreensaverPipeline.computeProgressSignature(
+                                    targetBook.readingProgress,
+                                    updatedConfig
+                                )
+                            )
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } finally {
+                    if (privacySyncGeneration == generation) {
+                        isPrivacySyncing = false
+                    }
+                }
+            }
+        } else {
+            ++privacySyncGeneration
+            privacySyncJob?.cancel()
+            isPrivacySyncing = false
+        }
+    }
+
+    val ignoredFolderPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+            val canonicalPath = docId?.let { PrivacyExclusionMatcher.treeDocIdToCanonicalPath(it) }
+            if (canonicalPath == null) {
+                showToggleToast(localizedContext.getString(R.string.toast_privacy_folder_unsupported))
+            } else if (!syncPrefs.addIgnoredFolder(canonicalPath)) {
+                showToggleToast(localizedContext.getString(R.string.toast_privacy_folder_exists))
+            } else {
+                val updatedConfig = syncPrefs.loadConfig()
+                if (selectedTab == BookCoverTab.COVER) {
+                    applyImmediatePrivacyPreviewTransition(updatedConfig)
+                }
+                renderConfig = updatedConfig
+                showToggleToast(localizedContext.getString(R.string.toast_privacy_folder_added))
+                syncAfterExclusionChange(updatedConfig)
+            }
+        }
+    }
+
+    val hiddenBookPickerLauncher = rememberLauncherForActivityResult(
+        contract = object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: Context, input: Array<String>): Intent {
+                return super.createIntent(context, input).apply {
+                    putExtra(
+                        DocumentsContract.EXTRA_INITIAL_URI,
+                        DocumentsContract.buildDocumentUri(
+                            "com.android.externalstorage.documents",
+                            "primary:Books"
+                        )
+                    )
+                }
+            }
+        }
+    ) { docUri ->
+        if (docUri != null) {
+            val docId = runCatching { DocumentsContract.getDocumentId(docUri) }.getOrNull()
+            val canonicalPath = PrivacyExclusionMatcher.documentIdToCanonicalPath(docUri.authority, docId)
+            if (canonicalPath == null) {
+                showToggleToast(localizedContext.getString(R.string.toast_privacy_book_unsupported))
+            } else {
+                val activeBook = (bookResult as? BookQueryResult.Success)?.book
+                val matchesActivePath = activeBook != null &&
+                    PrivacyExclusionMatcher.normalizeCanonicalPath(activeBook.nativeAbsolutePath)
+                        .equals(canonicalPath, ignoreCase = true)
+                val fallbackTitle = PrivacyExclusionMatcher.extractBookTitleFromPath(canonicalPath)
+                val resolvedUuid = if (matchesActivePath) activeBook.uuid else ""
+                val resolvedTitle = if (matchesActivePath) {
+                    activeBook.title.ifBlank { fallbackTitle }
+                } else {
+                    fallbackTitle
+                }
+                if (!syncPrefs.addHiddenBook(uuid = resolvedUuid, title = resolvedTitle, rawPath = canonicalPath)) {
+                    showToggleToast(localizedContext.getString(R.string.toast_privacy_book_exists))
+                } else {
+                    val updatedConfig = syncPrefs.loadConfig()
+                    if (selectedTab == BookCoverTab.COVER) {
+                        applyImmediatePrivacyPreviewTransition(updatedConfig)
+                    }
+                    renderConfig = updatedConfig
+                    showToggleToast(localizedContext.getString(R.string.toast_privacy_book_added))
+                    syncAfterExclusionChange(updatedConfig)
+                }
+            }
+        }
+    }
+
+    val onTogglePrivacyMode: (Boolean) -> Unit = { enabled ->
+        if (!isAppEnabled) {
+            showToggleToast(localizedContext.getString(R.string.toast_privacy_requires_app_on))
+        } else if (enabled && storageAccessor.flavorName != "play" && !hasPermission) {
+            showToggleToast(localizedContext.getString(R.string.toast_sync_permission_required))
+        } else {
+            val generation = ++privacySyncGeneration
+            val currentBookForSync = (bookResult as? BookQueryResult.Success)?.book
+            val exclusionForSync = currentBookForSync?.let {
+                PrivacyExclusionMatcher.match(it, syncPrefs.loadPrivacyExclusions())
+            }
+            val shouldRestorePreviousOnOff = !enabled &&
+                currentBookForSync != null &&
+                exclusionForSync != null &&
+                syncPrefs.loadPrivacyExclusions().hiddenBookBehavior == HiddenBookBehavior.KEEP_PREVIOUS_COVER &&
+                syncHistory.lastSyncedBookUuid == ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID &&
+                (storageAccessor.flavorName == "play" || hasPermission)
+            val willSyncToDisk = enabled ||
+                shouldRestorePreviousOnOff ||
+                (currentBookForSync != null && hasPermission && exclusionForSync == null)
+            proactiveSettingsSyncJob?.cancel()
+            privacySyncJob?.cancel()
+            isPrivacySyncing = willSyncToDisk
+            syncPrefs.isPrivacyModeEnabled = enabled
+            val updatedConfig = syncPrefs.loadConfig()
+            applyImmediatePrivacyPreviewTransition(updatedConfig)
+            renderConfig = updatedConfig
+            privacySyncJob = coroutineScope.launch {
+                try {
+                    delay(250.milliseconds)
+                    if (privacySyncGeneration != generation) return@launch
+                    BooxOptimizationLauncher.requestTileListeningStateRefresh(baseContext)
+                    if (enabled) {
+                        when (
+                            val outcome = screensaverPipeline.syncPrivacyCover(
+                                config = updatedConfig,
+                                profile = profile,
+                                skipIfAlreadyInSync = false,
+                                cropOffsetX = null,
+                                cropOffsetY = null,
+                                rotationDegrees = null,
+                                triggerSource = "Manual In-App"
+                            )
+                        ) {
+                            is PrivacySyncOutcome.Success -> {
+                                if (privacySyncGeneration != generation) return@launch
+                                starterCoverIsNotOwner = false
+                                starterCoverError = null
+                                clearNotOwnerErrorIfNeeded()
+                                syncHistory = syncPrefs.loadSyncHistory()
+                                fileStatus = withContext(Dispatchers.IO) {
+                                    screensaverWriter.inspectExistingScreensaverFile()
+                                }
+                                autoSyncController.updateLastProcessedUuid(
+                                    uuid = ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                                    progressSignature = null
+                                )
+                                showToggleToast(localizedContext.getString(R.string.toast_privacy_mode_on))
+                            }
+                            is PrivacySyncOutcome.Error -> {
+                                if (privacySyncGeneration != generation) return@launch
+                                syncPrefs.isPrivacyModeEnabled = false
+                                val revertedConfig = syncPrefs.loadConfig()
+                                applyImmediatePrivacyPreviewTransition(revertedConfig)
+                                renderConfig = revertedConfig
+                                BooxOptimizationLauncher.requestTileListeningStateRefresh(baseContext)
+                                if (outcome.isNotOwnerError) {
+                                    starterCoverIsNotOwner = true
+                                    starterCoverError = outcome.reason
+                                }
+                                showToggleToast(
+                                    localizedContext.getString(R.string.toast_save_failed, outcome.reason)
+                                )
+                            }
+                        }
+                    } else {
+                        val book = (bookResult as? BookQueryResult.Success)?.book
+                        val bookExclusion = book?.let {
+                            PrivacyExclusionMatcher.match(it, updatedConfig.privacyExclusions)
+                        }
+                        if (book != null && bookExclusion != null) {
+                            if (privacySyncGeneration != generation) return@launch
+                            if (updatedConfig.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.KEEP_PREVIOUS_COVER) {
+                                if (syncHistory.lastSyncedBookUuid == ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID &&
+                                    (storageAccessor.flavorName == "play" || hasPermission)
+                                ) {
+                                    when (
+                                        val outcome = screensaverPipeline.restorePreviousBookCover(
+                                            config = updatedConfig,
+                                            currentBook = book,
+                                            triggerSource = "Manual In-App"
+                                        )
+                                    ) {
+                                        is PreviousCoverRestoreOutcome.Success -> {
+                                            if (privacySyncGeneration != generation) return@launch
+                                            starterCoverIsNotOwner = false
+                                            starterCoverError = null
+                                            clearNotOwnerErrorIfNeeded()
+                                            syncHistory = syncPrefs.loadSyncHistory()
+                                            fileStatus = withContext(Dispatchers.IO) {
+                                                screensaverWriter.inspectExistingScreensaverFile()
+                                            }
+                                            autoSyncController.updateLastProcessedUuid(
+                                                uuid = outcome.snapshot.uuid,
+                                                progressSignature = outcome.snapshot.progressSignature
+                                            )
+                                        }
+                                        is PreviousCoverRestoreOutcome.Error -> {
+                                            if (privacySyncGeneration != generation) return@launch
+                                            if (outcome.isNotOwnerError) {
+                                                starterCoverIsNotOwner = true
+                                                starterCoverError = outcome.reason
+                                            }
+                                        }
+                                        is PreviousCoverRestoreOutcome.Unavailable -> Unit
+                                    }
+                                }
+                                showToggleToast(localizedContext.getString(R.string.toast_privacy_excluded_kept_previous))
+                            } else {
+                                showToggleToast(localizedContext.getString(R.string.toast_privacy_excluded_hidden))
+                            }
+                        } else if (book != null && hasPermission) {
+                            val (syncCropX, syncCropY) = syncPrefs.getCropOffset(book.uuid)
+                            val syncRotation = syncPrefs.getRotationDegrees(book.uuid)
+                            val outcome = screensaverPipeline.syncActiveBook(
+                                storageAccessor = storageAccessor,
+                                book = book,
+                                config = updatedConfig,
+                                profile = profile,
+                                skipIfAlreadyInSync = false,
+                                cropOffsetX = syncCropX,
+                                cropOffsetY = syncCropY,
+                                rotationDegrees = syncRotation,
+                                triggerSource = "Manual In-App"
+                            )
+                            if (privacySyncGeneration != generation) return@launch
+                            lastSyncOutcome = outcome
+                            syncHistory = syncPrefs.loadSyncHistory()
+                            fileStatus = withContext(Dispatchers.IO) {
+                                screensaverWriter.inspectExistingScreensaverFile()
+                            }
+                            when (outcome) {
+                                is ScreensaverSyncOutcome.Success -> {
+                                    starterCoverIsNotOwner = false
+                                    starterCoverError = null
+                                    autoSyncController.updateLastProcessedUuid(
+                                        uuid = book.uuid,
+                                        progressSignature = ScreensaverPipeline.computeProgressSignature(
+                                            book.readingProgress,
+                                            updatedConfig
+                                        )
+                                    )
+                                    showToggleToast(localizedContext.getString(R.string.toast_privacy_mode_off))
+                                }
+                                is ScreensaverSyncOutcome.Error -> {
+                                    if (outcome.isNotOwnerError) {
+                                        starterCoverIsNotOwner = true
+                                        starterCoverError = outcome.reason
+                                    }
+                                    showToggleToast(
+                                        localizedContext.getString(R.string.toast_save_failed, outcome.reason)
+                                    )
+                                }
+                            }
+                        } else {
+                            if (privacySyncGeneration != generation) return@launch
+                            showToggleToast(localizedContext.getString(R.string.toast_privacy_mode_off_waiting))
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } finally {
+                    if (privacySyncGeneration == generation) {
+                        isPrivacySyncing = false
+                    }
+                }
+            }
+        }
     }
 
     val onToggleAutoSync: (Boolean) -> Unit = { enable ->
@@ -594,9 +1181,94 @@ fun BookCoverApp(
     }
 
     val onSyncNow: () -> Unit = {
-        val book = (bookResult as? BookQueryResult.Success)?.book
-        if (isAppEnabled && book != null && hasPermission && !isSyncing) {
+        if (effectiveKeepPreviousActive) {
+            showToggleToast(localizedContext.getString(R.string.toast_privacy_excluded_kept_previous))
+        } else if (effectivePrivacyCoverActive) {
+            val canSyncPrivacy = isAppEnabled &&
+                (hasPermission || storageAccessor.flavorName == "play") &&
+                !isSyncing && !isPrivacySyncing
+            if (canSyncPrivacy) {
+                ++privacySyncGeneration
+                proactiveSettingsSyncJob?.cancel()
+                privacySyncJob?.cancel()
+                isPrivacySyncing = false
+                isSyncing = true
+                coroutineScope.launch {
+                    try {
+                        val useCustomWp = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+                            renderConfig.hasCustomWallpaper
+                        val syncCropX: Float?
+                        val syncCropY: Float?
+                        val syncRotation: Int?
+                        if (useCustomWp) {
+                            val clampedX = cropOffsetX.coerceIn(0f, 1f)
+                            val clampedY = cropOffsetY.coerceIn(0f, 1f)
+                            val normRot = EinkCanvasRenderer.normalizeRotationDegrees(rotationDegrees)
+                            syncPrefs.setWallpaperCropOffset(clampedX, clampedY)
+                            savedWallpaperCropOffset = clampedX to clampedY
+                            syncPrefs.setWallpaperRotationDegrees(normRot)
+                            savedWallpaperRotation = normRot
+                            syncCropX = clampedX
+                            syncCropY = clampedY
+                            syncRotation = normRot
+                        } else {
+                            syncCropX = null
+                            syncCropY = null
+                            syncRotation = null
+                        }
+                        when (
+                            val outcome = screensaverPipeline.syncPrivacyCover(
+                                config = renderConfig,
+                                profile = profile,
+                                skipIfAlreadyInSync = false,
+                                cropOffsetX = syncCropX,
+                                cropOffsetY = syncCropY,
+                                rotationDegrees = syncRotation,
+                                triggerSource = "Manual In-App"
+                            )
+                        ) {
+                            is PrivacySyncOutcome.Success -> {
+                                starterCoverIsNotOwner = false
+                                starterCoverError = null
+                                clearNotOwnerErrorIfNeeded()
+                                syncHistory = syncPrefs.loadSyncHistory()
+                                fileStatus = withContext(Dispatchers.IO) {
+                                    screensaverWriter.inspectExistingScreensaverFile()
+                                }
+                                autoSyncController.updateLastProcessedUuid(
+                                    uuid = ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                                    progressSignature = null
+                                )
+                                Toast.makeText(
+                                    localizedContext,
+                                    localizedContext.getString(R.string.toast_screensaver_saved),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            is PrivacySyncOutcome.Error -> {
+                                if (outcome.isNotOwnerError) {
+                                    starterCoverIsNotOwner = true
+                                    starterCoverError = outcome.reason
+                                }
+                                Toast.makeText(
+                                    localizedContext,
+                                    localizedContext.getString(R.string.toast_save_failed, outcome.reason),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    } finally {
+                        isSyncing = false
+                    }
+                }
+            }
+        } else {
+            val book = (bookResult as? BookQueryResult.Success)?.book
+            if (isAppEnabled && book != null && hasPermission && !isSyncing && !isPrivacySyncing) {
+            ++privacySyncGeneration
             proactiveSettingsSyncJob?.cancel()
+            privacySyncJob?.cancel()
+            isPrivacySyncing = false
             isSyncing = true
             coroutineScope.launch {
                 try {
@@ -704,6 +1376,7 @@ fun BookCoverApp(
                 }
             }
         }
+        }
     }
 
     var activeRefreshJob by remember { mutableStateOf<Job?>(null) }
@@ -713,7 +1386,11 @@ fun BookCoverApp(
         isRefreshing = true
         refreshPermissionState()
         selectedLanguageCode = syncPrefs.selectedLanguageCode
-        renderConfig = syncPrefs.loadConfig()
+        val refreshedConfig = syncPrefs.loadConfig()
+        if (refreshedConfig.privacyModeEnabled != renderConfig.privacyModeEnabled) {
+            applyImmediatePrivacyPreviewTransition(refreshedConfig)
+        }
+        renderConfig = refreshedConfig
         syncHistory = syncPrefs.loadSyncHistory()
         isAppEnabled = syncPrefs.isAppEnabled
         isAutoSyncEnabled = syncPrefs.isAutoSyncEnabled
@@ -733,6 +1410,7 @@ fun BookCoverApp(
         isBooxFreezeConfirmed = syncPrefs.isBooxFreezeConfirmed
         isNaviBallSyncEnabled = syncPrefs.isNaviBallQuickSyncEnabled
         isQuickTileAdded = syncPrefs.isQuickTileAdded
+        isPrivacyTileAdded = syncPrefs.isPrivacyTileAdded
         isCrashReportingEnabled = syncPrefs.isCrashReportingEnabled
         val usageGranted = foregroundDetector.hasUsageAccessPermission()
         isUsageAccessGranted = usageGranted
@@ -797,6 +1475,29 @@ fun BookCoverApp(
         if (openedBooxWallpaperPending && wallpaperSignalState != WallpaperSignalState.DETECTED) {
             openedBooxWallpaperPending = false
             wallpaperSignalState = WallpaperSignalState.NOT_DETECTED
+        }
+    }
+
+    val externalSyncSignal by ExternalSyncStateSignal.events.collectAsState()
+    var lastHandledExternalSignalSeq by remember { mutableLongStateOf(externalSyncSignal.seq) }
+    LaunchedEffect(externalSyncSignal.seq) {
+        if (externalSyncSignal.seq == lastHandledExternalSignalSeq) return@LaunchedEffect
+        lastHandledExternalSignalSeq = externalSyncSignal.seq
+        val updatedConfig = syncPrefs.loadConfig()
+        val updatedHistory = syncPrefs.loadSyncHistory()
+        val configChanged = updatedConfig != renderConfig
+        if (configChanged) {
+            proactiveSettingsSyncJob?.cancel()
+            privacySyncJob?.cancel()
+            applyImmediatePrivacyPreviewTransition(updatedConfig)
+            renderConfig = updatedConfig
+        }
+        isPrivacySyncing = externalSyncSignal.isPrivacySyncing
+        syncHistory = updatedHistory
+        isAppEnabled = syncPrefs.isAppEnabled
+        isPrivacyTileAdded = syncPrefs.isPrivacyTileAdded
+        fileStatus = withContext(Dispatchers.IO) {
+            screensaverWriter.inspectExistingScreensaverFile()
         }
     }
 
@@ -1064,6 +1765,8 @@ fun BookCoverApp(
         renderConfig.hasCustomWallpaper,
         renderConfig.customWallpaperRevision,
         renderConfig.einkEnhancementEnabled,
+        renderConfig.privacyModeEnabled,
+        effectivePrivacyCoverActive,
         forceFallbackPreview,
         selectedLanguageCode,
         hasPermission,
@@ -1071,9 +1774,73 @@ fun BookCoverApp(
         profile.panelWidth,
         profile.panelHeight,
         profile.isColorEink,
-        previewReloadNonce
+        previewReloadNonce,
+        selectedTab
     ) {
-        val requestId = ++previewRequestId
+        if (selectedTab != BookCoverTab.COVER) return@LaunchedEffect
+        val requestId = ++previewRequestId[0]
+        if (effectivePrivacyCoverActive) {
+            val isWpPrivacy = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+                renderConfig.hasCustomWallpaper
+            val sourceKey = "PRIVACY|$isWpPrivacy|${renderConfig.fallbackMode}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}"
+            val isNewSource = sourceKey != lastRenderedSourceKey
+            val privacyCacheKey = computePrivacyPreviewCacheKey(renderConfig)
+            val cachedPrivacy = cachedPrivacyResults[privacyCacheKey]
+            if (cachedPrivacy != null) {
+                if (isNewSource) {
+                    if (isWpPrivacy) {
+                        val (wpX, wpY) = syncPrefs.getWallpaperCropOffset().also { savedWallpaperCropOffset = it }
+                        val wpRot = syncPrefs.getWallpaperRotationDegrees().also { savedWallpaperRotation = it }
+                        cropOffsetX = wpX
+                        cropOffsetY = wpY
+                        rotationDegrees = wpRot
+                    } else {
+                        cropOffsetX = 0.5f
+                        cropOffsetY = 0.5f
+                        rotationDegrees = 0
+                    }
+                }
+                lastRenderedSourceKey = sourceKey
+                activePrivacyCacheKey = privacyCacheKey
+                renderedResult = cachedPrivacy
+                isRenderingPreview = false
+                return@LaunchedEffect
+            }
+            isRenderingPreview = true
+            try {
+                val result = screensaverPipeline.renderPrivacyForPreview(
+                    config = renderConfig,
+                    profile = profile,
+                    cropOffsetX = if (isNewSource) null else cropOffsetX,
+                    cropOffsetY = if (isNewSource) null else cropOffsetY,
+                    rotationDegrees = if (isNewSource) null else rotationDegrees
+                )
+                if (isNewSource) {
+                    cropOffsetX = result.cropOffsetX
+                    cropOffsetY = result.cropOffsetY
+                    rotationDegrees = result.rotationDegrees
+                    if (result.sourceFormat == "CUSTOM_WALLPAPER") {
+                        savedWallpaperCropOffset = result.cropOffsetX to result.cropOffsetY
+                        savedWallpaperRotation = result.rotationDegrees
+                    }
+                }
+                lastRenderedSourceKey = sourceKey
+                renderedResult = result
+                putPrivacyCache(privacyCacheKey, result)
+                activePrivacyCacheKey = privacyCacheKey
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                lastRenderedSourceKey = null
+                renderedResult = null
+            } finally {
+                if (previewRequestId[0] == requestId) {
+                    isRenderingPreview = false
+                }
+            }
+            return@LaunchedEffect
+        }
+
         val book = (bookResult as? BookQueryResult.Success)?.book
         if (book == null || !hasPermission) {
             lastRenderedSourceKey = null
@@ -1097,7 +1864,7 @@ fun BookCoverApp(
             cachedFallbackBookKey = illustratedSourceKey
         }
         val isShowingCustomWallpaper = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
-            (forceFallbackPreview || isKnownCoverless || renderedResult?.isFallback == true)
+            (forceFallbackPreview || isKnownCoverless)
         val sourceKey = "${book.uuid}|$forceFallbackPreview|$isShowingCustomWallpaper|${renderConfig.fallbackMode}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}"
         val isNewSource = sourceKey != lastRenderedSourceKey
 
@@ -1240,7 +2007,7 @@ fun BookCoverApp(
             lastRenderedSourceKey = null
             renderedResult = null
         } finally {
-            if (previewRequestId == requestId) {
+            if (previewRequestId[0] == requestId) {
                 isRenderingPreview = false
             }
         }
@@ -1278,6 +2045,8 @@ fun BookCoverApp(
         isCoverlessCustomWallpaperSync,
         isCustomWallpaperActive,
         isCustomWallpaperPreview,
+        activeBookExclusion,
+        effectivePrivacyCoverActive,
         cropOffsetX,
         cropOffsetY,
         savedBookCropOffset,
@@ -1286,7 +2055,17 @@ fun BookCoverApp(
         savedBookRotation,
         savedWallpaperRotation
     ) {
-        if (syncMetaResult != null && activeBook != null) {
+        if (effectivePrivacyCoverActive) {
+            val useWallpaperLive = renderedResult?.sourceFormat == "CUSTOM_WALLPAPER"
+            ScreensaverPipeline.computePrivacyCacheKey(
+                config = renderConfig,
+                customWallpaperModified = currentWallpaperModified,
+                profile = profile,
+                cropOffsetX = if (useWallpaperLive) cropOffsetX else 0.5f,
+                cropOffsetY = if (useWallpaperLive) cropOffsetY else 0.5f,
+                rotationDegrees = if (useWallpaperLive) rotationDegrees else 0
+            )
+        } else if (syncMetaResult != null && activeBook != null) {
             val (targetCropX, targetCropY) = when {
                 isCoverlessCustomWallpaperSync -> {
                     if (isCustomWallpaperActive) cropOffsetX to cropOffsetY else savedWallpaperCropOffset
@@ -1355,7 +2134,7 @@ fun BookCoverApp(
         fileExists = fileStatus.exists,
         fileSizeBytes = fileStatus.fileSizeBytes,
         isInSync = computedIsInSync,
-        isSyncing = isSyncing,
+        isSyncing = isSyncing || isPrivacySyncing,
         isNotOwnerConflict = (lastSyncOutcome as? ScreensaverSyncOutcome.Error)?.isNotOwnerError == true ||
                 starterCoverIsNotOwner,
         isAutoSyncEnabled = isAutoSyncEnabled,
@@ -1364,6 +2143,7 @@ fun BookCoverApp(
         isBooxFreezeConfirmed = isBooxFreezeConfirmed,
         isNaviBallSyncEnabled = isNaviBallSyncEnabled,
         isQuickTileAdded = isQuickTileAdded,
+        isPrivacyTileAdded = isPrivacyTileAdded,
         sideButtonAction = sideButtonAction,
         grantedBookFolders = grantedBookFolders,
         selectedLanguageCode = selectedLanguageCode,
@@ -1375,54 +2155,79 @@ fun BookCoverApp(
         missingBookFolderPath = missingBookFolderPath,
         isUsageAccessSupported = foregroundDetector.isSupportedOnFlavor,
         isUsageAccessGranted = isUsageAccessGranted,
-        isUsageAccessTieBreakerEnabled = isUsageAccessTieBreakerEnabled
+        isUsageAccessTieBreakerEnabled = isUsageAccessTieBreakerEnabled,
+        activeBookExclusion = activeBookExclusion,
+        hideReadingBannerInPrivacyMode = hideReadingBannerInPrivacyMode,
+        prunedHiddenBookTitles = prunedHiddenBookTitles,
+        hiddenBooksSortOrder = hiddenBooksSortOrder,
+        excludedFoldersSortOrder = excludedFoldersSortOrder
     )
 
     val updateRenderedTransform: (Float, Float, Int) -> Unit = { nextCropX, nextCropY, nextRotation ->
         val currentRendered = renderedResult
-        val book = (bookResult as? BookQueryResult.Success)?.book
-        if (currentRendered != null && book != null) {
+        if (renderConfig.privacyModeEnabled && currentRendered != null) {
             val updated = currentRendered.copy(
                 cropOffsetX = nextCropX,
                 cropOffsetY = nextCropY,
                 rotationDegrees = nextRotation,
-                cacheKey = ScreensaverPipeline.computeCacheKey(
-                    book = book,
-                    fileLastModified = currentRendered.sourceFileLastModified,
-                    fileSize = currentRendered.sourceFileSize,
+                cacheKey = ScreensaverPipeline.computePrivacyCacheKey(
                     config = renderConfig,
                     customWallpaperModified = currentWallpaperModified,
                     profile = profile,
-                    forceFallback = forceFallbackPreview,
                     cropOffsetX = nextCropX,
                     cropOffsetY = nextCropY,
-                    progressSignature = ScreensaverPipeline.computeProgressSignature(
-                        book.readingProgress,
-                        renderConfig
-                    ),
-                    rotationDegrees = nextRotation,
-                    sidecarCoverPath = currentRendered.sidecarCoverPath,
-                    sidecarLastModified = currentRendered.sidecarFileLastModified,
-                    sidecarSize = currentRendered.sidecarFileSize
+                    rotationDegrees = nextRotation
                 )
             )
             renderedResult = updated
-            if (forceFallbackPreview || isActiveBookCoverless) {
-                activeFallbackCacheKey?.let { putFallbackCache(it, updated) }
-            }
-            if (!forceFallbackPreview) {
-                cachedIllustrationResult = updated
+            activePrivacyCacheKey?.let { putPrivacyCache(it, updated) }
+        } else {
+            val book = (bookResult as? BookQueryResult.Success)?.book
+            if (currentRendered != null && book != null) {
+                val updated = currentRendered.copy(
+                    cropOffsetX = nextCropX,
+                    cropOffsetY = nextCropY,
+                    rotationDegrees = nextRotation,
+                    cacheKey = ScreensaverPipeline.computeCacheKey(
+                        book = book,
+                        fileLastModified = currentRendered.sourceFileLastModified,
+                        fileSize = currentRendered.sourceFileSize,
+                        config = renderConfig,
+                        customWallpaperModified = currentWallpaperModified,
+                        profile = profile,
+                        forceFallback = forceFallbackPreview,
+                        cropOffsetX = nextCropX,
+                        cropOffsetY = nextCropY,
+                        progressSignature = ScreensaverPipeline.computeProgressSignature(
+                            book.readingProgress,
+                            renderConfig
+                        ),
+                        rotationDegrees = nextRotation,
+                        sidecarCoverPath = currentRendered.sidecarCoverPath,
+                        sidecarLastModified = currentRendered.sidecarFileLastModified,
+                        sidecarSize = currentRendered.sidecarFileSize
+                    )
+                )
+                renderedResult = updated
+                if (forceFallbackPreview || isActiveBookCoverless) {
+                    activeFallbackCacheKey?.let { putFallbackCache(it, updated) }
+                }
+                if (!forceFallbackPreview) {
+                    cachedIllustrationResult = updated
+                }
             }
         }
     }
 
-    val callbacks = BookCoverCallbacks(
+    val rawCallbacks = BookCoverCallbacks(
         onRefresh = {
             cachedIllustrationKey = null
             cachedIllustrationResult = null
             cachedFallbackResults.clear()
             cachedFallbackBookKey = null
             activeFallbackCacheKey = null
+            cachedPrivacyResults.clear()
+            activePrivacyCacheKey = null
             knownCoverlessSourceKey = null
             knownCoverlessAuthor = null
             screensaverPipeline.clearPreviewCache()
@@ -1510,7 +2315,14 @@ fun BookCoverApp(
             val activeBook = (bookResult as? BookQueryResult.Success)?.book
             val isCustomWallpaperFallback = updatedConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
                 renderedResult?.isFallback == true
-            if (isAppEnabled && isAutoSyncEnabled && activeBook != null && hasPermission && !isCustomWallpaperFallback) {
+            if (isAppEnabled &&
+                isAutoSyncEnabled &&
+                !updatedConfig.privacyModeEnabled &&
+                activeBook != null &&
+                PrivacyExclusionMatcher.match(activeBook, updatedConfig.privacyExclusions) == null &&
+                hasPermission &&
+                !isCustomWallpaperFallback
+            ) {
                 proactiveSettingsSyncJob?.cancel()
                 proactiveSettingsSyncJob = coroutineScope.launch {
                     try {
@@ -1551,7 +2363,8 @@ fun BookCoverApp(
         onFallbackModeChange = { mode ->
             syncPrefs.setFallbackMode(mode)
             renderConfig = syncPrefs.loadConfig()
-            if (!forceFallbackPreview &&
+            if (!effectivePrivacyCoverActive &&
+                !forceFallbackPreview &&
                 !isActiveBookCoverless &&
                 renderedResult?.isFallback != true &&
                 mode == FallbackMode.CUSTOM_WALLPAPER &&
@@ -1607,6 +2420,149 @@ fun BookCoverApp(
                 }
                 Toast.makeText(localizedContext, msg, Toast.LENGTH_LONG).show()
             }
+        },
+        onAddPrivacyQuickTile = {
+            BooxOptimizationLauncher.requestAddPrivacyQuickSettingsTile(localizedContext) { success, msg ->
+                if (success) {
+                    isPrivacyTileAdded = true
+                    syncPrefs.isPrivacyTileAdded = true
+                }
+                Toast.makeText(localizedContext, msg, Toast.LENGTH_LONG).show()
+            }
+        },
+        onTogglePrivacyMode = onTogglePrivacyMode,
+        onToggleHideReadingBannerInPrivacyMode = { enabled ->
+            syncPrefs.hideReadingBannerInPrivacyMode = enabled
+            hideReadingBannerInPrivacyMode = enabled
+        },
+        onHiddenBookBehaviorChange = { behavior ->
+            if (renderConfig.privacyExclusions.hiddenBookBehavior != behavior) {
+                syncPrefs.setHiddenBookBehavior(behavior)
+                val updatedConfig = syncPrefs.loadConfig()
+                if (selectedTab == BookCoverTab.COVER) {
+                    applyImmediatePrivacyPreviewTransition(updatedConfig)
+                }
+                renderConfig = updatedConfig
+                syncAfterExclusionChange(updatedConfig)
+            }
+        },
+        onToggleIgnoredFormat = { group ->
+            val currentlyIgnored = group in renderConfig.privacyExclusions.ignoredFormats
+            syncPrefs.setIgnoredFormatEnabled(group, !currentlyIgnored)
+            val updatedConfig = syncPrefs.loadConfig()
+            if (selectedTab == BookCoverTab.COVER) {
+                applyImmediatePrivacyPreviewTransition(updatedConfig)
+            }
+            renderConfig = updatedConfig
+            syncAfterExclusionChange(updatedConfig)
+        },
+        onPickIgnoredFolder = {
+            val initialUri = DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:Books"
+            )
+            ignoredFolderPickerLauncher.launch(initialUri)
+        },
+        onAddIgnoredFolder = { path ->
+            if (!syncPrefs.addIgnoredFolder(path)) {
+                showToggleToast(localizedContext.getString(R.string.toast_privacy_folder_exists))
+            } else {
+                val updatedConfig = syncPrefs.loadConfig()
+                if (selectedTab == BookCoverTab.COVER) {
+                    applyImmediatePrivacyPreviewTransition(updatedConfig)
+                }
+                renderConfig = updatedConfig
+                showToggleToast(localizedContext.getString(R.string.toast_privacy_folder_added))
+                syncAfterExclusionChange(updatedConfig)
+            }
+        },
+        onRemoveIgnoredFolder = { path ->
+            syncPrefs.removeIgnoredFolder(path)
+            val updatedConfig = syncPrefs.loadConfig()
+            if (selectedTab == BookCoverTab.COVER) {
+                applyImmediatePrivacyPreviewTransition(updatedConfig)
+            }
+            renderConfig = updatedConfig
+            syncAfterExclusionChange(updatedConfig)
+        },
+        onRemoveAllIgnoredFolders = {
+            val removed = syncPrefs.clearIgnoredFolders()
+            if (removed > 0) {
+                val updatedConfig = syncPrefs.loadConfig()
+                if (selectedTab == BookCoverTab.COVER) {
+                    applyImmediatePrivacyPreviewTransition(updatedConfig)
+                }
+                renderConfig = updatedConfig
+                syncAfterExclusionChange(updatedConfig)
+            }
+        },
+        onExcludedFoldersSortOrderChange = { order ->
+            syncPrefs.excludedFoldersSortOrder = order
+            excludedFoldersSortOrder = order
+        },
+        onPickHiddenBook = {
+            hiddenBookPickerLauncher.launch(arrayOf("*/*"))
+        },
+        onHideBook = { uuid, title, path ->
+            syncPrefs.addHiddenBook(uuid = uuid, title = title, rawPath = path)
+            val updatedConfig = syncPrefs.loadConfig()
+            if (selectedTab == BookCoverTab.COVER) {
+                applyImmediatePrivacyPreviewTransition(updatedConfig)
+            }
+            renderConfig = updatedConfig
+            syncAfterExclusionChange(updatedConfig)
+        },
+        onUnhideBook = { uuid, path ->
+            syncPrefs.removeHiddenBook(uuid = uuid, rawPath = path)
+            val updatedConfig = syncPrefs.loadConfig()
+            if (selectedTab == BookCoverTab.COVER) {
+                applyImmediatePrivacyPreviewTransition(updatedConfig)
+            }
+            renderConfig = updatedConfig
+            syncAfterExclusionChange(updatedConfig)
+        },
+        onUnhideAllBooks = {
+            val removed = syncPrefs.clearHiddenBooks()
+            if (removed > 0) {
+                val updatedConfig = syncPrefs.loadConfig()
+                if (selectedTab == BookCoverTab.COVER) {
+                    applyImmediatePrivacyPreviewTransition(updatedConfig)
+                }
+                renderConfig = updatedConfig
+                syncAfterExclusionChange(updatedConfig)
+            }
+        },
+        onPruneMissingHiddenBooks = {
+            coroutineScope.launch {
+                val prunedTitles = withContext(Dispatchers.IO) {
+                    val missingEntries = syncPrefs.loadPrivacyExclusions().hiddenBooks
+                        .filter { it.normalizedPath.isNotBlank() && storageAccessor.isFileConfirmedMissing(it.normalizedPath) }
+                    if (missingEntries.isEmpty()) {
+                        emptyList()
+                    } else {
+                        val removedCount = syncPrefs.removeHiddenBooksByPaths(
+                            missingEntries.map { it.normalizedPath }.toSet()
+                        )
+                        if (removedCount > 0) missingEntries.map { it.title }.distinct() else emptyList()
+                    }
+                }
+                if (prunedTitles.isNotEmpty()) {
+                    prunedHiddenBookTitles = prunedTitles
+                    val updatedConfig = syncPrefs.loadConfig()
+                    if (selectedTab == BookCoverTab.COVER) {
+                        applyImmediatePrivacyPreviewTransition(updatedConfig)
+                    }
+                    renderConfig = updatedConfig
+                    syncAfterExclusionChange(updatedConfig)
+                }
+            }
+        },
+        onDismissPrunedHiddenBooksNotice = {
+            prunedHiddenBookTitles = emptyList()
+        },
+        onHiddenBooksSortOrderChange = { order ->
+            syncPrefs.hiddenBooksSortOrder = order
+            hiddenBooksSortOrder = order
         },
         onOpenBooxScreensaverSettings = {
             if (BooxScreensaverLauncher.openScreensaverSettings(localizedContext) && showOnboarding) {
@@ -1871,6 +2827,78 @@ fun BookCoverApp(
         }
     )
 
+    val latestCallbacks by rememberUpdatedState(rawCallbacks)
+    val callbacks = remember {
+        BookCoverCallbacks(
+            onToggleAppEnabled = { latestCallbacks.onToggleAppEnabled(it) },
+            onRefresh = { latestCallbacks.onRefresh() },
+            onRequestStoragePermission = { latestCallbacks.onRequestStoragePermission() },
+            onToggleFallbackPreview = { latestCallbacks.onToggleFallbackPreview(it) },
+            onCropOffsetChange = { x, y -> latestCallbacks.onCropOffsetChange(x, y) },
+            onCropOffsetCommit = { x, y -> latestCallbacks.onCropOffsetCommit(x, y) },
+            onRotateCover = { latestCallbacks.onRotateCover(it) },
+            onScaleModeChange = { mode, isFallback -> latestCallbacks.onScaleModeChange(mode, isFallback) },
+            onMarginColorChange = { color, isFallback -> latestCallbacks.onMarginColorChange(color, isFallback) },
+            onCanvasOrientationChange = { orientation, isFallback ->
+                latestCallbacks.onCanvasOrientationChange(orientation, isFallback)
+            },
+            onToggleEinkEnhancement = { latestCallbacks.onToggleEinkEnhancement(it) },
+            onFallbackModeChange = { latestCallbacks.onFallbackModeChange(it) },
+            onToggleProgressOverlay = { latestCallbacks.onToggleProgressOverlay(it) },
+            onProgressStyleChange = { latestCallbacks.onProgressStyleChange(it) },
+            onProgressFormatChange = { latestCallbacks.onProgressFormatChange(it) },
+            onProgressPositionChange = { style, pos -> latestCallbacks.onProgressPositionChange(style, pos) },
+            onPickWallpaper = { latestCallbacks.onPickWallpaper() },
+            onRemoveWallpaper = { latestCallbacks.onRemoveWallpaper() },
+            onSyncNow = { latestCallbacks.onSyncNow() },
+            onClearConflictingCover = { latestCallbacks.onClearConflictingCover() },
+            onToggleAutoSync = { latestCallbacks.onToggleAutoSync(it) },
+            onAddQuickTile = { latestCallbacks.onAddQuickTile() },
+            onAddPrivacyQuickTile = { latestCallbacks.onAddPrivacyQuickTile() },
+            onTogglePrivacyMode = { latestCallbacks.onTogglePrivacyMode(it) },
+            onToggleHideReadingBannerInPrivacyMode = { latestCallbacks.onToggleHideReadingBannerInPrivacyMode(it) },
+            onHiddenBookBehaviorChange = { latestCallbacks.onHiddenBookBehaviorChange(it) },
+            onToggleIgnoredFormat = { latestCallbacks.onToggleIgnoredFormat(it) },
+            onPickIgnoredFolder = { latestCallbacks.onPickIgnoredFolder() },
+            onAddIgnoredFolder = { latestCallbacks.onAddIgnoredFolder(it) },
+            onRemoveIgnoredFolder = { latestCallbacks.onRemoveIgnoredFolder(it) },
+            onRemoveAllIgnoredFolders = { latestCallbacks.onRemoveAllIgnoredFolders() },
+            onExcludedFoldersSortOrderChange = { latestCallbacks.onExcludedFoldersSortOrderChange(it) },
+            onPickHiddenBook = { latestCallbacks.onPickHiddenBook() },
+            onHideBook = { uuid, title, path -> latestCallbacks.onHideBook(uuid, title, path) },
+            onUnhideBook = { uuid, path -> latestCallbacks.onUnhideBook(uuid, path) },
+            onUnhideAllBooks = { latestCallbacks.onUnhideAllBooks() },
+            onPruneMissingHiddenBooks = { latestCallbacks.onPruneMissingHiddenBooks() },
+            onDismissPrunedHiddenBooksNotice = { latestCallbacks.onDismissPrunedHiddenBooksNotice() },
+            onHiddenBooksSortOrderChange = { latestCallbacks.onHiddenBooksSortOrderChange(it) },
+            onOpenBooxScreensaverSettings = { latestCallbacks.onOpenBooxScreensaverSettings() },
+            onOpenBatteryWhitelist = { latestCallbacks.onOpenBatteryWhitelist() },
+            onOpenBooxAppManagement = { latestCallbacks.onOpenBooxAppManagement() },
+            onConfirmBooxFreezeExcluded = { latestCallbacks.onConfirmBooxFreezeExcluded() },
+            onToggleNaviBallSync = { latestCallbacks.onToggleNaviBallSync(it) },
+            onOpenNaviBallSettings = { latestCallbacks.onOpenNaviBallSettings() },
+            onSideButtonActionChange = { latestCallbacks.onSideButtonActionChange(it) },
+            onOpenOnboarding = { latestCallbacks.onOpenOnboarding() },
+            onRemoveSafFolder = { latestCallbacks.onRemoveSafFolder(it) },
+            onSelectLanguage = { latestCallbacks.onSelectLanguage(it) },
+            onAppUiScaleChange = { latestCallbacks.onAppUiScaleChange(it) },
+            onCheckUpdate = { latestCallbacks.onCheckUpdate() },
+            onOpenUpdateModal = { latestCallbacks.onOpenUpdateModal() },
+            onOpenReleaseUrl = { latestCallbacks.onOpenReleaseUrl(it) },
+            onToggleCrashReporting = { latestCallbacks.onToggleCrashReporting(it) },
+            onOpenReadingApps = { latestCallbacks.onOpenReadingApps() },
+            onToggleReaderSource = { sourceId, enabled -> latestCallbacks.onToggleReaderSource(sourceId, enabled) },
+            onPickReaderFolder = { sourceId, suggestedPath ->
+                latestCallbacks.onPickReaderFolder(sourceId, suggestedPath)
+            },
+            onClearReaderCustomFolder = { latestCallbacks.onClearReaderCustomFolder(it) },
+            onGrantMissingFolder = { latestCallbacks.onGrantMissingFolder(it) },
+            onToggleUsageAccessTieBreaker = { latestCallbacks.onToggleUsageAccessTieBreaker(it) },
+            onOpenUsageAccessSettings = { latestCallbacks.onOpenUsageAccessSettings() },
+            onVersionBadgeTap = { latestCallbacks.onVersionBadgeTap() }
+        )
+    }
+
     CompositionLocalProvider(
         LocalContext provides localizedContext,
         LocalConfiguration provides localizedConfig
@@ -1927,6 +2955,7 @@ fun BookCoverApp(
                 showFullscreenPreview,
                 renderedResult,
                 renderConfig.fallbackMode,
+                renderConfig.privacyModeEnabled,
                 callbacks
             ) {
                 val shouldIntercept = profile.hasSideButtons &&
@@ -1939,15 +2968,31 @@ fun BookCoverApp(
                             SideButtonAction.SYSTEM_VOLUME -> false
                             SideButtonAction.SCROLL_PAGE -> {
                                 sideButtonScrollSeq++
-                                sideButtonScrollEvent = SideButtonScrollEvent(
+                                val event = SideButtonScrollEvent(
                                     id = sideButtonScrollSeq,
                                     direction = if (isUp) -1 else 1
                                 )
+                                when (selectedTab) {
+                                    BookCoverTab.COVER -> coverSideButtonScrollEvent = event
+                                    BookCoverTab.SETTINGS -> settingsSideButtonScrollEvent = event
+                                }
                                 true
                             }
                             SideButtonAction.SWITCH_TABS -> {
                                 showFullscreenPreview = false
-                                selectedTab = if (isUp) BookCoverTab.COVER else BookCoverTab.SETTINGS
+                                val nextTab = if (isUp) BookCoverTab.COVER else BookCoverTab.SETTINGS
+                                if (nextTab == BookCoverTab.SETTINGS) {
+                                    openReadingAppsSignal = 0
+                                } else if (nextTab == BookCoverTab.COVER && selectedTab != BookCoverTab.COVER) {
+                                    val shouldTransitionPreview = renderedResult == null ||
+                                        isRenderedResultStaleForPrivacy(uiState) ||
+                                        (!effectivePrivacyCoverActive &&
+                                            (forceFallbackPreview || isActiveBookCoverless) != renderedResult?.isFallback)
+                                    if (shouldTransitionPreview) {
+                                        applyImmediatePrivacyPreviewTransition(renderConfig)
+                                    }
+                                }
+                                selectedTab = nextTab
                                 true
                             }
                             SideButtonAction.ROTATE_COVER -> {
@@ -1970,16 +3015,35 @@ fun BookCoverApp(
                 ?.progressPercent
                 ?.takeIf { it >= 0 }
 
+            val currentOnToggleAppEnabled by rememberUpdatedState(onToggleAppEnabled)
+            val currentIsAppEnabled by rememberUpdatedState(isAppEnabled)
+            val currentOnTogglePrivacyMode by rememberUpdatedState(callbacks.onTogglePrivacyMode)
+            val currentIsPrivacyModeEnabled by rememberUpdatedState(renderConfig.privacyModeEnabled)
+            val stableOnTopBarToggleAppEnabled = remember {
+                { currentOnToggleAppEnabled(!currentIsAppEnabled) }
+            }
+            val stableOnTopBarTogglePrivacyMode = remember {
+                { currentOnTogglePrivacyMode(!currentIsPrivacyModeEnabled) }
+            }
+            val stableOnOpenUpdateModal = remember {
+                { showUpdateModal = true }
+            }
+            val stableOnOpenFullscreen = remember {
+                { showFullscreenPreview = true }
+            }
+
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     containerColor = EinkWhite,
                     topBar = {
                         BookCoverTopBar(
                             isAppEnabled = isAppEnabled,
-                            onToggleAppEnabled = { onToggleAppEnabled(!isAppEnabled) },
+                            onToggleAppEnabled = stableOnTopBarToggleAppEnabled,
+                            isPrivacyModeEnabled = renderConfig.privacyModeEnabled,
+                            onTogglePrivacyMode = stableOnTopBarTogglePrivacyMode,
                             hasAvailableUpdate = availableUpdate != null,
                             updateBadgeProgressPercent = downloadingProgress,
-                            onOpenUpdateModal = { showUpdateModal = true }
+                            onOpenUpdateModal = stableOnOpenUpdateModal
                         )
                     },
                     bottomBar = {
@@ -1994,6 +3058,14 @@ fun BookCoverApp(
                                     if (selectedTab == BookCoverTab.SETTINGS) {
                                         settingsResetSignal++
                                     }
+                                } else if (tab == BookCoverTab.COVER && selectedTab != BookCoverTab.COVER) {
+                                    val shouldTransitionPreview = renderedResult == null ||
+                                        isRenderedResultStaleForPrivacy(uiState) ||
+                                        (!effectivePrivacyCoverActive &&
+                                            (forceFallbackPreview || isActiveBookCoverless) != renderedResult?.isFallback)
+                                    if (shouldTransitionPreview) {
+                                        applyImmediatePrivacyPreviewTransition(renderConfig)
+                                    }
                                 }
                                 selectedTab = tab
                             }
@@ -2004,21 +3076,32 @@ fun BookCoverApp(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
+                            .consumeWindowInsets(innerPadding)
                     ) {
-                        when (selectedTab) {
-                            BookCoverTab.COVER -> CoverScreen(
-                                state = uiState,
-                                callbacks = callbacks,
-                                sideButtonScrollEvent = sideButtonScrollEvent,
-                                onOpenFullscreen = { showFullscreenPreview = true }
-                            )
-                            BookCoverTab.SETTINGS -> SettingsScreen(
-                                state = uiState,
-                                callbacks = callbacks,
-                                sideButtonScrollEvent = sideButtonScrollEvent,
-                                openReadingAppsSignal = openReadingAppsSignal,
-                                resetToRootSignal = settingsResetSignal
-                            )
+                        val mountedTabs = remember { BooleanArray(BookCoverTab.entries.size) }
+                        mountedTabs[selectedTab.ordinal] = true
+
+                        if (mountedTabs[BookCoverTab.COVER.ordinal]) {
+                            KeepAliveTabSlot(isSelected = selectedTab == BookCoverTab.COVER) {
+                                CoverScreen(
+                                    state = uiState,
+                                    callbacks = callbacks,
+                                    sideButtonScrollEvent = coverSideButtonScrollEvent,
+                                    onOpenFullscreen = stableOnOpenFullscreen
+                                )
+                            }
+                        }
+                        if (mountedTabs[BookCoverTab.SETTINGS.ordinal]) {
+                            KeepAliveTabSlot(isSelected = selectedTab == BookCoverTab.SETTINGS) {
+                                SettingsScreen(
+                                    state = uiState,
+                                    callbacks = callbacks,
+                                    sideButtonScrollEvent = settingsSideButtonScrollEvent,
+                                    openReadingAppsSignal = openReadingAppsSignal,
+                                    resetToRootSignal = settingsResetSignal,
+                                    isActive = selectedTab == BookCoverTab.SETTINGS
+                                )
+                            }
                         }
                     }
                 }

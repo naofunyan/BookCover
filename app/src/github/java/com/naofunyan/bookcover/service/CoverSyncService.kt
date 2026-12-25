@@ -157,6 +157,8 @@ class CoverSyncService : Service() {
     private var lastSleepTriggerElapsedMs: Long = 0L
     private var lastSleepAction: String? = null
     private val lastDreamRefreshedSyncTimestamp = AtomicLong(0L)
+    @Volatile
+    private var lastNotificationKey: String? = null
     internal val broadcastRateLimiter = AutoSyncBroadcastRateLimiter()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -197,7 +199,8 @@ class CoverSyncService : Service() {
             scope = serviceScope,
             debounceMs = AutoSyncRuntime.READING_PROGRESS_DEBOUNCE_MS
         ) {
-            if (!SyncPreferences(this@CoverSyncService).loadConfig().showProgressOverlay) {
+            val config = SyncPreferences(this@CoverSyncService).loadConfig()
+            if (config.privacyModeEnabled || !config.showProgressOverlay) {
                 return@DebouncedSyncTrigger
             }
             evaluateAndSync(
@@ -248,6 +251,7 @@ class CoverSyncService : Service() {
                 if (intent.hasExtra(EXTRA_LAST_PROGRESS_SIG)) {
                     lastProcessedProgressSignature = intent.getStringExtra(EXTRA_LAST_PROGRESS_SIG)
                 }
+                updateNotificationContent(SyncPreferences(this).loadSyncHistory().lastSyncedBookTitle)
                 return START_STICKY
             }
             ACTION_SYNC_CRASH_REPORTING -> {
@@ -275,9 +279,7 @@ class CoverSyncService : Service() {
 
         // Refresh notification from latest sync history
         val history = prefs.loadSyncHistory()
-        if (!history.lastSyncedBookTitle.isNullOrBlank()) {
-            updateNotificationContent(history.lastSyncedBookTitle)
-        }
+        updateNotificationContent(history.lastSyncedBookTitle)
 
         val isFromBoot = intent?.getBooleanExtra(EXTRA_FROM_BOOT, false) == true
         if (isFromBoot) {
@@ -367,6 +369,7 @@ class CoverSyncService : Service() {
             try {
                 val manager = getSystemService(NotificationManager::class.java)
                 manager?.cancel(NOTIFICATION_ID)
+                lastNotificationKey = null
             } catch (_: Exception) {}
         }
     }
@@ -431,8 +434,9 @@ class CoverSyncService : Service() {
                 val didSync = if (withFollowUps) {
                     val followUpSynced = AutoSyncRuntime.runSleepProgressSync(
                         shouldRunFollowUps = {
-                            SyncPreferences(this@CoverSyncService).loadConfig().showProgressOverlay ||
-                                hasEnabledThirdPartySource()
+                            val config = SyncPreferences(this@CoverSyncService).loadConfig()
+                            !config.privacyModeEnabled &&
+                                (config.showProgressOverlay || hasEnabledThirdPartySource())
                         },
                         isStillSleeping = { isInSleepProgressWindow() },
                         syncAttempt = {
@@ -706,8 +710,10 @@ class CoverSyncService : Service() {
             }
         }
 
-        seedObserversJob = serviceScope.launch {
-            seedThirdPartyActiveBookObservers(enabledThirdPartySources, directStorage, prefs)
+        if (!prefs.isPrivacyModeEnabled) {
+            seedObserversJob = serviceScope.launch {
+                seedThirdPartyActiveBookObservers(enabledThirdPartySources, directStorage, prefs)
+            }
         }
     }
 
@@ -855,9 +861,10 @@ class CoverSyncService : Service() {
     private fun startForegroundNotification() {
         createNotificationChannel()
 
-        val notification = buildNotification(
-            SyncPreferences(this).loadSyncHistory().lastSyncedBookTitle
-        )
+        val initialBookTitle = SyncPreferences(this).loadSyncHistory().lastSyncedBookTitle
+        val (title, text) = resolveNotificationContent(initialBookTitle)
+        lastNotificationKey = "$title\u0000$text"
+        val notification = buildNotification(title, text)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
@@ -870,7 +877,24 @@ class CoverSyncService : Service() {
         }
     }
 
-    private fun buildNotification(bookTitle: String?): Notification {
+    private fun resolveNotificationContent(bookTitle: String?): Pair<String, String> {
+        val localized = AppLocalization.localizedContext(this)
+        val syncPrefs = SyncPreferences(this)
+        val isPrivacyCoverSynced = syncPrefs.isPrivacyModeEnabled ||
+            syncPrefs.loadSyncHistory().lastSyncedBookUuid == ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID
+        val title = localized.getString(R.string.notification_title)
+        val contentText = when {
+            isPrivacyCoverSynced ->
+                localized.getString(R.string.privacy_mode_title)
+            !bookTitle.isNullOrBlank() ->
+                localized.getString(R.string.notification_screensaver_book, bookTitle)
+            else ->
+                localized.getString(R.string.notification_active_text)
+        }
+        return title to contentText
+    }
+
+    private fun buildNotification(title: String, contentText: String): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_LAUNCHER)
@@ -883,16 +907,9 @@ class CoverSyncService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val localized = AppLocalization.localizedContext(this)
-        val contentText = if (!bookTitle.isNullOrBlank()) {
-            localized.getString(R.string.notification_screensaver_book, bookTitle)
-        } else {
-            localized.getString(R.string.notification_active_text)
-        }
-
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_qs_sync_cover)
-            .setContentTitle(localized.getString(R.string.notification_title))
+            .setContentTitle(title)
             .setContentText(contentText)
             .setContentIntent(pendingIntent)
             .setOngoing(false) // Non-persistent: user can dismiss
@@ -903,11 +920,15 @@ class CoverSyncService : Service() {
             .build()
     }
 
-    private fun updateNotificationContent(bookTitle: String) {
+    private fun updateNotificationContent(bookTitle: String?) {
         try {
-            val notification = buildNotification(bookTitle)
+            val (title, text) = resolveNotificationContent(bookTitle)
+            val key = "$title\u0000$text"
+            if (key == lastNotificationKey) return
+            val notification = buildNotification(title, text)
             val manager = getSystemService(NotificationManager::class.java)
             manager?.notify(NOTIFICATION_ID, notification)
+            lastNotificationKey = key
         } catch (e: Exception) {
             Log.w(TAG, "Failed to update notification: ${e.message}")
         }

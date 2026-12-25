@@ -32,7 +32,9 @@ data class BooxUiLayoutRules(
     val singleColMaxDp: Float,
     val step1TwoColMaxDp: Float,
     val step3MaxDp: Float,
-    val step3SubtextMaxDp: Float
+    val step3SubtextMaxDp: Float,
+    val baseUiScale: Float = 1.0f,
+    val userUiScale: Float = 1.0f
 ) {
     @Suppress("UNUSED_PARAMETER")
     fun isStep1TwoColumn(isPlayFlavor: Boolean = false): Boolean =
@@ -101,7 +103,9 @@ object BooxUiScale {
             uiScale = uiScale,
             rawPortraitWidthDp = rawPortraitWidthDp,
             effectiveWidthDp = effectiveWidthDp,
-            effectiveHeightDp = effectiveHeightDp
+            effectiveHeightDp = effectiveHeightDp,
+            baseUiScale = baseUiScale,
+            userUiScale = clampedUserScale
         )
     }
 
@@ -110,7 +114,9 @@ object BooxUiScale {
         uiScale: Float,
         rawPortraitWidthDp: Float,
         effectiveWidthDp: Float,
-        effectiveHeightDp: Float
+        effectiveHeightDp: Float,
+        baseUiScale: Float = uiScale,
+        userUiScale: Float = 1.0f
     ): BooxUiLayoutRules {
         val safeW = effectiveWidthDp.coerceAtLeast(1f)
         val safeH = effectiveHeightDp.coerceAtLeast(1f)
@@ -157,7 +163,9 @@ object BooxUiScale {
             singleColMaxDp = singleColMaxDp,
             step1TwoColMaxDp = step1TwoColMaxDp,
             step3MaxDp = step3MaxDp,
-            step3SubtextMaxDp = step3SubtextMaxDp
+            step3SubtextMaxDp = step3SubtextMaxDp,
+            baseUiScale = baseUiScale,
+            userUiScale = userUiScale
         )
     }
 }

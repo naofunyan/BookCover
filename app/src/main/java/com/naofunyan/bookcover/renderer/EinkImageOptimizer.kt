@@ -232,7 +232,7 @@ object EinkImageOptimizer {
         }
 
         val clarityAmount = if (isColorEink) CLARITY_AMOUNT_COLOR else CLARITY_AMOUNT_BW
-        val convertToGrayscale = !isColorEink
+        val convertToGrayscale = false
 
         val liftedPivot = (255.0 * (analysis.p50Luma.coerceIn(1f, 254f).toDouble() / 255.0).pow(gamma.toDouble()))
             .toFloat()
@@ -529,7 +529,6 @@ object EinkImageOptimizer {
         sourceBitmap: Bitmap,
         plan: EinkEnhancementPlan?,
         scaleMode: ScaleMode,
-        isColorEink: Boolean,
         samplingEdges: MarginSamplingEdges = MarginSamplingEdges.ALL
     ): SmartMarginSpec {
         val w = sourceBitmap.width
@@ -583,15 +582,9 @@ object EinkImageOptimizer {
             } else {
                 rawArgb
             }
-            var r = (enhanced ushr 16) and 0xFF
-            var g = (enhanced ushr 8) and 0xFF
-            var b = enhanced and 0xFF
-            if (!isColorEink && !convertGray) {
-                val y = ((54 * r + 183 * g + 19 * b + 128) shr 8).coerceIn(0, 255)
-                r = y
-                g = y
-                b = y
-            }
+            val r = (enhanced ushr 16) and 0xFF
+            val g = (enhanced ushr 8) and 0xFF
+            val b = enhanced and 0xFF
             rValues[sampleCount] = r
             gValues[sampleCount] = g
             bValues[sampleCount] = b
@@ -696,7 +689,7 @@ object EinkImageOptimizer {
 
     /**
      * Generates a tiny 48px long-edge blurred backdrop bitmap transformed through [plan]
-     * (and always grayscale on B&W panels) for busy full-bleed covers in `FIT_CENTER`.
+     * for busy full-bleed covers in `FIT_CENTER`, preserving RGB color across all devices.
      */
     fun renderBlurredBackdropBitmap(
         sourceBitmap: Bitmap,
@@ -743,19 +736,11 @@ object EinkImageOptimizer {
         val lut = backdropPlan?.let(::buildToneLut)
         for (i in 0 until count) {
             val transformed = transformPixel(pixels[i], backdropPlan, lut)
-            pixels[i] = if (!isColorEink && (backdropPlan == null || !backdropPlan.convertToGrayscale)) {
-                val r = (transformed ushr 16) and 0xFF
-                val g = (transformed ushr 8) and 0xFF
-                val b = transformed and 0xFF
-                val y = (0.2126f * r + 0.7152f * g + 0.0722f * b).roundToInt().coerceIn(0, 255)
-                Color.rgb(y, y, y)
-            } else {
-                Color.rgb(
-                    (transformed ushr 16) and 0xFF,
-                    (transformed ushr 8) and 0xFF,
-                    transformed and 0xFF
-                )
-            }
+            pixels[i] = Color.rgb(
+                (transformed ushr 16) and 0xFF,
+                (transformed ushr 8) and 0xFF,
+                transformed and 0xFF
+            )
         }
 
         val temp = IntArray(count)

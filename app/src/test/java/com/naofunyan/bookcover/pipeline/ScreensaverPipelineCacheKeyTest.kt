@@ -612,4 +612,101 @@ class ScreensaverPipelineCacheKeyTest {
         assertNotEquals(base, withSidecar)
         assertNotEquals(withSidecar, editedSidecar)
     }
+
+    @Test
+    fun testPrivacyConfigFingerprintAndPrivacyCacheKey() {
+        val offConfig = RenderConfig(privacyModeEnabled = false)
+        val onConfig = RenderConfig(privacyModeEnabled = true)
+        assertNotEquals(
+            ScreensaverPipeline.computeRenderConfigFingerprint(offConfig, isColorEink = false),
+            ScreensaverPipeline.computeRenderConfigFingerprint(onConfig, isColorEink = false)
+        )
+
+        val profile = com.naofunyan.bookcover.hardware.DeviceProfile(
+            manufacturer = "ONYX",
+            model = "GoColor7",
+            device = "GoColor7",
+            sdkInt = 33,
+            androidRelease = "13",
+            panelWidth = 1264,
+            panelHeight = 1680,
+            aspectRatio = "3:4",
+            formFactorLabel = "7.0\" E-Ink",
+            densityDpi = 300,
+            isColorEink = true
+        )
+        val baseKey = ScreensaverPipeline.computePrivacyCacheKey(
+            config = onConfig.copy(
+                fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+                fallbackMarginColor = MarginColor.WHITE,
+                fallbackCanvasOrientation = CanvasOrientation.AUTO
+            ),
+            customWallpaperModified = 0L,
+            profile = profile
+        )
+        val einkToggledKey = ScreensaverPipeline.computePrivacyCacheKey(
+            config = onConfig.copy(
+                fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+                fallbackMarginColor = MarginColor.WHITE,
+                fallbackCanvasOrientation = CanvasOrientation.AUTO,
+                einkEnhancementEnabled = false
+            ),
+            customWallpaperModified = 0L,
+            profile = profile
+        )
+        val darkKey = ScreensaverPipeline.computePrivacyCacheKey(
+            config = onConfig.copy(
+                fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+                fallbackMarginColor = MarginColor.BLACK,
+                fallbackCanvasOrientation = CanvasOrientation.AUTO
+            ),
+            customWallpaperModified = 0L,
+            profile = profile
+        )
+        val landscapeKey = ScreensaverPipeline.computePrivacyCacheKey(
+            config = onConfig.copy(
+                fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+                fallbackMarginColor = MarginColor.WHITE,
+                fallbackCanvasOrientation = CanvasOrientation.LANDSCAPE
+            ),
+            customWallpaperModified = 0L,
+            profile = profile
+        )
+        val wpConfig = onConfig.copy(
+            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+            hasCustomWallpaper = true,
+            customWallpaperRevision = 2L
+        )
+        val wpKeyBase = ScreensaverPipeline.computePrivacyCacheKey(
+            config = wpConfig,
+            customWallpaperModified = 1000L,
+            profile = profile,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 0.5f,
+            rotationDegrees = 0
+        )
+        val wpKeyCropped = ScreensaverPipeline.computePrivacyCacheKey(
+            config = wpConfig,
+            customWallpaperModified = 1000L,
+            profile = profile,
+            cropOffsetX = 0.2f,
+            cropOffsetY = 0.8f,
+            rotationDegrees = 0
+        )
+        val wpKeyRotated = ScreensaverPipeline.computePrivacyCacheKey(
+            config = wpConfig,
+            customWallpaperModified = 1000L,
+            profile = profile,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 0.5f,
+            rotationDegrees = 90
+        )
+
+        assertEquals(baseKey, einkToggledKey)
+        assertNotEquals(baseKey, darkKey)
+        assertNotEquals(baseKey, landscapeKey)
+        assertNotEquals(baseKey, wpKeyBase)
+        assertNotEquals(wpKeyBase, wpKeyCropped)
+        assertNotEquals(wpKeyBase, wpKeyRotated)
+    }
 }

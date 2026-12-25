@@ -281,6 +281,21 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
         }
     }
 
+    override fun isFileConfirmedMissing(path: String): Boolean {
+        if (path.isBlank()) return false
+        val matchingFolders = getGrantedFolders().mapNotNull { folder ->
+            resolveRelativeSegments(path, folder.treeDocId)?.let { segments -> folder to segments }
+        }
+        if (matchingFolders.isEmpty()) return false
+        val hasMountedTree = matchingFolders.any { (folder, _) ->
+            val root = runCatching { DocumentFile.fromTreeUri(context, folder.uri) }.getOrNull()
+            root != null && root.exists() && root.canRead()
+        }
+        if (!hasMountedTree) return false
+        val docFile = resolveDocumentFileFromMatches(matchingFolders)
+        return docFile == null || !docFile.exists()
+    }
+
     override fun listChildren(dirPath: String): List<StorageEntry> {
         if (dirPath.isBlank()) return emptyList()
         val matchingFolders = getGrantedFolders().mapNotNull { folder ->

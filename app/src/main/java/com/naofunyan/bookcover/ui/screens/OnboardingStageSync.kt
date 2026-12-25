@@ -648,9 +648,9 @@ private fun Stage3AutoSyncCard(
     offLabel: String,
     actionWidth: Dp,
     isCompactMobile: Boolean,
+    modifier: Modifier = Modifier,
     stackActionAtBottom: Boolean = false,
     fillHeight: Boolean = false,
-    modifier: Modifier = Modifier.fillMaxWidth(),
     onToggle: () -> Unit
 ) {
     BrutalistShadowBox(modifier = modifier, shadowOffset = 3.dp) {
@@ -746,8 +746,8 @@ private fun Stage3BooxFreezeVisitedCard(
     badgeMinWidth: Dp,
     isCompactMobile: Boolean,
     isTwoColumnGrid: Boolean,
+    modifier: Modifier = Modifier,
     fillHeight: Boolean = false,
-    modifier: Modifier = Modifier.fillMaxWidth(),
     onConfirmExcluded: () -> Unit,
     onOpenAgain: () -> Unit
 ) {
@@ -886,12 +886,12 @@ private fun Stage3BadgeCard(
     badgeInverted: Boolean,
     body: String,
     badgeWidth: Dp,
+    modifier: Modifier = Modifier,
     badgeMinWidthOnly: Boolean = false,
     badgeTestTag: String? = null,
     spacingDp: Int = 8,
     isCompactMobile: Boolean = false,
-    fillHeight: Boolean = false,
-    modifier: Modifier = Modifier.fillMaxWidth()
+    fillHeight: Boolean = false
 ) {
     BrutalistShadowBox(modifier = modifier, shadowOffset = 3.dp) {
         Column(
@@ -998,12 +998,12 @@ private fun Stage3RecommendedActionCard(
     body: String,
     ctaText: String,
     ctaWidth: Dp,
+    modifier: Modifier = Modifier,
     note: String? = null,
     ctaTestTag: String? = null,
     isCompactMobile: Boolean = false,
     stackActionAtBottom: Boolean = false,
     fillHeight: Boolean = false,
-    modifier: Modifier = Modifier.fillMaxWidth(),
     onClick: () -> Unit
 ) {
     BrutalistShadowBox(modifier = modifier, shadowOffset = 3.dp) {
@@ -1210,10 +1210,10 @@ private fun Stage3ReadingAppsCard(
     activeReaderNames: List<String>,
     ctaText: String,
     ctaWidth: Dp,
+    modifier: Modifier = Modifier,
     isCompactMobile: Boolean = false,
     stackActionAtBottom: Boolean = false,
     fillHeight: Boolean = false,
-    modifier: Modifier = Modifier.fillMaxWidth(),
     onClick: () -> Unit
 ) {
     BrutalistShadowBox(modifier = modifier, shadowOffset = 3.dp) {
@@ -1235,7 +1235,7 @@ private fun Stage3ReadingAppsCard(
                         isInverted = false
                     )
                     Text(
-                        text = stringResource(R.string.settings_reading_apps_screen_title),
+                        text = stringResource(R.string.settings_reading_apps_title),
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
@@ -1321,7 +1321,7 @@ private fun Stage3ReadingAppsCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = stringResource(R.string.settings_reading_apps_screen_title),
+                            text = stringResource(R.string.settings_reading_apps_title),
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
@@ -1403,7 +1403,7 @@ private fun Stage3ReadingAppsCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(R.string.settings_reading_apps_screen_title),
+                        text = stringResource(R.string.settings_reading_apps_title),
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,

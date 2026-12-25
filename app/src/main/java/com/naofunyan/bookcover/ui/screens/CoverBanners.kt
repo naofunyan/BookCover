@@ -20,14 +20,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -42,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.ReaderSourceStatus
+import com.naofunyan.bookcover.preferences.BookExclusionMatch
+import com.naofunyan.bookcover.preferences.HiddenBookBehavior
 import com.naofunyan.bookcover.ui.UiTestTags
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
 import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
@@ -66,6 +65,42 @@ internal fun CoverStatusBanners(
 ) {
     if (!state.isAppEnabled) {
         AppDisabledCard()
+    }
+    if (state.isEffectivePrivacyCoverActive) {
+        if (state.isAppEnabled) {
+            if (state.renderConfig.privacyModeEnabled) {
+                PrivacyModeBannerCard()
+            } else {
+                state.activeBookExclusion?.let { match ->
+                    ExclusionBannerCard(
+                        match = match,
+                        behavior = HiddenBookBehavior.PRIVACY_COVER
+                    )
+                }
+            }
+        }
+        if (state.storageFlavor != "play" && !state.hasPermission) {
+            PermissionOnboardingCard(
+                storageFlavor = state.storageFlavor,
+                permissionSummary = state.permissionSummary,
+                alignToWideSplit = alignToWideSplit,
+                onRequestPermission = callbacks.onRequestStoragePermission
+            )
+        } else if (state.isNotOwnerConflict) {
+            NotOwnerConflictCard(
+                isSyncing = state.isSyncing,
+                alignToWideSplit = alignToWideSplit,
+                onClearConflictingCover = callbacks.onClearConflictingCover,
+                onRetrySync = callbacks.onSyncNow
+            )
+        }
+        return
+    }
+    if (state.isAppEnabled && state.activeBookExclusion != null) {
+        ExclusionBannerCard(
+            match = state.activeBookExclusion,
+            behavior = HiddenBookBehavior.KEEP_PREVIOUS_COVER
+        )
     }
     if (!state.hasPermission) {
         PermissionOnboardingCard(
@@ -154,66 +189,123 @@ internal fun ReadingSubHeaderTicker(
         }
     }
 
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val showHeuristicBadge = bookResult is BookQueryResult.Success && bookResult.book.isHeuristic
+    val heuristicLabel = if (showHeuristicBadge) {
+        stringResource(R.string.ticker_badge_best_guess)
+    } else {
+        null
+    }
+    val rowHPad = if (isCompactMobile) 12.dp else 16.dp
+    val leadingBadgeHPad = if (isCompactMobile) 8.dp else 10.dp
+    val leadingSpacer = if (isCompactMobile) 10.dp else 14.dp
+    val controlTextStyle = TextStyle(
+        fontFamily = GoogleSansFlex,
+        fontWeight = FontWeight.Bold,
+        fontSize = BooxTextSizes.Control
+    )
+    val badgeTextWidthPx = remember(textMeasurer, badgeText, controlTextStyle) {
+        textMeasurer.measure(
+            text = badgeText,
+            style = controlTextStyle,
+            softWrap = false,
+            maxLines = 1
+        ).size.width
+    }
+    val heuristicTextWidthPx = remember(textMeasurer, heuristicLabel, controlTextStyle) {
+        if (heuristicLabel == null) {
+            0
+        } else {
+            textMeasurer.measure(
+                text = heuristicLabel,
+                style = controlTextStyle,
+                softWrap = false,
+                maxLines = 1
+            ).size.width
+        }
+    }
+    val extTextWidthPx = remember(textMeasurer, extBadge, controlTextStyle) {
+        if (extBadge == null) {
+            0
+        } else {
+            textMeasurer.measure(
+                text = extBadge,
+                style = controlTextStyle,
+                softWrap = false,
+                maxLines = 1
+            ).size.width
+        }
+    }
+
     Column(
         modifier = Modifier
+            .testTag(UiTestTags.COVER_READING_TICKER)
             .fillMaxWidth()
             .background(EinkWhite)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = if (isCompactMobile) 12.dp else 16.dp,
-                    vertical = if (isCompactMobile || isLandscape) 9.dp else 12.dp
-                )
-                .height(IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .background(EinkBlack)
-                    .padding(
-                        horizontal = if (isCompactMobile) 8.dp else 10.dp,
-                        vertical = 4.dp
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = badgeText,
-                    color = EinkWhite,
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Control
-                )
+        @Suppress("UnusedBoxWithConstraintsScope")
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val totalRowWidthPx = with(density) { maxWidth.toPx().toInt().coerceAtLeast(0) }
+            val staticChromePx = with(density) {
+                (rowHPad * 2 +
+                    leadingBadgeHPad * 2 +
+                    leadingSpacer +
+                    (if (showHeuristicBadge) 8.dp + 16.dp + 3.dp else 0.dp) +
+                    (if (extBadge != null) 10.dp + 20.dp + 3.dp else 0.dp)
+                ).toPx().toInt()
             }
-            Spacer(modifier = Modifier.width(if (isCompactMobile) 10.dp else 14.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center
+            val maxTitleWidthPx = (totalRowWidthPx - staticChromePx - badgeTextWidthPx - heuristicTextWidthPx - extTextWidthPx)
+                .coerceAtLeast(0)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = rowHPad,
+                        vertical = if (isCompactMobile || isLandscape) 9.dp else 12.dp
+                    )
+                    .height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                val titleStyle = TextStyle(
-                    color = EinkBlack,
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Title
-                )
-                if (useMiddleTruncation) {
-                    val textMeasurer = rememberTextMeasurer()
-                    var maxWidthPx by remember { mutableIntStateOf(0) }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { size -> maxWidthPx = size.width }
-                    ) {
-                        val displayTitle = remember(mainText, maxWidthPx, titleStyle) {
-                            if (maxWidthPx <= 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .background(EinkBlack)
+                        .padding(
+                            horizontal = leadingBadgeHPad,
+                            vertical = 4.dp
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = badgeText,
+                        color = EinkWhite,
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Control
+                    )
+                }
+                Spacer(modifier = Modifier.width(leadingSpacer))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    val titleStyle = TextStyle(
+                        color = EinkBlack,
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Title
+                    )
+                    if (useMiddleTruncation) {
+                        val displayTitle = remember(mainText, maxTitleWidthPx, titleStyle, textMeasurer) {
+                            if (maxTitleWidthPx <= 0) {
                                 mainText
                             } else {
                                 middleTruncateText(
                                     text = mainText,
                                     style = titleStyle,
-                                    maxWidthPx = maxWidthPx,
+                                    maxWidthPx = maxTitleWidthPx,
                                     textMeasurer = textMeasurer
                                 )
                             }
@@ -225,66 +317,66 @@ internal fun ReadingSubHeaderTicker(
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
+                    } else {
+                        Text(
+                            text = mainText,
+                            style = titleStyle,
+                            lineHeight = 20.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                } else {
-                    Text(
-                        text = mainText,
-                        style = titleStyle,
-                        lineHeight = 20.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (authorText != null) {
+                        Text(
+                            text = authorText,
+                            color = EinkBlack,
+                            fontFamily = GoogleSansFlex,
+                            fontSize = BooxTextSizes.BodySecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                if (authorText != null) {
-                    Text(
-                        text = authorText,
-                        color = EinkBlack,
-                        fontFamily = GoogleSansFlex,
-                        fontSize = BooxTextSizes.BodySecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
 
-            if (bookResult is BookQueryResult.Success && bookResult.book.isHeuristic) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .testTag(UiTestTags.TICKER_HEURISTIC_BADGE)
-                        .fillMaxHeight()
-                        .border(1.5.dp, EinkBlack, RectangleShape)
-                        .background(EinkWhite)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.ticker_badge_best_guess),
-                        color = EinkBlack,
-                        fontFamily = GoogleSansFlex,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Control
-                    )
+                if (showHeuristicBadge && heuristicLabel != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .testTag(UiTestTags.TICKER_HEURISTIC_BADGE)
+                            .fillMaxHeight()
+                            .border(1.5.dp, EinkBlack, RectangleShape)
+                            .background(EinkWhite)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = heuristicLabel,
+                            color = EinkBlack,
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.Control
+                        )
+                    }
                 }
-            }
 
-            if (extBadge != null) {
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .border(1.5.dp, EinkBlack, RectangleShape)
-                        .background(EinkWhite)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = extBadge,
-                        color = EinkBlack,
-                        fontFamily = GoogleSansFlex,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Control
-                    )
+                if (extBadge != null) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .border(1.5.dp, EinkBlack, RectangleShape)
+                            .background(EinkWhite)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = extBadge,
+                            color = EinkBlack,
+                            fontFamily = GoogleSansFlex,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = BooxTextSizes.Control
+                        )
+                    }
                 }
             }
         }
@@ -406,6 +498,7 @@ private fun BannerButton(
 private fun BrutalistBannerCard(
     title: String,
     message: String,
+    modifier: Modifier = Modifier,
     primaryAction: BannerActionSpec? = null,
     secondaryAction: BannerActionSpec? = null,
     alignToWideSplit: Boolean = false,
@@ -414,7 +507,7 @@ private fun BrutalistBannerCard(
 ) {
     val isLandscape = LocalBooxUiProfile.current.isLandscape
     BoxWithConstraints(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .border(2.dp, EinkBlack, RectangleShape)
             .background(EinkWhite)
@@ -602,11 +695,110 @@ private fun PermissionOnboardingCard(
     )
 }
 
+@Suppress("UnusedBoxWithConstraintsScope")
+@Composable
+private fun CompactStatusBannerCard(
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    val isLandscape = LocalBooxUiProfile.current.isLandscape
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .border(2.dp, EinkBlack, RectangleShape)
+            .background(EinkWhite)
+            .padding(horizontal = 14.dp, vertical = if (isLandscape) 10.dp else 12.dp)
+    ) {
+        val titleBadge: @Composable () -> Unit = {
+            Box(
+                modifier = Modifier
+                    .background(EinkBlack)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    color = EinkWhite,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.SectionHeader,
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+        val bodyText: @Composable (Modifier) -> Unit = { textModifier ->
+            Text(
+                text = message,
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Medium,
+                fontSize = BooxTextSizes.Body,
+                lineHeight = 20.sp,
+                modifier = textModifier
+            )
+        }
+        if (maxWidth >= 480.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                titleBadge()
+                bodyText(Modifier.weight(1f))
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                titleBadge()
+                bodyText(Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
 @Composable
 private fun AppDisabledCard() {
-    BrutalistBannerCard(
+    CompactStatusBannerCard(
         title = stringResource(R.string.banner_app_off_title),
         message = stringResource(R.string.banner_app_off_body)
+    )
+}
+
+@Composable
+private fun PrivacyModeBannerCard() {
+    CompactStatusBannerCard(
+        title = stringResource(R.string.banner_privacy_title),
+        message = stringResource(R.string.banner_privacy_body),
+        modifier = Modifier.testTag(UiTestTags.COVER_PRIVACY_BANNER)
+    )
+}
+
+@Composable
+private fun ExclusionBannerCard(
+    match: BookExclusionMatch,
+    behavior: HiddenBookBehavior
+) {
+    val title = when (match) {
+        is BookExclusionMatch.HiddenBook -> stringResource(R.string.banner_excluded_book_title)
+        is BookExclusionMatch.IgnoredFolder -> stringResource(R.string.banner_excluded_folder_title)
+        is BookExclusionMatch.IgnoredFormat -> stringResource(R.string.banner_excluded_format_title, match.extension)
+    }
+    val message = stringResource(
+        if (behavior == HiddenBookBehavior.PRIVACY_COVER) {
+            R.string.banner_excluded_body_privacy_cover
+        } else {
+            R.string.banner_excluded_body_keep_previous
+        }
+    )
+    CompactStatusBannerCard(
+        title = title,
+        message = message,
+        modifier = Modifier.testTag(UiTestTags.COVER_EXCLUSION_BANNER)
     )
 }
 

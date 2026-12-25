@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.service.quicksettings.TileService
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -122,6 +123,67 @@ object BooxOptimizationLauncher {
         context: Context,
         onResult: (success: Boolean, message: String) -> Unit
     ) {
+        requestAddTile(
+            context = context,
+            tileServiceClass = QuickSyncTileService::class.java,
+            iconResId = R.drawable.ic_qs_sync_cover,
+            labelResId = R.string.qs_tile_label,
+            successResId = R.string.tile_add_success,
+            alreadyAddedResId = R.string.tile_add_already_added,
+            legacyGuidanceResId = R.string.tile_add_legacy_guidance,
+            onResult = onResult
+        )
+    }
+
+    /**
+     * Prompts the user to add the PrivacyModeTileService to the Boox Control Center / Quick Settings.
+     * Uses StatusBarManager.requestAddTileService on Android 13+ (API 33+).
+     */
+    fun requestAddPrivacyQuickSettingsTile(
+        context: Context,
+        onResult: (success: Boolean, message: String) -> Unit
+    ) {
+        requestAddTile(
+            context = context,
+            tileServiceClass = PrivacyModeTileService::class.java,
+            iconResId = R.drawable.ic_qs_privacy_mode,
+            labelResId = R.string.qs_privacy_tile_label,
+            successResId = R.string.privacy_tile_add_success,
+            alreadyAddedResId = R.string.privacy_tile_add_already_added,
+            legacyGuidanceResId = R.string.privacy_tile_add_legacy_guidance,
+            onResult = onResult
+        )
+    }
+
+    /**
+     * Safely requests SystemUI to refresh both BookCover Quick Settings Tiles.
+     */
+    fun requestTileListeningStateRefresh(context: Context) {
+        val appContext = context.applicationContext
+        runCatching {
+            TileService.requestListeningState(
+                appContext,
+                ComponentName(appContext, QuickSyncTileService::class.java)
+            )
+        }
+        runCatching {
+            TileService.requestListeningState(
+                appContext,
+                ComponentName(appContext, PrivacyModeTileService::class.java)
+            )
+        }
+    }
+
+    private fun requestAddTile(
+        context: Context,
+        tileServiceClass: Class<out TileService>,
+        iconResId: Int,
+        labelResId: Int,
+        successResId: Int,
+        alreadyAddedResId: Int,
+        legacyGuidanceResId: Int,
+        onResult: (success: Boolean, message: String) -> Unit
+    ) {
         val localized = AppLocalization.localizedContext(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val statusBarManager = context.getSystemService(StatusBarManager::class.java)
@@ -130,9 +192,9 @@ object BooxOptimizationLauncher {
                 return
             }
 
-            val tileComponent = ComponentName(context, QuickSyncTileService::class.java)
-            val icon = Icon.createWithResource(context, R.drawable.ic_qs_sync_cover)
-            val label = localized.getString(R.string.qs_tile_label)
+            val tileComponent = ComponentName(context, tileServiceClass)
+            val icon = Icon.createWithResource(context, iconResId)
+            val label = localized.getString(labelResId)
             val executor: Executor = ContextCompat.getMainExecutor(context)
 
             try {
@@ -144,10 +206,10 @@ object BooxOptimizationLauncher {
                 ) { statusCode ->
                     when (statusCode) {
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> {
-                            onResult(true, localized.getString(R.string.tile_add_success))
+                            onResult(true, localized.getString(successResId))
                         }
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
-                            onResult(true, localized.getString(R.string.tile_add_already_added))
+                            onResult(true, localized.getString(alreadyAddedResId))
                         }
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> {
                             onResult(false, localized.getString(R.string.tile_add_cancelled))
@@ -163,7 +225,7 @@ object BooxOptimizationLauncher {
         } else {
             onResult(
                 false,
-                localized.getString(R.string.tile_add_legacy_guidance)
+                localized.getString(legacyGuidanceResId)
             )
         }
     }

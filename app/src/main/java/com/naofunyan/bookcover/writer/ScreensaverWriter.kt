@@ -10,6 +10,7 @@ import android.media.MediaScannerConnection
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import androidx.core.net.toUri
 import com.naofunyan.bookcover.BuildConfig
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.localization.AppLocalization
@@ -17,9 +18,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 
 data class ScreensaverFileStatus(
@@ -549,30 +552,106 @@ class ScreensaverWriter(
      * Writes the given screensaver Bitmap to /storage/emulated/0/Pictures/cover.png
      * (via MediaStore on Play Android 10+ builds, or direct atomic write otherwise).
      */
-    suspend fun write(bitmap: Bitmap): ScreensaverWriteResult = withContext(Dispatchers.IO) {
-        if (isPlayFlavor) {
-            writePlayMediaStore(bitmap)
-        } else {
-            writeDirectAtomic(bitmap)
+    suspend fun write(bitmap: Bitmap): ScreensaverWriteResult =
+        writeStream { out -> writeFastPng(bitmap, out) }
+
+    /**
+     * Writes raw PNG bytes from [sourceFile] to the active screensaver destination.
+     */
+    suspend fun writePngFile(sourceFile: File): ScreensaverWriteResult = withContext(Dispatchers.IO) {
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) {
+            return@withContext ScreensaverWriteResult.Error(
+                reason = "Source PNG file missing or empty: ${sourceFile.absolutePath}",
+                exceptionType = "FileNotFoundException"
+            )
+        }
+        writeStream { out ->
+            sourceFile.inputStream().use { input ->
+                input.copyTo(out)
+            }
+            true
         }
     }
 
-    private fun writeDirectAtomic(bitmap: Bitmap): ScreensaverWriteResult {
+    /**
+     * Streams arbitrary PNG content to /storage/emulated/0/Pictures/cover.png
+     * (via MediaStore on Play Android 10+ builds, or direct atomic write otherwise).
+     */
+    suspend fun writeStream(writeContent: (OutputStream) -> Boolean): ScreensaverWriteResult =
+        withContext(Dispatchers.IO) {
+            if (isPlayFlavor) {
+                writePlayMediaStore(writeContent)
+            } else {
+                writeDirectAtomic(writeContent)
+            }
+        }
+
+    /**
+     * Opens an [InputStream] to the currently saved screensaver file on disk/MediaStore, if readable.
+     */
+    fun openExistingScreensaverInputStream(mediaStoreUri: String? = null): InputStream? {
+        if (isPlayFlavor) {
+            val candidateUri = mediaStoreUri?.takeIf { it.isNotBlank() }?.let {
+                try {
+                    it.toUri()
+                } catch (_: Exception) {
+                    null
+                }
+            } ?: try {
+                queryExistingMediaStoreUri()
+            } catch (_: Exception) {
+                null
+            }
+            if (candidateUri != null) {
+                try {
+                    val stream = context.contentResolver.openInputStream(candidateUri)
+                    if (stream != null) return stream
+                } catch (_: Exception) {}
+            }
+            val primary = getPrimaryOnyxScreensaverFile()
+            return if (primary.exists() && primary.isFile && primary.length() > 0L) {
+                try {
+                    FileInputStream(primary)
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+        } else {
+            val primary = getPrimaryOnyxScreensaverFile()
+            if (primary.exists() && primary.isFile && primary.length() > 0L) {
+                return try {
+                    FileInputStream(primary)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val fallback = getDefaultScreensaverFile()
+            return if (fallback.exists() && fallback.isFile && fallback.length() > 0L) {
+                try {
+                    FileInputStream(fallback)
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun writeDirectAtomic(writeContent: (OutputStream) -> Boolean): ScreensaverWriteResult {
         val localized = AppLocalization.localizedContext(context)
         return try {
             // Write primarily to /storage/emulated/0/Pictures/cover.png
             val primaryDir = getPrimaryOnyxScreensaverDirectory()
             val targetFile = try {
-                writeAtomicStreamToDirectory(primaryDir, FILE_NAME) { out ->
-                    writeFastPng(bitmap, out)
-                }
+                writeAtomicStreamToDirectory(primaryDir, FILE_NAME, writeContent)
             } catch (e: Exception) {
                 logWarn("Primary Pictures/cover.png write failed (${e.javaClass.simpleName}); falling back to Pictures/Screensaver")
                 // Fallback to Pictures/Screensaver if Pictures/cover.png cannot be written
                 val defaultDir = getDefaultScreensaverDirectory()
-                writeAtomicStreamToDirectory(defaultDir, FILE_NAME) { out ->
-                    writeFastPng(bitmap, out)
-                }
+                writeAtomicStreamToDirectory(defaultDir, FILE_NAME, writeContent)
             }
 
             // Fire-and-forget media scan on the single primary screensaver file
@@ -594,7 +673,7 @@ class ScreensaverWriter(
     }
 
     private fun writePlayMediaStore(
-        bitmap: Bitmap,
+        writeContent: (OutputStream) -> Boolean,
         allowOrphanRetry: Boolean = true
     ): ScreensaverWriteResult {
         val localized = AppLocalization.localizedContext(context)
@@ -688,7 +767,7 @@ class ScreensaverWriter(
             try {
                 context.contentResolver.delete(targetUri, null, null)
             } catch (_: Exception) {}
-            return writePlayMediaStore(bitmap, allowOrphanRetry = false)
+            return writePlayMediaStore(writeContent, allowOrphanRetry = false)
         }
 
         // Overwrite target URI in-place using "wt"
@@ -719,7 +798,7 @@ class ScreensaverWriter(
                     }
                 }
                 BufferedOutputStream(countingOut, 65536).use { out ->
-                    val encoded = writeFastPng(bitmap, out)
+                    val encoded = writeContent(out)
                     out.flush()
                     if (!encoded) {
                         cleanupFailedPendingInsert()

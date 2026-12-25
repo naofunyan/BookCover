@@ -20,7 +20,10 @@ import com.naofunyan.bookcover.data.NeoReaderRepository
 import com.naofunyan.bookcover.hardware.DeviceProfileResolver
 import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.pipeline.HeadlessSyncResult
+import com.naofunyan.bookcover.pipeline.PreviousCoverRestoreOutcome
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
+import com.naofunyan.bookcover.preferences.HiddenBookBehavior
+import com.naofunyan.bookcover.preferences.PrivacyExclusionMatcher
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.storage.StorageAccessor
 import com.naofunyan.bookcover.writer.ScreensaverWriter
@@ -274,17 +277,141 @@ internal object AutoSyncRuntime {
         updateProcessedStateOnSkip: Boolean = false,
         isColorEink: Boolean = DeviceProfileResolver.detectColorEinkPanel(Build.MODEL, Build.DEVICE)
     ): Boolean {
+        val config = syncPrefs.loadConfig()
+        if (config.privacyModeEnabled) {
+            val currentConfigFingerprint = ScreensaverPipeline.computeRenderConfigFingerprint(config, isColorEink)
+            val history = syncPrefs.loadSyncHistory()
+            val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+            if (history.lastSyncedBookUuid == ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID &&
+                history.lastSyncedConfigFingerprint == currentConfigFingerprint &&
+                fileStatus.exists &&
+                fileStatus.fileSizeBytes > 0L
+            ) {
+                if (lastProcessedUuid != ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID) {
+                    onProcessedStateUpdated(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, null)
+                }
+                return false
+            }
+            return when (
+                val result = syncPipeline.executeHeadlessSync(
+                    storageAccessor = storageAccessor,
+                    neoReaderRepository = neoReaderRepository,
+                    triggerSource = triggerSource,
+                    skipIfAlreadyInSync = true
+                )
+            ) {
+                is HeadlessSyncResult.PrivacyActive -> {
+                    onProcessedStateUpdated(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, null)
+                    result.wasUpdated
+                }
+                is HeadlessSyncResult.Failure -> {
+                    Log.w(tag, "$triggerSource privacy sync failed (notOwner=${result.isNotOwnerError})")
+                    Log.d(tag, "$triggerSource privacy sync failure detail: ${result.reason}")
+                    false
+                }
+                is HeadlessSyncResult.PermissionMissing -> {
+                    Log.w(tag, "$triggerSource privacy sync permission missing")
+                    false
+                }
+                is HeadlessSyncResult.AppDisabled -> {
+                    Log.i(tag, "BookCover is turned OFF; ignoring auto-sync trigger.")
+                    false
+                }
+                is HeadlessSyncResult.Synced,
+                is HeadlessSyncResult.ExcludedKeepPrevious,
+                is HeadlessSyncResult.UnchangedUuid,
+                is HeadlessSyncResult.NoActiveBook -> false
+            }
+        }
+
         val bookResult = activeBookResolver.resolveActiveBook(storageAccessor)
         val book = (bookResult as? BookQueryResult.Success)?.book ?: return false
 
+        val history = syncPrefs.loadSyncHistory()
+        val currentConfigFingerprint = ScreensaverPipeline.computeRenderConfigFingerprint(config, isColorEink)
+        val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+
+        val exclusion = PrivacyExclusionMatcher.match(book, config.privacyExclusions)
+        if (exclusion != null) {
+            if (config.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.KEEP_PREVIOUS_COVER) {
+                val lastUuid = history.lastSyncedBookUuid
+                if (lastUuid == ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID || lastUuid == book.uuid) {
+                    val restored = syncPipeline.restorePreviousBookCover(
+                        config = config,
+                        currentBook = book,
+                        triggerSource = triggerSource
+                    )
+                    if (restored is PreviousCoverRestoreOutcome.Success) {
+                        onProcessedStateUpdated(restored.snapshot.uuid, restored.snapshot.progressSignature)
+                        return true
+                    }
+                    if (restored is PreviousCoverRestoreOutcome.Unavailable && lastUuid == book.uuid) {
+                        syncPipeline.executeHeadlessSync(
+                            storageAccessor = storageAccessor,
+                            neoReaderRepository = neoReaderRepository,
+                            triggerSource = triggerSource,
+                            skipIfAlreadyInSync = false,
+                            targetBook = book,
+                            activeBookResolver = activeBookResolver
+                        )
+                        val updatedHistory = syncPrefs.loadSyncHistory()
+                        if (updatedHistory.lastSyncedBookUuid != lastUuid) {
+                            onProcessedStateUpdated(
+                                updatedHistory.lastSyncedBookUuid ?: ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                                updatedHistory.lastSyncedProgressSignature
+                            )
+                            return true
+                        }
+                    }
+                }
+                return false
+            }
+            if (history.lastSyncedBookUuid == ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID &&
+                history.lastSyncedConfigFingerprint == currentConfigFingerprint &&
+                fileStatus.exists &&
+                fileStatus.fileSizeBytes > 0L
+            ) {
+                if (lastProcessedUuid != ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID) {
+                    onProcessedStateUpdated(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, null)
+                }
+                return false
+            }
+            return when (
+                val result = syncPipeline.executeHeadlessSync(
+                    storageAccessor = storageAccessor,
+                    neoReaderRepository = neoReaderRepository,
+                    triggerSource = triggerSource,
+                    skipIfAlreadyInSync = true,
+                    targetBook = book,
+                    activeBookResolver = activeBookResolver
+                )
+            ) {
+                is HeadlessSyncResult.PrivacyActive -> {
+                    onProcessedStateUpdated(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, null)
+                    result.wasUpdated
+                }
+                is HeadlessSyncResult.Failure -> {
+                    Log.w(tag, "$triggerSource excluded privacy sync failed (notOwner=${result.isNotOwnerError})")
+                    Log.d(tag, "$triggerSource excluded privacy sync failure detail: ${result.reason}")
+                    false
+                }
+                is HeadlessSyncResult.PermissionMissing -> {
+                    Log.w(tag, "$triggerSource excluded privacy sync permission missing")
+                    false
+                }
+                is HeadlessSyncResult.AppDisabled,
+                is HeadlessSyncResult.ExcludedKeepPrevious,
+                is HeadlessSyncResult.Synced,
+                is HeadlessSyncResult.UnchangedUuid,
+                is HeadlessSyncResult.NoActiveBook -> false
+            }
+        }
+
         onActiveBookResolved(book)
 
-        val config = syncPrefs.loadConfig()
-        val history = syncPrefs.loadSyncHistory()
         val effectiveLastUuid = lastProcessedUuid ?: history.lastSyncedBookUuid
         val effectiveLastProgressSig = lastProcessedProgressSignature ?: history.lastSyncedProgressSignature
 
-        val currentConfigFingerprint = ScreensaverPipeline.computeRenderConfigFingerprint(config, isColorEink)
         val boundSidecar = history.lastSyncedSidecarPath.orEmpty()
         val boundSidecarChanged = if (boundSidecar.isNotBlank()) {
             val stamp = storageAccessor.getDirectFileStamp(boundSidecar)
@@ -304,7 +431,6 @@ internal object AutoSyncRuntime {
         }
         val effectiveCurrentSig = if (allowProgressRefreshOnSameBook) progressSigForBook else null
 
-        val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
         val shouldProcess = AutoSyncDeduplicator.shouldProcessBook(
             currentUuid = book.uuid,
             lastProcessedUuid = effectiveLastUuid,
@@ -342,6 +468,14 @@ internal object AutoSyncRuntime {
                 onProcessedStateUpdated(result.book.uuid, result.progressSignature ?: progressSigForBook)
                 onBookSyncedOrUnchanged(result.book)
                 true
+            }
+            is HeadlessSyncResult.PrivacyActive -> {
+                onProcessedStateUpdated(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, null)
+                result.wasUpdated
+            }
+            is HeadlessSyncResult.ExcludedKeepPrevious -> {
+                Log.d(tag, "$triggerSource excluded book kept previous cover: ${result.book.title}")
+                false
             }
             is HeadlessSyncResult.UnchangedUuid -> {
                 Log.d(tag, "$triggerSource detected unchanged UUID: ${result.book.title}")
@@ -388,6 +522,20 @@ internal object AutoSyncRuntime {
                 )
                 localized.getString(R.string.toast_sync_updated, result.book.title) to Toast.LENGTH_SHORT
             }
+            is HeadlessSyncResult.PrivacyActive -> {
+                AutoSyncControllerFactory.create(appContext).updateLastProcessedUuid(
+                    uuid = ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID,
+                    progressSignature = null
+                )
+                val msgRes = if (result.isExcludedBook) {
+                    R.string.toast_privacy_excluded_hidden
+                } else {
+                    R.string.toast_privacy_mode_on
+                }
+                localized.getString(msgRes) to Toast.LENGTH_SHORT
+            }
+            is HeadlessSyncResult.ExcludedKeepPrevious ->
+                localized.getString(R.string.toast_privacy_excluded_kept_previous) to Toast.LENGTH_SHORT
             is HeadlessSyncResult.UnchangedUuid ->
                 localized.getString(R.string.toast_sync_up_to_date, result.book.title) to Toast.LENGTH_SHORT
             is HeadlessSyncResult.PermissionMissing ->

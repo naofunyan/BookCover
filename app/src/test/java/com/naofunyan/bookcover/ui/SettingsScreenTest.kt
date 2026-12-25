@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -26,6 +27,7 @@ import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.ReaderSourceAvailability
 import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceStatus
+import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.SideButtonAction
 import com.naofunyan.bookcover.ui.screens.SettingsReadingAppsView
 import com.naofunyan.bookcover.ui.screens.SettingsScreen
@@ -167,7 +169,7 @@ class SettingsScreenTest {
             EinkTheme {
                 SettingsScreen(
                     state = UiTestFixtures.sampleUiState(
-                        renderConfig = com.naofunyan.bookcover.preferences.RenderConfig(
+                        renderConfig = RenderConfig(
                             einkEnhancementEnabled = enabled
                         )
                     ),
@@ -630,21 +632,43 @@ class SettingsScreenTest {
             }
         }
 
-        val offBounds = composeRule.onNodeWithText("OFF")
-            .getUnclippedBoundsInRoot()
+        val offBounds = composeRule.onNode(
+            hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_USAGE_ACCESS_ROW)),
+            useUnmergedTree = true
+        ).getUnclippedBoundsInRoot()
+        val thumbBounds = composeRule.onNode(
+            hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH_THUMB) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_USAGE_ACCESS_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNode(
+            hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH_THUMB_GRIP) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_USAGE_ACCESS_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
         val statusBounds = composeRule.onNodeWithText("PERMISSION NOT GRANTED", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         val openBtnBounds = composeRule.onNodeWithText("OPEN SETTINGS")
             .getUnclippedBoundsInRoot()
 
         assertTrue(statusBounds.right <= openBtnBounds.left)
-        assertTrue(abs(offBounds.width.value - 140f) <= 2f)
-        assertTrue(abs(openBtnBounds.width.value - 140f) <= 2f)
+        assertTrue("Expected switch width (${offBounds.width}) in 116dp..160dp", offBounds.width in 116.dp..160.dp)
+        assertTrue("Expected OPEN SETTINGS width (${openBtnBounds.width}) in 116dp..160dp", openBtnBounds.width in 116.dp..160.dp)
+        assertTrue(
+            "Expected switch width (${offBounds.width}) to match OPEN SETTINGS (${openBtnBounds.width})",
+            abs(offBounds.width.value - openBtnBounds.width.value) <= 2f
+        )
+        assertTrue("Expected vertical grip thumb (${thumbBounds.width}x${thumbBounds.height})", thumbBounds.height > thumbBounds.width)
+        assertTrue(
+            "Expected switch right (${offBounds.right}) aligned with OPEN SETTINGS right (${openBtnBounds.right})",
+            abs(offBounds.right.value - openBtnBounds.right.value) <= 2f
+        )
     }
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-xxhdpi")
-    fun readingAppsView_usageAccessCardWidensAlignedActionsOnTablet() {
+    fun readingAppsView_usageAccessCardKeepsCompactAlignedActionsOnTablet() {
         composeRule.setContent {
             EinkTheme {
                 SettingsReadingAppsView(
@@ -661,9 +685,11 @@ class SettingsScreenTest {
             }
         }
 
-        val offBounds = composeRule.onNodeWithText("OFF")
-            .performScrollTo()
-            .getUnclippedBoundsInRoot()
+        val offBounds = composeRule.onNode(
+            hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_USAGE_ACCESS_ROW)),
+            useUnmergedTree = true
+        ).performScrollTo().getUnclippedBoundsInRoot()
         val statusBounds = composeRule.onNodeWithText("PERMISSION NOT GRANTED", useUnmergedTree = true)
             .performScrollTo()
             .getUnclippedBoundsInRoot()
@@ -671,8 +697,16 @@ class SettingsScreenTest {
             .performScrollTo()
             .getUnclippedBoundsInRoot()
 
-        assertTrue(abs(offBounds.width.value - openBtnBounds.width.value) <= 2f)
-        assertTrue(openBtnBounds.width.value > 150f)
+        assertTrue("Expected switch width (${offBounds.width}) in 116dp..160dp", offBounds.width in 116.dp..160.dp)
+        assertTrue("Expected OPEN SETTINGS width (${openBtnBounds.width}) in 116dp..160dp", openBtnBounds.width in 116.dp..160.dp)
+        assertTrue(
+            "Expected switch width (${offBounds.width}) to match OPEN SETTINGS width (${openBtnBounds.width})",
+            abs(offBounds.width.value - openBtnBounds.width.value) <= 2f
+        )
+        assertTrue(
+            "Expected switch right (${offBounds.right}) aligned with OPEN SETTINGS right (${openBtnBounds.right})",
+            abs(offBounds.right.value - openBtnBounds.right.value) <= 2f
+        )
         assertTrue(statusBounds.right <= openBtnBounds.left)
     }
 
@@ -861,23 +895,60 @@ class SettingsScreenTest {
             }
         }
 
-        val rowBounds = composeRule.onNodeWithTag(UiTestTags.SETTINGS_AUTOSYNC_ROW)
+        val titleBounds = composeRule.onNodeWithText("BACKGROUND AUTO-SYNC", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         val descBounds = composeRule.onNodeWithText(
             "Auto-sync is off",
             substring = true,
             useUnmergedTree = true
         ).getUnclippedBoundsInRoot()
-        val buttonBounds = composeRule.onNodeWithText("OFF")
-            .getUnclippedBoundsInRoot()
+        val offSwitchBounds = composeRule.onNode(
+            hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH_THUMB) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_AUTOSYNC_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val offLabelBounds = composeRule.onNode(
+            hasText("OFF") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_AUTOSYNC_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNode(
+            hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH_THUMB_GRIP) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_AUTOSYNC_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
 
         assertTrue(
-            "Expected mobile OFF button ($buttonBounds) below description ($descBounds)",
-            buttonBounds.top >= descBounds.bottom
+            "Expected compact inline switch beside title (thumb=${offSwitchBounds.left}, titleRight=${titleBounds.right})",
+            offSwitchBounds.left >= titleBounds.right
         )
         assertTrue(
-            "Expected mobile OFF button width (${buttonBounds.width}) to span row width (${rowBounds.width})",
-            buttonBounds.width >= rowBounds.width - 36.dp
+            "Expected compact inline switch above description (labelBottom=${offLabelBounds.bottom}, descTop=${descBounds.top})",
+            offLabelBounds.bottom <= descBounds.top + 4.dp
+        )
+        assertTrue(
+            "Expected vertical grip thumb (${offSwitchBounds.width}x${offSwitchBounds.height})",
+            offSwitchBounds.height > offSwitchBounds.width
+        )
+
+        val readingRowBounds = composeRule.onNodeWithTag(UiTestTags.SETTINGS_READING_APPS_ROW)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        val readingDescBounds = composeRule.onNodeWithText(
+            "Choose which reading apps",
+            substring = true,
+            useUnmergedTree = true
+        ).getUnclippedBoundsInRoot()
+        val openButtonBounds = composeRule.onNode(
+            hasText("OPEN") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_READING_APPS_ROW))
+        ).getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected mobile OPEN button ($openButtonBounds) below description ($readingDescBounds)",
+            openButtonBounds.top >= readingDescBounds.bottom
+        )
+        assertTrue(
+            "Expected mobile OPEN button width (${openButtonBounds.width}) to span row width (${readingRowBounds.width})",
+            openButtonBounds.width >= readingRowBounds.width - 36.dp
         )
     }
 
@@ -895,12 +966,26 @@ class SettingsScreenTest {
 
         val titleBounds = composeRule.onNodeWithText("BACKGROUND AUTO-SYNC", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
-        val buttonBounds = composeRule.onNodeWithText("OFF")
-            .getUnclippedBoundsInRoot()
+        val switchBounds = composeRule.onNode(
+            hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_AUTOSYNC_ROW)),
+            useUnmergedTree = true
+        ).getUnclippedBoundsInRoot()
+        val openBounds = composeRule.onNode(
+            hasText("OPEN") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_READING_APPS_ROW))
+        ).getUnclippedBoundsInRoot()
 
         assertTrue(
-            "Expected wide OFF button ($buttonBounds) to the right of title ($titleBounds)",
-            buttonBounds.left >= titleBounds.right
+            "Expected wide OFF switch ($switchBounds) to the right of title ($titleBounds)",
+            switchBounds.left >= titleBounds.right
+        )
+        assertTrue(
+            "Expected wide OFF switch width (${switchBounds.width}) to match OPEN button width (${openBounds.width})",
+            abs(switchBounds.width.value - openBounds.width.value) <= 1f
+        )
+        assertTrue(
+            "Expected wide OFF switch right (${switchBounds.right}) aligned with OPEN button right (${openBounds.right})",
+            abs(switchBounds.right.value - openBounds.right.value) <= 1f
         )
     }
 
@@ -976,6 +1061,23 @@ class SettingsScreenTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_READING_APPS_VIEW).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_AUTOSYNC_ROW).assertIsDisplayed()
+
+        // Open nested Excluded Folders sub-screen inside Privacy & Exclusions, then reset to root
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_VIEW).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_VIEW).assertIsDisplayed()
+
+        resetSignal++
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_VIEW).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_VIEW).assertDoesNotExist()
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_AUTOSYNC_ROW).assertIsDisplayed()
     }
 
@@ -1077,21 +1179,47 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_BOOX_SETUP_VIEW).assertIsDisplayed()
 
         val naviBallOffMatcher = hasText("TẮT") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_NAVIBALL_ROW))
+        val naviBallSwitchMatcher = hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH) and
+            hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_NAVIBALL_ROW))
 
-        val addTileNode = composeRule.onNodeWithText("THÊM LỐI TẮT")
+        val addTileNode = composeRule.onAllNodes(hasText("THÊM LỐI TẮT"))[0]
             .performScrollTo()
         addTileNode.assertIsDisplayed()
         val addTileBounds = addTileNode.getUnclippedBoundsInRoot()
-        val offBounds = composeRule.onNode(naviBallOffMatcher)
+        val privacyTileBounds = composeRule.onAllNodes(hasText("THÊM LỐI TẮT"))[1]
             .performScrollTo()
             .getUnclippedBoundsInRoot()
+        composeRule.onNode(naviBallOffMatcher, useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val offBounds = composeRule.onNode(naviBallSwitchMatcher, useUnmergedTree = true)
+            .performScrollTo()
+            .getUnclippedBoundsInRoot()
+        val naviThumbBounds = composeRule.onNode(
+            hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH_THUMB) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_NAVIBALL_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNode(
+            hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH_THUMB_GRIP) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_NAVIBALL_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
         assertTrue(
             "Expected THÊM LỐI TẮT button (${addTileBounds.width}) > 116.dp",
             addTileBounds.width > 116.dp
         )
         assertTrue(
-            "Expected TẮT button width (${offBounds.width}) to match THÊM LỐI TẮT (${addTileBounds.width})",
+            "Expected Privacy Tile button width (${privacyTileBounds.width}) to match Quick Tile (${addTileBounds.width})",
+            abs(privacyTileBounds.width.value - addTileBounds.width.value) <= 1f
+        )
+        assertTrue(
+            "Expected TẮT inline switch width (${offBounds.width}) to match THÊM LỐI TẮT (${addTileBounds.width})",
             abs(offBounds.width.value - addTileBounds.width.value) <= 1f
+        )
+        assertTrue(
+            "Expected vertical grip thumb (${naviThumbBounds.width}x${naviThumbBounds.height})",
+            naviThumbBounds.height > naviThumbBounds.width
         )
 
         tileAdded = true
@@ -1101,7 +1229,7 @@ class SettingsScreenTest {
             .performScrollTo()
         addedTileNode.assertIsDisplayed()
         val addedTileBounds = addedTileNode.getUnclippedBoundsInRoot()
-        val offBoundsAfter = composeRule.onNode(naviBallOffMatcher)
+        val offBoundsAfter = composeRule.onNode(naviBallSwitchMatcher, useUnmergedTree = true)
             .performScrollTo()
             .getUnclippedBoundsInRoot()
         assertTrue(
@@ -1113,8 +1241,869 @@ class SettingsScreenTest {
             addedTileBounds.width <= 200.dp
         )
         assertTrue(
-            "Expected TẮT button width (${offBoundsAfter.width}) to match ĐÃ THÊM LỐI TẮT (${addedTileBounds.width})",
+            "Expected TẮT inline switch width (${offBoundsAfter.width}) to match ĐÃ THÊM LỐI TẮT (${addedTileBounds.width})",
             abs(offBoundsAfter.width.value - addedTileBounds.width.value) <= 1f
         )
+    }
+
+    @Test
+    fun privacyExclusionsRow_opensSubScreenAndFiresRuleCallbacks() {
+        var hideBannerToggled: Boolean? = null
+        var selectedBehavior: com.naofunyan.bookcover.preferences.HiddenBookBehavior? = null
+        var toggledFormat: com.naofunyan.bookcover.preferences.IgnoredFormatGroup? = null
+        var pickFolderClicked = false
+        var addedFolder: String? = null
+        var removedFolder: String? = null
+        var pickBookClicked = false
+        var pruneMissingBooksCalled = false
+        var hiddenBookTriple: Triple<String, String, String>? = null
+        var unhiddenPair: Pair<String, String>? = null
+
+        val exclusions = com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig(
+            hiddenBookBehavior = com.naofunyan.bookcover.preferences.HiddenBookBehavior.PRIVACY_COVER,
+            ignoredFormats = setOf(com.naofunyan.bookcover.preferences.IgnoredFormatGroup.PDF),
+            ignoredFolders = listOf("/storage/emulated/0/Work"),
+            hiddenBooks = listOf(
+                com.naofunyan.bookcover.preferences.HiddenBookEntry(
+                    uuid = "hidden-uuid-1",
+                    title = "Private Diary",
+                    normalizedPath = "/storage/emulated/0/Books/Private Diary.epub"
+                )
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(privacyExclusions = exclusions)
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onToggleHideReadingBannerInPrivacyMode = { hideBannerToggled = it },
+                        onHiddenBookBehaviorChange = { selectedBehavior = it },
+                        onToggleIgnoredFormat = { toggledFormat = it },
+                        onPickIgnoredFolder = { pickFolderClicked = true },
+                        onAddIgnoredFolder = { addedFolder = it },
+                        onRemoveIgnoredFolder = { removedFolder = it },
+                        onPickHiddenBook = { pickBookClicked = true },
+                        onHideBook = { uuid, title, path -> hiddenBookTriple = Triple(uuid, title, path) },
+                        onUnhideBook = { uuid, path -> unhiddenPair = uuid to path },
+                        onPruneMissingHiddenBooks = { pruneMissingBooksCalled = true }
+                    )
+                )
+            }
+        }
+
+        // Open Privacy & Exclusions sub-screen from Sync & Reading
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_VIEW).assertIsDisplayed()
+
+        // Privacy Mode reading banner toggle
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_HIDE_READING_BANNER_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(true, hideBannerToggled)
+
+        // Renamed exclusion behavior header
+        composeRule.onNodeWithText("WHEN A BOOK IS EXCLUDED")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Behavior dropdown toggle
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BEHAVIOR_TRIGGER)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BEHAVIOR_KEEP_PREVIOUS)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(
+            com.naofunyan.bookcover.preferences.HiddenBookBehavior.KEEP_PREVIOUS_COVER,
+            selectedBehavior
+        )
+
+        // Synchronized "exclude" headers
+        composeRule.onNodeWithText("EXCLUDE BY FORMAT")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("EXCLUDED FOLDERS")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Format chip toggles (including split MOBI and AZW)
+        composeRule.onNodeWithTag("${UiTestTags.SETTINGS_PRIVACY_FORMAT_PREFIX}CBZ_ZIP")
+            .performScrollTo()
+            .performClick()
+        assertEquals(com.naofunyan.bookcover.preferences.IgnoredFormatGroup.CBZ_ZIP, toggledFormat)
+
+        composeRule.onNodeWithTag("${UiTestTags.SETTINGS_PRIVACY_FORMAT_PREFIX}MOBI")
+            .performScrollTo()
+            .performClick()
+        assertEquals(com.naofunyan.bookcover.preferences.IgnoredFormatGroup.MOBI, toggledFormat)
+
+        composeRule.onNodeWithTag("${UiTestTags.SETTINGS_PRIVACY_FORMAT_PREFIX}AZW")
+            .performScrollTo()
+            .performClick()
+        assertEquals(com.naofunyan.bookcover.preferences.IgnoredFormatGroup.AZW, toggledFormat)
+
+        // Navigation rows are shown instead of inline folder/book items
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_ADD_FOLDER_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithText("Private Diary").assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Excluded folders: 1 (includes subfolders).")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Hidden books: 1")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Open Excluded Folders sub-screen
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_VIEW).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_VIEW).assertDoesNotExist()
+        composeRule.onNodeWithText("EXCLUDED LIST (1)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Current book: Dune", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onAllNodes(hasText("Root folder - Includes all subfolders"))[0]
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Add folder & exclude current book's folder
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_ADD_FOLDER_BUTTON)
+            .performScrollTo()
+            .performClick()
+        assertTrue(pickFolderClicked)
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_IGNORE_CURRENT_FOLDER_BUTTON)
+            .performScrollTo()
+            .performClick()
+        assertEquals("/storage/emulated/0/Books", addedFolder)
+
+        // Remove saved folder
+        composeRule.onNodeWithText("REMOVE")
+            .performScrollTo()
+            .performClick()
+        assertEquals("/storage/emulated/0/Work", removedFolder)
+
+        // Back to Privacy & Exclusions
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SUBSCREEN_BACK).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_VIEW).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_VIEW).assertIsDisplayed()
+
+        // Open Hidden Books sub-screen
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_VIEW).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_VIEW).assertDoesNotExist()
+        composeRule.onNodeWithText("HIDDEN LIST (1)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        assertTrue(pruneMissingBooksCalled)
+
+        // Manual + ADD BOOK button matches Excluded Folders
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_ADD_BOOK_BUTTON)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(pickBookClicked)
+
+        // Hide current book & unhide saved book
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_HIDE_CURRENT_BOOK_BUTTON)
+            .performScrollTo()
+            .performClick()
+        assertEquals(
+            Triple("book-uuid-1", "Dune", "/storage/emulated/0/Books/Dune.epub"),
+            hiddenBookTriple
+        )
+
+        composeRule.onNodeWithText("Private Diary")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("UNHIDE")
+            .performScrollTo()
+            .performClick()
+        assertEquals(
+            "hidden-uuid-1" to "/storage/emulated/0/Books/Private Diary.epub",
+            unhiddenPair
+        )
+
+        // Back to Privacy & Exclusions, then back to root SettingsScreen
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SUBSCREEN_BACK).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_VIEW).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_VIEW).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SUBSCREEN_BACK).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_VIEW).assertDoesNotExist()
+    }
+
+    @Test
+    fun privacySubScreens_showDashedEmptyStatesWhenNoTargetsSaved() {
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(
+                            privacyExclusions = com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig()
+                        )
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_VIEW).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_VIEW).assertIsDisplayed()
+        composeRule.onNodeWithText("EXCLUDED LIST (0)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("No excluded folders yet")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Add a folder to hide its book covers from your screensaver.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SEARCH_INPUT)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SORT_TRIGGER)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_REMOVE_ALL_BUTTON)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_PAGE_NEXT)
+            .assertDoesNotExist()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SUBSCREEN_BACK).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_VIEW).assertIsDisplayed()
+        composeRule.onNodeWithText("HIDDEN LIST (0)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("No hidden books yet")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Hide the current book or add a file to keep its cover off your screensaver.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_PRUNED_BOOKS_BANNER)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SEARCH_INPUT)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SORT_TRIGGER)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun hiddenBooksSubScreen_searchAndSortFiltersAndReordersList() {
+        val selectedOrders = mutableListOf<com.naofunyan.bookcover.preferences.HiddenBooksSortOrder>()
+        val hiddenBooks = listOf(
+            com.naofunyan.bookcover.preferences.HiddenBookEntry(
+                uuid = "book-3",
+                title = "Zebra Tale",
+                addedAtMillis = 3_000L
+            ),
+            com.naofunyan.bookcover.preferences.HiddenBookEntry(
+                uuid = "book-1",
+                title = "Alpha Guide",
+                addedAtMillis = 1_000L
+            ),
+            com.naofunyan.bookcover.preferences.HiddenBookEntry(
+                uuid = "book-2",
+                title = "Middle Story",
+                addedAtMillis = 2_000L
+            )
+        )
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(
+                            privacyExclusions = com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig(
+                                hiddenBooks = hiddenBooks
+                            )
+                        )
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onHiddenBooksSortOrderChange = { selectedOrders.add(it) }
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Default NEWEST order: Zebra (3000) < Middle (2000) < Alpha (1000)
+        fun assertOrder(first: String, second: String, third: String) {
+            val top1 = composeRule.onNodeWithText(first).performScrollTo().getBoundsInRoot().top
+            val top2 = composeRule.onNodeWithText(second).performScrollTo().getBoundsInRoot().top
+            val top3 = composeRule.onNodeWithText(third).performScrollTo().getBoundsInRoot().top
+            assertTrue("Expected $first ($top1) above $second ($top2)", top1 < top2)
+            assertTrue("Expected $second ($top2) above $third ($top3)", top2 < top3)
+        }
+        assertOrder("Zebra Tale", "Middle Story", "Alpha Guide")
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_PAGE_NEXT)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_BUTTON)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Switch to OLDEST
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SORT_TRIGGER)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SORT_OLDEST)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            com.naofunyan.bookcover.preferences.HiddenBooksSortOrder.OLDEST,
+            selectedOrders.last()
+        )
+        assertOrder("Alpha Guide", "Middle Story", "Zebra Tale")
+
+        // Switch to TITLE_ASC (A-Z)
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SORT_TRIGGER)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SORT_TITLE_ASC)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            com.naofunyan.bookcover.preferences.HiddenBooksSortOrder.TITLE_ASC,
+            selectedOrders.last()
+        )
+        assertOrder("Alpha Guide", "Middle Story", "Zebra Tale")
+
+        // Switch to TITLE_DESC (Z-A)
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SORT_TRIGGER)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SORT_TITLE_DESC)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            com.naofunyan.bookcover.preferences.HiddenBooksSortOrder.TITLE_DESC,
+            selectedOrders.last()
+        )
+        assertOrder("Zebra Tale", "Middle Story", "Alpha Guide")
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_PAGE_NEXT)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_BUTTON)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Filter by substring "middle"
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SEARCH_INPUT)
+            .performScrollTo()
+            .performTextInput("middle")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("HIDDEN LIST (1)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Middle Story").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Alpha Guide").assertDoesNotExist()
+        composeRule.onNodeWithText("Zebra Tale").assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_BUTTON)
+            .assertDoesNotExist()
+
+        // Clear via inline X button
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SEARCH_CLEAR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("HIDDEN LIST (3)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Alpha Guide").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Zebra Tale").performScrollTo().assertIsDisplayed()
+
+        // Non-matching search shows empty state & clear CTA
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_SEARCH_INPUT)
+            .performScrollTo()
+            .performTextInput("nonexistent")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("HIDDEN LIST (0)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("No matching books")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_CLEAR_SEARCH_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("HIDDEN LIST (3)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Middle Story").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun hiddenBooksSubScreen_paginatesLongListAndConfirmsUnhideAll() {
+        var unhideAllCalled = false
+        val hiddenBooks = (1..6).map { i ->
+            com.naofunyan.bookcover.preferences.HiddenBookEntry(
+                uuid = "book-$i",
+                title = "Book %02d".format(i),
+                addedAtMillis = (7 - i) * 1_000L
+            )
+        }
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(
+                            privacyExclusions = com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig(
+                                hiddenBooks = hiddenBooks
+                            )
+                        )
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onUnhideAllBooks = { unhideAllCalled = true }
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // Page 1 shows Book 01..Book 05
+        composeRule.onNodeWithText("Book 01").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Book 05").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Book 06").assertDoesNotExist()
+        val pagerTopPage1 = composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_PAGE_NEXT)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+            .top
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_PAGE_INDICATOR)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("1 / 2", substring = true)
+            .assertIsDisplayed()
+
+        // Next page -> Book 06, pagination bar stays vertically locked
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_PAGE_NEXT)
+            .performClick()
+        composeRule.waitForIdle()
+        val pagerTopPage2 = composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_PAGE_NEXT)
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+            .top
+        assertTrue(
+            "Expected pagination bar top to stay stable (page1=$pagerTopPage1, page2=$pagerTopPage2)",
+            abs((pagerTopPage1 - pagerTopPage2).value) < 1f
+        )
+        composeRule.onNodeWithText("2 / 2", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Book 06").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Book 01").assertDoesNotExist()
+
+        // Prev page -> back to Book 01
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_PAGE_PREV)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Book 01").performScrollTo().assertIsDisplayed()
+
+        // Unhide All confirmation dialog: cancel does nothing
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_DIALOG)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(
+            UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_CANCEL,
+            useUnmergedTree = true
+        )
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_DIALOG)
+            .assertDoesNotExist()
+        assertEquals(false, unhideAllCalled)
+
+        // Unhide All confirmation dialog: confirm triggers callback
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_CONFIRM)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_UNHIDE_ALL_DIALOG)
+            .assertDoesNotExist()
+        assertTrue(unhideAllCalled)
+    }
+
+    @Test
+    fun hiddenBooksSubScreen_showsOneTimePrunedNoticeBannerAndDismisses() {
+        var dismissed = false
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(
+                            privacyExclusions = com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig()
+                        )
+                    ).copy(prunedHiddenBookTitles = listOf("Moved Novel")),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onDismissPrunedHiddenBooksNotice = { dismissed = true }
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_BOOKS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_PRUNED_BOOKS_BANNER)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("UNAVAILABLE BOOK REMOVED")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Moved Novel", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_PRUNED_BOOKS_DISMISS_BUTTON)
+            .performScrollTo()
+            .performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun excludedFoldersSubScreen_hidesSearchAndSortUpToFiveAndConfirmsRemoveAll() {
+        var removeAllCalled = false
+        val folders = listOf(
+            "/storage/emulated/0/Books/Work",
+            "/storage/emulated/0/Books/Manga",
+            "/storage/emulated/0/Books/Private"
+        )
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(
+                            privacyExclusions = com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig(
+                                ignoredFolders = folders
+                            )
+                        )
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onRemoveAllIgnoredFolders = { removeAllCalled = true }
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SEARCH_INPUT)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SORT_TRIGGER)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_PAGE_NEXT)
+            .assertDoesNotExist()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_REMOVE_ALL_BUTTON)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_REMOVE_ALL_DIALOG)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(
+            UiTestTags.SETTINGS_PRIVACY_FOLDERS_REMOVE_ALL_CANCEL,
+            useUnmergedTree = true
+        )
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_REMOVE_ALL_DIALOG)
+            .assertDoesNotExist()
+        assertEquals(false, removeAllCalled)
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_REMOVE_ALL_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_REMOVE_ALL_CONFIRM)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_REMOVE_ALL_DIALOG)
+            .assertDoesNotExist()
+        assertTrue(removeAllCalled)
+    }
+
+    @Test
+    fun excludedFoldersSubScreen_showsSearchSortPaginationAndStableHeightAboveFive() {
+        val selectedOrders = mutableListOf<com.naofunyan.bookcover.preferences.HiddenBooksSortOrder>()
+        val folders = listOf(
+            "/storage/emulated/0/Books/Alpha",
+            "/storage/emulated/0/Books/Beta",
+            "/storage/emulated/0/Books/Delta",
+            "/storage/emulated/0/Books/Gamma",
+            "/storage/emulated/0/Books/Omega",
+            "/storage/emulated/0/Books/Zeta"
+        )
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(
+                            privacyExclusions = com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig(
+                                ignoredFolders = folders
+                            )
+                        )
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onExcludedFoldersSortOrderChange = { selectedOrders.add(it) }
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_ROW)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SEARCH_INPUT)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SORT_TRIGGER)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Default NEWEST reverses append order: Zeta first, Alpha on page 2
+        composeRule.onNodeWithText("Internal / Books / Zeta").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Internal / Books / Alpha").assertDoesNotExist()
+        val pagerTopPage1 = composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_PAGE_NEXT)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+            .top
+        composeRule.onNodeWithText("1 / 2", substring = true).assertIsDisplayed()
+
+        // Page 2 stays vertically locked
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_PAGE_NEXT)
+            .performClick()
+        composeRule.waitForIdle()
+        val pagerTopPage2 = composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_PAGE_NEXT)
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+            .top
+        assertTrue(
+            "Expected pagination bar top to stay stable (page1=$pagerTopPage1, page2=$pagerTopPage2)",
+            abs((pagerTopPage1 - pagerTopPage2).value) < 1f
+        )
+        composeRule.onNodeWithText("2 / 2", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Internal / Books / Alpha").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Internal / Books / Zeta").assertDoesNotExist()
+
+        // Prev returns to page 1
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_PAGE_PREV)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Internal / Books / Zeta").performScrollTo().assertIsDisplayed()
+
+        // Sort OLDEST -> Alpha first
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SORT_TRIGGER)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SORT_OLDEST)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            com.naofunyan.bookcover.preferences.HiddenBooksSortOrder.OLDEST,
+            selectedOrders.last()
+        )
+        composeRule.onNodeWithText("Internal / Books / Alpha").performScrollTo().assertIsDisplayed()
+
+        // Sort TITLE_ASC -> Alpha first
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SORT_TRIGGER)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SORT_TITLE_ASC)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            com.naofunyan.bookcover.preferences.HiddenBooksSortOrder.TITLE_ASC,
+            selectedOrders.last()
+        )
+        composeRule.onNodeWithText("Internal / Books / Alpha").performScrollTo().assertIsDisplayed()
+
+        // Sort TITLE_DESC -> Zeta first
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SORT_TRIGGER)
+            .performScrollTo()
+            .performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SORT_TITLE_DESC)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            com.naofunyan.bookcover.preferences.HiddenBooksSortOrder.TITLE_DESC,
+            selectedOrders.last()
+        )
+        composeRule.onNodeWithText("Internal / Books / Zeta").performScrollTo().assertIsDisplayed()
+
+        // Search filters & hides REMOVE ALL
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SEARCH_INPUT)
+            .performScrollTo()
+            .performTextInput("gamma")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("EXCLUDED LIST (1)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Internal / Books / Gamma").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Internal / Books / Zeta").assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_REMOVE_ALL_BUTTON)
+            .assertDoesNotExist()
+
+        // Inline clear X
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SEARCH_CLEAR)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("EXCLUDED LIST (6)")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Non-matching search shows empty state + clear CTA
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_SEARCH_INPUT)
+            .performScrollTo()
+            .performTextInput("nonexistent")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("EXCLUDED LIST (0)")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("No matching folders")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_PRIVACY_FOLDERS_CLEAR_SEARCH_BUTTON)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("EXCLUDED LIST (6)")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsToggleRow_autoSyncFlipsVerticalGripThumbBetweenOffAndOn() {
+        var autoSyncEnabled by mutableStateOf(false)
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(isAutoSyncEnabled = autoSyncEnabled),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onToggleAutoSync = { autoSyncEnabled = it }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val thumbMatcher = hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH_THUMB) and
+            hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_AUTOSYNC_ROW))
+        val gripMatcher = hasTestTag(UiTestTags.SETTINGS_INLINE_SWITCH_THUMB_GRIP) and
+            hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_AUTOSYNC_ROW))
+
+        val offThumbBounds = composeRule.onNode(thumbMatcher, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val offGripBounds = composeRule.onNode(gripMatcher, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val offLabelBounds = composeRule.onNode(
+            hasText("OFF") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_AUTOSYNC_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("OFF thumb must be left of OFF label", offThumbBounds.right <= offLabelBounds.left)
+        assertTrue("OFF thumb must be vertical rectangle", offThumbBounds.height > offThumbBounds.width)
+        assertTrue("OFF grip must sit inside thumb", offGripBounds.left >= offThumbBounds.left && offGripBounds.right <= offThumbBounds.right)
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_AUTOSYNC_ROW).performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, autoSyncEnabled)
+
+        val onThumbBounds = composeRule.onNode(thumbMatcher, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val onGripBounds = composeRule.onNode(gripMatcher, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val onLabelBounds = composeRule.onNode(
+            hasText("ON") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_AUTOSYNC_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("ON thumb must be right of ON label", onThumbBounds.left >= onLabelBounds.right)
+        assertTrue("ON thumb must be vertical rectangle", onThumbBounds.height > onThumbBounds.width)
+        assertTrue("ON grip must sit inside thumb", onGripBounds.left >= onThumbBounds.left && onGripBounds.right <= onThumbBounds.right)
     }
 }

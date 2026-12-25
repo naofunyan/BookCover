@@ -13,30 +13,71 @@ data class PreparedPreviewBitmaps(
 )
 
 /**
- * Thread-safe, single-entry 2-stage in-memory cache for prepared cover previews.
+ * Thread-safe, bounded LRU 2-stage in-memory cache for prepared cover previews.
  *
- * - Stage 1 caches the enhanced `displayBitmap` + `EinkEnhancementPlan` for a source bitmap,
+ * - Stage 1 caches the enhanced `displayBitmap` + `EinkEnhancementPlan` per source bitmap,
  *   so toggling margin color (`Auto | White | Black`) or scale mode (`Fit | Fill | Framed`)
  *   reuses the enhanced artwork without re-running tone/clarity processing.
  * - Stage 2 caches the full `PreparedPreviewBitmaps` (including smart margin & blurred backdrop),
- *   so cold-launch pre-warming, tab switches, and fullscreen preview open render in a single frame
- *   with zero second E-Ink refresh.
+ *   so cold-launch pre-warming, tab switches, fullscreen preview, and rapid toggles between
+ *   book covers and custom fallback images render in a single frame with zero second E-Ink refresh.
  */
 object PreviewRenderCache {
 
-    private var stage1SourceRef: WeakReference<Bitmap>? = null
-    private var stage1IsColorEink: Boolean = false
-    private var stage1ApplyEnhancement: Boolean = false
-    private var stage1Plan: EinkEnhancementPlan? = null
-    private var stage1DisplayBitmap: Bitmap? = null
+    private const val MAX_ENTRIES = 12
 
-    private var stage2SourceRef: WeakReference<Bitmap>? = null
-    private var stage2IsColorEink: Boolean = false
-    private var stage2ApplyEnhancement: Boolean = false
-    private var stage2MarginColor: MarginColor? = null
-    private var stage2ScaleMode: ScaleMode? = null
-    private var stage2SamplingEdges: MarginSamplingEdges? = null
-    private var stage2Result: PreparedPreviewBitmaps? = null
+    private data class Stage1Entry(
+        val sourceRef: WeakReference<Bitmap>,
+        val isColorEink: Boolean,
+        val applyEnhancement: Boolean,
+        val plan: EinkEnhancementPlan?,
+        val displayBitmap: Bitmap
+    )
+
+    private data class Stage2Entry(
+        val sourceRef: WeakReference<Bitmap>,
+        val isColorEink: Boolean,
+        val applyEnhancement: Boolean,
+        val marginColor: MarginColor,
+        val scaleMode: ScaleMode,
+        val samplingEdges: MarginSamplingEdges,
+        val result: PreparedPreviewBitmaps
+    )
+
+    private val stage1Entries = ArrayList<Stage1Entry>()
+    private val stage2Entries = ArrayList<Stage2Entry>()
+
+    private fun pruneStage1Locked() {
+        stage1Entries.removeAll { entry ->
+            val src = entry.sourceRef.get()
+            src == null || src.isRecycled || entry.displayBitmap.isRecycled
+        }
+    }
+
+    private fun pruneStage2Locked() {
+        stage2Entries.removeAll { entry ->
+            val src = entry.sourceRef.get()
+            src == null ||
+                src.isRecycled ||
+                entry.result.displayBitmap.isRecycled ||
+                entry.result.blurredBackdrop?.isRecycled == true
+        }
+    }
+
+    @Synchronized
+    fun peekStage1Display(
+        sourceBitmap: Bitmap,
+        isColorEink: Boolean,
+        applyEnhancement: Boolean
+    ): Bitmap? {
+        pruneStage1Locked()
+        val entry = stage1Entries.firstOrNull { candidate ->
+            candidate.sourceRef.get() === sourceBitmap &&
+                candidate.isColorEink == isColorEink &&
+                candidate.applyEnhancement == applyEnhancement
+        }
+        return entry?.displayBitmap
+    }
 
     @Synchronized
     fun peek(
@@ -47,19 +88,19 @@ object PreviewRenderCache {
         scaleMode: ScaleMode,
         samplingEdges: MarginSamplingEdges = MarginSamplingEdges.ALL
     ): PreparedPreviewBitmaps? {
-        val result = stage2Result ?: return null
-        if (stage2SourceRef?.get() !== sourceBitmap) return null
-        if (stage2IsColorEink != isColorEink ||
-            stage2ApplyEnhancement != applyEnhancement ||
-            stage2MarginColor != marginColor ||
-            stage2ScaleMode != scaleMode ||
-            stage2SamplingEdges != samplingEdges
-        ) {
-            return null
+        pruneStage2Locked()
+        val idx = stage2Entries.indexOfFirst { entry ->
+            entry.sourceRef.get() === sourceBitmap &&
+                entry.isColorEink == isColorEink &&
+                entry.applyEnhancement == applyEnhancement &&
+                entry.marginColor == marginColor &&
+                entry.scaleMode == scaleMode &&
+                entry.samplingEdges == samplingEdges
         }
-        if (result.displayBitmap.isRecycled) return null
-        if (result.blurredBackdrop?.isRecycled == true) return null
-        return result
+        if (idx < 0) return null
+        val entry = stage2Entries.removeAt(idx)
+        stage2Entries.add(entry)
+        return entry.result
     }
 
     @Synchronized
@@ -75,18 +116,19 @@ object PreviewRenderCache {
             return it
         }
 
+        pruneStage1Locked()
+        val stage1Idx = stage1Entries.indexOfFirst { entry ->
+            entry.sourceRef.get() === sourceBitmap &&
+                entry.isColorEink == isColorEink &&
+                entry.applyEnhancement == applyEnhancement
+        }
         val plan: EinkEnhancementPlan?
         val displayBitmap: Bitmap
-        val cachedStage1Display = stage1DisplayBitmap
-        val stage1Hit = stage1SourceRef?.get() === sourceBitmap &&
-            stage1IsColorEink == isColorEink &&
-            stage1ApplyEnhancement == applyEnhancement &&
-            cachedStage1Display != null &&
-            !cachedStage1Display.isRecycled
-
-        if (stage1Hit) {
-            plan = stage1Plan
-            displayBitmap = cachedStage1Display
+        if (stage1Idx >= 0) {
+            val hit = stage1Entries.removeAt(stage1Idx)
+            stage1Entries.add(hit)
+            plan = hit.plan
+            displayBitmap = hit.displayBitmap
         } else {
             plan = if (applyEnhancement) {
                 val analysis = EinkImageOptimizer.analyzeCover(sourceBitmap)
@@ -105,11 +147,18 @@ object PreviewRenderCache {
             } else {
                 sourceBitmap
             }
-            stage1SourceRef = WeakReference(sourceBitmap)
-            stage1IsColorEink = isColorEink
-            stage1ApplyEnhancement = applyEnhancement
-            stage1Plan = plan
-            stage1DisplayBitmap = displayBitmap
+            stage1Entries.add(
+                Stage1Entry(
+                    sourceRef = WeakReference(sourceBitmap),
+                    isColorEink = isColorEink,
+                    applyEnhancement = applyEnhancement,
+                    plan = plan,
+                    displayBitmap = displayBitmap
+                )
+            )
+            while (stage1Entries.size > MAX_ENTRIES) {
+                stage1Entries.removeAt(0)
+            }
         }
 
         val smartSpec = if (marginColor == MarginColor.AUTO) {
@@ -117,7 +166,6 @@ object PreviewRenderCache {
                 sourceBitmap = sourceBitmap,
                 plan = plan,
                 scaleMode = scaleMode,
-                isColorEink = isColorEink,
                 samplingEdges = samplingEdges
             )
         } else {
@@ -139,25 +187,26 @@ object PreviewRenderCache {
             smartMarginSpec = smartSpec,
             blurredBackdrop = blurredBackdrop
         )
-        stage2SourceRef = WeakReference(sourceBitmap)
-        stage2IsColorEink = isColorEink
-        stage2ApplyEnhancement = applyEnhancement
-        stage2MarginColor = marginColor
-        stage2ScaleMode = scaleMode
-        stage2SamplingEdges = samplingEdges
-        stage2Result = prepared
+        stage2Entries.add(
+            Stage2Entry(
+                sourceRef = WeakReference(sourceBitmap),
+                isColorEink = isColorEink,
+                applyEnhancement = applyEnhancement,
+                marginColor = marginColor,
+                scaleMode = scaleMode,
+                samplingEdges = samplingEdges,
+                result = prepared
+            )
+        )
+        while (stage2Entries.size > MAX_ENTRIES) {
+            stage2Entries.removeAt(0)
+        }
         return prepared
     }
 
     @Synchronized
     fun clear() {
-        stage1SourceRef = null
-        stage1Plan = null
-        stage1DisplayBitmap = null
-        stage2SourceRef = null
-        stage2MarginColor = null
-        stage2ScaleMode = null
-        stage2SamplingEdges = null
-        stage2Result = null
+        stage1Entries.clear()
+        stage2Entries.clear()
     }
 }

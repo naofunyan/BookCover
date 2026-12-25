@@ -6,9 +6,13 @@ import androidx.core.content.edit
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.updates.GithubReleaseInfo
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.OutputStream
+import java.util.Locale
 
 enum class ScaleMode {
     FIT_CENTER,
@@ -140,7 +144,9 @@ data class RenderConfig(
     val progressOverlayStyle: ProgressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
     val progressFormat: ProgressFormat = ProgressFormat.PERCENT,
     val progressPositions: Map<ProgressOverlayStyle, ProgressOverlayPosition> = emptyMap(),
-    val einkEnhancementEnabled: Boolean = true
+    val einkEnhancementEnabled: Boolean = true,
+    val privacyModeEnabled: Boolean = false,
+    val privacyExclusions: PrivacyExclusionsConfig = PrivacyExclusionsConfig()
 ) {
     fun effectiveScaleMode(isFallback: Boolean): ScaleMode =
         if (isFallback) fallbackScaleMode else scaleMode
@@ -175,6 +181,19 @@ data class SyncHistoryRecord(
     val lastSyncedSidecarSize: Long = 0L
 )
 
+data class LastBookCoverSnapshot(
+    val uuid: String,
+    val title: String,
+    val bookPath: String = "",
+    val extension: String = "",
+    val cacheKey: String = "",
+    val progressSignature: String? = null,
+    val configFingerprint: String? = null,
+    val sidecarCoverPath: String? = null,
+    val sidecarFileLastModified: Long = 0L,
+    val sidecarFileSize: Long = 0L
+)
+
 class SyncPreferences(private val context: Context) {
 
     companion object {
@@ -193,6 +212,15 @@ class SyncPreferences(private val context: Context) {
         const val KEY_PROGRESS_FORMAT = "progress_format"
         const val KEY_PROGRESS_POS_PREFIX = "progress_pos_"
         const val KEY_EINK_ENHANCEMENT_ENABLED = "eink_enhancement_enabled"
+        const val KEY_PRIVACY_MODE_ENABLED = "privacy_mode_enabled"
+        const val KEY_PRIVACY_TILE_ADDED = "privacy_tile_added"
+        const val KEY_HIDE_READING_BANNER_IN_PRIVACY = "privacy_hide_reading_banner"
+        const val KEY_HIDDEN_BOOK_BEHAVIOR = "privacy_hidden_book_behavior"
+        const val KEY_IGNORED_FORMATS = "privacy_ignored_formats"
+        const val KEY_IGNORED_FOLDERS = "privacy_ignored_folders"
+        const val KEY_HIDDEN_BOOKS_JSON = "privacy_hidden_books_json"
+        private const val KEY_HIDDEN_BOOKS_SORT_ORDER = "hidden_books_sort_order"
+        private const val KEY_EXCLUDED_FOLDERS_SORT_ORDER = "excluded_folders_sort_order"
         private const val KEY_LAST_SYNCED_UUID = "last_synced_book_uuid"
         private const val KEY_LAST_SYNCED_TITLE = "last_synced_book_title"
         private const val KEY_LAST_SYNCED_CACHE_KEY = "last_synced_cache_key"
@@ -204,6 +232,26 @@ class SyncPreferences(private val context: Context) {
         private const val KEY_LAST_SYNCED_SIDECAR_PATH = "last_synced_sidecar_path"
         private const val KEY_LAST_SYNCED_SIDECAR_MTIME = "last_synced_sidecar_mtime"
         private const val KEY_LAST_SYNCED_SIDECAR_SIZE = "last_synced_sidecar_size"
+        private const val KEY_LAST_BOOK_SNAPSHOT_UUID = "last_book_snapshot_uuid"
+        private const val KEY_LAST_BOOK_SNAPSHOT_TITLE = "last_book_snapshot_title"
+        private const val KEY_LAST_BOOK_SNAPSHOT_PATH = "last_book_snapshot_path"
+        private const val KEY_LAST_BOOK_SNAPSHOT_EXTENSION = "last_book_snapshot_extension"
+        private const val KEY_LAST_BOOK_SNAPSHOT_CACHE_KEY = "last_book_snapshot_cache_key"
+        private const val KEY_LAST_BOOK_SNAPSHOT_PROGRESS_SIG = "last_book_snapshot_progress_sig"
+        private const val KEY_LAST_BOOK_SNAPSHOT_CONFIG_FINGERPRINT = "last_book_snapshot_config_fingerprint"
+        private const val KEY_LAST_BOOK_SNAPSHOT_SIDECAR_PATH = "last_book_snapshot_sidecar_path"
+        private const val KEY_LAST_BOOK_SNAPSHOT_SIDECAR_MTIME = "last_book_snapshot_sidecar_mtime"
+        private const val KEY_LAST_BOOK_SNAPSHOT_SIDECAR_SIZE = "last_book_snapshot_sidecar_size"
+        private const val KEY_PREV_BOOK_SNAPSHOT_UUID = "prev_book_snapshot_uuid"
+        private const val KEY_PREV_BOOK_SNAPSHOT_TITLE = "prev_book_snapshot_title"
+        private const val KEY_PREV_BOOK_SNAPSHOT_PATH = "prev_book_snapshot_path"
+        private const val KEY_PREV_BOOK_SNAPSHOT_EXTENSION = "prev_book_snapshot_extension"
+        private const val KEY_PREV_BOOK_SNAPSHOT_CACHE_KEY = "prev_book_snapshot_cache_key"
+        private const val KEY_PREV_BOOK_SNAPSHOT_PROGRESS_SIG = "prev_book_snapshot_progress_sig"
+        private const val KEY_PREV_BOOK_SNAPSHOT_CONFIG_FINGERPRINT = "prev_book_snapshot_config_fingerprint"
+        private const val KEY_PREV_BOOK_SNAPSHOT_SIDECAR_PATH = "prev_book_snapshot_sidecar_path"
+        private const val KEY_PREV_BOOK_SNAPSHOT_SIDECAR_MTIME = "prev_book_snapshot_sidecar_mtime"
+        private const val KEY_PREV_BOOK_SNAPSHOT_SIDECAR_SIZE = "prev_book_snapshot_sidecar_size"
         private const val KEY_APP_ENABLED = "app_enabled"
         private const val KEY_AUTO_SYNC_ENABLED = "auto_sync_enabled"
         private const val KEY_NAVIBALL_QUICK_SYNC = "naviball_quick_sync"
@@ -241,6 +289,8 @@ class SyncPreferences(private val context: Context) {
 
         const val AUTO_UPDATE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
         private const val WALLPAPER_FILENAME = "fallback_wallpaper.img"
+        private const val LAST_BOOK_COVER_FILENAME = "last_synced_book_cover.png"
+        private const val PREV_BOOK_COVER_FILENAME = "prev_synced_book_cover.png"
         val APP_UI_SCALE_OPTIONS = listOf(0.9f, 1.0f, 1.15f, 1.25f)
 
         fun sanitizeAppUiScale(value: Float): Float =
@@ -309,6 +359,8 @@ class SyncPreferences(private val context: Context) {
             if (parsed in ProgressOverlayPosition.optionsFor(style)) parsed else defaultPos
         }
         val einkEnhancementEnabled = prefs.getBoolean(KEY_EINK_ENHANCEMENT_ENABLED, true)
+        val privacyModeEnabled = prefs.getBoolean(KEY_PRIVACY_MODE_ENABLED, false)
+        val privacyExclusions = loadPrivacyExclusions()
 
         return RenderConfig(
             scaleMode = scaleMode,
@@ -324,7 +376,9 @@ class SyncPreferences(private val context: Context) {
             progressOverlayStyle = progressOverlayStyle,
             progressFormat = progressFormat,
             progressPositions = progressPositions,
-            einkEnhancementEnabled = einkEnhancementEnabled
+            einkEnhancementEnabled = einkEnhancementEnabled,
+            privacyModeEnabled = privacyModeEnabled,
+            privacyExclusions = privacyExclusions
         )
     }
 
@@ -469,6 +523,36 @@ class SyncPreferences(private val context: Context) {
         get() = prefs.getBoolean(KEY_EINK_ENHANCEMENT_ENABLED, true)
         set(value) {
             prefs.edit(commit = true) { putBoolean(KEY_EINK_ENHANCEMENT_ENABLED, value) }
+        }
+
+    var isPrivacyModeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PRIVACY_MODE_ENABLED, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_PRIVACY_MODE_ENABLED, value) }
+        }
+
+    var isPrivacyTileAdded: Boolean
+        get() = prefs.getBoolean(KEY_PRIVACY_TILE_ADDED, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_PRIVACY_TILE_ADDED, value) }
+        }
+
+    var hideReadingBannerInPrivacyMode: Boolean
+        get() = prefs.getBoolean(KEY_HIDE_READING_BANNER_IN_PRIVACY, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(KEY_HIDE_READING_BANNER_IN_PRIVACY, value) }
+        }
+
+    var hiddenBooksSortOrder: HiddenBooksSortOrder
+        get() = readEnum(KEY_HIDDEN_BOOKS_SORT_ORDER, HiddenBooksSortOrder.NEWEST)
+        set(value) {
+            prefs.edit(commit = true) { putString(KEY_HIDDEN_BOOKS_SORT_ORDER, value.name) }
+        }
+
+    var excludedFoldersSortOrder: HiddenBooksSortOrder
+        get() = readEnum(KEY_EXCLUDED_FOLDERS_SORT_ORDER, HiddenBooksSortOrder.NEWEST)
+        set(value) {
+            prefs.edit(commit = true) { putString(KEY_EXCLUDED_FOLDERS_SORT_ORDER, value.name) }
         }
 
     var isNaviBallQuickSyncEnabled: Boolean
@@ -760,6 +844,210 @@ class SyncPreferences(private val context: Context) {
         return File(context.filesDir, WALLPAPER_FILENAME)
     }
 
+    fun getLastBookCoverSnapshotFile(): File {
+        return File(context.filesDir, LAST_BOOK_COVER_FILENAME)
+    }
+
+    fun getPrevBookCoverSnapshotFile(): File {
+        return File(context.filesDir, PREV_BOOK_COVER_FILENAME)
+    }
+
+    private fun copyFileAtomically(src: File, dst: File): Boolean {
+        val tmp = File(dst.parentFile ?: context.filesDir, "${dst.name}.tmp")
+        return try {
+            src.inputStream().use { input ->
+                FileOutputStream(tmp).use { output ->
+                    input.copyTo(output)
+                    output.flush()
+                }
+            }
+            if (!tmp.exists() || tmp.length() <= 0L) {
+                tmp.delete()
+                return false
+            }
+            val renamed = tmp.renameTo(dst) || run {
+                if (dst.exists()) {
+                    dst.delete()
+                }
+                tmp.renameTo(dst)
+            }
+            if (!renamed) {
+                tmp.delete()
+            }
+            renamed
+        } catch (_: Exception) {
+            tmp.delete()
+            false
+        }
+    }
+
+    fun saveLastBookCoverSnapshot(
+        snapshot: LastBookCoverSnapshot,
+        writePng: (OutputStream) -> Boolean
+    ): Boolean {
+        if (snapshot.uuid.isBlank()) return false
+        val targetFile = getLastBookCoverSnapshotFile()
+        val tempFile = File(context.filesDir, "$LAST_BOOK_COVER_FILENAME.tmp")
+        return try {
+            val written = FileOutputStream(tempFile).use { output ->
+                val ok = writePng(output)
+                output.flush()
+                ok
+            }
+            if (!written || !tempFile.exists() || tempFile.length() <= 0L) {
+                tempFile.delete()
+                return false
+            }
+            val existingSlot0 = loadLastBookCoverSnapshot()
+            val promotedToSlot1 = if (existingSlot0 != null && existingSlot0.uuid != snapshot.uuid) {
+                copyFileAtomically(targetFile, getPrevBookCoverSnapshotFile())
+            } else {
+                false
+            }
+            val renamed = tempFile.renameTo(targetFile) || run {
+                if (targetFile.exists()) {
+                    targetFile.delete()
+                }
+                tempFile.renameTo(targetFile)
+            }
+            if (!renamed) {
+                tempFile.delete()
+                return false
+            }
+            prefs.edit(commit = true) {
+                if (promotedToSlot1 && existingSlot0 != null) {
+                    putString(KEY_PREV_BOOK_SNAPSHOT_UUID, existingSlot0.uuid)
+                    putString(KEY_PREV_BOOK_SNAPSHOT_TITLE, existingSlot0.title)
+                    putString(KEY_PREV_BOOK_SNAPSHOT_PATH, existingSlot0.bookPath)
+                    putString(KEY_PREV_BOOK_SNAPSHOT_EXTENSION, existingSlot0.extension)
+                    putString(KEY_PREV_BOOK_SNAPSHOT_CACHE_KEY, existingSlot0.cacheKey)
+                    if (existingSlot0.progressSignature != null) {
+                        putString(KEY_PREV_BOOK_SNAPSHOT_PROGRESS_SIG, existingSlot0.progressSignature)
+                    } else {
+                        remove(KEY_PREV_BOOK_SNAPSHOT_PROGRESS_SIG)
+                    }
+                    if (existingSlot0.configFingerprint != null) {
+                        putString(KEY_PREV_BOOK_SNAPSHOT_CONFIG_FINGERPRINT, existingSlot0.configFingerprint)
+                    } else {
+                        remove(KEY_PREV_BOOK_SNAPSHOT_CONFIG_FINGERPRINT)
+                    }
+                    if (!existingSlot0.sidecarCoverPath.isNullOrBlank()) {
+                        putString(KEY_PREV_BOOK_SNAPSHOT_SIDECAR_PATH, existingSlot0.sidecarCoverPath)
+                        putLong(KEY_PREV_BOOK_SNAPSHOT_SIDECAR_MTIME, existingSlot0.sidecarFileLastModified)
+                        putLong(KEY_PREV_BOOK_SNAPSHOT_SIDECAR_SIZE, existingSlot0.sidecarFileSize)
+                    } else {
+                        remove(KEY_PREV_BOOK_SNAPSHOT_SIDECAR_PATH)
+                        remove(KEY_PREV_BOOK_SNAPSHOT_SIDECAR_MTIME)
+                        remove(KEY_PREV_BOOK_SNAPSHOT_SIDECAR_SIZE)
+                    }
+                }
+                putString(KEY_LAST_BOOK_SNAPSHOT_UUID, snapshot.uuid)
+                putString(KEY_LAST_BOOK_SNAPSHOT_TITLE, snapshot.title)
+                putString(KEY_LAST_BOOK_SNAPSHOT_PATH, snapshot.bookPath)
+                putString(KEY_LAST_BOOK_SNAPSHOT_EXTENSION, snapshot.extension)
+                putString(KEY_LAST_BOOK_SNAPSHOT_CACHE_KEY, snapshot.cacheKey)
+                if (snapshot.progressSignature != null) {
+                    putString(KEY_LAST_BOOK_SNAPSHOT_PROGRESS_SIG, snapshot.progressSignature)
+                } else {
+                    remove(KEY_LAST_BOOK_SNAPSHOT_PROGRESS_SIG)
+                }
+                if (snapshot.configFingerprint != null) {
+                    putString(KEY_LAST_BOOK_SNAPSHOT_CONFIG_FINGERPRINT, snapshot.configFingerprint)
+                } else {
+                    remove(KEY_LAST_BOOK_SNAPSHOT_CONFIG_FINGERPRINT)
+                }
+                if (!snapshot.sidecarCoverPath.isNullOrBlank()) {
+                    putString(KEY_LAST_BOOK_SNAPSHOT_SIDECAR_PATH, snapshot.sidecarCoverPath)
+                    putLong(KEY_LAST_BOOK_SNAPSHOT_SIDECAR_MTIME, snapshot.sidecarFileLastModified)
+                    putLong(KEY_LAST_BOOK_SNAPSHOT_SIDECAR_SIZE, snapshot.sidecarFileSize)
+                } else {
+                    remove(KEY_LAST_BOOK_SNAPSHOT_SIDECAR_PATH)
+                    remove(KEY_LAST_BOOK_SNAPSHOT_SIDECAR_MTIME)
+                    remove(KEY_LAST_BOOK_SNAPSHOT_SIDECAR_SIZE)
+                }
+            }
+            true
+        } catch (_: Exception) {
+            tempFile.delete()
+            false
+        }
+    }
+
+    private fun loadSnapshotSlot(
+        file: File,
+        uuidKey: String,
+        titleKey: String,
+        pathKey: String,
+        extensionKey: String,
+        cacheKeyKey: String,
+        progressSigKey: String,
+        configFpKey: String,
+        sidecarPathKey: String,
+        sidecarMtimeKey: String,
+        sidecarSizeKey: String
+    ): Pair<LastBookCoverSnapshot, File>? {
+        val uuid = prefs.getString(uuidKey, null)?.takeIf { it.isNotBlank() } ?: return null
+        if (!file.exists() || file.length() <= 0L) return null
+        val snapshot = LastBookCoverSnapshot(
+            uuid = uuid,
+            title = prefs.getString(titleKey, null).orEmpty(),
+            bookPath = prefs.getString(pathKey, null).orEmpty(),
+            extension = prefs.getString(extensionKey, null).orEmpty(),
+            cacheKey = prefs.getString(cacheKeyKey, null).orEmpty(),
+            progressSignature = prefs.getString(progressSigKey, null),
+            configFingerprint = prefs.getString(configFpKey, null),
+            sidecarCoverPath = prefs.getString(sidecarPathKey, null),
+            sidecarFileLastModified = prefs.getLong(sidecarMtimeKey, 0L),
+            sidecarFileSize = prefs.getLong(sidecarSizeKey, 0L)
+        )
+        return snapshot to file
+    }
+
+    fun loadLastBookCoverSnapshot(): LastBookCoverSnapshot? {
+        return loadSnapshotSlot(
+            file = getLastBookCoverSnapshotFile(),
+            uuidKey = KEY_LAST_BOOK_SNAPSHOT_UUID,
+            titleKey = KEY_LAST_BOOK_SNAPSHOT_TITLE,
+            pathKey = KEY_LAST_BOOK_SNAPSHOT_PATH,
+            extensionKey = KEY_LAST_BOOK_SNAPSHOT_EXTENSION,
+            cacheKeyKey = KEY_LAST_BOOK_SNAPSHOT_CACHE_KEY,
+            progressSigKey = KEY_LAST_BOOK_SNAPSHOT_PROGRESS_SIG,
+            configFpKey = KEY_LAST_BOOK_SNAPSHOT_CONFIG_FINGERPRINT,
+            sidecarPathKey = KEY_LAST_BOOK_SNAPSHOT_SIDECAR_PATH,
+            sidecarMtimeKey = KEY_LAST_BOOK_SNAPSHOT_SIDECAR_MTIME,
+            sidecarSizeKey = KEY_LAST_BOOK_SNAPSHOT_SIDECAR_SIZE
+        )?.first
+    }
+
+    fun loadBookCoverSnapshots(): List<Pair<LastBookCoverSnapshot, File>> = buildList {
+        loadSnapshotSlot(
+            file = getLastBookCoverSnapshotFile(),
+            uuidKey = KEY_LAST_BOOK_SNAPSHOT_UUID,
+            titleKey = KEY_LAST_BOOK_SNAPSHOT_TITLE,
+            pathKey = KEY_LAST_BOOK_SNAPSHOT_PATH,
+            extensionKey = KEY_LAST_BOOK_SNAPSHOT_EXTENSION,
+            cacheKeyKey = KEY_LAST_BOOK_SNAPSHOT_CACHE_KEY,
+            progressSigKey = KEY_LAST_BOOK_SNAPSHOT_PROGRESS_SIG,
+            configFpKey = KEY_LAST_BOOK_SNAPSHOT_CONFIG_FINGERPRINT,
+            sidecarPathKey = KEY_LAST_BOOK_SNAPSHOT_SIDECAR_PATH,
+            sidecarMtimeKey = KEY_LAST_BOOK_SNAPSHOT_SIDECAR_MTIME,
+            sidecarSizeKey = KEY_LAST_BOOK_SNAPSHOT_SIDECAR_SIZE
+        )?.let { add(it) }
+        loadSnapshotSlot(
+            file = getPrevBookCoverSnapshotFile(),
+            uuidKey = KEY_PREV_BOOK_SNAPSHOT_UUID,
+            titleKey = KEY_PREV_BOOK_SNAPSHOT_TITLE,
+            pathKey = KEY_PREV_BOOK_SNAPSHOT_PATH,
+            extensionKey = KEY_PREV_BOOK_SNAPSHOT_EXTENSION,
+            cacheKeyKey = KEY_PREV_BOOK_SNAPSHOT_CACHE_KEY,
+            progressSigKey = KEY_PREV_BOOK_SNAPSHOT_PROGRESS_SIG,
+            configFpKey = KEY_PREV_BOOK_SNAPSHOT_CONFIG_FINGERPRINT,
+            sidecarPathKey = KEY_PREV_BOOK_SNAPSHOT_SIDECAR_PATH,
+            sidecarMtimeKey = KEY_PREV_BOOK_SNAPSHOT_SIDECAR_MTIME,
+            sidecarSizeKey = KEY_PREV_BOOK_SNAPSHOT_SIDECAR_SIZE
+        )?.let { add(it) }
+    }
+
     fun getCustomWallpaperLastModified(): Long {
         val file = getWallpaperFile()
         return if (file.exists()) file.lastModified() else 0L
@@ -816,5 +1104,223 @@ class SyncPreferences(private val context: Context) {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun parseIgnoredFormatGroups(names: List<String>): Set<IgnoredFormatGroup> = buildSet {
+        names.forEach { name ->
+            if (name == "MOBI_AZW") {
+                add(IgnoredFormatGroup.MOBI)
+                add(IgnoredFormatGroup.AZW)
+            } else {
+                runCatching { enumValueOf<IgnoredFormatGroup>(name) }.getOrNull()?.let(::add)
+            }
+        }
+    }
+
+    fun loadPrivacyExclusions(): PrivacyExclusionsConfig {
+        val behavior = readEnum(KEY_HIDDEN_BOOK_BEHAVIOR, HiddenBookBehavior.PRIVACY_COVER)
+        val ignoredFormats = parseIgnoredFormatGroups(readStringList(KEY_IGNORED_FORMATS))
+        val ignoredFolders = readStringList(KEY_IGNORED_FOLDERS)
+            .map { PrivacyExclusionMatcher.normalizeCanonicalPath(it) }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+        val hiddenBooks = readHiddenBooks()
+        return PrivacyExclusionsConfig(
+            hiddenBookBehavior = behavior,
+            ignoredFormats = ignoredFormats,
+            ignoredFolders = ignoredFolders,
+            hiddenBooks = hiddenBooks
+        )
+    }
+
+    fun setHiddenBookBehavior(behavior: HiddenBookBehavior) {
+        prefs.edit(commit = true) { putString(KEY_HIDDEN_BOOK_BEHAVIOR, behavior.name) }
+    }
+
+    fun setIgnoredFormatEnabled(group: IgnoredFormatGroup, enabled: Boolean) {
+        val updated = parseIgnoredFormatGroups(readStringList(KEY_IGNORED_FORMATS)).toMutableSet()
+        if (enabled) updated.add(group) else updated.remove(group)
+        writeStringList(KEY_IGNORED_FORMATS, IgnoredFormatGroup.entries.filter { it in updated }.map { it.name })
+    }
+
+    fun addIgnoredFolder(rawPath: String): Boolean {
+        val normalized = PrivacyExclusionMatcher.normalizeCanonicalPath(rawPath)
+        if (normalized.isBlank()) return false
+        val current = readStringList(KEY_IGNORED_FOLDERS)
+            .map { PrivacyExclusionMatcher.normalizeCanonicalPath(it) }
+            .filter { it.isNotBlank() }
+            .toMutableList()
+        if (current.any { it.equals(normalized, ignoreCase = true) }) {
+            return false
+        }
+        current.add(normalized)
+        writeStringList(KEY_IGNORED_FOLDERS, current)
+        return true
+    }
+
+    fun removeIgnoredFolder(rawPath: String) {
+        val normalized = PrivacyExclusionMatcher.normalizeCanonicalPath(rawPath)
+        if (normalized.isBlank()) return
+        val remaining = readStringList(KEY_IGNORED_FOLDERS)
+            .map { PrivacyExclusionMatcher.normalizeCanonicalPath(it) }
+            .filter { it.isNotBlank() && !it.equals(normalized, ignoreCase = true) }
+        writeStringList(KEY_IGNORED_FOLDERS, remaining)
+    }
+
+    fun clearIgnoredFolders(): Int {
+        val current = readStringList(KEY_IGNORED_FOLDERS)
+            .map { PrivacyExclusionMatcher.normalizeCanonicalPath(it) }
+            .filter { it.isNotBlank() }
+        if (current.isEmpty()) return 0
+        writeStringList(KEY_IGNORED_FOLDERS, emptyList())
+        return current.size
+    }
+
+    fun addHiddenBook(
+        uuid: String = "",
+        title: String,
+        addedAtMillis: Long = System.currentTimeMillis(),
+        rawPath: String = ""
+    ): Boolean {
+        val cleanUuid = uuid.trim()
+        val cleanPath = if (rawPath.isNotBlank()) PrivacyExclusionMatcher.normalizeCanonicalPath(rawPath) else ""
+        if (cleanUuid.isEmpty() && cleanPath.isEmpty()) return false
+        val cleanTitle = title.trim()
+            .ifEmpty { PrivacyExclusionMatcher.extractBookTitleFromPath(cleanPath).ifEmpty { cleanUuid } }
+        val current = readHiddenBooks().toMutableList()
+        val existingIdx = current.indexOfFirst { entry ->
+            (cleanUuid.isNotEmpty() && entry.uuid == cleanUuid) ||
+                (cleanPath.isNotEmpty() && entry.normalizedPath.equals(cleanPath, ignoreCase = true))
+        }
+        if (existingIdx >= 0) {
+            val existing = current[existingIdx]
+            val merged = existing.copy(
+                uuid = existing.uuid.ifBlank { cleanUuid },
+                title = cleanTitle.ifBlank { existing.title },
+                normalizedPath = existing.normalizedPath.ifBlank { cleanPath }
+            )
+            if (merged != existing) {
+                current[existingIdx] = merged
+                writeHiddenBooks(current)
+            }
+            return false
+        }
+        current.add(
+            0,
+            HiddenBookEntry(
+                uuid = cleanUuid,
+                title = cleanTitle,
+                addedAtMillis = addedAtMillis,
+                normalizedPath = cleanPath
+            )
+        )
+        writeHiddenBooks(current)
+        return true
+    }
+
+    fun removeHiddenBook(uuid: String = "", rawPath: String = "") {
+        val cleanUuid = uuid.trim()
+        val cleanPath = if (rawPath.isNotBlank()) PrivacyExclusionMatcher.normalizeCanonicalPath(rawPath) else ""
+        if (cleanUuid.isEmpty() && cleanPath.isEmpty()) return
+        val remaining = readHiddenBooks().filterNot { entry ->
+            (cleanUuid.isNotEmpty() && entry.uuid == cleanUuid) ||
+                (cleanPath.isNotEmpty() && entry.normalizedPath.equals(cleanPath, ignoreCase = true))
+        }
+        writeHiddenBooks(remaining)
+    }
+
+    fun removeHiddenBooksByPaths(normalizedPaths: Set<String>): Int {
+        if (normalizedPaths.isEmpty()) return 0
+        val lowered = normalizedPaths
+            .map { PrivacyExclusionMatcher.normalizeCanonicalPath(it).lowercase(Locale.ROOT) }
+            .filter { it.isNotBlank() }
+            .toSet()
+        if (lowered.isEmpty()) return 0
+        val current = readHiddenBooks()
+        val remaining = current.filterNot { entry ->
+            entry.normalizedPath.isNotBlank() &&
+                entry.normalizedPath.lowercase(Locale.ROOT) in lowered
+        }
+        val removed = current.size - remaining.size
+        if (removed > 0) {
+            writeHiddenBooks(remaining)
+        }
+        return removed
+    }
+
+    fun clearHiddenBooks(): Int {
+        val current = readHiddenBooks()
+        if (current.isEmpty()) return 0
+        writeHiddenBooks(emptyList())
+        return current.size
+    }
+
+    private fun readStringList(key: String): List<String> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val value = array.optString(i)
+                    if (!value.isNullOrBlank()) add(value)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writeStringList(key: String, values: List<String>) {
+        val array = JSONArray()
+        values.forEach { array.put(it) }
+        prefs.edit(commit = true) { putString(key, array.toString()) }
+    }
+
+    private fun readHiddenBooks(): List<HiddenBookEntry> {
+        val raw = prefs.getString(KEY_HIDDEN_BOOKS_JSON, null) ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val uuid = obj.optString("uuid").trim()
+                    val rawPath = obj.optString("path").trim()
+                    val normalizedPath = if (rawPath.isNotBlank()) {
+                        PrivacyExclusionMatcher.normalizeCanonicalPath(rawPath)
+                    } else {
+                        ""
+                    }
+                    if (uuid.isEmpty() && normalizedPath.isEmpty()) continue
+                    val title = obj.optString("title").trim()
+                        .ifEmpty { PrivacyExclusionMatcher.extractBookTitleFromPath(normalizedPath).ifEmpty { uuid } }
+                    val addedAt = obj.optLong("addedAt", 0L)
+                    add(
+                        HiddenBookEntry(
+                            uuid = uuid,
+                            title = title,
+                            addedAtMillis = addedAt,
+                            normalizedPath = normalizedPath
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writeHiddenBooks(entries: List<HiddenBookEntry>) {
+        val array = JSONArray()
+        entries.forEach { entry ->
+            array.put(
+                JSONObject().apply {
+                    put("uuid", entry.uuid)
+                    put("title", entry.title)
+                    put("addedAt", entry.addedAtMillis)
+                    if (entry.normalizedPath.isNotBlank()) {
+                        put("path", entry.normalizedPath)
+                    }
+                }
+            )
+        }
+        prefs.edit(commit = true) { putString(KEY_HIDDEN_BOOKS_JSON, array.toString()) }
     }
 }

@@ -147,7 +147,8 @@ class FlavorComplianceTest {
             "main exported components must match exact allowlist",
             setOf(
                 "activity:.MainActivity",
-                "service:.service.QuickSyncTileService"
+                "service:.service.QuickSyncTileService",
+                "service:.service.PrivacyModeTileService"
             ),
             extractExportedComponents(parseManifest("main"))
         )

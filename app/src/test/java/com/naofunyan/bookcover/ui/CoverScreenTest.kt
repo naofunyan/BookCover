@@ -3,16 +3,21 @@ package com.naofunyan.bookcover.ui
 import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,11 +37,17 @@ import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
+import com.naofunyan.bookcover.ui.components.BookCoverBottomBar
+import com.naofunyan.bookcover.ui.components.BookCoverTab
+import com.naofunyan.bookcover.ui.components.BookCoverTopBar
 import com.naofunyan.bookcover.ui.screens.CoverScreen
 import com.naofunyan.bookcover.ui.screens.FullscreenPreviewOverlay
+import com.naofunyan.bookcover.ui.screens.isCoverRotatable
 import com.naofunyan.bookcover.ui.theme.EinkTheme
+import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.ui.theme.LocalBooxUiProfile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -85,7 +96,7 @@ class CoverScreenTest {
             .assertIsNotEnabled()
             .assertTextContains(context.getString(R.string.banner_app_off_title))
 
-        // 2. Syncing => Saving & disabled
+        // 2. Syncing => Saving & disabled (never flashes Save & Apply or Unsaved footer)
         isAppEnabled = true
         isSyncing = true
         composeRule.waitForIdle()
@@ -93,6 +104,13 @@ class CoverScreenTest {
             .performScrollTo()
             .assertIsNotEnabled()
             .assertTextContains(context.getString(R.string.cover_cta_saving))
+        composeRule.onAllNodes(hasText(context.getString(R.string.cover_cta_save_apply)))
+            .assertCountEquals(0)
+        val unsavedPrefix = context.getString(R.string.cover_footer_unsaved, "").trim()
+        if (unsavedPrefix.isNotEmpty()) {
+            composeRule.onAllNodes(hasText(unsavedPrefix, substring = true))
+                .assertCountEquals(0)
+        }
 
         // 3. In sync => Applied & enabled
         isSyncing = false
@@ -787,29 +805,34 @@ class CoverScreenTest {
 
     @Test
     @Config(qualifiers = "w632dp-h840dp-xhdpi")
-    fun tablet7Portrait_readingProgressHeader_hasEqualWidthToggleAndProminentTitle() {
+    fun tablet7Portrait_readingProgressHeader_hasInlineSwitchAndProminentTitle() {
         var toggledOverlayTo: Boolean? = null
+        var showProgress by mutableStateOf(true)
         val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
-        val state = UiTestFixtures.sampleUiState(
-            profile = UiTestFixtures.sampleProfile(
-                model = "GoColor7",
-                panelWidth = 1264,
-                panelHeight = 1680
-            ),
-            renderConfig = RenderConfig(
-                scaleMode = ScaleMode.STRETCH,
-                showProgressOverlay = true,
-                progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
-            ),
-            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp)
+        val profile = UiTestFixtures.sampleProfile(
+            model = "GoColor7",
+            panelWidth = 1264,
+            panelHeight = 1680
         )
+        val renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp)
 
         composeRule.setContent {
             EinkTheme {
                 CoverScreen(
-                    state = state,
+                    state = UiTestFixtures.sampleUiState(
+                        profile = profile,
+                        renderConfig = RenderConfig(
+                            scaleMode = ScaleMode.STRETCH,
+                            showProgressOverlay = showProgress,
+                            progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+                        ),
+                        renderedResult = renderedResult
+                    ),
                     callbacks = UiTestFixtures.noopCallbacks().copy(
-                        onToggleProgressOverlay = { toggledOverlayTo = it }
+                        onToggleProgressOverlay = {
+                            toggledOverlayTo = it
+                            showProgress = it
+                        }
                     )
                 )
             }
@@ -819,47 +842,61 @@ class CoverScreenTest {
         val styleNode = composeRule.onNodeWithText(context.getString(R.string.progress_style_label))
         styleNode.performScrollTo()
         val headerNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_HEADER)
-        val offNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE_OFF)
-        val onNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE_ON)
+        val toggleNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE)
+        val thumbNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE_THUMB, useUnmergedTree = true)
+        val gripNode = composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE_THUMB_GRIP, useUnmergedTree = true)
 
         headerNode.performScrollTo()
         headerNode.assertIsDisplayed()
-        offNode.assertIsDisplayed()
-        onNode.assertIsDisplayed()
+        toggleNode.assertIsDisplayed()
+        thumbNode.assertIsDisplayed()
+        gripNode.assertIsDisplayed()
         styleNode.assertIsDisplayed()
 
         val headerBounds = headerNode.getUnclippedBoundsInRoot()
-        val offBounds = offNode.getUnclippedBoundsInRoot()
-        val onBounds = onNode.getUnclippedBoundsInRoot()
+        val onToggleBounds = toggleNode.getUnclippedBoundsInRoot()
+        val onLabelBounds = composeRule.onNodeWithText(context.getString(R.string.common_on), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val onThumbBounds = thumbNode.getUnclippedBoundsInRoot()
+        val onGripBounds = gripNode.getUnclippedBoundsInRoot()
         val styleBounds = styleNode.getUnclippedBoundsInRoot()
 
+        composeRule.onNodeWithText(context.getString(R.string.common_off), useUnmergedTree = true).assertDoesNotExist()
         assertTrue(
-            "Expected equal-width OFF/ON toggle halves (off=${offBounds.width}, on=${onBounds.width})",
-            kotlin.math.abs(offBounds.width.value - onBounds.width.value) <= 1f
-        )
-        assertTrue(
-            "Expected aligned OFF/ON toggle tops (${offBounds.top} vs ${onBounds.top})",
-            kotlin.math.abs(offBounds.top.value - onBounds.top.value) <= 1f
-        )
-        assertTrue(
-            "Expected aligned OFF/ON toggle bottoms (${offBounds.bottom} vs ${onBounds.bottom})",
-            kotlin.math.abs(offBounds.bottom.value - onBounds.bottom.value) <= 1f
-        )
-        assertTrue(
-            "Expected OFF chip to the left of ON chip (${offBounds.right} <= ${onBounds.left})",
-            offBounds.right <= onBounds.left
-        )
-        assertTrue(
-            "Expected READING PROGRESS header not to overlap toggle (${headerBounds.right} < ${offBounds.left})",
-            headerBounds.right < offBounds.left
+            "Expected READING PROGRESS header not to overlap toggle (${headerBounds.right} < ${onToggleBounds.left})",
+            headerBounds.right < onToggleBounds.left
         )
         assertTrue(
             "Expected READING PROGRESS header height (${headerBounds.height}) >= STYLE label height (${styleBounds.height})",
             headerBounds.height.value >= styleBounds.height.value
         )
+        assertTrue("ON thumb must be right of ON label", onThumbBounds.left >= onLabelBounds.right)
+        assertTrue("ON thumb must be vertical rectangle (${onThumbBounds.width}x${onThumbBounds.height})", onThumbBounds.height > onThumbBounds.width)
+        assertTrue("ON grip bars must sit inside thumb", onGripBounds.left >= onThumbBounds.left && onGripBounds.right <= onThumbBounds.right)
 
-        offNode.performClick()
+        toggleNode.performClick()
+        composeRule.waitForIdle()
         assertEquals(false, toggledOverlayTo)
+
+        val offToggleBounds = toggleNode.assertIsDisplayed().getUnclippedBoundsInRoot()
+        val offLabelBounds = composeRule.onNodeWithText(context.getString(R.string.common_off), useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val offThumbBounds = thumbNode.assertIsDisplayed().getUnclippedBoundsInRoot()
+        val offGripBounds = gripNode.assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText(context.getString(R.string.common_on), useUnmergedTree = true).assertDoesNotExist()
+        assertTrue("OFF thumb must be left of OFF label", offThumbBounds.right <= offLabelBounds.left)
+        assertTrue("OFF thumb must be vertical rectangle (${offThumbBounds.width}x${offThumbBounds.height})", offThumbBounds.height > offThumbBounds.width)
+        assertTrue("OFF grip bars must sit inside thumb", offGripBounds.left >= offThumbBounds.left && offGripBounds.right <= offThumbBounds.right)
+        assertTrue(
+            "Switch width must stay constant across ON/OFF (${onToggleBounds.width} vs ${offToggleBounds.width})",
+            kotlin.math.abs(onToggleBounds.width.value - offToggleBounds.width.value) <= 1f
+        )
+
+        toggleNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, toggledOverlayTo)
     }
 
     @Test
@@ -1443,5 +1480,409 @@ class CoverScreenTest {
 
         composeRule.onNodeWithText(context.getString(R.string.framing_title_cover)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.preview_rendering_canvas)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun privacyModeOn_showsBannerHidesProgressRelabelsFramingAndBlocksStandbyRotation() {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        val activeBook = UiTestFixtures.sampleBook(title = "Visible In Ticker Only")
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "GoColor7",
+                panelWidth = 1264,
+                panelHeight = 1680
+            ),
+            bookResult = BookQueryResult.Success(activeBook),
+            renderConfig = RenderConfig(
+                privacyModeEnabled = true,
+                fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+                hasCustomWallpaper = false,
+                showProgressOverlay = true
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp).copy(
+                sourceFormat = "PRIVACY_STANDBY",
+                isFallback = true,
+                sourcePreviewBitmap = null
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Privacy banner shown in top banner row, compact, and with no TURN OFF button
+        val canvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bannerBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PRIVACY_BANNER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected privacy banner above preview canvas (${bannerBounds.bottom} <= ${canvasBounds.top})",
+            bannerBounds.bottom <= canvasBounds.top
+        )
+        assertTrue(
+            "Expected compact privacy banner height (${bannerBounds.height} <= 84.dp)",
+            bannerBounds.height <= 84.dp
+        )
+        composeRule.onNodeWithText("TURN OFF", ignoreCase = true).assertDoesNotExist()
+
+        // Ticker still shows active book title so user knows what will restore
+        composeRule.onNodeWithText("Visible In Ticker Only").assertIsDisplayed()
+
+        // Progress card hidden, interactive chips replaced by PRIVACY COVER pill
+        composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_HEADER).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_ART).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_FALLBACK).assertDoesNotExist()
+        // PreviewStatusPill shows preview_chip_privacy and CoverFramingCard shows framing_title_cover
+        val chipLabel = context.getString(R.string.preview_chip_privacy)
+        val framingLabel = context.getString(R.string.framing_title_cover)
+        if (chipLabel == framingLabel) {
+            val privacyLabels = composeRule.onAllNodes(
+                hasText(framingLabel)
+            ).fetchSemanticsNodes()
+            assertEquals(2, privacyLabels.size)
+        } else {
+            composeRule.onNodeWithText(chipLabel).assertIsDisplayed()
+            composeRule.onNodeWithText(framingLabel).assertIsDisplayed()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.framing_privacy_style_label)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.framing_fallback_minimal_standby)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.framing_privacy_custom_empty)).assertIsDisplayed()
+
+        // PRIVACY_STANDBY is never rotatable even when fallbackMode == CUSTOM_WALLPAPER has no image
+        assertFalse(isCoverRotatable(state))
+        composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT).assertDoesNotExist()
+    }
+
+    private fun assertPrivacyToggleKeepsPreviewCanvasBoundsStable() {
+        val model = "GoColor7"
+        val panelWidth = 1264
+        val panelHeight = 1680
+        val portraitBookBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 480)
+        val bookRendered = UiTestFixtures.sampleRenderedResult(portraitBookBmp).copy(
+            originalWidth = 600,
+            originalHeight = 960,
+            isFallback = false,
+            sourceFormat = "JPEG"
+        )
+        val privacyRendered = UiTestFixtures.sampleRenderedResult(portraitBookBmp).copy(
+            sourceFormat = "PRIVACY_STANDBY",
+            isFallback = true,
+            sourcePreviewBitmap = null
+        )
+        val profile = UiTestFixtures.sampleProfile(
+            model = model,
+            panelWidth = panelWidth,
+            panelHeight = panelHeight
+        )
+
+        var privacyEnabled by mutableStateOf(false)
+        var isRenderingPreview by mutableStateOf(false)
+        var currentRendered by mutableStateOf(bookRendered)
+
+        composeRule.setContent {
+            EinkTheme {
+                Scaffold(
+                    containerColor = EinkWhite,
+                    topBar = {
+                        BookCoverTopBar(
+                            isAppEnabled = true,
+                            onToggleAppEnabled = {},
+                            isPrivacyModeEnabled = privacyEnabled,
+                            onTogglePrivacyMode = {}
+                        )
+                    },
+                    bottomBar = {
+                        BookCoverBottomBar(
+                            selectedTab = BookCoverTab.COVER,
+                            onTabSelected = {}
+                        )
+                    }
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding)
+                    ) {
+                        CoverScreen(
+                            state = UiTestFixtures.sampleUiState(
+                                profile = profile,
+                                renderConfig = RenderConfig(
+                                    scaleMode = ScaleMode.FIT_CENTER,
+                                    privacyModeEnabled = privacyEnabled,
+                                    showProgressOverlay = true
+                                ),
+                                renderedResult = currentRendered
+                            ).copy(isRenderingPreview = isRenderingPreview),
+                            callbacks = UiTestFixtures.noopCallbacks()
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initial = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        fun assertSameBounds(stage: String) {
+            val actual = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "$model [$stage]: width shifted (${initial.width} -> ${actual.width})",
+                kotlin.math.abs(actual.width.value - initial.width.value) <= 3f
+            )
+            assertTrue(
+                "$model [$stage]: height shifted (${initial.height} -> ${actual.height})",
+                kotlin.math.abs(actual.height.value - initial.height.value) <= 3f
+            )
+        }
+
+        // Intermediate Privacy ON frame with stale book renderedResult
+        privacyEnabled = true
+        isRenderingPreview = true
+        composeRule.waitForIdle()
+        assertSameBounds("privacy_on_loading")
+
+        // Settled Privacy ON
+        currentRendered = privacyRendered
+        isRenderingPreview = false
+        composeRule.waitForIdle()
+        assertSameBounds("privacy_on_settled")
+        composeRule.onNodeWithTag(UiTestTags.COVER_PRIVACY_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithText("TURN OFF", ignoreCase = true).assertDoesNotExist()
+
+        // Intermediate Privacy OFF frame with stale PRIVACY_STANDBY renderedResult
+        privacyEnabled = false
+        isRenderingPreview = true
+        composeRule.waitForIdle()
+        assertSameBounds("privacy_off_loading")
+
+        // Settled Privacy OFF
+        currentRendered = bookRendered
+        isRenderingPreview = false
+        composeRule.waitForIdle()
+        assertSameBounds("privacy_off_settled")
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun privacyModeToggle_keepsPreviewCanvasBoundsStableOnGoColor7Portrait() {
+        assertPrivacyToggleKeepsPreviewCanvasBoundsStable()
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun privacyModeToggle_portraitCoverToLandscapeCustomWallpaper_switchesCleanlyWithoutStaleRatio() {
+        val portraitCoverSrc = UiTestFixtures.samplePreviewBitmap(width = 300, height = 400)
+        val landscapeWpSrc = UiTestFixtures.samplePreviewBitmap(width = 480, height = 270)
+        val bookRendered = UiTestFixtures.sampleRenderedResult(portraitCoverSrc).copy(
+            originalWidth = 600,
+            originalHeight = 800,
+            isFallback = false,
+            sourceFormat = "JPEG",
+            sourcePreviewBitmap = portraitCoverSrc
+        )
+        val wpRendered = UiTestFixtures.sampleRenderedResult(landscapeWpSrc).copy(
+            originalWidth = 1600,
+            originalHeight = 900,
+            isFallback = true,
+            sourceFormat = "CUSTOM_WALLPAPER",
+            sourcePreviewBitmap = landscapeWpSrc
+        )
+        val profile = UiTestFixtures.sampleProfile(
+            model = "GoColor7",
+            panelWidth = 1264,
+            panelHeight = 1680
+        )
+
+        var privacyEnabled by mutableStateOf(false)
+        var isRenderingPreview by mutableStateOf(false)
+        var currentRendered by mutableStateOf(bookRendered)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = profile,
+                        renderConfig = RenderConfig(
+                            scaleMode = ScaleMode.FIT_CENTER,
+                            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+                            hasCustomWallpaper = true,
+                            privacyModeEnabled = privacyEnabled
+                        ),
+                        renderedResult = currentRendered
+                    ).copy(isRenderingPreview = isRenderingPreview),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Settled portrait book cover -> portrait canvas
+        val portraitBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected portrait canvas for 3:4 cover, got ${portraitBounds.width}x${portraitBounds.height}",
+            portraitBounds.height > portraitBounds.width
+        )
+
+        // 2. Rapid Privacy ON with stale portrait book cover -> shows updating placeholder, never stale cover
+        privacyEnabled = true
+        isRenderingPreview = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.preview_rendering_canvas)).assertIsDisplayed()
+
+        // 3. Settled Privacy ON with 16:9 landscape custom wallpaper -> landscape canvas
+        currentRendered = wpRendered
+        isRenderingPreview = false
+        composeRule.waitForIdle()
+        val landscapeBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected landscape canvas for 16:9 custom wallpaper, got ${landscapeBounds.width}x${landscapeBounds.height}",
+            landscapeBounds.width > landscapeBounds.height
+        )
+        composeRule.onNodeWithText(context.getString(R.string.preview_rendering_canvas)).assertDoesNotExist()
+
+        // 4. Rapid Privacy OFF with stale 16:9 landscape custom wallpaper -> shows updating placeholder
+        privacyEnabled = false
+        isRenderingPreview = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.preview_rendering_canvas)).assertIsDisplayed()
+
+        // 5. Settled Privacy OFF back to 3:4 portrait cover -> portrait canvas again
+        currentRendered = bookRendered
+        isRenderingPreview = false
+        composeRule.waitForIdle()
+        val restoredBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected portrait canvas restored for 3:4 cover, got ${restoredBounds.width}x${restoredBounds.height}",
+            restoredBounds.height > restoredBounds.width
+        )
+        composeRule.onNodeWithText(context.getString(R.string.preview_rendering_canvas)).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xhdpi")
+    fun privacyModeOn_compactPortrait_hidesProgressCard() {
+        val previewBmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 600)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "Palma",
+                panelWidth = 824,
+                panelHeight = 1648
+            ),
+            renderConfig = RenderConfig(
+                privacyModeEnabled = true,
+                showProgressOverlay = true
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult(previewBmp).copy(
+                sourceFormat = "PRIVACY_STANDBY",
+                isFallback = true,
+                sourcePreviewBitmap = null
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_LAYOUT_COMPACT).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PRIVACY_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_HEADER).assertDoesNotExist()
+    }
+
+    @Test
+    fun excludedBookKeepPrevious_showsBannerAndDisablesSyncCta() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val state = UiTestFixtures.sampleUiState(
+            renderConfig = RenderConfig(
+                privacyModeEnabled = false,
+                privacyExclusions = com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig(
+                    hiddenBookBehavior = com.naofunyan.bookcover.preferences.HiddenBookBehavior.KEEP_PREVIOUS_COVER,
+                    ignoredFormats = setOf(com.naofunyan.bookcover.preferences.IgnoredFormatGroup.PDF)
+                )
+            ),
+            renderedResult = UiTestFixtures.sampleRenderedResult()
+        ).copy(
+            activeBookExclusion = com.naofunyan.bookcover.preferences.BookExclusionMatch.IgnoredFormat(
+                group = com.naofunyan.bookcover.preferences.IgnoredFormatGroup.PDF,
+                extension = "PDF"
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = state,
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_EXCLUSION_BANNER).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_SYNC_CTA)
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .assertTextContains(context.getString(R.string.cover_cta_excluded_keep_previous))
+    }
+
+    @Test
+    fun readingTicker_hiddenOnlyWhenPrivacyModeAndHideSettingAreBothOn() {
+        var privacyModeEnabled by mutableStateOf(true)
+        var hideReadingBanner by mutableStateOf(false)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(privacyModeEnabled = privacyModeEnabled),
+                        renderedResult = UiTestFixtures.sampleRenderedResult().copy(
+                            sourceFormat = "PRIVACY_STANDBY",
+                            isFallback = true,
+                            sourcePreviewBitmap = null
+                        ),
+                        hideReadingBannerInPrivacyMode = hideReadingBanner
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Privacy ON + setting OFF -> ticker visible
+        composeRule.onNodeWithTag(UiTestTags.COVER_READING_TICKER).assertIsDisplayed()
+
+        // Privacy ON + setting ON -> ticker hidden
+        hideReadingBanner = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_READING_TICKER).assertDoesNotExist()
+
+        // Privacy OFF + setting ON -> ticker visible again
+        privacyModeEnabled = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_READING_TICKER).assertIsDisplayed()
     }
 }

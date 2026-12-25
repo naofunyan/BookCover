@@ -209,10 +209,103 @@ class EinkCanvasRendererSmartTest {
             assertEquals(Color.BLACK, renderedTrans.getPixel(5, 198))
             assertEquals(Color.WHITE, renderedTrans.getPixel(195, 198))
             val center = renderedTrans.getPixel(100, 100)
-            assertTrue("Center opaque pixel should be grayscale", Color.red(center) == Color.green(center))
+            assertTrue("Center opaque pixel should preserve blue chroma", Color.blue(center) > Color.red(center))
+            assertTrue(
+                "Center opaque pixel should receive shadow lift",
+                EinkImageOptimizer.relativeLuma(center) > EinkImageOptimizer.relativeLuma(Color.rgb(40, 60, 80))
+            )
         } finally {
             renderedTrans.recycle()
             transparent.recycle()
+        }
+    }
+
+    @Test
+    fun testRenderPrivacyStandbyCoverDimensionsAndPalette() {
+        val warmPaper = Color.rgb(248, 246, 241)
+        val darkInk = Color.rgb(17, 17, 17)
+        for ((panelW, panelH) in listOf(1264 to 1680, 1680 to 1264)) {
+            val lightBmp = EinkCanvasRenderer.renderPrivacyStandbyCover(
+                panelWidth = panelW,
+                panelHeight = panelH,
+                marginColor = MarginColor.WHITE,
+                footerLabel = "STANDBY"
+            )
+            try {
+                assertEquals(panelW, lightBmp.width)
+                assertEquals(panelH, lightBmp.height)
+                assertEquals(warmPaper, lightBmp.getPixel(5, 5))
+            } finally {
+                lightBmp.recycle()
+            }
+
+            val darkBmp = EinkCanvasRenderer.renderPrivacyStandbyCover(
+                panelWidth = panelW,
+                panelHeight = panelH,
+                marginColor = MarginColor.BLACK,
+                footerLabel = "STANDBY"
+            )
+            try {
+                assertEquals(panelW, darkBmp.width)
+                assertEquals(panelH, darkBmp.height)
+                assertEquals(darkInk, darkBmp.getPixel(5, 5))
+            } finally {
+                darkBmp.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun testRenderPrivacyStandbyCoverIsPureTypographicFlyleaf() {
+        val warmPaper = Color.rgb(248, 246, 241)
+        val darkInk = Color.rgb(17, 17, 17)
+        val lightOrnament = Color.rgb(68, 68, 68)
+        val darkOrnament = Color.rgb(194, 190, 182)
+
+        for ((panelW, panelH) in listOf(1264 to 1680, 1680 to 1264)) {
+            val unit = minOf(panelW, panelH).toFloat()
+            val centerX = panelW / 2
+            val centerY = panelH * 0.485f
+            val diamondY = (centerY - unit * 0.062f).toInt()
+            val upperInteriorY = (panelH * 0.28f).toInt()
+            val bottomInteriorY = (panelH * 0.85f).toInt()
+            val labelBandHalfH = (unit * 0.025f).toInt()
+            val labelBandHalfW = (unit * 0.18f).toInt()
+
+            for ((marginColor, bg, ornament) in listOf(
+                Triple(MarginColor.WHITE, warmPaper, lightOrnament),
+                Triple(MarginColor.BLACK, darkInk, darkOrnament)
+            )) {
+                val bmp = EinkCanvasRenderer.renderPrivacyStandbyCover(
+                    panelWidth = panelW,
+                    panelHeight = panelH,
+                    marginColor = marginColor,
+                    footerLabel = "STANDBY"
+                )
+                try {
+                    assertEquals(ornament, bmp.getPixel(centerX, diamondY))
+
+                    var labelInkPixels = 0
+                    val yStart = (centerY.toInt() - labelBandHalfH).coerceAtLeast(0)
+                    val yEnd = (centerY.toInt() + labelBandHalfH).coerceAtMost(panelH - 1)
+                    val xStart = (centerX - labelBandHalfW).coerceAtLeast(0)
+                    val xEnd = (centerX + labelBandHalfW).coerceAtMost(panelW - 1)
+                    for (y in yStart..yEnd) {
+                        for (x in xStart..xEnd) {
+                            if (bmp.getPixel(x, y) != bg) labelInkPixels++
+                        }
+                    }
+                    assertTrue(
+                        "Expected centered standby label ink pixels for ${panelW}x$panelH ($marginColor)",
+                        labelInkPixels > 20
+                    )
+
+                    assertEquals(bg, bmp.getPixel(centerX, upperInteriorY))
+                    assertEquals(bg, bmp.getPixel(centerX, bottomInteriorY))
+                } finally {
+                    bmp.recycle()
+                }
+            }
         }
     }
 }

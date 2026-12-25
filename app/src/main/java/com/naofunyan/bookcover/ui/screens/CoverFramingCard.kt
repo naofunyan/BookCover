@@ -53,8 +53,13 @@ internal fun FramingPositionContent(
     activeCanvasOrientation: CanvasOrientation,
     callbacks: BookCoverCallbacks
 ) {
+    val isPrivacyMode = state.isEffectivePrivacyCoverActive
     val sectionTitle = stringResource(
-        if (isFallbackFraming) R.string.framing_title_fallback else R.string.framing_title_cover
+        if (isFallbackFraming && !isPrivacyMode) {
+            R.string.framing_title_fallback
+        } else {
+            R.string.framing_title_cover
+        }
     )
     Text(
         text = sectionTitle,
@@ -66,8 +71,10 @@ internal fun FramingPositionContent(
         modifier = Modifier.padding(bottom = 12.dp)
     )
 
-    val isTypoFallback = isFallbackFraming &&
-            state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER
+    val isMinimalPrivacyStandby = isPrivacyMode &&
+        (!state.renderConfig.hasCustomWallpaper || state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER)
+    val isTypoFallback = isMinimalPrivacyStandby ||
+        (isFallbackFraming && !isPrivacyMode && state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER)
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val cardMaxWidth = maxWidth
         val density = LocalDensity.current
@@ -112,7 +119,7 @@ internal fun FramingPositionContent(
         }
 
         val orientationLabels = listOf(
-            stringResource(R.string.framing_orientation_auto),
+            stringResource(R.string.framing_auto),
             stringResource(R.string.framing_orientation_portrait),
             stringResource(R.string.framing_orientation_landscape)
         )
@@ -150,7 +157,9 @@ internal fun FramingPositionContent(
         }
 
         val fallbackLabels = listOf(
-            stringResource(R.string.framing_fallback_typographic),
+            stringResource(
+                if (isPrivacyMode) R.string.framing_fallback_minimal_standby else R.string.framing_fallback_typographic
+            ),
             stringResource(R.string.framing_fallback_custom)
         )
         val fallbackNormalCellPx = with(density) {
@@ -188,7 +197,11 @@ internal fun FramingPositionContent(
 
         Column(modifier = Modifier.fillMaxWidth()) {
             if (isFallbackFraming) {
-                FramingSectionLabel(text = stringResource(R.string.framing_fallback_label))
+                FramingSectionLabel(
+                    text = stringResource(
+                        if (isPrivacyMode) R.string.framing_privacy_style_label else R.string.framing_fallback_label
+                    )
+                )
                 BrutalistConnectedTrack(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -218,6 +231,11 @@ internal fun FramingPositionContent(
                         thumbnail = state.customWallpaperThumbnail,
                         dimensions = state.customWallpaperDimensions,
                         sizeKb = state.customWallpaperSizeKb,
+                        emptyMessageRes = if (isPrivacyMode) {
+                            R.string.framing_privacy_custom_empty
+                        } else {
+                            R.string.framing_custom_empty
+                        },
                         onPickImage = callbacks.onPickWallpaper,
                         onRemoveImage = callbacks.onRemoveWallpaper
                     )
@@ -336,7 +354,7 @@ internal fun FramingPositionContent(
                     }
                 } else {
                     val marginLabels = listOf(
-                        stringResource(R.string.framing_margin_auto),
+                        stringResource(R.string.framing_auto),
                         stringResource(R.string.framing_margin_white),
                         stringResource(R.string.framing_margin_black)
                     )
@@ -471,6 +489,7 @@ private fun CustomWallpaperInlinePanel(
     thumbnail: android.graphics.Bitmap?,
     dimensions: String?,
     sizeKb: Long,
+    emptyMessageRes: Int,
     onPickImage: () -> Unit,
     onRemoveImage: () -> Unit
 ) {
@@ -578,7 +597,7 @@ private fun CustomWallpaperInlinePanel(
             }
         } else {
             Text(
-                text = stringResource(R.string.framing_custom_empty),
+                text = stringResource(emptyMessageRes),
                 color = EinkBlack,
                 fontSize = BooxTextSizes.BodySecondary,
                 lineHeight = 20.sp

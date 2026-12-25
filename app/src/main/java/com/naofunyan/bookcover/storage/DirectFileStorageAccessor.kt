@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.localization.AppLocalization
+import com.naofunyan.bookcover.preferences.PrivacyExclusionMatcher
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
@@ -127,6 +128,29 @@ class DirectFileStorageAccessor(
             return false
         }
         return isCanonicalPathAllowed(canonical.path, explicitRoots = allowedReadRoots)
+    }
+
+    override fun isFileConfirmedMissing(path: String): Boolean {
+        if (path.isBlank() || path.indexOf('\u0000') >= 0 || !hasStoragePermission()) return false
+        val canonical = try {
+            File(path).canonicalFile
+        } catch (_: Exception) {
+            return false
+        }
+        if (!isCanonicalPathAllowed(canonical.path, explicitRoots = allowedReadRoots)) return false
+
+        if (allowedReadRoots != null) {
+            val anyRootReadable = allowedReadRoots.any { it.exists() && it.isDirectory && it.canRead() }
+            if (!anyRootReadable) return false
+        } else {
+            val normalized = PrivacyExclusionMatcher.normalizeCanonicalPath(path)
+            val volumeRootPath = PrivacyExclusionMatcher.extractStorageVolumeRoot(normalized) ?: return false
+            val volumeRoot = File(volumeRootPath)
+            if (!volumeRoot.exists() || !volumeRoot.isDirectory || !volumeRoot.canRead() || volumeRoot.list() == null) {
+                return false
+            }
+        }
+        return !canonical.exists()
     }
 
     override fun listChildren(dirPath: String): List<StorageEntry> {

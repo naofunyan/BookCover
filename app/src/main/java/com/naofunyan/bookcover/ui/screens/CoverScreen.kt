@@ -59,6 +59,12 @@ fun CoverScreen(
     val rightPaneScrollState = rememberScrollState()
     val activeBook = (state.bookResult as? BookQueryResult.Success)?.book
     val isInSync = state.isInSync
+    val canSyncPrivacy = state.isEffectivePrivacyCoverActive &&
+        (state.hasPermission || state.storageFlavor == "play")
+    val isExcludedKeepPrevious = state.isExcludedKeepPreviousActive
+    val canSync = state.isAppEnabled && !isExcludedKeepPrevious &&
+        (canSyncPrivacy || (activeBook != null && state.hasPermission))
+    val hasSyncTarget = activeBook != null || state.isEffectivePrivacyCoverActive
 
     val alignment = computePreviewAlignmentState(state)
     val isFallbackFraming = alignment.isFallbackFraming
@@ -73,11 +79,14 @@ fun CoverScreen(
             .fillMaxSize()
             .background(EinkWhite)
     ) {
-        ReadingSubHeaderTicker(
-            hasPermission = state.hasPermission,
-            bookResult = state.bookResult,
-            readerSourceStatuses = state.readerSourceStatuses
-        )
+        val showReadingTicker = !(state.renderConfig.privacyModeEnabled && state.hideReadingBannerInPrivacyMode)
+        if (showReadingTicker) {
+            ReadingSubHeaderTicker(
+                hasPermission = state.hasPermission,
+                bookResult = state.bookResult,
+                readerSourceStatuses = state.readerSourceStatuses
+            )
+        }
 
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
@@ -218,23 +227,26 @@ fun CoverScreen(
                                 )
                             }
 
-                            ReadingProgressControlsCard(
-                                renderConfig = state.renderConfig,
-                                bookProgress = activeBook?.readingProgress,
-                                hasActiveBook = activeBook != null,
-                                onToggleOverlay = callbacks.onToggleProgressOverlay,
-                                onStyleChange = callbacks.onProgressStyleChange,
-                                onFormatChange = callbacks.onProgressFormatChange,
-                                onPositionChange = callbacks.onProgressPositionChange
-                            )
+                            if (!state.isEffectivePrivacyCoverActive) {
+                                ReadingProgressControlsCard(
+                                    renderConfig = state.renderConfig,
+                                    bookProgress = activeBook?.readingProgress,
+                                    hasActiveBook = activeBook != null,
+                                    onToggleOverlay = callbacks.onToggleProgressOverlay,
+                                    onStyleChange = callbacks.onProgressStyleChange,
+                                    onFormatChange = callbacks.onProgressFormatChange,
+                                    onPositionChange = callbacks.onProgressPositionChange
+                                )
+                            }
 
                             PrimarySyncCtaBlock(
                                 isAppEnabled = state.isAppEnabled,
                                 isSyncing = state.isSyncing,
-                                canSync = activeBook != null && state.hasPermission && state.isAppEnabled,
+                                isExcludedKeepPrevious = isExcludedKeepPrevious,
+                                canSync = canSync,
                                 lastSyncMillis = state.syncHistory.lastSyncedTimestampMillis,
                                 isInSync = isInSync,
-                                hasBook = activeBook != null,
+                                hasBook = hasSyncTarget,
                                 onSyncNow = callbacks.onSyncNow
                             )
                         }
@@ -296,23 +308,26 @@ fun CoverScreen(
                             )
                         }
 
-                        ReadingProgressControlsCard(
-                            renderConfig = state.renderConfig,
-                            bookProgress = activeBook?.readingProgress,
-                            hasActiveBook = activeBook != null,
-                            onToggleOverlay = callbacks.onToggleProgressOverlay,
-                            onStyleChange = callbacks.onProgressStyleChange,
-                            onFormatChange = callbacks.onProgressFormatChange,
-                            onPositionChange = callbacks.onProgressPositionChange
-                        )
+                        if (!state.isEffectivePrivacyCoverActive) {
+                            ReadingProgressControlsCard(
+                                renderConfig = state.renderConfig,
+                                bookProgress = activeBook?.readingProgress,
+                                hasActiveBook = activeBook != null,
+                                onToggleOverlay = callbacks.onToggleProgressOverlay,
+                                onStyleChange = callbacks.onProgressStyleChange,
+                                onFormatChange = callbacks.onProgressFormatChange,
+                                onPositionChange = callbacks.onProgressPositionChange
+                            )
+                        }
 
                         PrimarySyncCtaBlock(
                             isAppEnabled = state.isAppEnabled,
                             isSyncing = state.isSyncing,
-                            canSync = activeBook != null && state.hasPermission && state.isAppEnabled,
+                            isExcludedKeepPrevious = isExcludedKeepPrevious,
+                            canSync = canSync,
                             lastSyncMillis = state.syncHistory.lastSyncedTimestampMillis,
                             isInSync = isInSync,
-                            hasBook = activeBook != null,
+                            hasBook = hasSyncTarget,
                             onSyncNow = callbacks.onSyncNow
                         )
                     }
@@ -326,6 +341,7 @@ fun CoverScreen(
 private fun PrimarySyncCtaBlock(
     isAppEnabled: Boolean,
     isSyncing: Boolean,
+    isExcludedKeepPrevious: Boolean,
     canSync: Boolean,
     lastSyncMillis: Long,
     isInSync: Boolean,
@@ -338,24 +354,26 @@ private fun PrimarySyncCtaBlock(
             .padding(top = 2.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        val showAppliedState = isAppEnabled && !isSyncing && canSync && isInSync
+        val showAppliedState = isAppEnabled && !isSyncing && !isExcludedKeepPrevious && canSync && isInSync
         BrutalistPrimaryButton(
             text = when {
                 !isAppEnabled -> stringResource(R.string.banner_app_off_title)
                 isSyncing -> stringResource(R.string.cover_cta_saving)
+                isExcludedKeepPrevious -> stringResource(R.string.cover_cta_excluded_keep_previous)
                 showAppliedState -> stringResource(R.string.cover_cta_applied)
                 else -> stringResource(R.string.cover_cta_save_apply)
             },
             modifier = Modifier.testTag(UiTestTags.COVER_SYNC_CTA),
             iconRes = if (showAppliedState) R.drawable.ic_check else null,
             inverted = showAppliedState,
-            enabled = isAppEnabled && !isSyncing && canSync,
+            enabled = isAppEnabled && !isSyncing && !isExcludedKeepPrevious && canSync,
             onClick = onSyncNow
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = formatSyncFooterText(
                 isAppEnabled = isAppEnabled,
+                isSyncing = isSyncing,
                 lastSyncMillis = lastSyncMillis,
                 isInSync = isInSync,
                 hasBook = hasBook
@@ -374,6 +392,7 @@ private fun PrimarySyncCtaBlock(
 @Composable
 private fun formatSyncFooterText(
     isAppEnabled: Boolean,
+    isSyncing: Boolean,
     lastSyncMillis: Long,
     isInSync: Boolean,
     hasBook: Boolean
@@ -397,7 +416,7 @@ private fun formatSyncFooterText(
         formattedTimestamp
     }
     return when {
-        !hasBook -> stringResource(R.string.cover_footer_last_sync, dayStr)
+        !hasBook || isSyncing -> stringResource(R.string.cover_footer_last_sync, dayStr)
         isInSync -> stringResource(R.string.cover_footer_in_sync, dayStr)
         else -> stringResource(R.string.cover_footer_unsaved, dayStr)
     }

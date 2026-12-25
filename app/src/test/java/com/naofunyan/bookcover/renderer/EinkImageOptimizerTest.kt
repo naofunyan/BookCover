@@ -83,24 +83,24 @@ class EinkImageOptimizerTest {
     }
 
     @Test
-    fun darkLowContrastCoverOnBwEink_convertsToRec709GrayscaleWithLift() {
-        val bmp = solidBitmap(100, 100, Color.rgb(45, 70, 55))
+    fun darkLowContrastCoverOnNonColorProfile_preservesColorWithLiftAndZeroVibrance() {
+        val original = Color.rgb(45, 70, 55)
+        val bmp = solidBitmap(100, 100, original)
         val analysis = EinkImageOptimizer.analyzeCover(bmp)
         val plan = EinkImageOptimizer.planEnhancement(analysis, isColorEink = false)
 
         assertFalse(plan.isNoOp)
-        assertTrue(plan.convertToGrayscale)
+        assertFalse(plan.convertToGrayscale)
         assertEquals(0.0f, plan.vibranceBoost, 0.0001f)
         assertTrue(plan.gamma < 1.0f)
 
         val lut = EinkImageOptimizer.buildToneLut(plan)
-        val transformed = EinkImageOptimizer.transformPixel(Color.rgb(45, 70, 55), plan, lut)
+        val transformed = EinkImageOptimizer.transformPixel(original, plan, lut)
         val r = Color.red(transformed)
         val g = Color.green(transformed)
         val b = Color.blue(transformed)
-        assertEquals(r, g)
-        assertEquals(g, b)
-        assertTrue(EinkImageOptimizer.relativeLuma(transformed) > EinkImageOptimizer.relativeLuma(Color.rgb(45, 70, 55)))
+        assertTrue("Expected green chroma to remain dominant (r=$r, g=$g, b=$b)", g > r && g > b)
+        assertTrue(EinkImageOptimizer.relativeLuma(transformed) > EinkImageOptimizer.relativeLuma(original))
     }
 
     @Test
@@ -127,7 +127,7 @@ class EinkImageOptimizerTest {
 
         val analysis = EinkImageOptimizer.analyzeCover(bmp)
         val plan = EinkImageOptimizer.planEnhancement(analysis, isColorEink = true)
-        val marginSpec = EinkImageOptimizer.sampleSmartMargin(bmp, plan, ScaleMode.FIT_CENTER, isColorEink = true)
+        val marginSpec = EinkImageOptimizer.sampleSmartMargin(bmp, plan, ScaleMode.FIT_CENTER)
 
         assertTrue("Expected solid margin matching dark interior border", marginSpec is SmartMarginSpec.SolidColor)
         val expectedEnhanced = EinkImageOptimizer.transformPixel(darkEdge, plan)
@@ -148,12 +148,12 @@ class EinkImageOptimizerTest {
             }
         }
 
-        val fitSpec = EinkImageOptimizer.sampleSmartMargin(bmp, plan = null, scaleMode = ScaleMode.FIT_CENTER, isColorEink = true)
+        val fitSpec = EinkImageOptimizer.sampleSmartMargin(bmp, plan = null, scaleMode = ScaleMode.FIT_CENTER)
         assertTrue("Busy border in FIT_CENTER must use BlurredBackdrop", fitSpec is SmartMarginSpec.BlurredBackdrop)
         val blurred = fitSpec as SmartMarginSpec.BlurredBackdrop
         assertTrue("Option A scrim must stay light and vivid, got alpha=${Color.alpha(blurred.scrimArgb)}", Color.alpha(blurred.scrimArgb) <= 0x40)
 
-        val framedSpec = EinkImageOptimizer.sampleSmartMargin(bmp, plan = null, scaleMode = ScaleMode.FRAMED, isColorEink = true)
+        val framedSpec = EinkImageOptimizer.sampleSmartMargin(bmp, plan = null, scaleMode = ScaleMode.FRAMED)
         assertTrue("FRAMED mode must always use SolidColor mat", framedSpec is SmartMarginSpec.SolidColor)
     }
 
@@ -237,7 +237,6 @@ class EinkImageOptimizerTest {
             sourceBitmap = bmp,
             plan = null,
             scaleMode = ScaleMode.FIT_CENTER,
-            isColorEink = true,
             samplingEdges = normalEdges
         )
         assertTrue("Clean-sided cover with busy bottom must use SolidColor, got $spec", spec is SmartMarginSpec.SolidColor)
@@ -323,7 +322,7 @@ class EinkImageOptimizerTest {
     }
 
     @Test
-    fun renderBlurredBackdropBitmap_respectsColorVsGrayscalePanel() {
+    fun renderBlurredBackdropBitmap_preservesColorOnAllPanels() {
         val bmp = solidBitmap(120, 160, Color.rgb(200, 60, 40))
 
         val colorBlur = EinkImageOptimizer.renderBlurredBackdropBitmap(bmp, plan = null, isColorEink = true)
@@ -331,11 +330,10 @@ class EinkImageOptimizerTest {
         val cp = colorBlur.getPixel(colorBlur.width / 2, colorBlur.height / 2)
         assertTrue("Color backdrop should retain chroma", abs(Color.red(cp) - Color.blue(cp)) > 80)
 
-        val bwBlur = EinkImageOptimizer.renderBlurredBackdropBitmap(bmp, plan = null, isColorEink = false)
-        assertTrue(maxOf(bwBlur.width, bwBlur.height) <= 48)
-        val bp = bwBlur.getPixel(bwBlur.width / 2, bwBlur.height / 2)
-        assertEquals(Color.red(bp), Color.green(bp))
-        assertEquals(Color.green(bp), Color.blue(bp))
+        val nonColorBlur = EinkImageOptimizer.renderBlurredBackdropBitmap(bmp, plan = null, isColorEink = false)
+        assertTrue(maxOf(nonColorBlur.width, nonColorBlur.height) <= 48)
+        val bp = nonColorBlur.getPixel(nonColorBlur.width / 2, nonColorBlur.height / 2)
+        assertTrue("Non-color profile backdrop should still retain chroma", abs(Color.red(bp) - Color.blue(bp)) > 80)
     }
 
     @Test
@@ -395,6 +393,111 @@ class EinkImageOptimizerTest {
                 marginColor = com.naofunyan.bookcover.preferences.MarginColor.AUTO,
                 scaleMode = ScaleMode.FIT_CENTER,
                 samplingEdges = MarginSamplingEdges.LEFT_RIGHT
+            )
+        )
+    }
+
+    @Test
+    fun previewRenderCache_keepsPortraitCoverAndLandscapeWallpaperCachedSimultaneously() {
+        PreviewRenderCache.clear()
+        val portraitCover = solidBitmap(60, 80, Color.rgb(50, 90, 140))
+        val landscapeWallpaper = solidBitmap(128, 72, Color.rgb(140, 80, 60))
+
+        val coverPrepared = PreviewRenderCache.getOrPrepare(
+            sourceBitmap = portraitCover,
+            isColorEink = true,
+            applyEnhancement = true,
+            marginColor = com.naofunyan.bookcover.preferences.MarginColor.WHITE,
+            scaleMode = ScaleMode.FIT_CENTER,
+            samplingEdges = MarginSamplingEdges.LEFT_RIGHT
+        )
+        val wallpaperPrepared = PreviewRenderCache.getOrPrepare(
+            sourceBitmap = landscapeWallpaper,
+            isColorEink = true,
+            applyEnhancement = false,
+            marginColor = com.naofunyan.bookcover.preferences.MarginColor.BLACK,
+            scaleMode = ScaleMode.FIT_CENTER,
+            samplingEdges = MarginSamplingEdges.TOP_BOTTOM
+        )
+
+        // Alternating peeks must both hit without evicting each other
+        assertSame(
+            coverPrepared,
+            PreviewRenderCache.peek(
+                sourceBitmap = portraitCover,
+                isColorEink = true,
+                applyEnhancement = true,
+                marginColor = com.naofunyan.bookcover.preferences.MarginColor.WHITE,
+                scaleMode = ScaleMode.FIT_CENTER,
+                samplingEdges = MarginSamplingEdges.LEFT_RIGHT
+            )
+        )
+        assertSame(
+            wallpaperPrepared,
+            PreviewRenderCache.peek(
+                sourceBitmap = landscapeWallpaper,
+                isColorEink = true,
+                applyEnhancement = false,
+                marginColor = com.naofunyan.bookcover.preferences.MarginColor.BLACK,
+                scaleMode = ScaleMode.FIT_CENTER,
+                samplingEdges = MarginSamplingEdges.TOP_BOTTOM
+            )
+        )
+
+        PreviewRenderCache.clear()
+    }
+
+    @Test
+    fun previewRenderCache_peekStage1DisplayAndExpandedLruCapacity() {
+        PreviewRenderCache.clear()
+        val bitmaps = (0 until 8).map { i -> solidBitmap(40, 60, Color.rgb(30 + i * 20, 80, 120)) }
+        val results = bitmaps.map { bmp ->
+            PreviewRenderCache.getOrPrepare(
+                sourceBitmap = bmp,
+                isColorEink = true,
+                applyEnhancement = true,
+                marginColor = com.naofunyan.bookcover.preferences.MarginColor.AUTO,
+                scaleMode = ScaleMode.FIT_CENTER,
+                samplingEdges = MarginSamplingEdges.LEFT_RIGHT
+            )
+        }
+
+        // All 8 entries must remain cached (capacity raised from 4 to 12)
+        bitmaps.forEachIndexed { idx, bmp ->
+            assertSame(
+                results[idx],
+                PreviewRenderCache.peek(
+                    sourceBitmap = bmp,
+                    isColorEink = true,
+                    applyEnhancement = true,
+                    marginColor = com.naofunyan.bookcover.preferences.MarginColor.AUTO,
+                    scaleMode = ScaleMode.FIT_CENTER,
+                    samplingEdges = MarginSamplingEdges.LEFT_RIGHT
+                )
+            )
+            assertSame(
+                results[idx].displayBitmap,
+                PreviewRenderCache.peekStage1Display(
+                    sourceBitmap = bmp,
+                    isColorEink = true,
+                    applyEnhancement = true
+                )
+            )
+            assertNull(
+                PreviewRenderCache.peekStage1Display(
+                    sourceBitmap = bmp,
+                    isColorEink = true,
+                    applyEnhancement = false
+                )
+            )
+        }
+
+        PreviewRenderCache.clear()
+        assertNull(
+            PreviewRenderCache.peekStage1Display(
+                sourceBitmap = bitmaps.first(),
+                isColorEink = true,
+                applyEnhancement = true
             )
         )
     }

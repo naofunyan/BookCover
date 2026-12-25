@@ -37,7 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -114,16 +114,41 @@ internal data class PreviewAlignmentState(
     val isRotatable: Boolean
 )
 
+internal fun isRenderedResultStaleForPrivacy(state: BookCoverUiState): Boolean {
+    val rendered = state.renderedResult ?: return false
+    return if (state.isEffectivePrivacyCoverActive) {
+        val expectCustomWallpaper = state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+            state.renderConfig.hasCustomWallpaper
+        val expectedFormat = if (expectCustomWallpaper) "CUSTOM_WALLPAPER" else "PRIVACY_STANDBY"
+        rendered.sourceFormat != expectedFormat
+    } else {
+        rendered.sourceFormat == "PRIVACY_STANDBY" ||
+            (!state.forceFallbackPreview &&
+                !state.isActiveBookCoverless &&
+                state.isRenderingPreview &&
+                rendered.sourceFormat == "CUSTOM_WALLPAPER")
+    }
+}
+
 internal fun isCoverRotatable(state: BookCoverUiState): Boolean {
     val rendered = state.renderedResult ?: return false
     if (rendered.accessDeniedPath != null) return false
-    return !rendered.isFallback || state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
+    if (state.isEffectivePrivacyCoverActive) {
+        return state.renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+            state.renderConfig.hasCustomWallpaper &&
+            rendered.sourceFormat == "CUSTOM_WALLPAPER"
+    }
+    if (rendered.sourceFormat == "PRIVACY_STANDBY") return false
+    return !rendered.isFallback || rendered.sourceFormat == "CUSTOM_WALLPAPER"
 }
 
 internal fun isFallbackFramingActive(state: BookCoverUiState): Boolean =
-    state.forceFallbackPreview ||
+    state.isEffectivePrivacyCoverActive ||
+        state.forceFallbackPreview ||
         state.isActiveBookCoverless ||
-        (!state.isRenderingPreview && state.renderedResult?.isFallback == true)
+        (!state.isRenderingPreview &&
+            state.renderedResult?.isFallback == true &&
+            state.renderedResult.sourceFormat != "PRIVACY_STANDBY")
 
 internal fun isIllustrationChipAvailable(state: BookCoverUiState): Boolean {
     val rendered = state.renderedResult
@@ -138,16 +163,24 @@ internal fun isFallbackChipSelected(state: BookCoverUiState): Boolean {
     val rendered = state.renderedResult
     return state.forceFallbackPreview ||
         state.isActiveBookCoverless ||
-        (!state.isRenderingPreview && rendered?.isFallback == true && rendered.accessDeniedPath == null)
+        (!state.isRenderingPreview &&
+            rendered?.isFallback == true &&
+            rendered.accessDeniedPath == null &&
+            rendered.sourceFormat != "PRIVACY_STANDBY")
 }
 
 internal fun resolvePreviewCanvasDimensions(state: BookCoverUiState): Pair<Int, Int> {
     val rendered = state.renderedResult
     val isFallbackFraming = isFallbackFramingActive(state)
     val activeOrientation = state.renderConfig.effectiveCanvasOrientation(isFallbackFraming)
-    val isTypoFallback = isFallbackFraming &&
-        state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER
-    return if (rendered != null && !isTypoFallback) {
+    val isMinimalPrivacyStandby = state.isEffectivePrivacyCoverActive &&
+        (rendered?.sourceFormat == "PRIVACY_STANDBY" ||
+            !state.renderConfig.hasCustomWallpaper ||
+            state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER)
+    val isTypoFallback = isMinimalPrivacyStandby ||
+        (isFallbackFraming && !state.isEffectivePrivacyCoverActive &&
+            state.renderConfig.fallbackMode == FallbackMode.TYPOGRAPHIC_COVER)
+    return if (rendered != null && !isRenderedResultStaleForPrivacy(state) && !isTypoFallback) {
         EinkCanvasRenderer.resolveCanvasDimensions(
             panelWidth = state.profile.panelWidth,
             panelHeight = state.profile.panelHeight,
@@ -226,11 +259,24 @@ internal fun ColumnScope.PreviewSectionContent(
     val showingFallbackChip = isFallbackChipSelected(state)
 
     // Header: single horizontal row on medium/wide cards, exact measured compact fit on narrow/scaled phones
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 10.dp)
-    ) {
+    if (state.isEffectivePrivacyCoverActive) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CanvasPreviewHeaderTitle()
+            Spacer(modifier = Modifier.width(8.dp))
+            PrivacyCoverStatusPill()
+        }
+    } else {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp)
+        ) {
         val density = LocalDensity.current
         val maxWidthPx = with(density) { maxWidth.toPx().toInt() }
         val headerTitle = stringResource(R.string.preview_header_title)
@@ -413,6 +459,7 @@ internal fun ColumnScope.PreviewSectionContent(
             }
         }
     }
+    }
 
     // Strict aspect-ratio-exact responsive preview frame (true 3:4 match to device panel)
     val panelAspect = panelAspectRatio(state)
@@ -431,7 +478,7 @@ internal fun ColumnScope.PreviewSectionContent(
 
     BoxWithConstraints(
         modifier = previewContainerModifier,
-        contentAlignment = Alignment.Center
+        contentAlignment = if (fillAvailableHeight) Alignment.TopCenter else Alignment.Center
     ) {
         val isLandscapeCanvas = panelAspect > 1f
         val hasRenderablePreview = rendered != null && rendered.accessDeniedPath == null
@@ -457,7 +504,7 @@ internal fun ColumnScope.PreviewSectionContent(
         val dockBarBelowCover = hasRenderablePreview &&
             (isLandscapeCanvas || isMobilePreview || (fillAvailableHeight && !dockActionsOutside && maxHeight >= 220.dp))
         val splitSideButtons = !isLandscapeCanvas && !isMobilePreview && hasRenderablePreview && isLargeUiScale && !dockBarBelowCover && maxWidth >= 236.dp
-        val barReserve = if (dockBarBelowCover) 48.dp else 0.dp
+        val barReserve = if (dockBarBelowCover) 46.dp else 0.dp
         val baseAvailableHeight = if (fillAvailableHeight) {
             min((maxHeight - barReserve).coerceAtLeast(100.dp), maxPreviewHeight)
         } else {
@@ -727,7 +774,12 @@ internal fun LandscapeSideBySidePreviewContent(
                     verticalArrangement = Arrangement.spacedBy(if (compactRail) 3.dp else 8.dp)
                 ) {
                     CanvasPreviewHeaderTitle(compact = compactRail)
-                    when {
+                    if (state.isEffectivePrivacyCoverActive) {
+                        PrivacyCoverStatusPill(
+                            compact = compactRail,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else when {
                         fitsEqualNormal -> {
                             PreviewSourceChips(
                                 showingFallback = showingFallbackChip,
@@ -1202,7 +1254,11 @@ private fun PreviewCanvasBox(
         contentAlignment = Alignment.Center
     ) {
         when {
-            state.isRenderingPreview && (rendered == null || (state.forceFallbackPreview || state.isActiveBookCoverless) != rendered.isFallback) -> {
+            (state.isRenderingPreview && (
+                rendered == null ||
+                    isFallbackFramingActive(state) != rendered.isFallback ||
+                    isRenderedResultStaleForPrivacy(state)
+                )) || isRenderedResultStaleForPrivacy(state) -> {
                 Text(
                     text = stringResource(R.string.preview_rendering_canvas),
                     color = EinkBlack,
@@ -1299,6 +1355,7 @@ private fun PreviewCanvasBox(
                 if (sourcePreview != null) {
                     val applyEnhancement = state.renderConfig.einkEnhancementEnabled && !rendered.isFallback
                     val isColorEink = state.profile.isColorEink
+                    val needsPrepare = applyEnhancement || effectiveMarginColor == MarginColor.AUTO
                     val (previewCanvasW, previewCanvasH) = resolvePreviewCanvasDimensions(state)
                     val normalizedRotForMargin = EinkCanvasRenderer.normalizeRotationDegrees(state.rotationDegrees)
                     val previewPlacement = EinkCanvasRenderer.computeDestinationRect(
@@ -1316,37 +1373,79 @@ private fun PreviewCanvasBox(
                         scaleMode = effectiveScaleMode,
                         rotationDegrees = normalizedRotForMargin
                     )
-                    val cachedBitmaps = PreviewRenderCache.peek(
-                        sourceBitmap = sourcePreview,
-                        isColorEink = isColorEink,
-                        applyEnhancement = applyEnhancement,
-                        marginColor = effectiveMarginColor,
-                        scaleMode = effectiveScaleMode,
-                        samplingEdges = samplingEdges
-                    )
-                    val initialPrepared = remember(
-                        sourcePreview,
-                        cachedBitmaps
-                    ) {
-                        cachedBitmaps?.toPreparedPreviewRender() ?: PreparedPreviewRender(
-                            displayBitmap = sourcePreview.asImageBitmap(),
-                            smartMarginSpec = null,
-                            blurredBackdrop = null
-                        )
+                    val sourceImageBitmap = remember(sourcePreview) {
+                        sourcePreview.asImageBitmap()
                     }
-                    val preparedPreview by produceState(
-                        initialValue = initialPrepared,
-                        sourcePreview,
-                        isColorEink,
-                        applyEnhancement,
-                        effectiveMarginColor,
-                        effectiveScaleMode,
-                        samplingEdges
-                    ) {
-                        value = if (cachedBitmaps != null) {
-                            initialPrepared
+                    val lastAutoMarginForSource = remember(sourcePreview) {
+                        arrayOfNulls<Pair<SmartMarginSpec?, ImageBitmap?>>(1)
+                    }
+                    val cachedBitmaps = if (needsPrepare) {
+                        PreviewRenderCache.peek(
+                            sourceBitmap = sourcePreview,
+                            isColorEink = isColorEink,
+                            applyEnhancement = applyEnhancement,
+                            marginColor = effectiveMarginColor,
+                            scaleMode = effectiveScaleMode,
+                            samplingEdges = samplingEdges
+                        )
+                    } else {
+                        null
+                    }
+                    val preparedPreview: PreparedPreviewRender = if (!needsPrepare) {
+                        remember(sourceImageBitmap) {
+                            PreparedPreviewRender(
+                                displayBitmap = sourceImageBitmap,
+                                smartMarginSpec = null,
+                                blurredBackdrop = null
+                            )
+                        }
+                    } else if (cachedBitmaps != null) {
+                        remember(cachedBitmaps) {
+                            cachedBitmaps.toPreparedPreviewRender().also { prepared ->
+                                if (effectiveMarginColor == MarginColor.AUTO) {
+                                    lastAutoMarginForSource[0] = prepared.smartMarginSpec to prepared.blurredBackdrop
+                                }
+                            }
+                        }
+                    } else {
+                        val stage1Bitmap = remember(sourcePreview, isColorEink, applyEnhancement) {
+                            PreviewRenderCache.peekStage1Display(
+                                sourceBitmap = sourcePreview,
+                                isColorEink = isColorEink,
+                                applyEnhancement = applyEnhancement
+                            )
+                        }
+                        val fallbackMargin = if (effectiveMarginColor == MarginColor.AUTO) {
+                            lastAutoMarginForSource[0]
                         } else {
-                            withContext(Dispatchers.Default) {
+                            null
+                        }
+                        val initialPrepared = remember(sourceImageBitmap, stage1Bitmap, fallbackMargin) {
+                            PreparedPreviewRender(
+                                displayBitmap = stage1Bitmap?.asImageBitmap() ?: sourceImageBitmap,
+                                smartMarginSpec = fallbackMargin?.first,
+                                blurredBackdrop = fallbackMargin?.second
+                            )
+                        }
+                        var asyncPrepared by remember(
+                            sourcePreview,
+                            isColorEink,
+                            applyEnhancement,
+                            effectiveMarginColor,
+                            effectiveScaleMode,
+                            samplingEdges
+                        ) {
+                            mutableStateOf<PreparedPreviewRender?>(null)
+                        }
+                        LaunchedEffect(
+                            sourcePreview,
+                            isColorEink,
+                            applyEnhancement,
+                            effectiveMarginColor,
+                            effectiveScaleMode,
+                            samplingEdges
+                        ) {
+                            val prepared = withContext(Dispatchers.Default) {
                                 PreviewRenderCache.getOrPrepare(
                                     sourceBitmap = sourcePreview,
                                     isColorEink = isColorEink,
@@ -1356,7 +1455,12 @@ private fun PreviewCanvasBox(
                                     samplingEdges = samplingEdges
                                 ).toPreparedPreviewRender()
                             }
+                            if (effectiveMarginColor == MarginColor.AUTO) {
+                                lastAutoMarginForSource[0] = prepared.smartMarginSpec to prepared.blurredBackdrop
+                            }
+                            asyncPrepared = prepared
                         }
+                        asyncPrepared ?: initialPrepared
                     }
                     val previewContentDesc = stringResource(R.string.preview_image_cd)
                     val resolvedMarginBgArgb = when (effectiveMarginColor) {
@@ -1569,8 +1673,9 @@ private fun PreviewCanvasBox(
             }
         }
 
+        val showProgressOverlay = state.renderConfig.showProgressOverlay && !state.isEffectivePrivacyCoverActive
         val activeProgressPos = state.renderConfig.effectiveProgressPosition()
-        if (rendered != null && rendered.accessDeniedPath == null && state.renderConfig.showProgressOverlay) {
+        if (rendered != null && rendered.accessDeniedPath == null && showProgressOverlay) {
             val activeBookProgress = (state.bookResult as? BookQueryResult.Success)?.book?.readingProgress
             val previewProgress = activeBookProgress ?: SAMPLE_READING_PROGRESS
             ReadingProgressPreviewOverlay(
@@ -1584,19 +1689,19 @@ private fun PreviewCanvasBox(
 
         if (onOpenFullscreen != null) {
             val bottomOffset = when {
-                state.renderConfig.showProgressOverlay &&
+                showProgressOverlay &&
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.FOOTER &&
                         activeProgressPos == ProgressOverlayPosition.BOTTOM -> 48.dp
-                state.renderConfig.showProgressOverlay &&
+                showProgressOverlay &&
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.CORNER_PILL &&
                         activeProgressPos == ProgressOverlayPosition.BOTTOM_LEFT -> 58.dp
-                state.renderConfig.showProgressOverlay &&
+                showProgressOverlay &&
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
                         activeProgressPos == ProgressOverlayPosition.BOTTOM -> 18.dp
                 else -> 10.dp
             }
             val startOffset = if (
-                state.renderConfig.showProgressOverlay &&
+                showProgressOverlay &&
                 state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
                 activeProgressPos == ProgressOverlayPosition.LEFT
             ) {
@@ -2085,6 +2190,35 @@ private fun CanvasPreviewHeaderTitle(
         letterSpacing = letterSpacing,
         maxLines = 1
     )
+}
+
+@Composable
+private fun PrivacyCoverStatusPill(
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    Box(
+        modifier = modifier
+            .border(2.dp, EinkBlack, RectangleShape)
+            .background(EinkBlack, RectangleShape)
+            .padding(
+                horizontal = if (compact) 8.dp else 10.dp,
+                vertical = if (compact) 5.dp else 9.dp
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = stringResource(R.string.preview_chip_privacy),
+            color = EinkWhite,
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = BooxTextSizes.Caption,
+            letterSpacing = 0.4.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable

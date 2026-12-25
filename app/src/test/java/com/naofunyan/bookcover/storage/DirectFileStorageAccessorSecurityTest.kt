@@ -150,4 +150,44 @@ class DirectFileStorageAccessorSecurityTest {
             }
         }
     }
+
+    @Test
+    @Config(sdk = [29])
+    fun directFileStorageAccessor_isFileConfirmedMissingGuardsPermissionAndUnmountedRoot() {
+        val mountedRoot = tempFolder.newFolder("mounted_books")
+        val existingFile = File(mountedRoot, "existing.epub").apply { writeText("ok") }
+        val deletedFile = File(mountedRoot, "deleted.epub").apply { writeText("gone") }
+        deletedFile.delete()
+
+        val unmountedRoot = File(tempFolder.root, "unmounted_sd")
+        val fileOnUnmounted = File(unmountedRoot, "sd_book.epub")
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val shadowApp = Shadows.shadowOf(app)
+        val mountedAccessor = DirectFileStorageAccessor(
+            context = app,
+            allowedReadRoots = listOf(mountedRoot)
+        )
+        val unmountedAccessor = DirectFileStorageAccessor(
+            context = app,
+            allowedReadRoots = listOf(unmountedRoot)
+        )
+
+        // Without storage permission -> conservatively false
+        assertFalse(mountedAccessor.isFileConfirmedMissing(deletedFile.absolutePath))
+
+        shadowApp.grantPermissions(
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        )
+
+        // Existing file -> false
+        assertFalse(mountedAccessor.isFileConfirmedMissing(existingFile.absolutePath))
+        // Deleted/moved/renamed file under readable mounted root -> true
+        assertTrue(mountedAccessor.isFileConfirmedMissing(deletedFile.absolutePath))
+        // Outside allowed root -> false
+        assertFalse(mountedAccessor.isFileConfirmedMissing(fileOnUnmounted.absolutePath))
+        // Unmounted root (directory does not exist) -> conservatively false
+        assertFalse(unmountedAccessor.isFileConfirmedMissing(fileOnUnmounted.absolutePath))
+    }
 }

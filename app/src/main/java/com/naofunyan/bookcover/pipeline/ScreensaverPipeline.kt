@@ -20,7 +20,10 @@ import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.preferences.CanvasOrientation
 import com.naofunyan.bookcover.preferences.FallbackMode
+import com.naofunyan.bookcover.preferences.HiddenBookBehavior
+import com.naofunyan.bookcover.preferences.LastBookCoverSnapshot
 import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.PrivacyExclusionMatcher
 import com.naofunyan.bookcover.preferences.ProgressFormat
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
@@ -85,12 +88,44 @@ sealed class ScreensaverSyncOutcome {
     ) : ScreensaverSyncOutcome()
 }
 
+sealed class PrivacySyncOutcome {
+    data class Success(
+        val renderedMetadata: RenderedCoverMetadata,
+        val writeResult: ScreensaverWriteResult.Success,
+        val isSkipped: Boolean = false
+    ) : PrivacySyncOutcome()
+
+    data class Error(
+        val reason: String,
+        val isNotOwnerError: Boolean = false,
+        val isPermissionError: Boolean = false
+    ) : PrivacySyncOutcome()
+}
+
+sealed class PreviousCoverRestoreOutcome {
+    data class Success(
+        val snapshot: LastBookCoverSnapshot,
+        val writeResult: ScreensaverWriteResult.Success
+    ) : PreviousCoverRestoreOutcome()
+
+    data class Unavailable(
+        val reason: String
+    ) : PreviousCoverRestoreOutcome()
+
+    data class Error(
+        val reason: String,
+        val isNotOwnerError: Boolean = false
+    ) : PreviousCoverRestoreOutcome()
+}
+
 sealed class HeadlessSyncResult {
     data class Synced(
         val book: ActiveBook,
         val progressSignature: String? = null
     ) : HeadlessSyncResult()
 
+    data class PrivacyActive(val wasUpdated: Boolean, val isExcludedBook: Boolean = false) : HeadlessSyncResult()
+    data class ExcludedKeepPrevious(val book: ActiveBook) : HeadlessSyncResult()
     data class UnchangedUuid(val book: ActiveBook) : HeadlessSyncResult()
     data class NoActiveBook(val note: String) : HeadlessSyncResult()
     data class PermissionMissing(val summary: String) : HeadlessSyncResult()
@@ -134,6 +169,7 @@ class ScreensaverPipeline(
 
     companion object {
         const val PREVIEW_LONG_EDGE_PX = 700
+        const val PRIVACY_MODE_SYNC_UUID = "__bookcover_privacy_mode__"
 
         /**
          * Pure signature string capturing the active progress overlay configuration and value.
@@ -172,12 +208,70 @@ class ScreensaverPipeline(
             append(config.fallbackMode.name).append('|')
             append(if (config.hasCustomWallpaper) 1 else 0).append('|')
             append(config.customWallpaperRevision).append('|')
-            append(if (config.einkEnhancementEnabled) "eink=1:v3|panel=" else "eink=0:v3|panel=")
+            append(if (config.einkEnhancementEnabled) "eink=1:v4|panel=" else "eink=0:v4|panel=")
             append(if (isColorEink) "color" else "bw").append('|')
             append(if (config.showProgressOverlay) 1 else 0).append('|')
             append(config.progressOverlayStyle.name).append('|')
             append(config.progressFormat.name).append('|')
             append(config.effectiveProgressPosition().name)
+            append(if (config.privacyModeEnabled) "|privacy=1" else "|privacy=0")
+            append("|exBeh=").append(config.privacyExclusions.hiddenBookBehavior.name)
+            append("|exFmt=").append(
+                config.privacyExclusions.ignoredFormats.map { it.name }.sorted().joinToString(",")
+            )
+            append("|exDir=").append(
+                config.privacyExclusions.ignoredFolders
+                    .map { it.lowercase(java.util.Locale.ROOT) }
+                    .sorted()
+                    .joinToString(";")
+            )
+            append("|exBook=").append(
+                config.privacyExclusions.hiddenBooks.map { it.stableKey }.sorted().joinToString(",")
+            )
+        }
+
+        /**
+         * Pure SHA-256 cache key for Privacy Mode standby output (Custom Fallback Image or
+         * Editorial Minimal Standby). Ignores book UUID/path/progress and E-Ink enhancement.
+         */
+        fun computePrivacyCacheKey(
+            config: RenderConfig,
+            customWallpaperModified: Long,
+            profile: DeviceProfile,
+            cropOffsetX: Float = 0.5f,
+            cropOffsetY: Float = 0.5f,
+            rotationDegrees: Int = 0
+        ): String {
+            val useWallpaper = config.fallbackMode == FallbackMode.CUSTOM_WALLPAPER && config.hasCustomWallpaper
+            val effectiveMargin = if (useWallpaper) {
+                config.fallbackMarginColor
+            } else {
+                config.effectiveTypographicMarginColor()
+            }
+            val effectiveCropX = if (useWallpaper) cropOffsetX.coerceIn(0f, 1f) else 0.5f
+            val effectiveCropY = if (useWallpaper) cropOffsetY.coerceIn(0f, 1f) else 0.5f
+            val effectiveRotation = if (useWallpaper) {
+                EinkCanvasRenderer.normalizeRotationDegrees(rotationDegrees)
+            } else {
+                0
+            }
+            val raw = buildString {
+                append(PRIVACY_MODE_SYNC_UUID).append('|')
+                append(config.fallbackMode.name).append('|')
+                append(if (config.hasCustomWallpaper) 1 else 0).append('|')
+                append(config.customWallpaperRevision).append('|')
+                append(customWallpaperModified).append('|')
+                append(config.fallbackScaleMode.name).append('|')
+                append(effectiveMargin.name).append('|')
+                append(config.fallbackCanvasOrientation.name).append('|')
+                append(profile.panelWidth).append('x').append(profile.panelHeight).append('|')
+                append(effectiveCropX).append(',').append(effectiveCropY).append('|')
+                append("rot=").append(effectiveRotation)
+                if (!useWallpaper) append("|tpl=3")
+            }
+            val md = MessageDigest.getInstance("SHA-256")
+            val bytes = md.digest(raw.toByteArray(Charsets.UTF_8))
+            return bytes.joinToString("") { "%02x".format(it) }
         }
 
         /**
@@ -241,9 +335,9 @@ class ScreensaverPipeline(
                     append("|cover=").append(coverImagePath)
                 }
                 if (einkEnhancementEnabled) {
-                    append("|eink=1:v3|panel=").append(if (isColorEink) "color" else "bw")
+                    append("|eink=1:v4|panel=").append(if (isColorEink) "color" else "bw")
                 } else {
-                    append("|eink=0:v3")
+                    append("|eink=0:v4")
                 }
                 if (sidecarCoverPath.isNotBlank()) {
                     append("|sidecar=").append(sidecarCoverPath)
@@ -438,6 +532,480 @@ class ScreensaverPipeline(
         }
         prewarmPreviewCache(rendered, config, profile)
         rendered
+    }
+
+    /**
+     * Renders Privacy Mode preview without requiring an active book or storage permission.
+     * Returns sourcePreviewBitmap = null for Editorial Minimal Standby so PreviewCanvasBox
+     * renders the frame edge-to-edge without double framing or applying ScaleMode/blur.
+     */
+    suspend fun renderPrivacyForPreview(
+        config: RenderConfig,
+        profile: DeviceProfile,
+        cropOffsetX: Float? = null,
+        cropOffsetY: Float? = null,
+        rotationDegrees: Int? = null
+    ): RenderedScreensaverResult = withContext(Dispatchers.IO) {
+        val rendered = renderPrivacyInternal(
+            config = config,
+            profile = profile,
+            cropOffsetX = cropOffsetX,
+            cropOffsetY = cropOffsetY,
+            rotationDegrees = rotationDegrees,
+            includePreviews = true,
+            previewOnly = true
+        )
+        if (rendered.sourceFormat == "CUSTOM_WALLPAPER" && rendered.sourcePreviewBitmap != null) {
+            val sourcePreview = rendered.sourcePreviewBitmap
+            if (!sourcePreview.isRecycled) {
+                val (canvasW, canvasH) = EinkCanvasRenderer.resolveCanvasDimensions(
+                    panelWidth = profile.panelWidth,
+                    panelHeight = profile.panelHeight,
+                    canvasOrientation = config.fallbackCanvasOrientation,
+                    srcWidth = rendered.originalWidth,
+                    srcHeight = rendered.originalHeight,
+                    rotationDegrees = rendered.rotationDegrees
+                )
+                val placement = EinkCanvasRenderer.computeDestinationRect(
+                    srcWidth = sourcePreview.width,
+                    srcHeight = sourcePreview.height,
+                    dstWidth = canvasW,
+                    dstHeight = canvasH,
+                    scaleMode = config.fallbackScaleMode,
+                    rotationDegrees = rendered.rotationDegrees
+                )
+                val samplingEdges = EinkImageOptimizer.resolveTouchingSourceEdges(
+                    placement = placement,
+                    canvasWidth = canvasW,
+                    canvasHeight = canvasH,
+                    scaleMode = config.fallbackScaleMode,
+                    rotationDegrees = rendered.rotationDegrees
+                )
+                PreviewRenderCache.getOrPrepare(
+                    sourceBitmap = sourcePreview,
+                    isColorEink = profile.isColorEink,
+                    applyEnhancement = false,
+                    marginColor = config.fallbackMarginColor,
+                    scaleMode = config.fallbackScaleMode,
+                    samplingEdges = samplingEdges
+                )
+            }
+        }
+        rendered
+    }
+
+    private fun renderPrivacyInternal(
+        config: RenderConfig,
+        profile: DeviceProfile,
+        cropOffsetX: Float?,
+        cropOffsetY: Float?,
+        rotationDegrees: Int?,
+        includePreviews: Boolean,
+        previewOnly: Boolean
+    ): RenderedScreensaverResult {
+        val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
+        val (savedWpX, savedWpY) = syncPreferences.getWallpaperCropOffset()
+        val wallpaperCropX = (cropOffsetX ?: savedWpX).coerceIn(0f, 1f)
+        val wallpaperCropY = (cropOffsetY ?: savedWpY).coerceIn(0f, 1f)
+        val wallpaperRotation = EinkCanvasRenderer.normalizeRotationDegrees(
+            rotationDegrees ?: syncPreferences.getWallpaperRotationDegrees()
+        )
+
+        if (config.fallbackMode == FallbackMode.CUSTOM_WALLPAPER && config.hasCustomWallpaper) {
+            val wallpaperFile = syncPreferences.getWallpaperFile()
+            if (wallpaperFile.exists() && wallpaperFile.length() > 0L) {
+                val decodedWallpaper = BitmapDecodeUtils.decodeSampledBitmap(
+                    openStream = { FileInputStream(wallpaperFile) },
+                    reqWidth = profile.panelWidth,
+                    reqHeight = profile.panelHeight
+                )
+                if (decodedWallpaper != null) {
+                    val cacheKey = computePrivacyCacheKey(
+                        config = config,
+                        customWallpaperModified = wallpaperMtime,
+                        profile = profile,
+                        cropOffsetX = wallpaperCropX,
+                        cropOffsetY = wallpaperCropY,
+                        rotationDegrees = wallpaperRotation
+                    )
+                    val sourceBitmap = decodedWallpaper.bitmap
+                    var sourcePreview: Bitmap? = null
+                    var fullBitmap: Bitmap? = null
+                    var preview: Bitmap? = null
+                    var handedOff = false
+                    try {
+                        sourcePreview = if (includePreviews || previewOnly) {
+                            createPreviewBitmap(sourceBitmap)
+                        } else {
+                            null
+                        }
+                        if (previewOnly) {
+                            val previewBmp = sourcePreview!!
+                            fullBitmap = previewBmp
+                            preview = previewBmp
+                        } else {
+                            val (canvasW, canvasH) = EinkCanvasRenderer.resolveCanvasDimensions(
+                                panelWidth = profile.panelWidth,
+                                panelHeight = profile.panelHeight,
+                                canvasOrientation = config.fallbackCanvasOrientation,
+                                srcWidth = decodedWallpaper.originalWidth,
+                                srcHeight = decodedWallpaper.originalHeight,
+                                rotationDegrees = wallpaperRotation
+                            )
+                            val renderedFull = EinkCanvasRenderer.renderCover(
+                                sourceBitmap = sourceBitmap,
+                                panelWidth = canvasW,
+                                panelHeight = canvasH,
+                                scaleMode = config.fallbackScaleMode,
+                                marginColor = config.fallbackMarginColor,
+                                cropOffsetX = wallpaperCropX,
+                                cropOffsetY = wallpaperCropY,
+                                rotationDegrees = wallpaperRotation,
+                                isColorEink = profile.isColorEink,
+                                einkEnhancementEnabled = false
+                            )
+                            fullBitmap = renderedFull
+                            preview = if (includePreviews) createPreviewBitmap(renderedFull) else renderedFull
+                        }
+                        val result = RenderedScreensaverResult(
+                            fullBitmap = fullBitmap,
+                            previewBitmap = preview,
+                            sourceFormat = "CUSTOM_WALLPAPER",
+                            strategyDescription = "Privacy Custom Wallpaper (${wallpaperFile.name})",
+                            originalWidth = decodedWallpaper.originalWidth,
+                            originalHeight = decodedWallpaper.originalHeight,
+                            extractedAuthor = null,
+                            isFallback = true,
+                            cacheKey = cacheKey,
+                            sourcePreviewBitmap = sourcePreview,
+                            cropOffsetX = wallpaperCropX,
+                            cropOffsetY = wallpaperCropY,
+                            rotationDegrees = wallpaperRotation
+                        )
+                        handedOff = true
+                        return result
+                    } catch (t: Throwable) {
+                        recycleDistinct(preview, fullBitmap, sourcePreview, sourceBitmap)
+                        recycleDistinct(fullBitmap, sourcePreview, sourceBitmap)
+                        recycleDistinct(sourcePreview, sourceBitmap)
+                        throw t
+                    } finally {
+                        if (!handedOff || (fullBitmap !== sourceBitmap &&
+                                preview !== sourceBitmap &&
+                                sourcePreview !== sourceBitmap)
+                        ) {
+                            BitmapDecodeUtils.recycleSafely(sourceBitmap)
+                        }
+                    }
+                }
+            }
+        }
+
+        val localized = AppLocalization.localizedContext(context)
+        val (regularTf, _, _) = EinkCanvasRenderer.loadTypographicTypefaces(context)
+        val (standbyW, standbyH) = EinkCanvasRenderer.resolveCanvasDimensions(
+            panelWidth = profile.panelWidth,
+            panelHeight = profile.panelHeight,
+            canvasOrientation = config.fallbackCanvasOrientation
+        )
+        val standbyCacheKey = computePrivacyCacheKey(
+            config = config,
+            customWallpaperModified = wallpaperMtime,
+            profile = profile
+        )
+        var fullBitmap: Bitmap? = null
+        var preview: Bitmap? = null
+        try {
+            val renderedFull = EinkCanvasRenderer.renderPrivacyStandbyCover(
+                panelWidth = standbyW,
+                panelHeight = standbyH,
+                marginColor = config.effectiveTypographicMarginColor(),
+                regularTypeface = regularTf,
+                footerLabel = localized.getString(R.string.renderer_standby_label)
+            )
+            fullBitmap = renderedFull
+            val previewBmp = if (includePreviews || previewOnly) {
+                createPreviewBitmap(renderedFull)
+            } else {
+                renderedFull
+            }
+            preview = previewBmp
+            val returnedFull = if (previewOnly) {
+                recycleDistinct(renderedFull, previewBmp)
+                previewBmp
+            } else {
+                renderedFull
+            }
+            return RenderedScreensaverResult(
+                fullBitmap = returnedFull,
+                previewBitmap = previewBmp,
+                sourceFormat = "PRIVACY_STANDBY",
+                strategyDescription = "Privacy Minimal Standby",
+                originalWidth = standbyW,
+                originalHeight = standbyH,
+                extractedAuthor = null,
+                isFallback = true,
+                cacheKey = standbyCacheKey,
+                sourcePreviewBitmap = null,
+                cropOffsetX = 0.5f,
+                cropOffsetY = 0.5f,
+                rotationDegrees = 0
+            )
+        } catch (t: Throwable) {
+            recycleDistinct(preview, fullBitmap)
+            BitmapDecodeUtils.recycleSafely(fullBitmap)
+            throw t
+        }
+    }
+
+    /**
+     * Renders and writes the Privacy Mode standby cover (Custom Fallback Image or Editorial
+     * Minimal Standby) with zero reading progress overlay and zero E-Ink enhancement.
+     */
+    suspend fun syncPrivacyCover(
+        config: RenderConfig,
+        profile: DeviceProfile,
+        skipIfAlreadyInSync: Boolean = false,
+        cropOffsetX: Float? = null,
+        cropOffsetY: Float? = null,
+        rotationDegrees: Int? = null,
+        triggerSource: String = "Manual In-App"
+    ): PrivacySyncOutcome = withContext(Dispatchers.IO) {
+        val syncStartWallMs = System.currentTimeMillis()
+        val syncStartCpuMs = android.os.Process.getElapsedCpuTime()
+
+        if (skipIfAlreadyInSync) {
+            val history = syncPreferences.loadSyncHistory()
+            val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+            if (history.lastSyncedBookUuid == PRIVACY_MODE_SYNC_UUID &&
+                fileStatus.exists &&
+                fileStatus.fileSizeBytes > 0L
+            ) {
+                val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
+                val (savedWpX, savedWpY) = syncPreferences.getWallpaperCropOffset()
+                val effectiveCropX = (cropOffsetX ?: savedWpX).coerceIn(0f, 1f)
+                val effectiveCropY = (cropOffsetY ?: savedWpY).coerceIn(0f, 1f)
+                val effectiveRotation = EinkCanvasRenderer.normalizeRotationDegrees(
+                    rotationDegrees ?: syncPreferences.getWallpaperRotationDegrees()
+                )
+                val expectedKey = computePrivacyCacheKey(
+                    config = config,
+                    customWallpaperModified = wallpaperMtime,
+                    profile = profile,
+                    cropOffsetX = effectiveCropX,
+                    cropOffsetY = effectiveCropY,
+                    rotationDegrees = effectiveRotation
+                )
+                if (history.lastSyncedCacheKey == expectedKey) {
+                    BatterySessionMonitor.recordSyncExecution(
+                        context = context,
+                        elapsedMs = 0L,
+                        cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
+                        isSkipped = true
+                    )
+                    return@withContext PrivacySyncOutcome.Success(
+                        renderedMetadata = RenderedCoverMetadata(
+                            sourceFormat = "CACHED",
+                            originalWidth = profile.panelWidth,
+                            originalHeight = profile.panelHeight,
+                            isFallback = true
+                        ),
+                        writeResult = ScreensaverWriteResult.Success(
+                            filePath = fileStatus.absolutePath,
+                            fileSizeBytes = fileStatus.fileSizeBytes,
+                            writeMethod = history.lastSyncedWriteMethod ?: "CacheMatch (Skipped)",
+                            mediaStoreUri = history.lastSyncedMediaUri
+                        ),
+                        isSkipped = true
+                    )
+                }
+            }
+        }
+
+        val rendered = renderPrivacyInternal(
+            config = config,
+            profile = profile,
+            cropOffsetX = cropOffsetX,
+            cropOffsetY = cropOffsetY,
+            rotationDegrees = rotationDegrees,
+            includePreviews = false,
+            previewOnly = false
+        )
+        val metadata = RenderedCoverMetadata(
+            sourceFormat = rendered.sourceFormat,
+            originalWidth = rendered.originalWidth,
+            originalHeight = rendered.originalHeight,
+            isFallback = true
+        )
+
+        try {
+            if (skipIfAlreadyInSync) {
+                val history = syncPreferences.loadSyncHistory()
+                val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
+                if (history.lastSyncedBookUuid == PRIVACY_MODE_SYNC_UUID &&
+                    history.lastSyncedCacheKey == rendered.cacheKey &&
+                    fileStatus.exists &&
+                    fileStatus.fileSizeBytes > 0L
+                ) {
+                    BatterySessionMonitor.recordSyncExecution(
+                        context = context,
+                        elapsedMs = 0L,
+                        cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
+                        isSkipped = true
+                    )
+                    return@withContext PrivacySyncOutcome.Success(
+                        renderedMetadata = metadata,
+                        writeResult = ScreensaverWriteResult.Success(
+                            filePath = fileStatus.absolutePath,
+                            fileSizeBytes = fileStatus.fileSizeBytes,
+                            writeMethod = history.lastSyncedWriteMethod ?: "CacheMatch (Skipped)",
+                            mediaStoreUri = history.lastSyncedMediaUri
+                        ),
+                        isSkipped = true
+                    )
+                }
+            }
+
+            capturePreviousBookSnapshotIfMissing()
+            when (val writeRes = screensaverWriter.write(rendered.fullBitmap)) {
+                is ScreensaverWriteResult.Success -> {
+                    val shouldNotifyOnyx = triggerSource != "Settings Update"
+                    val shouldRegister = triggerSource.startsWith("Manual") ||
+                        triggerSource == "Quick Settings Tile" ||
+                        triggerSource == "Privacy Mode Tile" ||
+                        triggerSource == "NaviBall" ||
+                        triggerSource == "Onboarding Initial" ||
+                        triggerSource == "Auto-Sync (Boot)"
+                    if (shouldNotifyOnyx) {
+                        OnyxScreensaverNotifier.notifyScreensaverUpdated(context, writeRes.filePath, register = shouldRegister)
+                    }
+                    val localized = AppLocalization.localizedContext(context)
+                    syncPreferences.recordSuccessfulSync(
+                        uuid = PRIVACY_MODE_SYNC_UUID,
+                        title = localized.getString(R.string.privacy_mode_title),
+                        cacheKey = rendered.cacheKey,
+                        timestampMillis = System.currentTimeMillis(),
+                        writeMethod = writeRes.writeMethod,
+                        mediaUri = writeRes.mediaStoreUri,
+                        progressSignature = null,
+                        configFingerprint = computeRenderConfigFingerprint(config, profile.isColorEink),
+                        sidecarCoverPath = null,
+                        sidecarFileLastModified = 0L,
+                        sidecarFileSize = 0L
+                    )
+                    BatterySessionMonitor.recordSyncExecution(
+                        context = context,
+                        elapsedMs = System.currentTimeMillis() - syncStartWallMs,
+                        cpuDeltaMs = android.os.Process.getElapsedCpuTime() - syncStartCpuMs,
+                        isSkipped = false
+                    )
+                    PrivacySyncOutcome.Success(
+                        renderedMetadata = metadata,
+                        writeResult = writeRes,
+                        isSkipped = false
+                    )
+                }
+                is ScreensaverWriteResult.Error -> {
+                    PrivacySyncOutcome.Error(
+                        reason = writeRes.reason,
+                        isNotOwnerError = writeRes.isNotOwnerError
+                    )
+                }
+            }
+        } finally {
+            recycleDistinct(rendered.sourcePreviewBitmap, rendered.fullBitmap, rendered.previewBitmap)
+            recycleDistinct(rendered.previewBitmap, rendered.fullBitmap)
+            BitmapDecodeUtils.recycleSafely(rendered.fullBitmap)
+        }
+    }
+
+    private fun capturePreviousBookSnapshotIfMissing() {
+        try {
+            val history = syncPreferences.loadSyncHistory()
+            val prevUuid = history.lastSyncedBookUuid?.takeIf { it.isNotBlank() } ?: return
+            if (prevUuid == PRIVACY_MODE_SYNC_UUID) return
+            val existing = syncPreferences.loadLastBookCoverSnapshot()
+            if (existing != null && existing.uuid == prevUuid) return
+            val stream = screensaverWriter.openExistingScreensaverInputStream(history.lastSyncedMediaUri) ?: return
+            val snapshot = LastBookCoverSnapshot(
+                uuid = prevUuid,
+                title = history.lastSyncedBookTitle.orEmpty(),
+                cacheKey = history.lastSyncedCacheKey.orEmpty(),
+                progressSignature = history.lastSyncedProgressSignature,
+                configFingerprint = history.lastSyncedConfigFingerprint,
+                sidecarCoverPath = history.lastSyncedSidecarPath,
+                sidecarFileLastModified = history.lastSyncedSidecarLastModified,
+                sidecarFileSize = history.lastSyncedSidecarSize
+            )
+            stream.use { input ->
+                syncPreferences.saveLastBookCoverSnapshot(snapshot) { out ->
+                    input.copyTo(out)
+                    true
+                }
+            }
+        } catch (_: Exception) {
+            // Best-effort capture; never block Privacy Cover from writing.
+        }
+    }
+
+    suspend fun restorePreviousBookCover(
+        config: RenderConfig,
+        currentBook: ActiveBook?,
+        triggerSource: String = "Settings Update"
+    ): PreviousCoverRestoreOutcome = withContext(Dispatchers.IO) {
+        val candidates = syncPreferences.loadBookCoverSnapshots()
+        if (candidates.isEmpty()) {
+            return@withContext PreviousCoverRestoreOutcome.Unavailable("No saved previous cover")
+        }
+        val selected = candidates.firstOrNull { (snapshot, snapshotFile) ->
+            if (!snapshotFile.exists() || snapshotFile.length() <= 0L) return@firstOrNull false
+            if (currentBook != null && snapshot.uuid == currentBook.uuid) return@firstOrNull false
+            val syntheticBook = ActiveBook(
+                uuid = snapshot.uuid,
+                title = snapshot.title,
+                authors = "",
+                nativeAbsolutePath = snapshot.bookPath,
+                lastAccessMillis = 0L,
+                extension = snapshot.extension,
+                querySyntaxUsed = "Snapshot"
+            )
+            PrivacyExclusionMatcher.match(syntheticBook, config.privacyExclusions) == null
+        } ?: return@withContext PreviousCoverRestoreOutcome.Unavailable("No eligible non-excluded previous cover")
+
+        val (snapshot, snapshotFile) = selected
+        when (val writeRes = screensaverWriter.writePngFile(snapshotFile)) {
+            is ScreensaverWriteResult.Success -> {
+                val shouldNotifyOnyx = triggerSource != "Settings Update"
+                val shouldRegister = triggerSource.startsWith("Manual") ||
+                    triggerSource == "Quick Settings Tile" ||
+                    triggerSource == "NaviBall" ||
+                    triggerSource == "Onboarding Initial" ||
+                    triggerSource == "Auto-Sync (Boot)"
+                if (shouldNotifyOnyx) {
+                    OnyxScreensaverNotifier.notifyScreensaverUpdated(context, writeRes.filePath, register = shouldRegister)
+                }
+                syncPreferences.recordSuccessfulSync(
+                    uuid = snapshot.uuid,
+                    title = snapshot.title,
+                    cacheKey = snapshot.cacheKey,
+                    timestampMillis = System.currentTimeMillis(),
+                    writeMethod = writeRes.writeMethod,
+                    mediaUri = writeRes.mediaStoreUri,
+                    progressSignature = snapshot.progressSignature,
+                    configFingerprint = snapshot.configFingerprint,
+                    sidecarCoverPath = snapshot.sidecarCoverPath,
+                    sidecarFileLastModified = snapshot.sidecarFileLastModified,
+                    sidecarFileSize = snapshot.sidecarFileSize
+                )
+                PreviousCoverRestoreOutcome.Success(snapshot = snapshot, writeResult = writeRes)
+            }
+            is ScreensaverWriteResult.Error -> {
+                PreviousCoverRestoreOutcome.Error(
+                    reason = writeRes.reason,
+                    isNotOwnerError = writeRes.isNotOwnerError
+                )
+            }
+        }
     }
 
     private fun prewarmPreviewCache(
@@ -771,7 +1339,7 @@ class ScreensaverPipeline(
                 // Default Fallback: Procedurally rendered Typographic Cover
                 val localized = AppLocalization.localizedContext(context)
                 val (regularTf, boldTf, italicTf) = EinkCanvasRenderer.loadTypographicTypefaces(context)
-                val standbyFallback = localized.getString(R.string.renderer_typo_format_fallback)
+                val standbyFallback = localized.getString(R.string.renderer_standby_label)
                 var fullBitmap: Bitmap? = null
                 var preview: Bitmap? = null
                 try {
@@ -1084,19 +1652,24 @@ class ScreensaverPipeline(
 
             when (val writeRes = screensaverWriter.write(rendered.fullBitmap)) {
                 is ScreensaverWriteResult.Success -> {
+                    val shouldNotifyOnyx = triggerSource != "Settings Update"
                     val shouldRegister = triggerSource.startsWith("Manual") ||
                         triggerSource == "Quick Settings Tile" ||
                         triggerSource == "NaviBall" ||
                         triggerSource == "Onboarding Initial" ||
                         triggerSource == "Auto-Sync (Boot)"
-                    // Explicitly notify Onyx Boox OS and Daydream that the screensaver has been updated
-                    OnyxScreensaverNotifier.notifyScreensaverUpdated(context, writeRes.filePath, register = shouldRegister)
+                    if (shouldNotifyOnyx) {
+                        // Explicitly notify Onyx Boox OS and Daydream that the screensaver has been updated
+                        OnyxScreensaverNotifier.notifyScreensaverUpdated(context, writeRes.filePath, register = shouldRegister)
+                    }
 
                     val progressSig = if (config.showProgressOverlay) {
                         computeProgressSignature(book.readingProgress, config)
                     } else {
                         null
                     }
+                    val configFp = computeRenderConfigFingerprint(config, profile.isColorEink)
+                    val sidecarPath = rendered.sidecarCoverPath.takeIf { it.isNotBlank() }
                     syncPreferences.recordSuccessfulSync(
                         uuid = book.uuid,
                         title = book.title,
@@ -1105,11 +1678,37 @@ class ScreensaverPipeline(
                         writeMethod = writeRes.writeMethod,
                         mediaUri = writeRes.mediaStoreUri,
                         progressSignature = progressSig,
-                        configFingerprint = computeRenderConfigFingerprint(config, profile.isColorEink),
-                        sidecarCoverPath = rendered.sidecarCoverPath.takeIf { it.isNotBlank() },
+                        configFingerprint = configFp,
+                        sidecarCoverPath = sidecarPath,
                         sidecarFileLastModified = rendered.sidecarFileLastModified,
                         sidecarFileSize = rendered.sidecarFileSize
                     )
+                    runCatching {
+                        val snapshot = LastBookCoverSnapshot(
+                            uuid = book.uuid,
+                            title = book.title,
+                            bookPath = book.nativeAbsolutePath,
+                            extension = book.extension,
+                            cacheKey = rendered.cacheKey,
+                            progressSignature = progressSig,
+                            configFingerprint = configFp,
+                            sidecarCoverPath = sidecarPath,
+                            sidecarFileLastModified = rendered.sidecarFileLastModified,
+                            sidecarFileSize = rendered.sidecarFileSize
+                        )
+                        val saved = screensaverWriter.openExistingScreensaverInputStream(writeRes.mediaStoreUri)
+                            ?.use { input ->
+                                syncPreferences.saveLastBookCoverSnapshot(snapshot) { out ->
+                                    input.copyTo(out)
+                                    true
+                                }
+                            } ?: false
+                        if (!saved) {
+                            syncPreferences.saveLastBookCoverSnapshot(snapshot) { out ->
+                                ScreensaverWriter.writeFastPng(rendered.fullBitmap, out)
+                            }
+                        }
+                    }
                     BatterySessionMonitor.recordSyncExecution(
                         context = context,
                         elapsedMs = System.currentTimeMillis() - syncStartWallMs,
@@ -1230,6 +1829,34 @@ class ScreensaverPipeline(
             return@withContext HeadlessSyncResult.AppDisabled
         }
 
+        val config = syncPreferences.loadConfig()
+        if (config.privacyModeEnabled) {
+            if (storageAccessor.flavorName != "play" && !storageAccessor.hasStoragePermission()) {
+                return@withContext HeadlessSyncResult.PermissionMissing(storageAccessor.getPermissionSummary())
+            }
+            val profile = DeviceProfileResolver.resolve(context)
+            return@withContext when (
+                val outcome = syncPrivacyCover(
+                    config = config,
+                    profile = profile,
+                    skipIfAlreadyInSync = skipIfAlreadyInSync,
+                    triggerSource = triggerSource
+                )
+            ) {
+                is PrivacySyncOutcome.Success -> HeadlessSyncResult.PrivacyActive(
+                    wasUpdated = !outcome.isSkipped
+                )
+                is PrivacySyncOutcome.Error -> if (outcome.isPermissionError) {
+                    HeadlessSyncResult.PermissionMissing(outcome.reason)
+                } else {
+                    HeadlessSyncResult.Failure(
+                        reason = outcome.reason,
+                        isNotOwnerError = outcome.isNotOwnerError
+                    )
+                }
+            }
+        }
+
         if (!storageAccessor.hasStoragePermission()) {
             return@withContext HeadlessSyncResult.PermissionMissing(storageAccessor.getPermissionSummary())
         }
@@ -1250,7 +1877,52 @@ class ScreensaverPipeline(
             }
         }
 
-        val config = syncPreferences.loadConfig()
+        val exclusion = PrivacyExclusionMatcher.match(book, config.privacyExclusions)
+        if (exclusion != null) {
+            if (config.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.KEEP_PREVIOUS_COVER) {
+                val lastUuid = syncPreferences.loadSyncHistory().lastSyncedBookUuid
+                if (lastUuid == PRIVACY_MODE_SYNC_UUID || lastUuid == book.uuid) {
+                    val restored = restorePreviousBookCover(
+                        config = config,
+                        currentBook = book,
+                        triggerSource = triggerSource
+                    )
+                    if (restored !is PreviousCoverRestoreOutcome.Success && lastUuid == book.uuid) {
+                        val profile = DeviceProfileResolver.resolve(context)
+                        syncPrivacyCover(
+                            config = config,
+                            profile = profile,
+                            skipIfAlreadyInSync = false,
+                            triggerSource = triggerSource
+                        )
+                    }
+                }
+                return@withContext HeadlessSyncResult.ExcludedKeepPrevious(book)
+            }
+            val profile = DeviceProfileResolver.resolve(context)
+            return@withContext when (
+                val outcome = syncPrivacyCover(
+                    config = config,
+                    profile = profile,
+                    skipIfAlreadyInSync = skipIfAlreadyInSync,
+                    triggerSource = triggerSource
+                )
+            ) {
+                is PrivacySyncOutcome.Success -> HeadlessSyncResult.PrivacyActive(
+                    wasUpdated = !outcome.isSkipped,
+                    isExcludedBook = true
+                )
+                is PrivacySyncOutcome.Error -> if (outcome.isPermissionError) {
+                    HeadlessSyncResult.PermissionMissing(outcome.reason)
+                } else {
+                    HeadlessSyncResult.Failure(
+                        reason = outcome.reason,
+                        isNotOwnerError = outcome.isNotOwnerError
+                    )
+                }
+            }
+        }
+
         val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
         if (!config.showProgressOverlay &&
             !lastProcessedUuid.isNullOrBlank() &&

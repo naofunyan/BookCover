@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.TileService
 import android.view.KeyEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.lifecycleScope
 import com.naofunyan.bookcover.data.NeoReaderRepository
 import com.naofunyan.bookcover.hardware.DeviceProfileResolver
+import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.service.BooxOptimizationLauncher
 import com.naofunyan.bookcover.service.ExternalSyncRateLimiter
@@ -190,6 +192,19 @@ class MainActivity : ComponentActivity() {
 
     private fun launchHeadlessNaviBallSyncAndFinish() {
         updateRecentsExclusion(true)
+        val prefs = SyncPreferences(this)
+        if (prefs.isAppEnabled && prefs.isPrivacyModeEnabled) {
+            val localized = AppLocalization.localizedContext(this)
+            Toast.makeText(
+                localized,
+                localized.getString(R.string.toast_privacy_mode_on),
+                Toast.LENGTH_SHORT
+            ).show()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+            finish()
+            return
+        }
         if (naviBallRateLimiter.tryAcquire()) {
             val syncIntent = Intent(this, SyncTrampolineActivity::class.java).apply {
                 putExtra(SyncTrampolineActivity.EXTRA_TRIGGER_SOURCE, "NaviBall")

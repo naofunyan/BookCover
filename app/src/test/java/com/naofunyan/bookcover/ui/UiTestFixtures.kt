@@ -110,7 +110,8 @@ internal object UiTestFixtures {
         rotationDegrees: Int = 0,
         updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
         isCrashReportingSupported: Boolean = true,
-        isCrashReportingEnabled: Boolean = true
+        isCrashReportingEnabled: Boolean = true,
+        hideReadingBannerInPrivacyMode: Boolean = false
     ): BookCoverUiState = BookCoverUiState(
         isAppEnabled = isAppEnabled,
         profile = profile,
@@ -147,7 +148,8 @@ internal object UiTestFixtures {
         appUiScale = appUiScale,
         updateCheckState = updateCheckState,
         isCrashReportingSupported = isCrashReportingSupported,
-        isCrashReportingEnabled = isCrashReportingEnabled
+        isCrashReportingEnabled = isCrashReportingEnabled,
+        hideReadingBannerInPrivacyMode = hideReadingBannerInPrivacyMode
     )
 
     fun noopCallbacks(

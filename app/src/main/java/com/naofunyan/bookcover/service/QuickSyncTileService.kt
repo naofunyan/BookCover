@@ -82,28 +82,39 @@ class QuickSyncTileService : TileService() {
         super.onClick()
         Log.i(TAG, "Quick Settings Tile clicked. isSyncing=$isSyncing")
 
-        val localized = AppLocalization.localizedContext(applicationContext)
-        val syncPrefs = SyncPreferences(applicationContext)
+        val appContext = applicationContext
+        val localized = AppLocalization.localizedContext(appContext)
+        val syncPrefs = SyncPreferences(appContext)
         if (!syncPrefs.isAppEnabled) {
             applyTileState(
                 state = Tile.STATE_INACTIVE,
                 label = localized.getString(R.string.qs_tile_off_label),
                 subtitle = localized.getString(R.string.qs_tile_off_subtitle)
             )
-            showToast(applicationContext, localized.getString(R.string.toast_sync_app_off), Toast.LENGTH_LONG)
+            showToast(appContext, localized.getString(R.string.toast_sync_app_off), Toast.LENGTH_LONG)
             openAppAndCollapse()
             return
         }
 
         // Ensure background service is running if auto-sync is enabled
         try {
-            val controller = AutoSyncControllerFactory.create(applicationContext)
+            val controller = AutoSyncControllerFactory.create(appContext)
             if (syncPrefs.isAutoSyncEnabled && !controller.isRunning) {
                 controller.start()
             }
         } catch (_: Exception) {}
 
         if (isSyncing || !clickRateLimiter.tryAcquire()) return
+
+        if (syncPrefs.isPrivacyModeEnabled) {
+            applyTileState(
+                state = Tile.STATE_INACTIVE,
+                label = localized.getString(R.string.qs_tile_label),
+                subtitle = localized.getString(R.string.qs_privacy_tile_on_subtitle)
+            )
+            showToast(appContext, localized.getString(R.string.toast_privacy_mode_on), Toast.LENGTH_SHORT)
+            return
+        }
 
         isSyncing = true
         applyTileState(
@@ -121,7 +132,6 @@ class QuickSyncTileService : TileService() {
         val launchedTrampoline = launchActivityAndCollapse(trampolineIntent, requestCode = 0)
 
         val tileRef = WeakReference(this)
-        val appContext = applicationContext
 
         if (!launchedTrampoline) {
             // Direct fallback in persistent scope if trampoline launch fails
@@ -148,6 +158,16 @@ class QuickSyncTileService : TileService() {
                                 label = localized.getString(R.string.qs_tile_synced_label),
                                 subtitle = result.book.title
                             )
+                        }
+                        is HeadlessSyncResult.PrivacyActive -> {
+                            tileService?.applyTileState(
+                                state = Tile.STATE_INACTIVE,
+                                label = localized.getString(R.string.qs_tile_label),
+                                subtitle = localized.getString(R.string.qs_privacy_tile_on_subtitle)
+                            )
+                        }
+                        is HeadlessSyncResult.ExcludedKeepPrevious -> {
+                            tileService?.updateTileUi()
                         }
                         is HeadlessSyncResult.UnchangedUuid -> {
                             tileService?.applyTileState(
@@ -197,6 +217,7 @@ class QuickSyncTileService : TileService() {
                     showToast(appContext, localized.getString(R.string.toast_sync_error, e.message.orEmpty()), Toast.LENGTH_LONG)
                 } finally {
                     isSyncing = false
+                    ExternalSyncStateSignal.notifyChanged(isPrivacySyncing = false)
                     delay(2000.milliseconds)
                     tileRef.get()?.updateTileUi()
                 }
@@ -245,28 +266,40 @@ class QuickSyncTileService : TileService() {
             val snapshot = withContext(Dispatchers.IO) {
                 val syncPrefs = SyncPreferences(appContext)
                 val appEnabled = syncPrefs.isAppEnabled
-                if (!appEnabled) {
-                    Triple(false, false, null as String?)
-                } else {
-                    val history = syncPrefs.loadSyncHistory()
-                    val fileExists = ScreensaverWriter(appContext).inspectExistingScreensaverFile().exists
-                    Triple(true, fileExists, history.lastSyncedBookTitle)
+                val privacyEnabled = syncPrefs.isPrivacyModeEnabled
+                when {
+                    !appEnabled -> Triple(false, false, null as String?) to false
+                    privacyEnabled -> Triple(true, true, null as String?) to true
+                    else -> {
+                        val history = syncPrefs.loadSyncHistory()
+                        val fileExists = ScreensaverWriter(appContext).inspectExistingScreensaverFile().exists
+                        Triple(true, fileExists, history.lastSyncedBookTitle) to false
+                    }
                 }
             }
             val currentTile = tileRef.get()?.qsTile ?: return@launch
             if (isSyncing) return@launch
             val localized = AppLocalization.localizedContext(appContext)
             currentTile.icon = Icon.createWithResource(appContext, R.drawable.ic_qs_sync_cover)
-            val (appEnabled, fileExists, lastTitle) = snapshot
-            if (!appEnabled) {
-                currentTile.state = Tile.STATE_INACTIVE
-                currentTile.label = localized.getString(R.string.qs_tile_off_label)
-                currentTile.subtitle = localized.getString(R.string.qs_tile_off_subtitle)
-            } else {
-                currentTile.state = if (fileExists) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-                currentTile.label = localized.getString(R.string.qs_tile_label)
-                currentTile.subtitle = lastTitle
-                    ?: localized.getString(R.string.qs_tile_tap_to_update)
+            val (stateTriple, privacyEnabled) = snapshot
+            val (appEnabled, fileExists, lastTitle) = stateTriple
+            when {
+                !appEnabled -> {
+                    currentTile.state = Tile.STATE_INACTIVE
+                    currentTile.label = localized.getString(R.string.qs_tile_off_label)
+                    currentTile.subtitle = localized.getString(R.string.qs_tile_off_subtitle)
+                }
+                privacyEnabled -> {
+                    currentTile.state = Tile.STATE_INACTIVE
+                    currentTile.label = localized.getString(R.string.qs_tile_label)
+                    currentTile.subtitle = localized.getString(R.string.qs_privacy_tile_on_subtitle)
+                }
+                else -> {
+                    currentTile.state = if (fileExists) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+                    currentTile.label = localized.getString(R.string.qs_tile_label)
+                    currentTile.subtitle = lastTitle
+                        ?: localized.getString(R.string.qs_tile_tap_to_update)
+                }
             }
             try {
                 currentTile.updateTile()

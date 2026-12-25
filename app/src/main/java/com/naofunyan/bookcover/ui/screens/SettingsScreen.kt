@@ -32,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,7 +70,9 @@ import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.preferences.SideButtonAction
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.ui.UiTestTags
+import com.naofunyan.bookcover.ui.components.BrutalistInlineSwitch
 import com.naofunyan.bookcover.ui.components.ChevronUpDownIcon
+import com.naofunyan.bookcover.ui.components.rememberBrutalistInlineSwitchWidth
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
 import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
 import com.naofunyan.bookcover.ui.theme.BrutalistSectionCard
@@ -93,6 +94,7 @@ private sealed interface SettingsOverlay {
     data object Licenses : SettingsOverlay
     data object Privacy : SettingsOverlay
     data object ReadingApps : SettingsOverlay
+    data object PrivacyExclusions : SettingsOverlay
     data object BooxSetup : SettingsOverlay
     data object Diagnostics : SettingsOverlay
 }
@@ -104,10 +106,17 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     sideButtonScrollEvent: SideButtonScrollEvent? = null,
     openReadingAppsSignal: Int = 0,
-    resetToRootSignal: Int = 0
+    resetToRootSignal: Int = 0,
+    isActive: Boolean = true
 ) {
     val scrollState = rememberScrollState()
     var activeOverlay by remember { mutableStateOf<SettingsOverlay>(SettingsOverlay.None) }
+
+    LaunchedEffect(isActive) {
+        if (!isActive && activeOverlay != SettingsOverlay.None) {
+            activeOverlay = SettingsOverlay.None
+        }
+    }
 
     LaunchedEffect(openReadingAppsSignal) {
         if (openReadingAppsSignal > 0) {
@@ -129,7 +138,7 @@ fun SettingsScreen(
         }
     }
 
-    BackHandler(enabled = activeOverlay != SettingsOverlay.None) {
+    BackHandler(enabled = isActive && activeOverlay != SettingsOverlay.None) {
         activeOverlay = SettingsOverlay.None
     }
 
@@ -161,7 +170,8 @@ fun SettingsScreen(
                     state = state,
                     stackButtonAtBottom = stackRowActions,
                     callbacks = callbacks,
-                    onOpenReadingApps = { activeOverlay = SettingsOverlay.ReadingApps }
+                    onOpenReadingApps = { activeOverlay = SettingsOverlay.ReadingApps },
+                    onOpenPrivacyExclusions = { activeOverlay = SettingsOverlay.PrivacyExclusions }
                 )
 
                 // Category 2: Boox Integration
@@ -228,6 +238,12 @@ fun SettingsScreen(
                 onBack = { activeOverlay = SettingsOverlay.None },
                 sideButtonScrollEvent = sideButtonScrollEvent
             )
+            SettingsOverlay.PrivacyExclusions -> SettingsPrivacyView(
+                state = state,
+                callbacks = callbacks,
+                onBack = { activeOverlay = SettingsOverlay.None },
+                sideButtonScrollEvent = sideButtonScrollEvent
+            )
             SettingsOverlay.BooxSetup -> SettingsBooxSetupView(
                 state = state,
                 callbacks = callbacks,
@@ -248,11 +264,9 @@ private fun SyncAndReadingCategory(
     state: BookCoverUiState,
     stackButtonAtBottom: Boolean,
     callbacks: BookCoverCallbacks,
-    onOpenReadingApps: () -> Unit
+    onOpenReadingApps: () -> Unit,
+    onOpenPrivacyExclusions: () -> Unit
 ) {
-    val autoSyncButtonText = stringResource(
-        if (state.isAutoSyncEnabled) R.string.common_on else R.string.common_off
-    )
     val openButtonText = stringResource(R.string.common_open)
     val addFolderButtonText = stringResource(
         if (state.grantedBookFolders.isEmpty()) {
@@ -264,7 +278,6 @@ private fun SyncAndReadingCategory(
     val removeButtonText = stringResource(R.string.common_remove)
     val categoryButtonWidth = rememberUnifiedSettingsButtonWidth(
         buttons = buildList {
-            add(autoSyncButtonText to false)
             add(openButtonText to true)
             if (state.storageFlavor == "play") {
                 add(addFolderButtonText to false)
@@ -279,7 +292,7 @@ private fun SyncAndReadingCategory(
         title = stringResource(R.string.settings_cat_sync_reading),
         iconRes = R.drawable.ic_sync
     ) {
-        SettingsActionRow(
+        SettingsToggleRow(
             title = stringResource(R.string.settings_autosync_title),
             description = stringResource(
                 if (state.isAutoSyncEnabled) {
@@ -288,14 +301,11 @@ private fun SyncAndReadingCategory(
                     R.string.settings_autosync_desc_off
                 }
             ),
-            buttonText = autoSyncButtonText,
-            buttonInverted = state.isAutoSyncEnabled,
-            buttonMinWidth = categoryButtonWidth,
-            stackButtonAtBottom = stackButtonAtBottom,
-            modifier = Modifier.testTag(UiTestTags.SETTINGS_AUTOSYNC_ROW),
-            onButtonClick = {
-                callbacks.onToggleAutoSync(!state.isAutoSyncEnabled)
-            }
+            checked = state.isAutoSyncEnabled,
+            onCheckedChange = callbacks.onToggleAutoSync,
+            buttonWidth = categoryButtonWidth,
+            stackCompact = stackButtonAtBottom,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_AUTOSYNC_ROW)
         )
 
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
@@ -310,6 +320,21 @@ private fun SyncAndReadingCategory(
             stackButtonAtBottom = stackButtonAtBottom,
             modifier = Modifier.testTag(UiTestTags.SETTINGS_READING_APPS_ROW),
             onButtonClick = onOpenReadingApps
+        )
+
+        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+
+        val exclusionsDesc = stringResource(R.string.settings_privacy_exclusions_desc_empty)
+        SettingsActionRow(
+            title = stringResource(R.string.settings_privacy_exclusions_title),
+            description = exclusionsDesc,
+            buttonText = openButtonText,
+            buttonInverted = false,
+            buttonMinWidth = categoryButtonWidth,
+            trailingIconRes = R.drawable.ic_arrow_forward,
+            stackButtonAtBottom = stackButtonAtBottom,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_PRIVACY_EXCLUSIONS_ROW),
+            onButtonClick = onOpenPrivacyExclusions
         )
 
         if (state.storageFlavor == "play") {
@@ -439,7 +464,7 @@ private fun SideButtonsTriggerWithPopup(
     onDismissMenu: () -> Unit,
     onSelectAction: (SideButtonAction) -> Unit
 ) {
-    var triggerWidthPx by remember { mutableIntStateOf(0) }
+    val triggerWidthPxRef = remember { IntArray(1) }
     val density = LocalDensity.current
     val gapPx = with(density) { 4.dp.roundToPx() }
     val marginPx = with(density) { 8.dp.roundToPx() }
@@ -459,11 +484,6 @@ private fun SideButtonsTriggerWithPopup(
         .maxOrNull() ?: 0
     val widestLabelDp = with(density) { widestLabelPx.toDp() }
     val requiredInnerWidthDp = (widestLabelDp + 72.dp).coerceAtLeast(196.dp)
-    val menuInnerWidthDp = if (fullWidth && triggerWidthPx > 0) {
-        with(density) { triggerWidthPx.toDp() }
-    } else {
-        requiredInnerWidthDp.coerceAtMost(maxMenuWidthDp)
-    }
 
     val dropdownPositionProvider = remember(gapPx, marginPx) {
         object : PopupPositionProvider {
@@ -498,7 +518,7 @@ private fun SideButtonsTriggerWithPopup(
                     .testTag(UiTestTags.SETTINGS_SIDE_BUTTONS_TRIGGER)
                     .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier.widthIn(min = 116.dp))
                     .defaultMinSize(minHeight = 42.dp)
-                    .onSizeChanged { triggerWidthPx = it.width }
+                    .onSizeChanged { triggerWidthPxRef[0] = it.width }
                     .background(EinkWhite, RectangleShape)
                     .border(2.dp, EinkBlack, RectangleShape)
                     .clickable(onClick = onToggleMenu)
@@ -526,6 +546,12 @@ private fun SideButtonsTriggerWithPopup(
         }
 
         if (showMenu) {
+            val measuredTriggerWidthPx = triggerWidthPxRef[0]
+            val menuInnerWidthDp = if (fullWidth && measuredTriggerWidthPx > 0) {
+                with(density) { measuredTriggerWidthPx.toDp() }
+            } else {
+                requiredInnerWidthDp.coerceAtMost(maxMenuWidthDp)
+            }
             Popup(
                 popupPositionProvider = dropdownPositionProvider,
                 onDismissRequest = onDismissMenu,
@@ -964,7 +990,7 @@ private fun AppearanceAndControlsCategory(
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
 
         // Row 3: E-Ink Cover Enhancement
-        SettingsActionRow(
+        SettingsToggleRow(
             title = stringResource(R.string.settings_eink_enhancement_title),
             description = stringResource(
                 if (state.renderConfig.einkEnhancementEnabled) {
@@ -973,15 +999,10 @@ private fun AppearanceAndControlsCategory(
                     R.string.settings_eink_enhancement_desc_off
                 }
             ),
-            buttonText = stringResource(
-                if (state.renderConfig.einkEnhancementEnabled) R.string.common_on else R.string.common_off
-            ),
-            buttonInverted = state.renderConfig.einkEnhancementEnabled,
-            stackButtonAtBottom = stackButtonAtBottom,
-            modifier = Modifier.testTag(UiTestTags.SETTINGS_EINK_ENHANCEMENT_ROW),
-            onButtonClick = {
-                callbacks.onToggleEinkEnhancement(!state.renderConfig.einkEnhancementEnabled)
-            }
+            checked = state.renderConfig.einkEnhancementEnabled,
+            onCheckedChange = callbacks.onToggleEinkEnhancement,
+            stackCompact = stackButtonAtBottom,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_EINK_ENHANCEMENT_ROW)
         )
 
         if (state.profile.hasSideButtons) {
@@ -1018,18 +1039,12 @@ private fun AboutAndSupportCategory(
         }
     )
     val viewActionLabel = stringResource(R.string.common_view)
-    val crashButtonText = stringResource(
-        if (state.isCrashReportingEnabled) R.string.common_on else R.string.common_off
-    )
     val categoryButtonWidth = rememberUnifiedSettingsButtonWidth(
         buttons = buildList {
             if (isGithubFlavor) {
                 add(updateBtnText to (updateState is UpdateCheckState.UpdateAvailable))
             }
             add(viewActionLabel to true)
-            if (state.isCrashReportingSupported) {
-                add(crashButtonText to false)
-            }
         }
     )
 
@@ -1183,7 +1198,7 @@ private fun AboutAndSupportCategory(
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
 
         if (state.isCrashReportingSupported) {
-            SettingsActionRow(
+            SettingsToggleRow(
                 title = stringResource(R.string.settings_crash_reporting_title),
                 description = stringResource(
                     if (state.isCrashReportingEnabled) {
@@ -1192,14 +1207,11 @@ private fun AboutAndSupportCategory(
                         R.string.settings_crash_reporting_desc_off
                     }
                 ),
-                buttonText = crashButtonText,
-                buttonInverted = state.isCrashReportingEnabled,
-                buttonMinWidth = categoryButtonWidth,
-                stackButtonAtBottom = stackButtonAtBottom,
-                modifier = Modifier.testTag(UiTestTags.SETTINGS_CRASH_REPORTING_ROW),
-                onButtonClick = {
-                    callbacks.onToggleCrashReporting(!state.isCrashReportingEnabled)
-                }
+                checked = state.isCrashReportingEnabled,
+                onCheckedChange = callbacks.onToggleCrashReporting,
+                buttonWidth = categoryButtonWidth,
+                stackCompact = stackButtonAtBottom,
+                modifier = Modifier.testTag(UiTestTags.SETTINGS_CRASH_REPORTING_ROW)
             )
             HorizontalDivider(thickness = 2.dp, color = EinkBlack)
         }
@@ -1291,6 +1303,101 @@ internal fun rememberUnifiedSettingsButtonWidth(
             textWidthDp + (if (hasIcon) 21.dp else 0.dp) + 30.dp
         }.maxOrNull() ?: minWidth
         measuredMax.coerceIn(minWidth, maxWidth)
+    }
+}
+
+@Composable
+internal fun SettingsToggleRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    buttonWidth: Dp = 116.dp,
+    stackCompact: Boolean = false
+) {
+    val intrinsicSwitchWidth = rememberBrutalistInlineSwitchWidth()
+    val resolvedSwitchWidth = if (stackCompact) intrinsicSwitchWidth else maxOf(intrinsicSwitchWidth, buttonWidth)
+    val switchVisualHeight = if (stackCompact) 38.dp else 42.dp
+    val thumbWidth = if (stackCompact) 20.dp else 22.dp
+    val gripBarHeight = if (stackCompact) 13.dp else 15.dp
+    val stateLabel = stringResource(if (checked) R.string.common_on else R.string.common_off)
+    val switchControl: @Composable () -> Unit = {
+        BrutalistShadowBox(shadowOffset = 2.dp) {
+            BrutalistInlineSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                switchWidth = resolvedSwitchWidth,
+                visualHeight = switchVisualHeight,
+                minTouchHeight = switchVisualHeight,
+                thumbWidth = thumbWidth,
+                gripBarHeight = gripBarHeight,
+                modifier = Modifier.testTag(UiTestTags.SETTINGS_INLINE_SWITCH),
+                thumbTestTag = UiTestTags.SETTINGS_INLINE_SWITCH_THUMB,
+                gripTestTag = UiTestTags.SETTINGS_INLINE_SWITCH_THUMB_GRIP,
+                contentDescriptionText = "$title: $stateLabel",
+                stateDescriptionText = stateLabel
+            )
+        }
+    }
+
+    if (stackCompact) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Switch, onClick = { onCheckedChange(!checked) })
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    color = EinkBlack,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Title,
+                    modifier = Modifier.weight(1f)
+                )
+                switchControl()
+            }
+            Text(
+                text = description,
+                color = EinkBlack,
+                fontSize = BooxTextSizes.Body,
+                lineHeight = 21.sp
+            )
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Switch, onClick = { onCheckedChange(!checked) })
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = EinkBlack,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.Title
+                )
+                Text(
+                    text = description,
+                    color = EinkBlack,
+                    fontSize = BooxTextSizes.Body,
+                    lineHeight = 21.sp
+                )
+            }
+            switchControl()
+        }
     }
 }
 

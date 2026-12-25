@@ -77,6 +77,8 @@ class ScreensaverPipelineTest {
 
         prefs = SyncPreferences(context)
         prefs.getWallpaperFile().delete()
+        prefs.getLastBookCoverSnapshotFile().delete()
+        prefs.getPrevBookCoverSnapshotFile().delete()
         writer = ScreensaverWriter(context, isPlayFlavor = false)
         pipeline = ScreensaverPipeline(
             context = context,
@@ -98,6 +100,8 @@ class ScreensaverPipelineTest {
         cleanupOutputFiles()
         tempDir.deleteRecursively()
         prefs.getWallpaperFile().delete()
+        prefs.getLastBookCoverSnapshotFile().delete()
+        prefs.getPrevBookCoverSnapshotFile().delete()
         pipeline.clearPreviewCache()
     }
 
@@ -780,5 +784,421 @@ class ScreensaverPipelineTest {
         assertTrue(result.isFallback)
         assertEquals("TYPOGRAPHIC_COVER", result.sourceFormat)
         assertEquals("OPF Sidecar Author", result.extractedAuthor)
+    }
+
+    @Test
+    fun renderPrivacyForPreview_andSyncPrivacyCover_coverStandbyAndWallpaperWithoutBook() = runTest {
+        val standbyConfig = RenderConfig(
+            privacyModeEnabled = true,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            showProgressOverlay = true
+        )
+        val standbyPreview = pipeline.renderPrivacyForPreview(standbyConfig, testProfile)
+        assertEquals("PRIVACY_STANDBY", standbyPreview.sourceFormat)
+        assertTrue(standbyPreview.isFallback)
+        assertEquals(null, standbyPreview.sourcePreviewBitmap)
+
+        val standbySync = pipeline.syncPrivacyCover(
+            config = standbyConfig,
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Privacy Mode Tile"
+        )
+        assertTrue(standbySync is PrivacySyncOutcome.Success)
+        assertFalse((standbySync as PrivacySyncOutcome.Success).isSkipped)
+        assertEquals(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, prefs.loadSyncHistory().lastSyncedBookUuid)
+        assertEquals(null, prefs.loadSyncHistory().lastSyncedProgressSignature)
+
+        // Second sync with skipIfAlreadyInSync = true skips write
+        val skippedSync = pipeline.syncPrivacyCover(
+            config = standbyConfig,
+            profile = testProfile,
+            skipIfAlreadyInSync = true,
+            triggerSource = "Auto-Sync"
+        )
+        assertTrue(skippedSync is PrivacySyncOutcome.Success)
+        assertTrue((skippedSync as PrivacySyncOutcome.Success).isSkipped)
+
+        // Custom wallpaper mode yields non-null sourcePreviewBitmap
+        assertTrue(prefs.saveCustomWallpaper(ByteArrayInputStream(createValidPngBytes(120, 160, Color.BLUE))))
+        val wpConfig = prefs.loadConfig().copy(
+            privacyModeEnabled = true,
+            fallbackMode = FallbackMode.CUSTOM_WALLPAPER,
+            showProgressOverlay = true
+        )
+        val wpPreview = pipeline.renderPrivacyForPreview(wpConfig, testProfile)
+        assertEquals("CUSTOM_WALLPAPER", wpPreview.sourceFormat)
+        assertTrue(wpPreview.isFallback)
+        assertTrue(wpPreview.sourcePreviewBitmap != null)
+
+        val wpSync = pipeline.syncPrivacyCover(
+            config = wpConfig,
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Manual In-App"
+        )
+        assertTrue(wpSync is PrivacySyncOutcome.Success)
+        assertEquals("CUSTOM_WALLPAPER", (wpSync as PrivacySyncOutcome.Success).renderedMetadata.sourceFormat)
+
+        // executeHeadlessSync returns PrivacyActive even on Play without SAF book folder access
+        prefs.isAppEnabled = true
+        prefs.isPrivacyModeEnabled = true
+        prefs.setFallbackMode(FallbackMode.TYPOGRAPHIC_COVER)
+        val playStorageWithoutSaf = object : StorageAccessor {
+            override val flavorName: String = "play"
+            override fun hasStoragePermission(): Boolean = false
+            override fun isPathCoveredByGrant(path: String): Boolean = false
+            override fun getPermissionSummary(): String = "Unconfigured"
+            override fun listChildren(dirPath: String): List<StorageEntry> = emptyList()
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? = null
+            override fun openInputStream(path: String): InputStream? = null
+            override fun resolveDirectFile(path: String): File? = null
+            override fun probeFileAccess(path: String): FileProbeResult = FileProbeResult(false, 0L, false, "none")
+        }
+        val headlessResult = pipeline.executeHeadlessSync(
+            storageAccessor = playStorageWithoutSaf,
+            triggerSource = "Privacy Mode Tile",
+            skipIfAlreadyInSync = false
+        )
+        assertTrue(headlessResult is HeadlessSyncResult.PrivacyActive)
+        assertTrue((headlessResult as HeadlessSyncResult.PrivacyActive).wasUpdated)
+        assertFalse(headlessResult.isExcludedBook)
+    }
+
+    @Test
+    fun testExecuteHeadlessSyncRespectsPrivacyExclusions() = kotlinx.coroutines.runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SyncPreferences(context)
+        prefs.isAppEnabled = true
+        prefs.isPrivacyModeEnabled = false
+        prefs.setFallbackMode(FallbackMode.TYPOGRAPHIC_COVER)
+        prefs.setIgnoredFormatEnabled(com.naofunyan.bookcover.preferences.IgnoredFormatGroup.PDF, true)
+
+        val pdfBook = ActiveBook(
+            uuid = "uuid-work-pdf",
+            title = "Quarterly Report",
+            authors = "Corp",
+            nativeAbsolutePath = "/storage/emulated/0/Download/Quarterly.pdf",
+            lastAccessMillis = 1_700_000_000_000L,
+            extension = "pdf",
+            querySyntaxUsed = "Test"
+        )
+        val storage = object : StorageAccessor {
+            override val flavorName: String = "github"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun getPermissionSummary(): String = "Granted"
+            override fun listChildren(dirPath: String): List<StorageEntry> = emptyList()
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? = null
+            override fun openInputStream(path: String): InputStream? = null
+            override fun resolveDirectFile(path: String): File? = null
+            override fun probeFileAccess(path: String): FileProbeResult = FileProbeResult(false, 0L, false, "none")
+        }
+
+        // Fingerprint changes with exclusion rules
+        val baseFp = ScreensaverPipeline.computeRenderConfigFingerprint(RenderConfig(), isColorEink = false)
+        val excludedFp = ScreensaverPipeline.computeRenderConfigFingerprint(prefs.loadConfig(), isColorEink = false)
+        assertTrue(baseFp != excludedFp)
+
+        val pipeline = ScreensaverPipeline(context)
+
+        // 1. Default behavior: PRIVACY_COVER writes standby cover
+        prefs.setHiddenBookBehavior(com.naofunyan.bookcover.preferences.HiddenBookBehavior.PRIVACY_COVER)
+        val privacyResult = pipeline.executeHeadlessSync(
+            storageAccessor = storage,
+            targetBook = pdfBook,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Auto-Sync"
+        )
+        assertTrue(privacyResult is HeadlessSyncResult.PrivacyActive)
+        assertTrue((privacyResult as HeadlessSyncResult.PrivacyActive).isExcludedBook)
+        assertEquals(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, prefs.loadSyncHistory().lastSyncedBookUuid)
+
+        // 2. KEEP_PREVIOUS_COVER returns ExcludedKeepPrevious without overwriting
+        prefs.setHiddenBookBehavior(com.naofunyan.bookcover.preferences.HiddenBookBehavior.KEEP_PREVIOUS_COVER)
+        val keptResult = pipeline.executeHeadlessSync(
+            storageAccessor = storage,
+            targetBook = pdfBook,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Auto-Sync"
+        )
+        assertTrue(keptResult is HeadlessSyncResult.ExcludedKeepPrevious)
+        assertEquals(pdfBook.uuid, (keptResult as HeadlessSyncResult.ExcludedKeepPrevious).book.uuid)
+    }
+
+    @Test
+    fun keepPreviousCover_restoresPreviousBookAfterSwitchingThroughPrivacyCover() = runTest {
+        prefs.isAppEnabled = true
+        prefs.isPrivacyModeEnabled = false
+        prefs.setFallbackMode(FallbackMode.TYPOGRAPHIC_COVER)
+        prefs.setHiddenBookBehavior(com.naofunyan.bookcover.preferences.HiddenBookBehavior.KEEP_PREVIOUS_COVER)
+
+        val bookAFile = createSyntheticEpub("book_a.epub", includeCover = true, coverWidth = 120, coverHeight = 160)
+        val excludedDir = File(tempDir, "excluded_books").apply { mkdirs() }
+        val bookBFile = File(excludedDir, "book_b.epub").apply { writeText("excluded") }
+        prefs.addIgnoredFolder(excludedDir.absolutePath)
+
+        val bookA = bookFor(bookAFile).copy(uuid = "uuid-book-a", title = "Book A")
+        val bookB = bookFor(bookBFile).copy(uuid = "uuid-book-b", title = "Book B")
+
+        val storage = object : StorageAccessor {
+            override val flavorName: String = "github"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun getPermissionSummary(): String = "Granted"
+            override fun listChildren(dirPath: String): List<StorageEntry> = emptyList()
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? {
+                val f = File(path)
+                return if (f.exists()) ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY) else null
+            }
+            override fun openInputStream(path: String): InputStream = FileInputStream(File(path))
+            override fun resolveDirectFile(path: String): File? = File(path).takeIf { it.exists() }
+            override fun probeFileAccess(path: String): FileProbeResult {
+                val f = File(path)
+                return FileProbeResult(f.exists(), f.length(), f.canRead(), "Test probe")
+            }
+        }
+
+        // 1. Sync Book A (non-excluded) and capture its on-disk cover bytes + snapshot metadata.
+        val syncA = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = bookA,
+            config = prefs.loadConfig(),
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Auto-Sync"
+        )
+        assertTrue(syncA is ScreensaverSyncOutcome.Success)
+        val coverFile = File((syncA as ScreensaverSyncOutcome.Success).writeResult.filePath)
+        val bookACoverBytes = coverFile.readBytes()
+        assertEquals(bookA.uuid, prefs.loadLastBookCoverSnapshot()?.uuid)
+
+        // 2. Open Book B (excluded folder) with KEEP_PREVIOUS_COVER -> cover stays Book A.
+        val step2 = pipeline.executeHeadlessSync(
+            storageAccessor = storage,
+            targetBook = bookB,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Auto-Sync"
+        )
+        assertTrue(step2 is HeadlessSyncResult.ExcludedKeepPrevious)
+        assertEquals(bookA.uuid, prefs.loadSyncHistory().lastSyncedBookUuid)
+        assertTrue(bookACoverBytes.contentEquals(coverFile.readBytes()))
+
+        // 3. Switch to PRIVACY_COVER -> writes Privacy Cover to disk.
+        prefs.setHiddenBookBehavior(com.naofunyan.bookcover.preferences.HiddenBookBehavior.PRIVACY_COVER)
+        val step3 = pipeline.executeHeadlessSync(
+            storageAccessor = storage,
+            targetBook = bookB,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Settings Update"
+        )
+        assertTrue(step3 is HeadlessSyncResult.PrivacyActive)
+        assertTrue((step3 as HeadlessSyncResult.PrivacyActive).isExcludedBook)
+        assertEquals(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, prefs.loadSyncHistory().lastSyncedBookUuid)
+        assertFalse(bookACoverBytes.contentEquals(coverFile.readBytes()))
+
+        // 4. Switch back to KEEP_PREVIOUS_COVER -> restores Book A's exact cover bytes + sync history.
+        prefs.setHiddenBookBehavior(com.naofunyan.bookcover.preferences.HiddenBookBehavior.KEEP_PREVIOUS_COVER)
+        val step4 = pipeline.executeHeadlessSync(
+            storageAccessor = storage,
+            targetBook = bookB,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Settings Update"
+        )
+        assertTrue(step4 is HeadlessSyncResult.ExcludedKeepPrevious)
+        assertEquals(bookA.uuid, prefs.loadSyncHistory().lastSyncedBookUuid)
+        assertTrue(bookACoverBytes.contentEquals(coverFile.readBytes()))
+
+        // 5. Safety guard: if Book A itself becomes excluded, do NOT restore Book A's cover.
+        prefs.addHiddenBook(bookA.uuid, bookA.title)
+        val privacyBytesBeforeGuard = coverFile.readBytes()
+        val blockedRestore = pipeline.restorePreviousBookCover(
+            config = prefs.loadConfig(),
+            currentBook = bookB,
+            triggerSource = "Settings Update"
+        )
+        assertTrue(blockedRestore is PreviousCoverRestoreOutcome.Unavailable)
+        assertTrue(privacyBytesBeforeGuard.contentEquals(coverFile.readBytes()))
+    }
+
+    @Test
+    fun settingsUpdateTrigger_writesWithoutBroadcastingDreamRefresh() = runTest {
+        val shadowApp = Shadows.shadowOf(app)
+        val bookAFile = createSyntheticEpub("quiet_book.epub", includeCover = true, coverWidth = 120, coverHeight = 160)
+        val bookA = bookFor(bookAFile).copy(uuid = "uuid-quiet-a", title = "Quiet Book A")
+        val bookB = bookFor(bookAFile).copy(uuid = "uuid-quiet-b", title = "Quiet Book B")
+        val storage = object : StorageAccessor {
+            override val flavorName: String = "github"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun getPermissionSummary(): String = "Granted"
+            override fun listChildren(dirPath: String): List<StorageEntry> = emptyList()
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? =
+                ParcelFileDescriptor.open(bookAFile, ParcelFileDescriptor.MODE_READ_ONLY)
+            override fun openInputStream(path: String): InputStream = FileInputStream(bookAFile)
+            override fun resolveDirectFile(path: String): File = bookAFile
+            override fun probeFileAccess(path: String): FileProbeResult =
+                FileProbeResult(true, bookAFile.length(), true, "Test probe")
+        }
+
+        // 1. syncActiveBook with "Settings Update" skips onyx_dream_refresh
+        shadowApp.broadcastIntents.clear()
+        val activeRes = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = bookA,
+            config = prefs.loadConfig(),
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Settings Update"
+        )
+        assertTrue(activeRes is ScreensaverSyncOutcome.Success)
+        assertTrue(shadowApp.broadcastIntents.isEmpty())
+        assertEquals(bookA.uuid, prefs.loadSyncHistory().lastSyncedBookUuid)
+
+        // 2. syncPrivacyCover with "Settings Update" skips onyx_dream_refresh
+        shadowApp.broadcastIntents.clear()
+        val privacyRes = pipeline.syncPrivacyCover(
+            config = prefs.loadConfig(),
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Settings Update"
+        )
+        assertTrue(privacyRes is PrivacySyncOutcome.Success)
+        assertTrue(shadowApp.broadcastIntents.isEmpty())
+        assertEquals(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, prefs.loadSyncHistory().lastSyncedBookUuid)
+
+        // 3. restorePreviousBookCover with "Settings Update" skips onyx_dream_refresh
+        shadowApp.broadcastIntents.clear()
+        val restoreRes = pipeline.restorePreviousBookCover(
+            config = prefs.loadConfig(),
+            currentBook = bookB,
+            triggerSource = "Settings Update"
+        )
+        assertTrue(restoreRes is PreviousCoverRestoreOutcome.Success)
+        assertTrue(shadowApp.broadcastIntents.isEmpty())
+        assertEquals(bookA.uuid, prefs.loadSyncHistory().lastSyncedBookUuid)
+
+        // 4. Non-settings trigger still dispatches onyx_dream_refresh
+        shadowApp.broadcastIntents.clear()
+        val manualRestoreRes = pipeline.restorePreviousBookCover(
+            config = prefs.loadConfig(),
+            currentBook = bookB,
+            triggerSource = "Manual In-App"
+        )
+        assertTrue(manualRestoreRes is PreviousCoverRestoreOutcome.Success)
+        assertTrue(shadowApp.broadcastIntents.any { it.action == "onyx_dream_refresh" })
+    }
+
+    @Test
+    fun excludingCurrentlySyncedBookUnderKeepPrevious_restoresPriorBookFromSlot1() = runTest {
+        prefs.isAppEnabled = true
+        prefs.isPrivacyModeEnabled = false
+        prefs.setFallbackMode(FallbackMode.TYPOGRAPHIC_COVER)
+        prefs.setHiddenBookBehavior(com.naofunyan.bookcover.preferences.HiddenBookBehavior.KEEP_PREVIOUS_COVER)
+
+        val bookAFile = createSyntheticEpub("slot_book_a.epub", includeCover = true, coverWidth = 120, coverHeight = 160)
+        val excludedDir = File(tempDir, "slot_excluded").apply { mkdirs() }
+        val bookBFile = createSyntheticEpub("slot_book_b.epub", includeCover = false).let { src ->
+            val dst = File(excludedDir, "slot_book_b.epub")
+            src.copyTo(dst, overwrite = true)
+            src.delete()
+            dst
+        }
+        val bookA = bookFor(bookAFile).copy(uuid = "uuid-slot-a", title = "Slot Book A")
+        val bookB = bookFor(bookBFile).copy(uuid = "uuid-slot-b", title = "Slot Book B")
+
+        val storage = object : StorageAccessor {
+            override val flavorName: String = "github"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun getPermissionSummary(): String = "Granted"
+            override fun listChildren(dirPath: String): List<StorageEntry> = emptyList()
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? {
+                val f = File(path)
+                return if (f.exists()) ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY) else null
+            }
+            override fun openInputStream(path: String): InputStream = FileInputStream(File(path))
+            override fun resolveDirectFile(path: String): File? = File(path).takeIf { it.exists() }
+            override fun probeFileAccess(path: String): FileProbeResult {
+                val f = File(path)
+                return FileProbeResult(f.exists(), f.length(), f.canRead(), "Test probe")
+            }
+        }
+
+        // 1. Sync Book A -> slot0 = Book A
+        val syncA = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = bookA,
+            config = prefs.loadConfig(),
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Auto-Sync"
+        )
+        assertTrue(syncA is ScreensaverSyncOutcome.Success)
+        val coverFile = File((syncA as ScreensaverSyncOutcome.Success).writeResult.filePath)
+        // Use distinct synthetic PNG bytes for slot0 (Robolectric stub Canvas produces identical pixels for Book A/B).
+        val bookACoverBytes = createValidPngBytes(120, 160, Color.BLUE)
+        prefs.getLastBookCoverSnapshotFile().writeBytes(bookACoverBytes)
+
+        // 2. Open and sync Book B (NOT yet excluded) -> slot0 = Book B, slot1 = Book A
+        val syncB = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = bookB,
+            config = prefs.loadConfig(),
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Auto-Sync"
+        )
+        assertTrue(syncB is ScreensaverSyncOutcome.Success)
+        val bookBCoverBytes = coverFile.readBytes()
+        assertFalse(bookACoverBytes.contentEquals(bookBCoverBytes))
+        assertEquals(listOf(bookB.uuid, bookA.uuid), prefs.loadBookCoverSnapshots().map { it.first.uuid })
+        assertTrue(bookACoverBytes.contentEquals(prefs.getPrevBookCoverSnapshotFile().readBytes()))
+
+        // 3. Re-sync Book B with same UUID (progress update) -> slot1 MUST stay Book A!
+        val resyncB = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = bookB.copy(readingProgress = ReadingProgress(currentPage = 10, totalPages = 100, percentage = 10)),
+            config = prefs.loadConfig(),
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Auto-Sync"
+        )
+        assertTrue(resyncB is ScreensaverSyncOutcome.Success)
+        assertEquals(listOf(bookB.uuid, bookA.uuid), prefs.loadBookCoverSnapshots().map { it.first.uuid })
+        assertTrue(bookACoverBytes.contentEquals(prefs.getPrevBookCoverSnapshotFile().readBytes()))
+
+        // 4. Exclude Book B's folder while KEEP_PREVIOUS_COVER is active -> restores Book A from slot1!
+        prefs.addIgnoredFolder(excludedDir.absolutePath)
+        val afterExclude = pipeline.executeHeadlessSync(
+            storageAccessor = storage,
+            targetBook = bookB,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Settings Update"
+        )
+        assertTrue(afterExclude is HeadlessSyncResult.ExcludedKeepPrevious)
+        assertEquals(bookA.uuid, prefs.loadSyncHistory().lastSyncedBookUuid)
+        assertTrue(bookACoverBytes.contentEquals(coverFile.readBytes()))
+
+        // 5. Fallback when no safe previous book exists (Book A is also excluded) -> writes Privacy Cover
+        prefs.addHiddenBook(bookA.uuid, bookA.title)
+        prefs.recordSuccessfulSync(
+            uuid = bookB.uuid,
+            title = bookB.title,
+            cacheKey = "b-key",
+            timestampMillis = System.currentTimeMillis(),
+            writeMethod = "Test",
+            mediaUri = null
+        )
+        val fallbackExclude = pipeline.executeHeadlessSync(
+            storageAccessor = storage,
+            targetBook = bookB,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Settings Update"
+        )
+        assertTrue(fallbackExclude is HeadlessSyncResult.ExcludedKeepPrevious)
+        assertEquals(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, prefs.loadSyncHistory().lastSyncedBookUuid)
+        assertFalse(bookACoverBytes.contentEquals(coverFile.readBytes()))
+        assertFalse(bookBCoverBytes.contentEquals(coverFile.readBytes()))
     }
 }

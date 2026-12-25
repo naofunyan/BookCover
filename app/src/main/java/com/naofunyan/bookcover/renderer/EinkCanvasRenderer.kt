@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -41,6 +42,11 @@ data class PlacementRect(
 object EinkCanvasRenderer {
 
     const val FRAMED_INSET_FRACTION = 0.90f
+
+    private const val FLYLEAF_OUTER_MARGIN_FRACTION = 0.060f
+    private const val FLYLEAF_INNER_MARGIN_FRACTION = 0.082f
+    private const val FLYLEAF_OUTER_STROKE_FRACTION = 0.0038f
+    private const val FLYLEAF_HAIRLINE_STROKE_FRACTION = 0.0018f
 
     fun normalizeRotationDegrees(degrees: Int): Int =
         SyncPreferences.normalizeRotationDegrees(degrees)
@@ -220,7 +226,6 @@ object EinkCanvasRenderer {
                     sourceBitmap = sourceBitmap,
                     plan = plan,
                     scaleMode = scaleMode,
-                    isColorEink = isColorEink,
                     samplingEdges = samplingEdges
                 )
                 marginSpec = sampled
@@ -590,10 +595,8 @@ object EinkCanvasRenderer {
         canvas.drawColor(paperBg)
 
         // Clean editorial flyleaf margins & subtle left spine crease
-        val outerMargin = unit * 0.060f
-        val innerMargin = unit * 0.082f
-        val outerStroke = (unit * 0.0038f).coerceAtLeast(3f)
-        val hairlineStroke = (unit * 0.0018f).coerceAtLeast(1.5f)
+        val innerMargin = unit * FLYLEAF_INNER_MARGIN_FRACTION
+        val hairlineStroke = (unit * FLYLEAF_HAIRLINE_STROKE_FRACTION).coerceAtLeast(1.5f)
 
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -604,26 +607,24 @@ object EinkCanvasRenderer {
             style = Paint.Style.FILL
         }
 
-        // Outer charcoal paper border
-        strokePaint.color = inkBlack
-        strokePaint.strokeWidth = outerStroke
-        canvas.drawRect(
-            outerMargin,
-            outerMargin,
-            panelWidth - outerMargin,
-            panelHeight - outerMargin,
-            strokePaint
+        val emblemTop = panelHeight * 0.28f
+        drawFlyleafFrame(
+            canvas = canvas,
+            panelWidth = panelWidth,
+            panelHeight = panelHeight,
+            unit = unit,
+            borderColor = inkBlack,
+            hairlineColor = ruleWarmGray,
+            strokePaint = strokePaint
         )
-
-        // Inner quiet hairline frame
-        strokePaint.color = ruleWarmGray
-        strokePaint.strokeWidth = hairlineStroke
-        canvas.drawRect(
-            innerMargin,
-            innerMargin,
-            panelWidth - innerMargin,
-            panelHeight - innerMargin,
-            strokePaint
+        drawStarterBookEmblem(
+            canvas = canvas,
+            panelWidth = panelWidth,
+            unit = unit,
+            emblemTop = emblemTop,
+            hairlineStroke = hairlineStroke,
+            strokePaint = strokePaint,
+            fillPaint = fillPaint
         )
 
         val centerX = panelWidth / 2f
@@ -644,51 +645,6 @@ object EinkCanvasRenderer {
         val ruleHalf = unit * 0.075f
         val ruleY = headerY + panelHeight * 0.022f
         canvas.drawLine(centerX - ruleHalf, ruleY, centerX + ruleHalf, ruleY, strokePaint)
-
-        // 2. Minimalist line-art open book emblem (centered)
-        val emblemW = unit * 0.24f
-        val emblemH = emblemW * 0.72f
-        val emblemTop = panelHeight * 0.28f
-        val emblemLeft = centerX - emblemW / 2f
-        val emblemRight = centerX + emblemW / 2f
-        val emblemBottom = emblemTop + emblemH
-        val iconStroke = (unit * 0.0055f).coerceAtLeast(3.5f)
-
-        // Crisp white pages fill behind line-art book
-        fillPaint.color = Color.WHITE
-        canvas.drawRect(emblemLeft, emblemTop, emblemRight, emblemBottom, fillPaint)
-
-        // Outer open-book frame & center spine
-        strokePaint.color = inkBlack
-        strokePaint.strokeWidth = iconStroke
-        canvas.drawRect(emblemLeft, emblemTop, emblemRight, emblemBottom, strokePaint)
-        canvas.drawLine(centerX, emblemTop, centerX, emblemBottom, strokePaint)
-
-        // Subtle left-page text rules
-        strokePaint.color = inkMuted
-        strokePaint.strokeWidth = hairlineStroke * 1.4f
-        val leftPad = emblemW * 0.11f
-        val leftEnd = centerX - emblemW * 0.10f
-        for (i in 0..2) {
-            val lineY = emblemTop + emblemH * (0.30f + i * 0.19f)
-            val endX = if (i == 2) leftEnd - emblemW * 0.10f else leftEnd
-            canvas.drawLine(emblemLeft + leftPad, lineY, endX, lineY, strokePaint)
-        }
-
-        // Right-page minimalist cover placeholder & bookmark ribbon
-        val rightBoxLeft = centerX + emblemW * 0.11f
-        val rightBoxRight = emblemRight - emblemW * 0.11f
-        val rightBoxTop = emblemTop + emblemH * 0.24f
-        val rightBoxBottom = emblemBottom - emblemH * 0.24f
-        strokePaint.color = inkBlack
-        strokePaint.strokeWidth = (iconStroke * 0.65f).coerceAtLeast(2f)
-        canvas.drawRect(rightBoxLeft, rightBoxTop, rightBoxRight, rightBoxBottom, strokePaint)
-
-        // Solid ink bookmark tab on top-right spine
-        fillPaint.color = inkBlack
-        val tabLeft = centerX + emblemW * 0.06f
-        val tabRight = tabLeft + emblemW * 0.09f
-        canvas.drawRect(tabLeft, emblemTop, tabRight, emblemTop + emblemH * 0.18f, fillPaint)
 
         // 3. Calm editorial title & subtitle
         val contentWidth = (panelWidth - innerMargin * 2f - unit * 0.12f).toInt().coerceAtLeast(160)
@@ -766,6 +722,194 @@ object EinkCanvasRenderer {
         )
 
         return targetBitmap
+    }
+
+    /**
+     * Renders an unbranded Pure Typographic Flyleaf Privacy Standby cover:
+     * double editorial frame + subtle hairline diamond ornament + centered spaced
+     * standby typography + lower hairline rule (zero app branding, illustration,
+     * title, author, filename, or progress).
+     */
+    fun renderPrivacyStandbyCover(
+        panelWidth: Int,
+        panelHeight: Int,
+        marginColor: MarginColor = MarginColor.WHITE,
+        regularTypeface: Typeface? = null,
+        footerLabel: String = "STANDBY"
+    ): Bitmap {
+        val targetBitmap = createBitmap(panelWidth, panelHeight, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(targetBitmap)
+
+        val isDark = marginColor == MarginColor.BLACK
+        val bgColor = if (isDark) Color.rgb(17, 17, 17) else Color.rgb(248, 246, 241)
+        val borderColor = if (isDark) Color.rgb(244, 242, 236) else Color.rgb(17, 17, 17)
+        val hairlineColor = if (isDark) Color.rgb(68, 68, 68) else Color.rgb(194, 190, 182)
+        val ornamentColor = if (isDark) Color.rgb(194, 190, 182) else Color.rgb(68, 68, 68)
+        val labelColor = borderColor
+
+        canvas.drawColor(bgColor)
+
+        val unit = minOf(panelWidth, panelHeight).toFloat()
+        val innerMargin = unit * FLYLEAF_INNER_MARGIN_FRACTION
+        val ruleStroke = (unit * 0.0034f).coerceAtLeast(3f)
+
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.SQUARE
+            strokeJoin = Paint.Join.MITER
+        }
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+
+        drawFlyleafFrame(
+            canvas = canvas,
+            panelWidth = panelWidth,
+            panelHeight = panelHeight,
+            unit = unit,
+            borderColor = borderColor,
+            hairlineColor = hairlineColor,
+            strokePaint = strokePaint
+        )
+
+        val centerX = panelWidth / 2f
+        val centerY = panelHeight * 0.485f
+
+        // Upper rule with centered diamond ornament
+        val topOrnamentY = centerY - unit * 0.062f
+        strokePaint.color = ornamentColor
+        strokePaint.strokeWidth = ruleStroke
+        canvas.drawLine(centerX - unit * 0.145f, topOrnamentY, centerX - unit * 0.026f, topOrnamentY, strokePaint)
+        canvas.drawLine(centerX + unit * 0.026f, topOrnamentY, centerX + unit * 0.145f, topOrnamentY, strokePaint)
+
+        val diamondRadius = (unit * 0.0085f).coerceAtLeast(5.5f)
+        val diamondPath = Path().apply {
+            moveTo(centerX, topOrnamentY - diamondRadius)
+            lineTo(centerX + diamondRadius, topOrnamentY)
+            lineTo(centerX, topOrnamentY + diamondRadius)
+            lineTo(centerX - diamondRadius, topOrnamentY)
+            close()
+        }
+        fillPaint.color = ornamentColor
+        canvas.drawPath(diamondPath, fillPaint)
+
+        // Centered spaced standby typography
+        val label = footerLabel.trim().ifEmpty { "STANDBY" }.uppercase(Locale.getDefault())
+        val labelTypeface = regularTypeface?.let { Typeface.create(it, 500, false) }
+            ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = labelColor
+            textSize = unit * 0.030f
+            typeface = labelTypeface
+            textAlign = Paint.Align.CENTER
+            letterSpacing = 0.34f
+        }
+        val maxLabelWidth = (panelWidth - innerMargin * 2f) * 0.78f
+        val measuredWidth = labelPaint.measureText(label)
+        if (measuredWidth > maxLabelWidth && measuredWidth > 0f) {
+            labelPaint.textSize = labelPaint.textSize * (maxLabelWidth / measuredWidth)
+        }
+        val fm = labelPaint.fontMetrics
+        val baselineY = centerY - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(label, centerX, baselineY, labelPaint)
+
+        // Lower subtle rule
+        val bottomRuleY = centerY + unit * 0.062f
+        strokePaint.color = ornamentColor
+        strokePaint.strokeWidth = ruleStroke
+        canvas.drawLine(centerX - unit * 0.085f, bottomRuleY, centerX + unit * 0.085f, bottomRuleY, strokePaint)
+
+        return targetBitmap
+    }
+
+    private fun drawFlyleafFrame(
+        canvas: Canvas,
+        panelWidth: Int,
+        panelHeight: Int,
+        unit: Float,
+        borderColor: Int,
+        hairlineColor: Int,
+        strokePaint: Paint
+    ) {
+        val outerMargin = unit * FLYLEAF_OUTER_MARGIN_FRACTION
+        val innerMargin = unit * FLYLEAF_INNER_MARGIN_FRACTION
+        val outerStroke = (unit * FLYLEAF_OUTER_STROKE_FRACTION).coerceAtLeast(3f)
+        val hairlineStroke = (unit * FLYLEAF_HAIRLINE_STROKE_FRACTION).coerceAtLeast(1.5f)
+
+        // Outer editorial border
+        strokePaint.color = borderColor
+        strokePaint.strokeWidth = outerStroke
+        canvas.drawRect(
+            outerMargin,
+            outerMargin,
+            panelWidth - outerMargin,
+            panelHeight - outerMargin,
+            strokePaint
+        )
+
+        // Inner quiet hairline frame
+        strokePaint.color = hairlineColor
+        strokePaint.strokeWidth = hairlineStroke
+        canvas.drawRect(
+            innerMargin,
+            innerMargin,
+            panelWidth - innerMargin,
+            panelHeight - innerMargin,
+            strokePaint
+        )
+    }
+
+    private fun drawStarterBookEmblem(
+        canvas: Canvas,
+        panelWidth: Int,
+        unit: Float,
+        emblemTop: Float,
+        hairlineStroke: Float,
+        strokePaint: Paint,
+        fillPaint: Paint
+    ) {
+        val borderColor = Color.rgb(17, 17, 17)
+        val emblemMutedColor = Color.rgb(122, 118, 110)
+
+        // Minimalist line-art open book emblem
+        val centerX = panelWidth / 2f
+        val emblemW = unit * 0.24f
+        val emblemH = emblemW * 0.72f
+        val emblemLeft = centerX - emblemW / 2f
+        val emblemRight = centerX + emblemW / 2f
+        val emblemBottom = emblemTop + emblemH
+        val iconStroke = (unit * 0.0055f).coerceAtLeast(3.5f)
+
+        fillPaint.color = Color.WHITE
+        canvas.drawRect(emblemLeft, emblemTop, emblemRight, emblemBottom, fillPaint)
+
+        strokePaint.color = borderColor
+        strokePaint.strokeWidth = iconStroke
+        canvas.drawRect(emblemLeft, emblemTop, emblemRight, emblemBottom, strokePaint)
+        canvas.drawLine(centerX, emblemTop, centerX, emblemBottom, strokePaint)
+
+        strokePaint.color = emblemMutedColor
+        strokePaint.strokeWidth = hairlineStroke * 1.4f
+        val leftPad = emblemW * 0.11f
+        val leftEnd = centerX - emblemW * 0.10f
+        for (i in 0..2) {
+            val lineY = emblemTop + emblemH * (0.30f + i * 0.19f)
+            val endX = if (i == 2) leftEnd - emblemW * 0.10f else leftEnd
+            canvas.drawLine(emblemLeft + leftPad, lineY, endX, lineY, strokePaint)
+        }
+
+        val rightBoxLeft = centerX + emblemW * 0.11f
+        val rightBoxRight = emblemRight - emblemW * 0.11f
+        val rightBoxTop = emblemTop + emblemH * 0.24f
+        val rightBoxBottom = emblemBottom - emblemH * 0.24f
+        strokePaint.color = borderColor
+        strokePaint.strokeWidth = (iconStroke * 0.65f).coerceAtLeast(2f)
+        canvas.drawRect(rightBoxLeft, rightBoxTop, rightBoxRight, rightBoxBottom, strokePaint)
+
+        fillPaint.color = borderColor
+        val tabLeft = centerX + emblemW * 0.06f
+        val tabRight = tabLeft + emblemW * 0.09f
+        canvas.drawRect(tabLeft, emblemTop, tabRight, emblemTop + emblemH * 0.18f, fillPaint)
     }
 
     private fun createStaticLayout(
