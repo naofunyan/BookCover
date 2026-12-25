@@ -20,6 +20,7 @@ import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.data.ReadingProgress
 import com.naofunyan.bookcover.preferences.CanvasOrientation
 import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.OwnerInfoPosition
 import com.naofunyan.bookcover.preferences.ProgressFormat
 import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
@@ -28,6 +29,7 @@ import com.naofunyan.bookcover.preferences.SyncPreferences
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.sqrt
 
 data class PlacementRect(
     val left: Float,
@@ -39,12 +41,18 @@ data class PlacementRect(
     val height: Float get() = bottom - top
 }
 
+enum class OwnerInfoStyle {
+    PILL,
+    EDITORIAL_BORDERLESS
+}
+
 object EinkCanvasRenderer {
 
     const val FRAMED_INSET_FRACTION = 0.90f
 
+    internal const val TYPOGRAPHIC_INNER_MARGIN_FRACTION = 0.07f
     private const val FLYLEAF_OUTER_MARGIN_FRACTION = 0.060f
-    private const val FLYLEAF_INNER_MARGIN_FRACTION = 0.082f
+    internal const val FLYLEAF_INNER_MARGIN_FRACTION = 0.082f
     private const val FLYLEAF_OUTER_STROKE_FRACTION = 0.0038f
     private const val FLYLEAF_HAIRLINE_STROKE_FRACTION = 0.0018f
 
@@ -444,7 +452,7 @@ object EinkCanvasRenderer {
         // Architectural borders (scaled by short edge so portrait and landscape stay balanced)
         val unit = minOf(panelWidth, panelHeight).toFloat()
         val outerMargin = unit * 0.05f
-        val innerMargin = unit * 0.07f
+        val innerMargin = unit * TYPOGRAPHIC_INNER_MARGIN_FRACTION
         val outerStroke = (unit * 0.007f).coerceAtLeast(2f)
         val innerStroke = (unit * 0.002f).coerceAtLeast(1f)
 
@@ -554,14 +562,16 @@ object EinkCanvasRenderer {
         }
 
         // 5. Bottom Footer Mark
-        val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = grayColor
-            textSize = unit * 0.020f
-            typeface = regularTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            textAlign = Paint.Align.CENTER
+        if (footerLabel.isNotBlank()) {
+            val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = grayColor
+                textSize = unit * 0.020f
+                typeface = regularTypeface ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+                textAlign = Paint.Align.CENTER
+            }
+            val footerY = panelHeight - innerMargin - panelHeight * 0.04f
+            canvas.drawText(footerLabel, panelWidth / 2f, footerY, footerPaint)
         }
-        val footerY = panelHeight - innerMargin - panelHeight * 0.04f
-        canvas.drawText(footerLabel, panelWidth / 2f, footerY, footerPaint)
 
         return targetBitmap
     }
@@ -931,7 +941,100 @@ object EinkCanvasRenderer {
     }
 
     /**
+     * Aspect-aware sizing unit for standby overlays (reading progress & owner info).
+     * Equals [minOf(width, height)] on 3:4 portrait and all landscape screens (zero change
+     * on tablets or Palma landscape), while smoothly scaling up to 1.25x on tall narrow
+     * mobile portrait screens (e.g. Palma 824x1648, 9:20 phones).
+     */
+    internal fun computeOverlayUnit(width: Float, height: Float): Float {
+        val shortSide = minOf(width, height)
+        if (height <= width) return shortSide
+        return (0.8660254f * sqrt(width * height)).coerceIn(shortSide, shortSide * 1.25f)
+    }
+
+    /**
+     * Pure calculation of the outer bounds occupied by the reading progress overlay.
+     * Shared by [renderProgressOverlay] and preview collision avoidance so geometry matches 1:1.
+     */
+    internal fun computeProgressOverlayBounds(
+        canvasWidth: Float,
+        canvasHeight: Float,
+        progress: ReadingProgress,
+        style: ProgressOverlayStyle,
+        format: ProgressFormat,
+        position: ProgressOverlayPosition = ProgressOverlayPosition.defaultFor(style),
+        completeLabel: String = "COMPLETE",
+        measureTextSize: (label: String, textSize: Float) -> Pair<Float, Float>
+    ): PlacementRect? {
+        if (canvasWidth <= 0f || canvasHeight <= 0f) return null
+        val shortSide = minOf(canvasWidth, canvasHeight)
+        val unit = computeOverlayUnit(canvasWidth, canvasHeight)
+        val shadowOffset = (unit * 0.0045f).coerceAtLeast(3f)
+        val isComplete = progress.isComplete
+        val label = if (isComplete) completeLabel else progress.formatted(format)
+
+        return when (style) {
+            ProgressOverlayStyle.EDGE_BAR -> {
+                val barThickness = (unit * 0.018f).coerceAtLeast(16f)
+                when (position) {
+                    ProgressOverlayPosition.LEFT -> PlacementRect(0f, 0f, barThickness, canvasHeight)
+                    ProgressOverlayPosition.RIGHT -> PlacementRect(canvasWidth - barThickness, 0f, canvasWidth, canvasHeight)
+                    ProgressOverlayPosition.TOP -> PlacementRect(0f, 0f, canvasWidth, barThickness)
+                    else -> PlacementRect(0f, canvasHeight - barThickness, canvasWidth, canvasHeight)
+                }
+            }
+            ProgressOverlayStyle.CORNER_PILL -> {
+                val textSize = unit * 0.038f
+                val (textW, textH) = measureTextSize(label, textSize)
+                val padX = unit * 0.028f
+                val padY = unit * 0.016f
+                val margin = shortSide * 0.035f
+                val bottomMargin = maxOf(margin, canvasHeight * 0.052f)
+                val boxW = textW + padX * 2f
+                val boxH = textH + padY * 2f
+
+                val isLeft = position == ProgressOverlayPosition.TOP_LEFT ||
+                    position == ProgressOverlayPosition.MID_LEFT ||
+                    position == ProgressOverlayPosition.BOTTOM_LEFT
+                val left = if (isLeft) margin else canvasWidth - margin - boxW
+                val right = left + boxW
+
+                val top = when (position) {
+                    ProgressOverlayPosition.TOP_LEFT,
+                    ProgressOverlayPosition.TOP_RIGHT -> margin
+                    ProgressOverlayPosition.MID_LEFT,
+                    ProgressOverlayPosition.MID_RIGHT -> (canvasHeight - boxH) / 2f
+                    else -> canvasHeight - bottomMargin - boxH
+                }
+                val bottom = top + boxH
+                PlacementRect(left, top, right + shadowOffset, bottom + shadowOffset)
+            }
+            ProgressOverlayStyle.FOOTER -> {
+                val isTop = position == ProgressOverlayPosition.TOP
+                val layout = computeFooterOverlayLayout(canvasWidth, canvasHeight, isTop)
+                PlacementRect(0f, layout.footerTop, canvasWidth, layout.footerBottom)
+            }
+            ProgressOverlayStyle.BOOKMARK -> {
+                val textSize = if (isComplete) unit * 0.025f else unit * 0.033f
+                val (textW, textH) = measureTextSize(label, textSize)
+                val padX = unit * 0.026f
+                val padTop = unit * 0.028f
+                val padBottom = unit * 0.022f
+                val gap = unit * 0.015f
+                val miniBarH = (unit * 0.008f).coerceAtLeast(6f)
+                val ribbonW = maxOf(unit * 0.108f, textW + padX * 2f)
+                val ribbonH = padTop + textH + gap + miniBarH + padBottom
+                val isLeft = position == ProgressOverlayPosition.TOP_LEFT
+                val left = if (isLeft) shortSide * 0.055f else canvasWidth - shortSide * 0.055f - ribbonW
+                val right = left + ribbonW
+                PlacementRect(left, 0f, right + shadowOffset, ribbonH + shadowOffset)
+            }
+        }
+    }
+
+    /**
      * Draws a crisp 1-bit E-Ink reading progress overlay onto the screensaver bitmap.
+     * Returns the outer bounds of the rendered overlay for downstream collision avoidance.
      */
     fun renderProgressOverlay(
         bitmap: Bitmap,
@@ -939,19 +1042,22 @@ object EinkCanvasRenderer {
         style: ProgressOverlayStyle,
         format: ProgressFormat,
         position: ProgressOverlayPosition = ProgressOverlayPosition.defaultFor(style),
-        boldTypeface: Typeface? = null
-    ) {
-        if (!bitmap.isMutable) return
+        boldTypeface: Typeface? = null,
+        completeLabel: String = "COMPLETE"
+    ): PlacementRect? {
+        if (!bitmap.isMutable) return null
         val w = bitmap.width.toFloat()
         val h = bitmap.height.toFloat()
-        if (w <= 0f || h <= 0f) return
+        if (w <= 0f || h <= 0f) return null
 
         val canvas = Canvas(bitmap)
-        val unit = minOf(w, h)
+        val shortSide = minOf(w, h)
+        val unit = computeOverlayUnit(w, h)
         val stroke = (unit * 0.003f).coerceAtLeast(2f)
         val shadowOffset = (unit * 0.0045f).coerceAtLeast(3f)
-        val label = progress.formatted(format)
-        val fraction = progress.fraction
+        val isComplete = progress.isComplete
+        val label = if (isComplete) completeLabel else progress.formatted(format)
+        val effectiveFraction = if (isComplete) 1f else progress.fraction
 
         val fillWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -968,7 +1074,7 @@ object EinkCanvasRenderer {
         }
         val typefaceMonoBold = boldTypeface ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
-        when (style) {
+        return when (style) {
             ProgressOverlayStyle.EDGE_BAR -> {
                 val barThickness = (unit * 0.018f).coerceAtLeast(16f)
                 if (position == ProgressOverlayPosition.LEFT || position == ProgressOverlayPosition.RIGHT) {
@@ -976,17 +1082,19 @@ object EinkCanvasRenderer {
                     val left = if (isLeft) 0f else w - barThickness
                     val right = if (isLeft) barThickness else w
                     canvas.drawRect(left, 0f, right, h, fillWhite)
-                    canvas.drawRect(left, h * (1f - fraction), right, h, fillBlack)
+                    canvas.drawRect(left, h * (1f - effectiveFraction), right, h, fillBlack)
                     val borderX = if (isLeft) right - stroke / 2f else left + stroke / 2f
                     canvas.drawLine(borderX, 0f, borderX, h, borderBlack)
+                    PlacementRect(left, 0f, right, h)
                 } else {
                     val isTop = position == ProgressOverlayPosition.TOP
                     val top = if (isTop) 0f else h - barThickness
                     val bottom = if (isTop) barThickness else h
                     canvas.drawRect(0f, top, w, bottom, fillWhite)
-                    canvas.drawRect(0f, top, w * fraction, bottom, fillBlack)
+                    canvas.drawRect(0f, top, w * effectiveFraction, bottom, fillBlack)
                     val borderY = if (isTop) bottom - stroke / 2f else top + stroke / 2f
                     canvas.drawLine(0f, borderY, w, borderY, borderBlack)
+                    PlacementRect(0f, top, w, bottom)
                 }
             }
             ProgressOverlayStyle.CORNER_PILL -> {
@@ -997,7 +1105,7 @@ object EinkCanvasRenderer {
                 }
                 val padX = unit * 0.028f
                 val padY = unit * 0.016f
-                val margin = unit * 0.035f
+                val margin = shortSide * 0.035f
                 val bottomMargin = maxOf(margin, h * 0.052f)
                 val textBounds = Rect()
                 textPaint.getTextBounds(label, 0, label.length, textBounds)
@@ -1019,6 +1127,9 @@ object EinkCanvasRenderer {
                 }
                 val bottom = top + boxH
 
+                val textX = left + (boxW - textPaint.measureText(label)) / 2f
+                val textY = top + boxH / 2f - (textBounds.top + textBounds.bottom) / 2f
+
                 canvas.drawRect(
                     left + shadowOffset,
                     top + shadowOffset,
@@ -1028,16 +1139,15 @@ object EinkCanvasRenderer {
                 )
                 canvas.drawRect(left, top, right, bottom, fillWhite)
                 drawInsetBorder(canvas, left, top, right, bottom, borderBlack)
-                val textX = left + (boxW - textPaint.measureText(label)) / 2f
-                val textY = top + boxH / 2f - (textBounds.top + textBounds.bottom) / 2f
                 canvas.drawText(label, textX, textY, textPaint)
+                PlacementRect(left, top, right + shadowOffset, bottom + shadowOffset)
             }
             ProgressOverlayStyle.FOOTER -> {
                 val isTop = position == ProgressOverlayPosition.TOP
                 val layout = computeFooterOverlayLayout(w, h, isTop)
                 canvas.drawRect(0f, layout.footerTop, w, layout.footerBottom, fillWhite)
-                if (fraction > 0f) {
-                    canvas.drawRect(0f, layout.trackTop, w * fraction, layout.trackBottom, fillBlack)
+                if (effectiveFraction > 0f) {
+                    canvas.drawRect(0f, layout.trackTop, w * effectiveFraction, layout.trackBottom, fillBlack)
                 }
                 canvas.drawLine(0f, layout.outerBorderY, w, layout.outerBorderY, borderBlack)
                 val dividerPaint = Paint(borderBlack).apply { strokeWidth = layout.dividerStroke }
@@ -1048,7 +1158,7 @@ object EinkCanvasRenderer {
                     textSize = unit * 0.033f
                     typeface = typefaceMonoBold
                 }
-                val padX = unit * 0.035f
+                val padX = shortSide * 0.035f
                 val textBounds = Rect()
                 textPaint.getTextBounds(label, 0, label.length, textBounds)
                 val textWidth = textPaint.measureText(label)
@@ -1056,11 +1166,12 @@ object EinkCanvasRenderer {
                 val labelCenterY = (layout.labelTop + layout.labelBottom) / 2f
                 val textY = labelCenterY - (textBounds.top + textBounds.bottom) / 2f
                 canvas.drawText(label, textX, textY, textPaint)
+                PlacementRect(0f, layout.footerTop, w, layout.footerBottom)
             }
             ProgressOverlayStyle.BOOKMARK -> {
                 val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.BLACK
-                    textSize = unit * 0.033f
+                    textSize = if (isComplete) unit * 0.025f else unit * 0.033f
                     typeface = typefaceMonoBold
                 }
                 val textBounds = Rect()
@@ -1074,7 +1185,7 @@ object EinkCanvasRenderer {
                 val ribbonW = maxOf(unit * 0.108f, textWidth + padX * 2f)
                 val ribbonH = padTop + textBounds.height() + gap + miniBarH + padBottom
                 val isLeft = position == ProgressOverlayPosition.TOP_LEFT
-                val left = if (isLeft) unit * 0.055f else w - unit * 0.055f - ribbonW
+                val left = if (isLeft) shortSide * 0.055f else w - shortSide * 0.055f - ribbonW
                 val right = left + ribbonW
                 val top = 0f
                 val bottom = ribbonH
@@ -1104,10 +1215,417 @@ object EinkCanvasRenderer {
                 val thinStroke = (stroke * 0.7f).coerceAtLeast(1.5f)
                 val miniBorder = Paint(borderBlack).apply { strokeWidth = thinStroke }
                 canvas.drawRect(barLeft, barTop, barRight, barBottom, fillWhite)
-                canvas.drawRect(barLeft, barTop, barLeft + (barRight - barLeft) * fraction, barBottom, fillBlack)
+                canvas.drawRect(barLeft, barTop, barLeft + (barRight - barLeft) * effectiveFraction, barBottom, fillBlack)
                 drawInsetBorder(canvas, barLeft, barTop, barRight, barBottom, miniBorder)
+                PlacementRect(left, top, right + shadowOffset, bottom + shadowOffset)
             }
         }
+    }
+
+    internal data class OwnerInfoLayout(
+        val rect: PlacementRect,
+        val displayText: String,
+        val textSize: Float,
+        val padX: Float,
+        val padY: Float,
+        val stroke: Float,
+        val shadowOffset: Float,
+        val style: OwnerInfoStyle,
+        val isTopFlushTab: Boolean = false
+    )
+
+    internal fun computeOwnerInfoPlacement(
+        canvasWidth: Float,
+        canvasHeight: Float,
+        text: String,
+        position: OwnerInfoPosition,
+        style: OwnerInfoStyle = OwnerInfoStyle.PILL,
+        progressStyle: ProgressOverlayStyle? = null,
+        progressPosition: ProgressOverlayPosition? = null,
+        progressBounds: PlacementRect? = null,
+        progressCardBottomInset: Float = 0f,
+        frameInsetFraction: Float = 0f,
+        measureTextWidth: (String, Float) -> Float
+    ): OwnerInfoLayout? {
+        val sanitized = SyncPreferences.sanitizeOwnerInfoText(text)
+        if (sanitized.isEmpty() || canvasWidth <= 0f || canvasHeight <= 0f) return null
+
+        val shortSide = minOf(canvasWidth, canvasHeight)
+        val unit = computeOverlayUnit(canvasWidth, canvasHeight)
+        val gap = (unit * 0.018f).coerceAtLeast(10f)
+        val hGutter = shortSide * 0.02f
+        val stroke = (unit * 0.0020f).coerceAtLeast(1.5f)
+        val shadowOffset = 0f
+
+        val isSameEdgeBookmark = progressBounds != null &&
+            progressStyle == ProgressOverlayStyle.BOOKMARK &&
+            position == OwnerInfoPosition.TOP &&
+            (progressPosition == ProgressOverlayPosition.TOP_LEFT ||
+                progressPosition == ProgressOverlayPosition.TOP_RIGHT)
+
+        val useBookmarkTabStyle = isSameEdgeBookmark &&
+            style == OwnerInfoStyle.PILL &&
+            frameInsetFraction == 0f
+
+        val baseHorizontalInset = if (frameInsetFraction > 0f) {
+            shortSide * frameInsetFraction + gap
+        } else if (useBookmarkTabStyle) {
+            shortSide * 0.055f
+        } else {
+            shortSide * 0.035f
+        }
+        var safeLeft = baseHorizontalInset
+        var safeRight = canvasWidth - baseHorizontalInset
+
+        if (progressStyle == ProgressOverlayStyle.EDGE_BAR) {
+            val defaultBarThickness = (unit * 0.018f).coerceAtLeast(16f)
+            when (progressPosition) {
+                ProgressOverlayPosition.LEFT -> {
+                    val barRight = progressBounds?.right ?: defaultBarThickness
+                    safeLeft = maxOf(safeLeft, barRight + gap)
+                }
+                ProgressOverlayPosition.RIGHT -> {
+                    val barLeft = progressBounds?.left ?: (canvasWidth - defaultBarThickness)
+                    safeRight = minOf(safeRight, barLeft - gap)
+                }
+                else -> Unit
+            }
+        }
+
+        val isSameEdgeCornerPill = progressBounds != null &&
+            progressStyle == ProgressOverlayStyle.CORNER_PILL &&
+            ((position == OwnerInfoPosition.BOTTOM &&
+                (progressPosition == ProgressOverlayPosition.BOTTOM_LEFT ||
+                    progressPosition == ProgressOverlayPosition.BOTTOM_RIGHT)) ||
+                (position == OwnerInfoPosition.TOP &&
+                    (progressPosition == ProgressOverlayPosition.TOP_LEFT ||
+                        progressPosition == ProgressOverlayPosition.TOP_RIGHT)))
+
+        var dockSide = 0
+        if (progressBounds != null && (isSameEdgeCornerPill || isSameEdgeBookmark)) {
+            val minDockWidth = shortSide * 0.28f
+            when (progressPosition) {
+                ProgressOverlayPosition.BOTTOM_RIGHT,
+                ProgressOverlayPosition.TOP_RIGHT -> {
+                    val candidateRight = minOf(safeRight, progressBounds.left - gap)
+                    if (candidateRight - safeLeft >= minDockWidth) {
+                        safeRight = candidateRight
+                        dockSide = -1
+                    }
+                }
+                ProgressOverlayPosition.BOTTOM_LEFT,
+                ProgressOverlayPosition.TOP_LEFT -> {
+                    val candidateLeft = maxOf(safeLeft, progressBounds.right + gap)
+                    if (safeRight - candidateLeft >= minDockWidth) {
+                        safeLeft = candidateLeft
+                        dockSide = 1
+                    }
+                }
+                else -> Unit
+            }
+        }
+        val isTopFlushTab = dockSide != 0 && useBookmarkTabStyle
+
+        if (safeRight <= safeLeft) {
+            safeLeft = 0f
+            safeRight = canvasWidth.coerceAtLeast(1f)
+        }
+        val maxBoxWidth = (safeRight - safeLeft).coerceAtLeast(1f)
+
+        val padX = if (style == OwnerInfoStyle.PILL) unit * 0.020f else unit * 0.012f
+        val padY = if (style == OwnerInfoStyle.PILL) unit * 0.011f else unit * 0.008f
+        val candidateSizes = if (style == OwnerInfoStyle.PILL) {
+            listOf(unit * 0.023f, unit * 0.021f, unit * 0.019f, unit * 0.017f)
+        } else {
+            listOf(unit * 0.020f, unit * 0.018f, unit * 0.016f)
+        }
+
+        val maxInnerTextWidth = (maxBoxWidth - padX * 2f).coerceAtLeast(1f)
+        var chosenTextSize = candidateSizes.last()
+        var displayText = sanitized
+        var measuredTextWidth = measureTextWidth(sanitized, chosenTextSize)
+
+        var fitFound = false
+        for (size in candidateSizes) {
+            val w = measureTextWidth(sanitized, size)
+            if (w <= maxInnerTextWidth) {
+                chosenTextSize = size
+                measuredTextWidth = w
+                fitFound = true
+                break
+            }
+        }
+
+        if (!fitFound) {
+            chosenTextSize = candidateSizes.last()
+            val ellipsis = "…"
+            var low = 1
+            var high = sanitized.length - 1
+            var best = ellipsis
+            var bestW = measureTextWidth(ellipsis, chosenTextSize)
+            while (low <= high) {
+                val mid = (low + high) / 2
+                val candidate = sanitized.substring(0, mid).trimEnd() + ellipsis
+                val w = measureTextWidth(candidate, chosenTextSize)
+                if (w <= maxInnerTextWidth) {
+                    best = candidate
+                    bestW = w
+                    low = mid + 1
+                } else {
+                    high = mid - 1
+                }
+            }
+            displayText = best
+            measuredTextWidth = bestW
+        }
+
+        val boxW = (measuredTextWidth + padX * 2f).coerceAtMost(maxBoxWidth)
+        val boxH = if (isTopFlushTab) {
+            chosenTextSize * 1.25f + padY * 2.25f
+        } else {
+            chosenTextSize * 1.25f + padY * 2f
+        }
+
+        val left = when (dockSide) {
+            -1 -> safeLeft
+            1 -> (safeRight - boxW).coerceAtLeast(safeLeft)
+            else -> {
+                val centerX = (safeLeft + safeRight) / 2f
+                (centerX - boxW / 2f).coerceIn(safeLeft, (safeRight - boxW).coerceAtLeast(safeLeft))
+            }
+        }
+        val right = left + boxW
+
+        val baseTopMargin = if (frameInsetFraction > 0f) {
+            shortSide * frameInsetFraction + gap
+        } else {
+            shortSide * 0.035f
+        }
+        val baseBottomMargin = if (frameInsetFraction > 0f) {
+            shortSide * frameInsetFraction + gap
+        } else {
+            maxOf(shortSide * 0.035f, canvasHeight * 0.052f)
+        }
+
+        val overlapsHorizontally = progressBounds != null &&
+            right > (progressBounds.left - hGutter) &&
+            left < (progressBounds.right + hGutter)
+
+        val top: Float
+        val bottom: Float
+        when {
+            dockSide != 0 && isSameEdgeCornerPill -> {
+                val cardTop = progressBounds.top
+                val cardBottom = (progressBounds.bottom - progressCardBottomInset).coerceAtLeast(cardTop)
+                val pillMidY = (cardTop + cardBottom) / 2f
+                val effectiveBoxH = if (style == OwnerInfoStyle.PILL && frameInsetFraction == 0f) {
+                    maxOf(boxH, cardBottom - cardTop)
+                } else {
+                    boxH
+                }
+                val rawTop = pillMidY - effectiveBoxH / 2f
+                val minTop = if (frameInsetFraction > 0f) baseTopMargin else 0f
+                val maxTop = (if (frameInsetFraction > 0f) {
+                    canvasHeight - baseBottomMargin - effectiveBoxH
+                } else {
+                    canvasHeight - effectiveBoxH
+                }).coerceAtLeast(minTop)
+                top = rawTop.coerceIn(minTop, maxTop)
+                bottom = (top + effectiveBoxH).coerceAtMost(canvasHeight)
+            }
+            dockSide != 0 && isSameEdgeBookmark -> {
+                if (isTopFlushTab) {
+                    top = 0f
+                    bottom = boxH.coerceAtMost(canvasHeight)
+                } else {
+                    val maxTop = (canvasHeight - boxH).coerceAtLeast(0f)
+                    top = baseTopMargin.coerceIn(0f, maxTop)
+                    bottom = (top + boxH).coerceAtMost(canvasHeight)
+                }
+            }
+            position == OwnerInfoPosition.BOTTOM -> {
+                var targetBottom = canvasHeight - baseBottomMargin
+                if (progressBounds != null && dockSide == 0) {
+                    when {
+                        progressStyle == ProgressOverlayStyle.EDGE_BAR &&
+                            progressPosition == ProgressOverlayPosition.BOTTOM -> {
+                            targetBottom = minOf(targetBottom, progressBounds.top - gap)
+                        }
+                        progressStyle == ProgressOverlayStyle.FOOTER &&
+                            progressPosition == ProgressOverlayPosition.BOTTOM -> {
+                            targetBottom = minOf(targetBottom, progressBounds.top - gap)
+                        }
+                        progressStyle == ProgressOverlayStyle.CORNER_PILL &&
+                            (progressPosition == ProgressOverlayPosition.BOTTOM_LEFT ||
+                                progressPosition == ProgressOverlayPosition.BOTTOM_RIGHT) -> {
+                            if (overlapsHorizontally) {
+                                targetBottom = minOf(targetBottom, progressBounds.top - gap)
+                            }
+                        }
+                        progressStyle == null && overlapsHorizontally -> {
+                            val candidateTop = targetBottom - boxH
+                            if (candidateTop < progressBounds.bottom + gap &&
+                                targetBottom > progressBounds.top - gap
+                            ) {
+                                targetBottom = minOf(targetBottom, progressBounds.top - gap)
+                            }
+                        }
+                    }
+                }
+                val clampedBottom = targetBottom.coerceIn(boxH, canvasHeight.coerceAtLeast(boxH))
+                bottom = clampedBottom
+                top = (clampedBottom - boxH).coerceAtLeast(0f)
+            }
+            else -> {
+                var targetTop = baseTopMargin
+                if (progressBounds != null && dockSide == 0) {
+                    when {
+                        progressStyle == ProgressOverlayStyle.EDGE_BAR &&
+                            progressPosition == ProgressOverlayPosition.TOP -> {
+                            targetTop = maxOf(targetTop, progressBounds.bottom + gap)
+                        }
+                        progressStyle == ProgressOverlayStyle.FOOTER &&
+                            progressPosition == ProgressOverlayPosition.TOP -> {
+                            targetTop = maxOf(targetTop, progressBounds.bottom + gap)
+                        }
+                        (progressStyle == ProgressOverlayStyle.CORNER_PILL ||
+                            progressStyle == ProgressOverlayStyle.BOOKMARK) &&
+                            (progressPosition == ProgressOverlayPosition.TOP_LEFT ||
+                                progressPosition == ProgressOverlayPosition.TOP_RIGHT) -> {
+                            if (overlapsHorizontally) {
+                                targetTop = maxOf(targetTop, progressBounds.bottom + gap)
+                            }
+                        }
+                        progressStyle == null && overlapsHorizontally -> {
+                            val candidateBottom = targetTop + boxH
+                            if (targetTop < progressBounds.bottom + gap &&
+                                candidateBottom > progressBounds.top - gap
+                            ) {
+                                targetTop = maxOf(targetTop, progressBounds.bottom + gap)
+                            }
+                        }
+                    }
+                }
+                val maxTop = (canvasHeight - boxH).coerceAtLeast(0f)
+                top = targetTop.coerceIn(0f, maxTop)
+                bottom = (top + boxH).coerceAtMost(canvasHeight)
+            }
+        }
+
+        return OwnerInfoLayout(
+            rect = PlacementRect(left, top, right, bottom),
+            displayText = displayText,
+            textSize = chosenTextSize,
+            padX = padX,
+            padY = padY,
+            stroke = stroke,
+            shadowOffset = shadowOffset,
+            style = style,
+            isTopFlushTab = isTopFlushTab
+        )
+    }
+
+    /**
+     * Draws an adaptive single-line "If Found" Owner Info overlay onto the screensaver bitmap.
+     * Uses [OwnerInfoStyle.PILL] for busy artwork and [OwnerInfoStyle.EDITORIAL_BORDERLESS]
+     * inside minimal/typographic editorial frames.
+     */
+    fun renderOwnerInfoOverlay(
+        bitmap: Bitmap,
+        text: String,
+        position: OwnerInfoPosition,
+        style: OwnerInfoStyle = OwnerInfoStyle.PILL,
+        isDarkBackground: Boolean = false,
+        progressStyle: ProgressOverlayStyle? = null,
+        progressPosition: ProgressOverlayPosition? = null,
+        progressBounds: PlacementRect? = null,
+        progressHasShadow: Boolean = false,
+        frameInsetFraction: Float = 0f,
+        regularTypeface: Typeface? = null
+    ): PlacementRect? {
+        if (!bitmap.isMutable) return null
+        val w = bitmap.width.toFloat()
+        val h = bitmap.height.toFloat()
+        if (w <= 0f || h <= 0f) return null
+
+        val unit = computeOverlayUnit(w, h)
+        val baseTypeface = regularTypeface?.let {
+            Typeface.create(it, 500, false)
+        } ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = baseTypeface
+            letterSpacing = if (style == OwnerInfoStyle.EDITORIAL_BORDERLESS) 0.08f else 0.015f
+        }
+
+        val progressCardBottomInset = if (
+            progressHasShadow &&
+            progressStyle == ProgressOverlayStyle.CORNER_PILL
+        ) {
+            (unit * 0.0045f).coerceAtLeast(3f)
+        } else {
+            0f
+        }
+
+        val layout = computeOwnerInfoPlacement(
+            canvasWidth = w,
+            canvasHeight = h,
+            text = text,
+            position = position,
+            style = style,
+            progressStyle = progressStyle,
+            progressPosition = progressPosition,
+            progressBounds = progressBounds,
+            progressCardBottomInset = progressCardBottomInset,
+            frameInsetFraction = frameInsetFraction,
+            measureTextWidth = { str, size ->
+                textPaint.textSize = size
+                textPaint.measureText(str)
+            }
+        ) ?: return null
+
+        val canvas = Canvas(bitmap)
+        val rect = layout.rect
+        textPaint.textSize = layout.textSize
+
+        when (style) {
+            OwnerInfoStyle.PILL -> {
+                val fillWhite = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    this.style = Paint.Style.FILL
+                }
+                val borderBlack = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = layout.stroke
+                }
+                canvas.drawRect(rect.left, rect.top, rect.right, rect.bottom, fillWhite)
+                if (layout.isTopFlushTab) {
+                    val half = layout.stroke / 2f
+                    canvas.drawLine(rect.left + half, rect.top, rect.left + half, rect.bottom, borderBlack)
+                    canvas.drawLine(rect.right - half, rect.top, rect.right - half, rect.bottom, borderBlack)
+                    canvas.drawLine(rect.left, rect.bottom - half, rect.right, rect.bottom - half, borderBlack)
+                } else {
+                    drawInsetBorder(canvas, rect.left, rect.top, rect.right, rect.bottom, borderBlack)
+                }
+                textPaint.color = Color.BLACK
+            }
+            OwnerInfoStyle.EDITORIAL_BORDERLESS -> {
+                textPaint.color = if (isDarkBackground) {
+                    Color.rgb(194, 190, 182)
+                } else {
+                    Color.rgb(68, 68, 68)
+                }
+            }
+        }
+        val textWidth = textPaint.measureText(layout.displayText)
+        val textX = rect.left + (rect.width - textWidth) / 2f
+
+        val fm = textPaint.fontMetrics
+        val textY = rect.top + rect.height / 2f - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(layout.displayText, textX, textY, textPaint)
+
+        return rect
     }
 
     internal data class FooterOverlayLayout(
@@ -1131,7 +1649,7 @@ object EinkCanvasRenderer {
         height: Float,
         isTop: Boolean
     ): FooterOverlayLayout {
-        val unit = minOf(width, height)
+        val unit = computeOverlayUnit(width, height)
         val outerStroke = (unit * 0.003f).coerceAtLeast(2f)
         val dividerStroke = (outerStroke * 0.65f).coerceAtLeast(1.5f)
         val labelBandHeight = maxOf(height * 0.044f, unit * 0.058f).coerceAtLeast(42f)

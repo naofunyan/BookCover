@@ -15,6 +15,8 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -759,6 +761,75 @@ class SettingsScreenTest {
 
         assertTrue(badgeBounds.left - titleBounds.right >= 16.dp)
         assertTrue(badgeBounds.bottom - badgeBounds.top <= 28.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xxhdpi")
+    fun readingAppsView_narrowMobileAt125Percent_keepsReaderNamesAndNotInstalledBadgeSingleLine() {
+        val statuses = listOf(
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.NEOREADER,
+                displayName = "NeoReader",
+                availability = ReaderSourceAvailability.NOT_INSTALLED,
+                isEnabled = true
+            ),
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.KOREADER,
+                displayName = "KOReader",
+                availability = ReaderSourceAvailability.NOT_INSTALLED,
+                isEnabled = false,
+                defaultDataFolders = listOf("/storage/emulated/0/koreader")
+            )
+        )
+
+        composeRule.setContent {
+            Box(modifier = Modifier.width(360.dp).fillMaxHeight()) {
+                EinkTheme(userUiScale = 1.25f) {
+                    SettingsReadingAppsView(
+                        state = UiTestFixtures.sampleUiState(
+                            storageFlavor = "github"
+                        ).copy(
+                            readerSourceStatuses = statuses
+                        ),
+                        callbacks = UiTestFixtures.noopCallbacks(),
+                        onBack = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val neoBounds = composeRule.onNodeWithText("NeoReader", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val koBounds = composeRule.onNodeWithText("KOReader", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val badges = composeRule.onAllNodesWithText("NOT INSTALLED", useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        assertEquals(2, badges.size)
+        val badge0Bounds = composeRule.onAllNodesWithText("NOT INSTALLED", useUnmergedTree = true)[0]
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val badge1Bounds = composeRule.onAllNodesWithText("NOT INSTALLED", useUnmergedTree = true)[1]
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val switch0Bounds = composeRule.onAllNodesWithTag(UiTestTags.SETTINGS_INLINE_SWITCH, useUnmergedTree = true)[0]
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val switch1Bounds = composeRule.onAllNodesWithTag(UiTestTags.SETTINGS_INLINE_SWITCH, useUnmergedTree = true)[1]
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("NeoReader should stay single-line ($neoBounds)", neoBounds.height <= 28.dp)
+        assertTrue("KOReader should stay single-line ($koBounds)", koBounds.height <= 28.dp)
+        assertTrue("NeoReader overlaps switch ($neoBounds vs $switch0Bounds)", neoBounds.right <= switch0Bounds.left)
+        assertTrue("KOReader overlaps switch ($koBounds vs $switch1Bounds)", koBounds.right <= switch1Bounds.left)
+        assertTrue("First NOT INSTALLED badge wrapped ($badge0Bounds)", badge0Bounds.height <= 28.dp)
+        assertTrue("Second NOT INSTALLED badge wrapped ($badge1Bounds)", badge1Bounds.height <= 28.dp)
+        assertTrue("First badge should sit below NeoReader ($badge0Bounds vs $neoBounds)", badge0Bounds.top >= neoBounds.bottom)
+        assertTrue("Second badge should sit below KOReader ($badge1Bounds vs $koBounds)", badge1Bounds.top >= koBounds.bottom)
     }
 
     @Test
@@ -2105,5 +2176,124 @@ class SettingsScreenTest {
         assertTrue("ON thumb must be right of ON label", onThumbBounds.left >= onLabelBounds.right)
         assertTrue("ON thumb must be vertical rectangle", onThumbBounds.height > onThumbBounds.width)
         assertTrue("ON grip must sit inside thumb", onGripBounds.left >= onThumbBounds.left && onGripBounds.right <= onThumbBounds.right)
+    }
+
+    @Test
+    fun ownerInfoRow_opensModalEnforcesCapSavesAndClears() {
+        var savedText: String? = null
+        var savedPos: com.naofunyan.bookcover.preferences.OwnerInfoPosition? = null
+        var configState by mutableStateOf(RenderConfig())
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(renderConfig = configState),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onSaveOwnerInfo = { text, pos ->
+                            savedText = text
+                            savedPos = pos
+                            configState = configState.copy(
+                                ownerInfoText = text,
+                                ownerInfoPosition = pos
+                            )
+                        }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_MODAL).assertIsDisplayed()
+        composeRule.onNodeWithText("Saved locally on your device only. Leave empty to hide.").assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_MODAL_DONE).assertIsDisplayed()
+        composeRule.onNodeWithText("CLOSE", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_SAVE_BTN).assertDoesNotExist()
+
+        val overLimit = "a".repeat(com.naofunyan.bookcover.preferences.SyncPreferences.MAX_OWNER_INFO_LENGTH + 10)
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_INPUT)
+            .performTextInput(overLimit)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("60/60", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_SAVE_BTN).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_MODAL_DONE).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_CLEAR_TEXT).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_MODAL_DONE).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_SAVE_BTN).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_INPUT)
+            .performTextInput("If found: alex@example.com")
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_POS_TOP).performClick()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_SAVE_BTN).performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("If found: alex@example.com", savedText)
+        assertEquals(com.naofunyan.bookcover.preferences.OwnerInfoPosition.TOP, savedPos)
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_MODAL).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNode(
+            hasText("If found: alex@example.com") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_OWNER_INFO_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasText("EDIT") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_OWNER_INFO_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasText("TOP") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_OWNER_INFO_ROW)),
+            useUnmergedTree = true
+        ).assertDoesNotExist()
+
+        val einkRowBounds = composeRule.onNodeWithTag(UiTestTags.SETTINGS_EINK_ENHANCEMENT_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val ownerRowBounds = composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_ROW)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "OWNER INFO row must appear above E-INK COVER ENHANCEMENT ($ownerRowBounds vs $einkRowBounds)",
+            ownerRowBounds.bottom <= einkRowBounds.top + 4.dp
+        )
+
+        // Verify a 60-char unbroken string wraps cleanly without overlapping the EDIT button
+        configState = configState.copy(
+            ownerInfoText = "a".repeat(com.naofunyan.bookcover.preferences.SyncPreferences.MAX_OWNER_INFO_LENGTH),
+            ownerInfoPosition = com.naofunyan.bookcover.preferences.OwnerInfoPosition.BOTTOM
+        )
+        composeRule.waitForIdle()
+        val longRowBounds = composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val longValueBounds = composeRule.onNode(
+            hasText("a".repeat(com.naofunyan.bookcover.preferences.SyncPreferences.MAX_OWNER_INFO_LENGTH)) and
+                hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_OWNER_INFO_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val editBtnBounds = composeRule.onNode(
+            hasText("EDIT") and hasAnyAncestor(hasTestTag(UiTestTags.SETTINGS_OWNER_INFO_ROW)),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Long value must not overlap EDIT button ($longValueBounds vs $editBtnBounds)",
+            longValueBounds.right <= editBtnBounds.left || longValueBounds.bottom <= editBtnBounds.top
+        )
+        assertTrue("Long value must render inside row ($longValueBounds vs $longRowBounds)", longValueBounds.height > 0.dp && longValueBounds.bottom <= longRowBounds.bottom)
+
+        // Reopen and clear via footer CLEAR button
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_ROW).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_CLEAR_BTN).performClick()
+        composeRule.waitForIdle()
+        assertEquals("", savedText)
     }
 }

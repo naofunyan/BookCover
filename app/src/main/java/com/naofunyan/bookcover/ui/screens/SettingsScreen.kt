@@ -89,6 +89,7 @@ import kotlin.math.roundToInt
 private sealed interface SettingsOverlay {
     data object None : SettingsOverlay
     data object Language : SettingsOverlay
+    data object OwnerInfo : SettingsOverlay
     data object Faq : SettingsOverlay
     data object Feedback : SettingsOverlay
     data object Licenses : SettingsOverlay
@@ -186,7 +187,8 @@ fun SettingsScreen(
                     stackButtonAtBottom = stackRowActions,
                     cardInnerWidthDp = cardInnerWidthDp,
                     callbacks = callbacks,
-                    onOpenLanguageModal = { activeOverlay = SettingsOverlay.Language }
+                    onOpenLanguageModal = { activeOverlay = SettingsOverlay.Language },
+                    onOpenOwnerInfoModal = { activeOverlay = SettingsOverlay.OwnerInfo }
                 )
 
                 // Category 4: About & Support
@@ -212,6 +214,12 @@ fun SettingsScreen(
                     callbacks.onSelectLanguage(code)
                     activeOverlay = SettingsOverlay.None
                 },
+                onDismiss = { activeOverlay = SettingsOverlay.None }
+            )
+            SettingsOverlay.OwnerInfo -> SettingsOwnerInfoModal(
+                initialText = state.renderConfig.ownerInfoText,
+                initialPosition = state.renderConfig.ownerInfoPosition,
+                onSave = callbacks.onSaveOwnerInfo,
                 onDismiss = { activeOverlay = SettingsOverlay.None }
             )
             SettingsOverlay.Faq -> SettingsFaqModal(
@@ -831,7 +839,8 @@ private fun AppearanceAndControlsCategory(
     stackButtonAtBottom: Boolean,
     cardInnerWidthDp: Dp,
     callbacks: BookCoverCallbacks,
-    onOpenLanguageModal: () -> Unit
+    onOpenLanguageModal: () -> Unit,
+    onOpenOwnerInfoModal: () -> Unit
 ) {
     BrutalistSectionCard(
         title = stringResource(R.string.settings_cat_appearance_controls),
@@ -989,7 +998,25 @@ private fun AppearanceAndControlsCategory(
 
         HorizontalDivider(thickness = 2.dp, color = EinkBlack)
 
-        // Row 3: E-Ink Cover Enhancement
+        // Row 3: Owner Info
+        val hasOwnerInfo = state.renderConfig.hasOwnerInfo
+        SettingsActionRow(
+            title = stringResource(R.string.settings_owner_info_title),
+            description = if (hasOwnerInfo) {
+                state.renderConfig.ownerInfoText
+            } else {
+                stringResource(R.string.settings_owner_info_desc_empty)
+            },
+            buttonText = stringResource(if (hasOwnerInfo) R.string.common_edit else R.string.common_add),
+            buttonInverted = false,
+            stackButtonAtBottom = stackButtonAtBottom,
+            modifier = Modifier.testTag(UiTestTags.SETTINGS_OWNER_INFO_ROW),
+            onButtonClick = onOpenOwnerInfoModal
+        )
+
+        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+
+        // Row 4: E-Ink Cover Enhancement
         SettingsToggleRow(
             title = stringResource(R.string.settings_eink_enhancement_title),
             description = stringResource(

@@ -23,6 +23,7 @@ import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.HiddenBookBehavior
 import com.naofunyan.bookcover.preferences.LastBookCoverSnapshot
 import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.OwnerInfoPosition
 import com.naofunyan.bookcover.preferences.PrivacyExclusionMatcher
 import com.naofunyan.bookcover.preferences.ProgressFormat
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
@@ -31,6 +32,8 @@ import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
 import com.naofunyan.bookcover.renderer.EinkImageOptimizer
+import com.naofunyan.bookcover.renderer.OwnerInfoStyle
+import com.naofunyan.bookcover.renderer.PlacementRect
 import com.naofunyan.bookcover.renderer.PreviewRenderCache
 import com.naofunyan.bookcover.telemetry.BatterySessionMonitor
 import com.naofunyan.bookcover.storage.StorageAccessor
@@ -42,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
 import java.security.MessageDigest
+import java.util.Locale
 
 data class RenderedScreensaverResult(
     val fullBitmap: Bitmap,
@@ -172,18 +176,33 @@ class ScreensaverPipeline(
         const val PRIVACY_MODE_SYNC_UUID = "__bookcover_privacy_mode__"
 
         /**
+         * Returns an 8-hex-char SHA-256 prefix for sanitized owner info text so cache keys
+         * and config fingerprints invalidate reliably without leaking raw PII.
+         */
+        fun hashOwnerInfo(text: String): String {
+            val sanitized = SyncPreferences.sanitizeOwnerInfoText(text)
+            if (sanitized.isEmpty()) return ""
+            val bytes = MessageDigest.getInstance("SHA-256")
+                .digest(sanitized.toByteArray(Charsets.UTF_8))
+            return bytes.take(4).joinToString("") { "%02x".format(Locale.US, it) }
+        }
+
+        /**
          * Pure signature string capturing the active progress overlay configuration and value.
          * Returns empty string when the overlay is disabled or the book has no saved progress.
          */
         fun computeProgressSignature(
             progress: ReadingProgress?,
-            config: RenderConfig
+            config: RenderConfig,
+            languageCode: String = "EN"
         ): String {
             if (!config.showProgressOverlay || progress == null) return ""
             val pos = config.effectiveProgressPosition()
             return when {
                 config.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR ->
                     "${config.progressOverlayStyle.name}:${pos.name}:${progress.currentPage}/${progress.totalPages}"
+                progress.isComplete ->
+                    "${config.progressOverlayStyle.name}:${pos.name}:COMPLETE:${languageCode.uppercase(Locale.ROOT)}"
                 config.progressFormat == ProgressFormat.PAGE ->
                     "${config.progressOverlayStyle.name}:${pos.name}:${config.progressFormat.name}:${progress.formatted(ProgressFormat.PAGE)}"
                 else ->
@@ -221,13 +240,17 @@ class ScreensaverPipeline(
             )
             append("|exDir=").append(
                 config.privacyExclusions.ignoredFolders
-                    .map { it.lowercase(java.util.Locale.ROOT) }
+                    .map { it.lowercase(Locale.ROOT) }
                     .sorted()
                     .joinToString(";")
             )
             append("|exBook=").append(
                 config.privacyExclusions.hiddenBooks.map { it.stableKey }.sorted().joinToString(",")
             )
+            if (config.hasOwnerInfo) {
+                append("|own=").append(hashOwnerInfo(config.ownerInfoText))
+                    .append(':').append(config.ownerInfoPosition.name)
+            }
         }
 
         /**
@@ -268,6 +291,10 @@ class ScreensaverPipeline(
                 append(effectiveCropX).append(',').append(effectiveCropY).append('|')
                 append("rot=").append(effectiveRotation)
                 if (!useWallpaper) append("|tpl=3")
+                if (config.hasOwnerInfo) {
+                    append("|own=").append(hashOwnerInfo(config.ownerInfoText))
+                        .append(':').append(config.ownerInfoPosition.name)
+                }
             }
             val md = MessageDigest.getInstance("SHA-256")
             val bytes = md.digest(raw.toByteArray(Charsets.UTF_8))
@@ -303,7 +330,9 @@ class ScreensaverPipeline(
             isColorEink: Boolean = false,
             sidecarCoverPath: String = "",
             sidecarLastModified: Long = 0L,
-            sidecarSize: Long = 0L
+            sidecarSize: Long = 0L,
+            ownerInfoHash: String = "",
+            ownerInfoPosition: OwnerInfoPosition = OwnerInfoPosition.BOTTOM
         ): String {
             val raw = buildString {
                 append(uuid).append('|')
@@ -343,6 +372,10 @@ class ScreensaverPipeline(
                     append("|sidecar=").append(sidecarCoverPath)
                         .append(':').append(sidecarLastModified)
                         .append(':').append(sidecarSize)
+                }
+                if (ownerInfoHash.isNotBlank()) {
+                    append("|own=").append(ownerInfoHash)
+                        .append(':').append(ownerInfoPosition.name)
                 }
             }
             val md = MessageDigest.getInstance("SHA-256")
@@ -391,7 +424,9 @@ class ScreensaverPipeline(
             isColorEink = profile.isColorEink,
             sidecarCoverPath = sidecarCoverPath,
             sidecarLastModified = sidecarLastModified,
-            sidecarSize = sidecarSize
+            sidecarSize = sidecarSize,
+            ownerInfoHash = hashOwnerInfo(config.ownerInfoText),
+            ownerInfoPosition = config.ownerInfoPosition
         )
 
         fun createPreviewBitmap(fullBitmap: Bitmap, longEdge: Int = PREVIEW_LONG_EDGE_PX): Bitmap {
@@ -449,7 +484,8 @@ class ScreensaverPipeline(
                 val fileMtime = directMtime ?: cached.metadata.fileLastModified
                 val fileLength = if (directSize != null && directSize > 0L) directSize else cached.metadata.fileSize
                 val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
-                val progressSignature = computeProgressSignature(book.readingProgress, config)
+                val effectiveLang = AppLocalization.resolveEffectiveLanguageCode(syncPreferences.selectedLanguageCode)
+                val progressSignature = computeProgressSignature(book.readingProgress, config, effectiveLang)
                 val cacheKey = computeCacheKey(
                     book = book,
                     fileLastModified = fileMtime,
@@ -665,6 +701,14 @@ class ScreensaverPipeline(
                                 einkEnhancementEnabled = false
                             )
                             fullBitmap = renderedFull
+                            maybeApplyOwnerInfoOverlay(
+                                bitmap = renderedFull,
+                                config = config,
+                                style = OwnerInfoStyle.PILL,
+                                isDarkBackground = false,
+                                progressBounds = null,
+                                frameInsetFraction = 0f
+                            )
                             preview = if (includePreviews) createPreviewBitmap(renderedFull) else renderedFull
                         }
                         val result = RenderedScreensaverResult(
@@ -724,6 +768,17 @@ class ScreensaverPipeline(
                 footerLabel = localized.getString(R.string.renderer_standby_label)
             )
             fullBitmap = renderedFull
+            if (!previewOnly) {
+                maybeApplyOwnerInfoOverlay(
+                    bitmap = renderedFull,
+                    config = config,
+                    style = OwnerInfoStyle.EDITORIAL_BORDERLESS,
+                    isDarkBackground = config.effectiveTypographicMarginColor() == MarginColor.BLACK,
+                    progressBounds = null,
+                    frameInsetFraction = EinkCanvasRenderer.FLYLEAF_INNER_MARGIN_FRACTION,
+                    regularTypeface = regularTf
+                )
+            }
             val previewBmp = if (includePreviews || previewOnly) {
                 createPreviewBitmap(renderedFull)
             } else {
@@ -1115,7 +1170,17 @@ class ScreensaverPipeline(
                     einkEnhancementEnabled = config.einkEnhancementEnabled && !isFallback
                 )
                 fullBitmap = renderedFull
-                maybeApplyProgressOverlay(renderedFull, book, config, includeOverlay)
+                val progressBounds = maybeApplyProgressOverlay(renderedFull, book, config, includeOverlay)
+                maybeApplyOwnerInfoOverlay(
+                    bitmap = renderedFull,
+                    config = config,
+                    style = OwnerInfoStyle.PILL,
+                    isDarkBackground = false,
+                    progressBounds = progressBounds,
+                    progressHasShadow = progressBounds != null &&
+                        config.progressOverlayStyle == ProgressOverlayStyle.CORNER_PILL,
+                    frameInsetFraction = 0f
+                )
                 preview = if (includePreviews) createPreviewBitmap(renderedFull) else renderedFull
             }
 
@@ -1192,7 +1257,8 @@ class ScreensaverPipeline(
         val fileMtime = bookFile?.lastModified() ?: 0L
         val fileLength = bookFile?.length() ?: 0L
         val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
-        val progressSignature = computeProgressSignature(book.readingProgress, config)
+        val effectiveLang = AppLocalization.resolveEffectiveLanguageCode(syncPreferences.selectedLanguageCode)
+        val progressSignature = computeProgressSignature(book.readingProgress, config, effectiveLang)
 
         val cacheKey = computeCacheKey(
             book = book,
@@ -1353,6 +1419,7 @@ class ScreensaverPipeline(
                         ReaderSourceIds.LIBRERA -> "LIBRERA"
                         else -> "NEOREADER"
                     }
+                    val hideTypoFooter = config.hasOwnerInfo && config.ownerInfoPosition == OwnerInfoPosition.BOTTOM
                     val renderedFull = EinkCanvasRenderer.renderTypographicCover(
                         title = book.title,
                         author = resolvedAuthor,
@@ -1366,10 +1433,27 @@ class ScreensaverPipeline(
                         standbyFallbackLabel = standbyFallback,
                         badgeFormatPattern = localized.getString(R.string.renderer_typo_badge),
                         untitledDocumentLabel = localized.getString(R.string.renderer_typo_untitled),
-                        footerLabel = localized.getString(R.string.renderer_typo_footer, readerFooterName)
+                        footerLabel = if (hideTypoFooter) {
+                            ""
+                        } else {
+                            localized.getString(R.string.renderer_typo_footer, readerFooterName)
+                        }
                     )
                     fullBitmap = renderedFull
-                    maybeApplyProgressOverlay(renderedFull, book, config, includeOverlay, boldTf)
+                    val progressBounds = maybeApplyProgressOverlay(renderedFull, book, config, includeOverlay, boldTf)
+                    if (!previewOnly) {
+                        maybeApplyOwnerInfoOverlay(
+                            bitmap = renderedFull,
+                            config = config,
+                            style = OwnerInfoStyle.EDITORIAL_BORDERLESS,
+                            isDarkBackground = config.effectiveTypographicMarginColor() == MarginColor.BLACK,
+                            progressBounds = progressBounds,
+                            progressHasShadow = progressBounds != null &&
+                                config.progressOverlayStyle == ProgressOverlayStyle.CORNER_PILL,
+                            frameInsetFraction = EinkCanvasRenderer.TYPOGRAPHIC_INNER_MARGIN_FRACTION,
+                            regularTypeface = regularTf
+                        )
+                    }
                     val previewBmp = if (includePreviews || previewOnly) {
                         createPreviewBitmap(renderedFull)
                     } else {
@@ -1445,21 +1529,54 @@ class ScreensaverPipeline(
         config: RenderConfig,
         includeOverlay: Boolean,
         boldTypeface: android.graphics.Typeface? = null
-    ) {
-        if (!includeOverlay || !config.showProgressOverlay) return
-        val progress = book.readingProgress ?: return
+    ): PlacementRect? {
+        if (!includeOverlay || !config.showProgressOverlay) return null
+        val progress = book.readingProgress ?: return null
         val resolvedBold = when {
             boldTypeface != null -> boldTypeface
             config.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR -> null
             else -> EinkCanvasRenderer.loadTypographicTypefaces(context).second
         }
-        EinkCanvasRenderer.renderProgressOverlay(
+        val completeLabel = if (progress.isComplete) {
+            AppLocalization.localizedContext(context).getString(R.string.progress_complete_label)
+        } else {
+            "COMPLETE"
+        }
+        return EinkCanvasRenderer.renderProgressOverlay(
             bitmap = bitmap,
             progress = progress,
             style = config.progressOverlayStyle,
             format = config.progressFormat,
             position = config.effectiveProgressPosition(),
-            boldTypeface = resolvedBold
+            boldTypeface = resolvedBold,
+            completeLabel = completeLabel
+        )
+    }
+
+    private fun maybeApplyOwnerInfoOverlay(
+        bitmap: Bitmap,
+        config: RenderConfig,
+        style: OwnerInfoStyle,
+        isDarkBackground: Boolean,
+        progressBounds: PlacementRect?,
+        frameInsetFraction: Float,
+        progressHasShadow: Boolean = false,
+        regularTypeface: android.graphics.Typeface? = null
+    ) {
+        if (!config.hasOwnerInfo) return
+        val resolvedRegular = regularTypeface ?: EinkCanvasRenderer.loadTypographicTypefaces(context).first
+        EinkCanvasRenderer.renderOwnerInfoOverlay(
+            bitmap = bitmap,
+            text = config.ownerInfoText,
+            position = config.ownerInfoPosition,
+            style = style,
+            isDarkBackground = isDarkBackground,
+            progressStyle = if (progressBounds != null) config.progressOverlayStyle else null,
+            progressPosition = if (progressBounds != null) config.effectiveProgressPosition() else null,
+            progressBounds = progressBounds,
+            progressHasShadow = progressHasShadow,
+            frameInsetFraction = frameInsetFraction,
+            regularTypeface = resolvedRegular
         )
     }
 
@@ -1516,7 +1633,8 @@ class ScreensaverPipeline(
                         val fileMtime = bookFile?.lastModified() ?: 0L
                         val fileLength = bookFile?.length() ?: 0L
                         val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
-                        val progressSignature = computeProgressSignature(book.readingProgress, config)
+                        val effectiveLang = AppLocalization.resolveEffectiveLanguageCode(syncPreferences.selectedLanguageCode)
+                        val progressSignature = computeProgressSignature(book.readingProgress, config, effectiveLang)
                         val (savedBookX, savedBookY) = syncPreferences.getCropOffset(book.uuid)
                         val bookCropX = (cropOffsetX ?: savedBookX).coerceIn(0f, 1f)
                         val bookCropY = (cropOffsetY ?: savedBookY).coerceIn(0f, 1f)
@@ -1664,7 +1782,8 @@ class ScreensaverPipeline(
                     }
 
                     val progressSig = if (config.showProgressOverlay) {
-                        computeProgressSignature(book.readingProgress, config)
+                        val effectiveLang = AppLocalization.resolveEffectiveLanguageCode(syncPreferences.selectedLanguageCode)
+                        computeProgressSignature(book.readingProgress, config, effectiveLang)
                     } else {
                         null
                     }
@@ -1787,7 +1906,7 @@ class ScreensaverPipeline(
             panelHeight = profile.panelHeight,
             boldTypeface = boldTf,
             regularTypeface = regularTf,
-            headerLabel = localized.getString(R.string.app_name).uppercase(java.util.Locale.US),
+            headerLabel = localized.getString(R.string.app_name).uppercase(Locale.US),
             titleLabel = localized.getString(R.string.renderer_starter_title),
             subtitleLabel = localized.getString(R.string.renderer_starter_subtitle),
             footerLabel = localized.getString(R.string.renderer_starter_footer)
@@ -1949,7 +2068,8 @@ class ScreensaverPipeline(
         when (outcome) {
             is ScreensaverSyncOutcome.Success -> {
                 val progressSig = if (config.showProgressOverlay) {
-                    computeProgressSignature(outcome.book.readingProgress, config)
+                    val effectiveLang = AppLocalization.resolveEffectiveLanguageCode(syncPreferences.selectedLanguageCode)
+                    computeProgressSignature(outcome.book.readingProgress, config, effectiveLang)
                 } else {
                     null
                 }

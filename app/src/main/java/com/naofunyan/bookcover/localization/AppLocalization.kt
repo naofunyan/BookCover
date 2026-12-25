@@ -64,6 +64,12 @@ object AppLocalization {
         }
     }
 
+    fun resolveEffectiveLanguageCode(languageCode: String): String {
+        val locale = runCatching { resolveLocale(languageCode) }
+            .getOrElse { Locale.getDefault() }
+        return locale.language.uppercase(Locale.US).ifBlank { "EN" }
+    }
+
     fun buildLocalizedConfiguration(baseConfiguration: Configuration, languageCode: String): Configuration {
         val locale = resolveLocale(languageCode)
         return Configuration(baseConfiguration).apply {

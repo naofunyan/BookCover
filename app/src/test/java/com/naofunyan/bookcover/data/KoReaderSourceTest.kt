@@ -277,4 +277,50 @@ class KoReaderSourceTest {
         assertEquals("/storage/emulated/0/Books/Newer.epub", switchedResult.book.nativeAbsolutePath)
         assertEquals(newerSettingsMillis, switchedResult.book.lastAccessMillis)
     }
+
+    @Test
+    fun parseSidecarMetadata_honorsSummaryStatusCompleteAndReading() {
+        val completeEarly = """
+            return {
+                ["doc_pages"] = 300,
+                ["last_page"] = 285,
+                ["percent_finished"] = 0.95,
+                ["summary"] = {
+                    ["status"] = "complete",
+                },
+            }
+        """.trimIndent()
+        val earlyMeta = requireNotNull(KoReaderSource.parseSidecarMetadata(completeEarly))
+        val earlyProgress = requireNotNull(earlyMeta.progress)
+        assertTrue(earlyProgress.isMarkedComplete)
+        assertTrue(earlyProgress.isComplete)
+        assertEquals(285, earlyProgress.currentPage)
+        assertEquals(300, earlyProgress.totalPages)
+
+        val completeNoPages = """
+            return {
+                ["summary"] = {
+                    ["status"] = "COMPLETE",
+                },
+            }
+        """.trimIndent()
+        val noPagesProgress = requireNotNull(KoReaderSource.parseSidecarMetadata(completeNoPages)?.progress)
+        assertTrue(noPagesProgress.isMarkedComplete)
+        assertTrue(noPagesProgress.isComplete)
+        assertEquals(100, noPagesProgress.percentage)
+
+        val stillReading = """
+            return {
+                ["doc_pages"] = 300,
+                ["last_page"] = 299,
+                ["percent_finished"] = 0.9967,
+                ["summary"] = {
+                    ["status"] = "reading",
+                },
+            }
+        """.trimIndent()
+        val readingProgress = requireNotNull(KoReaderSource.parseSidecarMetadata(stillReading)?.progress)
+        assertFalse(readingProgress.isMarkedComplete)
+        assertFalse(readingProgress.isComplete)
+    }
 }

@@ -167,4 +167,16 @@ object UiTestTags {
     const val ONBOARDING_OPTIONAL_SHORTCUTS_TOGGLE = "onboarding_optional_shortcuts_toggle"
     const val ONBOARDING_OPTIONAL_SHORTCUTS_CONTENT = "onboarding_optional_shortcuts_content"
     const val TICKER_HEURISTIC_BADGE = "ticker_heuristic_badge"
+
+    // Standby overlays & Owner Info (v1.2.0 Part 3)
+    const val SETTINGS_OWNER_INFO_ROW = "settings_owner_info_row"
+    const val SETTINGS_OWNER_INFO_MODAL = "settings_owner_info_modal"
+    const val SETTINGS_OWNER_INFO_INPUT = "settings_owner_info_input"
+    const val SETTINGS_OWNER_INFO_CLEAR_TEXT = "settings_owner_info_clear_text"
+    const val SETTINGS_OWNER_INFO_POS_BOTTOM = "settings_owner_info_pos_bottom"
+    const val SETTINGS_OWNER_INFO_POS_TOP = "settings_owner_info_pos_top"
+    const val SETTINGS_OWNER_INFO_CLEAR_BTN = "settings_owner_info_clear_btn"
+    const val SETTINGS_OWNER_INFO_SAVE_BTN = "settings_owner_info_save_btn"
+    const val COVER_PREVIEW_OWNER_INFO = "cover_preview_owner_info"
+    const val COVER_PREVIEW_PROGRESS_COMPLETE = "cover_preview_progress_complete"
 }

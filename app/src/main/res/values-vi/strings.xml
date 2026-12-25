@@ -24,6 +24,8 @@
     <string name="common_send">GỬI</string>
     <string name="common_copy">SAO CHÉP</string>
     <string name="common_remove">XÓA</string>
+    <string name="common_add">THÊM</string>
+    <string name="common_edit">SỬA</string>
     <string name="common_replace">THAY THẾ</string>
     <string name="common_selected">ĐÃ CHỌN</string>
     <string name="common_ready">Sẵn sàng</string>
@@ -740,4 +742,18 @@
     <string name="toast_privacy_book_added">Đã ẩn sách.</string>
     <string name="toast_privacy_book_exists">Sách này đã được ẩn.</string>
     <string name="toast_privacy_book_unsupported">Không thể đọc tệp này. Hãy chọn sách từ bộ nhớ trong hoặc thẻ SD.</string>
+
+    <!-- Standby Overlays & Owner Info (v1.2.0 Part 3) -->
+    <string name="progress_complete_label">HOÀN THÀNH</string>
+    <string name="settings_owner_info_title">THÔNG TIN LIÊN HỆ</string>
+    <string name="settings_owner_info_desc_empty">Thêm email hoặc số điện thoại phòng khi thất lạc để hiển thị trên màn hình chờ.</string>
+    <string name="settings_owner_info_modal_subtitle">HIỂN THỊ TRÊN BÌA SÁCH &amp; BÌA RIÊNG TƯ</string>
+    <string name="settings_owner_info_input_label">THÔNG TIN LIÊN HỆ</string>
+    <string name="settings_owner_info_input_placeholder">Nếu nhặt được: ten@email.com</string>
+    <string name="settings_owner_info_char_count">%1$d/%2$d</string>
+    <string name="settings_owner_info_position_label">VỊ TRÍ</string>
+    <string name="settings_owner_info_btn_clear">XÓA</string>
+    <string name="settings_owner_info_btn_save">LƯU</string>
+    <string name="toast_owner_info_saved">Đã lưu thông tin liên hệ.</string>
+    <string name="toast_owner_info_cleared">Đã gỡ thông tin liên hệ.</string>
 </resources>

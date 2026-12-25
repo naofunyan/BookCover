@@ -173,6 +173,7 @@ internal fun SettingsReadingAppsView(
                     @Suppress("UnusedBoxWithConstraintsScope")
                     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val useSideBySide = maxWidth >= 460.dp && state.readerSourceStatuses.size >= 2
+                        val isCompactSingleColumn = maxWidth < 400.dp
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -253,7 +254,8 @@ internal fun SettingsReadingAppsView(
                                         },
                                         onClearCustomFolder = {
                                             callbacks.onClearReaderCustomFolder(status.sourceId)
-                                        }
+                                        },
+                                        isCompactColumn = isCompactSingleColumn
                                     )
                                 }
                             }
@@ -417,18 +419,19 @@ private fun ReaderSourceStatusCard(
                         ) {
                             ReaderAppIconTile(
                                 sourceId = status.sourceId,
-                                tileSize = 38.dp,
-                                imageSize = 28.dp,
-                                neoIconSize = 21.dp
+                                tileSize = 34.dp,
+                                imageSize = 24.dp,
+                                neoIconSize = 19.dp
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = status.displayName,
                                 color = if (isNotInstalled) EinkMutedText else EinkBlack,
                                 fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp,
+                                fontSize = 15.sp,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
@@ -549,13 +552,10 @@ private fun ReaderSourceStatusCard(
                     } else {
                         R.string.reading_app_data_folder_label
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    val showFolderButtons = !needsFolderGrant && (storageFlavor == "play" || hasCustomFolder)
+                    val folderPathBlock: @Composable (Modifier) -> Unit = { blockModifier ->
                         Column(
-                            modifier = Modifier.weight(1f),
+                            modifier = blockModifier,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
@@ -577,23 +577,42 @@ private fun ReaderSourceStatusCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-
-                        if (!needsFolderGrant && (storageFlavor == "play" || hasCustomFolder)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (storageFlavor == "play") {
-                                    CompactOutlineButton(
-                                        text = stringResource(R.string.reading_app_change_folder),
-                                        onClick = onPickFolder,
-                                        horizontalPadding = if (isCompactColumn) 10.dp else 12.dp
-                                    )
-                                }
-                                if (hasCustomFolder) {
-                                    CompactOutlineButton(
-                                        text = stringResource(R.string.reading_app_clear_folder),
-                                        onClick = onClearCustomFolder,
-                                        horizontalPadding = if (isCompactColumn) 10.dp else 12.dp
-                                    )
-                                }
+                    }
+                    val folderButtonsRow: @Composable () -> Unit = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (storageFlavor == "play") {
+                                CompactOutlineButton(
+                                    text = stringResource(R.string.reading_app_change_folder),
+                                    onClick = onPickFolder,
+                                    horizontalPadding = if (isCompactColumn) 10.dp else 12.dp
+                                )
+                            }
+                            if (hasCustomFolder) {
+                                CompactOutlineButton(
+                                    text = stringResource(R.string.reading_app_clear_folder),
+                                    onClick = onClearCustomFolder,
+                                    horizontalPadding = if (isCompactColumn) 10.dp else 12.dp
+                                )
+                            }
+                        }
+                    }
+                    if (isCompactColumn && showFolderButtons) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            folderPathBlock(Modifier.fillMaxWidth())
+                            folderButtonsRow()
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            folderPathBlock(Modifier.weight(1f))
+                            if (showFolderButtons) {
+                                folderButtonsRow()
                             }
                         }
                     }
@@ -768,7 +787,10 @@ private fun ReaderAvailabilityBadge(availability: ReaderSourceAvailability) {
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
                     fontSize = BooxTextSizes.Caption,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -786,7 +808,10 @@ private fun ReaderAvailabilityBadge(availability: ReaderSourceAvailability) {
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
                     fontSize = BooxTextSizes.Caption,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -804,7 +829,10 @@ private fun ReaderAvailabilityBadge(availability: ReaderSourceAvailability) {
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
                     fontSize = BooxTextSizes.Caption,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -823,7 +851,10 @@ private fun ReaderAvailabilityBadge(availability: ReaderSourceAvailability) {
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
                     fontSize = BooxTextSizes.Caption,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.5.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

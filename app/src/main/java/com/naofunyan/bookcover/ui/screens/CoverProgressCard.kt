@@ -391,10 +391,12 @@ internal fun ReadingProgressControlsCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (showsText) {
-                            stringResource(
-                                R.string.progress_shows_as,
+                            val displayValue = if (previewProgress.isComplete) {
+                                stringResource(R.string.progress_complete_label)
+                            } else {
                                 previewProgress.formatted(renderConfig.progressFormat)
-                            )
+                            }
+                            stringResource(R.string.progress_shows_as, displayValue)
                         } else {
                             stringResource(R.string.progress_na_edge_bar)
                         },

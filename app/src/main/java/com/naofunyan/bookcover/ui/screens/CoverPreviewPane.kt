@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -55,6 +56,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -64,6 +67,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -71,6 +75,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.naofunyan.bookcover.R
@@ -79,12 +84,15 @@ import com.naofunyan.bookcover.data.ReadingProgress
 import com.naofunyan.bookcover.preferences.CanvasOrientation
 import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.OwnerInfoPosition
 import com.naofunyan.bookcover.preferences.ProgressFormat
 import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
 import com.naofunyan.bookcover.renderer.EinkImageOptimizer
+import com.naofunyan.bookcover.renderer.OwnerInfoStyle
+import com.naofunyan.bookcover.renderer.PlacementRect
 import com.naofunyan.bookcover.renderer.PreparedPreviewBitmaps
 import com.naofunyan.bookcover.renderer.PreviewRenderCache
 import com.naofunyan.bookcover.renderer.SmartMarginSpec
@@ -669,210 +677,228 @@ internal fun LandscapeSideBySidePreviewContent(
     val panelAspect = panelAspectRatio(state)
     val railScrollState = rememberScrollState()
 
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .testTag(UiTestTags.COVER_LANDSCAPE_SIDE_BY_SIDE),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .testTag(UiTestTags.COVER_LANDSCAPE_SIDE_BY_SIDE)
     ) {
-        // Left: Full-height unobstructed hero cover preview
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(0.54f)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.Center
+        val gap = 12.dp
+        val maxLeftWidth = ((maxWidth - gap) * 0.54f).coerceAtLeast(100.dp)
+        val widthLimitedHeight = maxLeftWidth / panelAspect
+        val coverHeight = min(widthLimitedHeight, maxHeight)
+            .coerceAtLeast(min(120.dp, widthLimitedHeight))
+        val coverWidth = coverHeight * panelAspect
+        val leftSlotWidth = (coverWidth + 8.dp).coerceAtMost(maxLeftWidth)
+
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val widthLimitedHeight = maxWidth / panelAspect
-            val finalHeight = min(widthLimitedHeight, maxHeight)
-                .coerceAtLeast(min(120.dp, widthLimitedHeight))
-            val finalWidth = finalHeight * panelAspect
-
-            PreviewCanvasBox(
-                state = state,
-                callbacks = callbacks,
-                isAlignAdjustable = isAlignAdjustable,
-                isVerticalAxis = isVerticalAxis,
-                width = finalWidth,
-                height = finalHeight,
-                onOpenFullscreen = null,
-                showEmptyCopy = !isEmptyState
-            )
-        }
-
-        // Right: Stacked controls rail (Source Toggle + Vertical Alignment + Rotate/Fullscreen Bar)
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(0.46f)
-                .fillMaxHeight()
-        ) {
-            val density = LocalDensity.current
-            val railWidth = maxWidth
-            val railWidthPx = with(density) { railWidth.toPx().toInt() }
-            val leftChipLabel = stringResource(
-                if (illustrationAvailable) R.string.preview_chip_illustration else R.string.preview_chip_no_cover
-            )
-            val rightChipLabel = stringResource(R.string.preview_chip_fallback)
-            val chipLabels = listOf(leftChipLabel, rightChipLabel)
-
-            val equalNormalCellPx = with(density) {
-                ((maxWidth - 6.dp) / 2f - 12.dp).toPx().toInt().coerceAtLeast(0)
-            }
-            val fitsEqualNormal = rememberTextsFit(
-                texts = chipLabels,
-                maxWidthPx = equalNormalCellPx,
-                style = TextStyle(
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Caption,
-                    letterSpacing = 0.2.sp
-                )
-            )
-            val proportionalHorizontalPadding = if (railWidth < 170.dp) 4.dp else 6.dp
-            val proportionalChromePx = with(density) { (proportionalHorizontalPadding * 4 + 6.dp).toPx().toInt() }
-            val proportionalBudgetPx = (railWidthPx - proportionalChromePx).coerceAtLeast(0)
-            val proportionalFontSize = rememberCombinedTextFittingFontSize(
-                texts = chipLabels,
-                maxCombinedWidthPx = proportionalBudgetPx,
-                baseStyle = TextStyle(
-                    fontFamily = GoogleSansFlex,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.sp
-                ),
-                maxFontSize = BooxTextSizes.Caption,
-                minFontSize = 10.5.sp
-            )
-            val measuredFontSize = proportionalFontSize ?: 10.5.sp
-            val chipMeasureStyle = TextStyle(
-                fontFamily = GoogleSansFlex,
-                fontWeight = FontWeight.Bold,
-                fontSize = measuredFontSize,
-                letterSpacing = 0.sp
-            )
-            val leftMeasuredPx = rememberTextWidthPx(leftChipLabel, chipMeasureStyle)
-            val rightMeasuredPx = rememberTextWidthPx(rightChipLabel, chipMeasureStyle)
-            val chipPadPx = with(density) { (proportionalHorizontalPadding * 2).toPx() }
-            val propLeftWeight = (leftMeasuredPx + chipPadPx).coerceAtLeast(1f)
-            val propRightWeight = (rightMeasuredPx + chipPadPx).coerceAtLeast(1f)
-
-            val compactRail = maxHeight < 255.dp
-            val alignRowHeight = if (compactRail) 27.dp else 34.dp
-            val actionBarHeight = if (compactRail) 33.dp else 40.dp
-
-            Column(
+            // Left: Full-height unobstructed hero cover preview
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(railScrollState),
-                verticalArrangement = if (isEmptyState) {
-                    Arrangement.spacedBy(if (compactRail) 8.dp else 14.dp)
-                } else {
-                    Arrangement.SpaceBetween
-                }
+                    .width(leftSlotWidth)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(if (compactRail) 3.dp else 8.dp)
-                ) {
-                    CanvasPreviewHeaderTitle(compact = compactRail)
-                    if (state.isEffectivePrivacyCoverActive) {
-                        PrivacyCoverStatusPill(
-                            compact = compactRail,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else when {
-                        fitsEqualNormal -> {
-                            PreviewSourceChips(
-                                showingFallback = showingFallbackChip,
-                                illustrationAvailable = illustrationAvailable,
-                                onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
-                                equalWidth = true,
-                                horizontalPadding = 6.dp,
-                                tightVertical = compactRail,
-                                fontSize = BooxTextSizes.Caption,
-                                letterSpacing = 0.2.sp,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        proportionalFontSize != null && railWidth >= 120.dp -> {
-                            PreviewSourceChips(
-                                showingFallback = showingFallbackChip,
-                                illustrationAvailable = illustrationAvailable,
-                                onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
-                                equalWidth = true,
-                                leftWeight = propLeftWeight,
-                                rightWeight = propRightWeight,
-                                horizontalPadding = proportionalHorizontalPadding,
-                                tightVertical = compactRail,
-                                fontSize = proportionalFontSize,
-                                letterSpacing = 0.sp,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        else -> {
-                            StackedPreviewSourceChips(
-                                showingFallback = showingFallbackChip,
-                                illustrationAvailable = illustrationAvailable,
-                                onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
-                                rowHeight = if (compactRail) 24.dp else 30.dp,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
+                PreviewCanvasBox(
+                    state = state,
+                    callbacks = callbacks,
+                    isAlignAdjustable = isAlignAdjustable,
+                    isVerticalAxis = isVerticalAxis,
+                    width = coverWidth,
+                    height = coverHeight,
+                    onOpenFullscreen = null,
+                    showEmptyCopy = !isEmptyState
+                )
+            }
+
+            // Right: Stacked controls rail (Source Toggle + Vertical/Horizontal Alignment + Rotate/Fullscreen Bar)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                val density = LocalDensity.current
+                val railWidth = maxWidth
+                val railWidthPx = with(density) { railWidth.toPx().toInt() }
+                val leftChipLabel = stringResource(
+                    if (illustrationAvailable) R.string.preview_chip_illustration else R.string.preview_chip_no_cover
+                )
+                val rightChipLabel = stringResource(R.string.preview_chip_fallback)
+                val chipLabels = listOf(leftChipLabel, rightChipLabel)
+
+                val equalNormalCellPx = with(density) {
+                    ((maxWidth - 6.dp) / 2f - 12.dp).toPx().toInt().coerceAtLeast(0)
+                }
+                val fitsEqualNormal = rememberTextsFit(
+                    texts = chipLabels,
+                    maxWidthPx = equalNormalCellPx,
+                    style = TextStyle(
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Caption,
+                        letterSpacing = 0.2.sp
+                    )
+                )
+                val proportionalHorizontalPadding = if (railWidth < 170.dp) 4.dp else 6.dp
+                val proportionalChromePx = with(density) { (proportionalHorizontalPadding * 4 + 6.dp).toPx().toInt() }
+                val proportionalBudgetPx = (railWidthPx - proportionalChromePx).coerceAtLeast(0)
+                val proportionalFontSize = rememberCombinedTextFittingFontSize(
+                    texts = chipLabels,
+                    maxCombinedWidthPx = proportionalBudgetPx,
+                    baseStyle = TextStyle(
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.sp
+                    ),
+                    maxFontSize = BooxTextSizes.Caption,
+                    minFontSize = 10.5.sp
+                )
+                val measuredFontSize = proportionalFontSize ?: 10.5.sp
+                val chipMeasureStyle = TextStyle(
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = measuredFontSize,
+                    letterSpacing = 0.sp
+                )
+                val leftMeasuredPx = rememberTextWidthPx(leftChipLabel, chipMeasureStyle)
+                val rightMeasuredPx = rememberTextWidthPx(rightChipLabel, chipMeasureStyle)
+                val chipPadPx = with(density) { (proportionalHorizontalPadding * 2).toPx() }
+                val propLeftWeight = (leftMeasuredPx + chipPadPx).coerceAtLeast(1f)
+                val propRightWeight = (rightMeasuredPx + chipPadPx).coerceAtLeast(1f)
+
+                val useHorizontalAlignment = maxHeight < 252.dp
+                val allowStackedDragHint = !useHorizontalAlignment && maxHeight >= 285.dp
+                val compactHeader = maxHeight < 220.dp
+                val tightSourceChips = maxHeight < 280.dp
+                val alignRowHeight = 34.dp
+                val horizontalAlignHeight = if (maxHeight < 185.dp) 44.dp else 48.dp
+                val actionBarHeight = when {
+                    maxHeight < 185.dp -> 34.dp
+                    useHorizontalAlignment -> 38.dp
+                    else -> 40.dp
                 }
 
-                if (isEmptyState) {
-                    val (emptyTitle, emptyBody) = resolveEmptyPreviewCopy(state)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = if (compactRail) 2.dp else 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = emptyTitle,
-                            color = EinkBlack,
-                            fontFamily = GoogleSansFlex,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = BooxTextSizes.Control,
-                            letterSpacing = 0.5.sp
-                        )
-                        Text(
-                            text = emptyBody,
-                            color = EinkDarkGray,
-                            fontFamily = GoogleSansFlex,
-                            fontSize = if (compactRail) 13.sp else 14.sp,
-                            lineHeight = if (compactRail) 17.sp else 19.sp
-                        )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(railScrollState),
+                    verticalArrangement = if (isEmptyState) {
+                        Arrangement.spacedBy(if (compactHeader) 8.dp else 14.dp)
+                    } else {
+                        Arrangement.SpaceBetween
                     }
-                } else {
-                    if (isAlignAdjustable) {
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(if (compactHeader) 4.dp else 6.dp)
+                    ) {
+                        CanvasPreviewHeaderTitle(compact = compactHeader)
+                        if (state.isEffectivePrivacyCoverActive) {
+                            PrivacyCoverStatusPill(
+                                compact = compactHeader,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else when {
+                            fitsEqualNormal -> {
+                                PreviewSourceChips(
+                                    showingFallback = showingFallbackChip,
+                                    illustrationAvailable = illustrationAvailable,
+                                    onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                                    equalWidth = true,
+                                    horizontalPadding = 6.dp,
+                                    tightVertical = tightSourceChips,
+                                    fontSize = BooxTextSizes.Caption,
+                                    letterSpacing = 0.2.sp,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            proportionalFontSize != null && railWidth >= 120.dp -> {
+                                PreviewSourceChips(
+                                    showingFallback = showingFallbackChip,
+                                    illustrationAvailable = illustrationAvailable,
+                                    onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                                    equalWidth = true,
+                                    leftWeight = propLeftWeight,
+                                    rightWeight = propRightWeight,
+                                    horizontalPadding = proportionalHorizontalPadding,
+                                    tightVertical = tightSourceChips,
+                                    fontSize = proportionalFontSize,
+                                    letterSpacing = 0.sp,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            else -> {
+                                StackedPreviewSourceChips(
+                                    showingFallback = showingFallbackChip,
+                                    illustrationAvailable = illustrationAvailable,
+                                    onToggleFallbackPreview = callbacks.onToggleFallbackPreview,
+                                    rowHeight = if (compactHeader) 24.dp else 30.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+
+                    if (isEmptyState) {
+                        val (emptyTitle, emptyBody) = resolveEmptyPreviewCopy(state)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = if (compactRail) 2.dp else 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (compactRail) 3.dp else 6.dp)
+                                .padding(top = if (compactHeader) 2.dp else 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            LandscapeQuickAlignmentSection(
-                                state = state,
-                                callbacks = callbacks,
-                                activeScaleMode = activeScaleMode,
-                                isVerticalAxis = isVerticalAxis,
-                                rowHeight = alignRowHeight,
-                                showDragHint = !compactRail
+                            Text(
+                                text = emptyTitle,
+                                color = EinkBlack,
+                                fontFamily = GoogleSansFlex,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = BooxTextSizes.Control,
+                                letterSpacing = 0.5.sp
+                            )
+                            Text(
+                                text = emptyBody,
+                                color = EinkDarkGray,
+                                fontFamily = GoogleSansFlex,
+                                fontSize = if (compactHeader) 13.sp else 14.sp,
+                                lineHeight = if (compactHeader) 17.sp else 19.sp
                             )
                         }
                     } else {
-                        Spacer(modifier = Modifier.height(if (compactRail) 4.dp else 8.dp))
-                    }
+                        if (isAlignAdjustable) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (useHorizontalAlignment) 4.dp else 5.dp)
+                            ) {
+                                LandscapeQuickAlignmentSection(
+                                    state = state,
+                                    callbacks = callbacks,
+                                    activeScaleMode = activeScaleMode,
+                                    isVerticalAxis = isVerticalAxis,
+                                    railWidthPx = railWidthPx,
+                                    useHorizontalLayout = useHorizontalAlignment,
+                                    allowStackedDragHint = allowStackedDragHint,
+                                    rowHeight = alignRowHeight,
+                                    horizontalBarHeight = horizontalAlignHeight
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.height(if (compactHeader) 4.dp else 8.dp))
+                        }
 
-                    if (rendered != null) {
-                        PreviewQuickActionBar(
-                            showRotateAction = showRotateAction,
-                            onRotateRight = { callbacks.onRotateCover(90) },
-                            onOpenFullscreen = onOpenFullscreen,
-                            barHeight = actionBarHeight,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        if (rendered != null) {
+                            PreviewQuickActionBar(
+                                showRotateAction = showRotateAction,
+                                onRotateRight = { callbacks.onRotateCover(90) },
+                                onOpenFullscreen = onOpenFullscreen,
+                                barHeight = actionBarHeight,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
@@ -948,51 +974,140 @@ private fun LandscapeQuickAlignmentSection(
     callbacks: BookCoverCallbacks,
     activeScaleMode: ScaleMode,
     isVerticalAxis: Boolean,
+    railWidthPx: Int,
+    useHorizontalLayout: Boolean,
+    allowStackedDragHint: Boolean,
     rowHeight: Dp = 34.dp,
-    showDragHint: Boolean = true
+    horizontalBarHeight: Dp = 48.dp
 ) {
     val activeVal = if (isVerticalAxis) state.cropOffsetY else state.cropOffsetX
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Text(
-            text = stringResource(
-                if (activeScaleMode == ScaleMode.CENTER_CROP) {
-                    R.string.preview_quick_crop_alignment
-                } else {
-                    R.string.preview_quick_alignment
-                }
-            ),
-            color = EinkBlack,
+    val density = LocalDensity.current
+    val titleText = stringResource(
+        if (activeScaleMode == ScaleMode.CENTER_CROP) {
+            R.string.preview_quick_crop_alignment
+        } else {
+            R.string.preview_quick_alignment
+        }
+    )
+    val dragHintText = stringResource(
+        if (isVerticalAxis) R.string.preview_drag_vertical else R.string.preview_drag_horizontal
+    )
+    val dragIconRes = if (isVerticalAxis) R.drawable.ic_drag_vertical else R.drawable.ic_drag_horizontal
+
+    val headerChromePx = with(density) { (6.dp + 12.dp + 3.dp).toPx().toInt() }
+    val titleNormalPx = rememberTextWidthPx(
+        text = titleText,
+        style = TextStyle(
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
             fontSize = BooxTextSizes.Caption,
-            letterSpacing = 0.5.sp,
-            maxLines = 1
+            letterSpacing = 0.5.sp
         )
-        if (showDragHint) {
+    )
+    val dragHintInlineFontSize = rememberCombinedTextFittingFontSize(
+        texts = listOf(dragHintText),
+        maxCombinedWidthPx = (railWidthPx - titleNormalPx - headerChromePx).coerceAtLeast(0),
+        baseStyle = TextStyle(
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.2.sp
+        ),
+        maxFontSize = BooxTextSizes.Caption,
+        minFontSize = 10.5.sp
+    )
+    val combinedHeaderFontSize = rememberCombinedTextFittingFontSize(
+        texts = listOf(titleText, dragHintText),
+        maxCombinedWidthPx = (railWidthPx - headerChromePx).coerceAtLeast(0),
+        baseStyle = TextStyle(
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.1.sp
+        ),
+        maxFontSize = 12.sp,
+        minFontSize = 10.sp
+    )
+
+    val showInlineDragHint = dragHintInlineFontSize != null || combinedHeaderFontSize != null
+    if (showInlineDragHint) {
+        val titleFontSize = if (dragHintInlineFontSize != null) {
+            BooxTextSizes.Caption
+        } else {
+            combinedHeaderFontSize ?: BooxTextSizes.Caption
+        }
+        val titleLetterSpacing = if (dragHintInlineFontSize != null) 0.5.sp else 0.1.sp
+        val hintFontSize = dragHintInlineFontSize ?: (combinedHeaderFontSize ?: BooxTextSizes.Caption)
+        val hintLetterSpacing = if (dragHintInlineFontSize != null) 0.2.sp else 0.1.sp
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = titleText,
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = titleFontSize,
+                letterSpacing = titleLetterSpacing,
+                maxLines = 1,
+                softWrap = false
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    painter = painterResource(
-                        id = if (isVerticalAxis) R.drawable.ic_drag_vertical else R.drawable.ic_drag_horizontal
-                    ),
+                    painter = painterResource(id = dragIconRes),
                     contentDescription = null,
                     tint = EinkDarkGray,
                     modifier = Modifier.size(12.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(3.dp))
                 Text(
-                    text = stringResource(
-                        if (isVerticalAxis) R.string.preview_drag_vertical else R.string.preview_drag_horizontal
-                    ),
+                    text = dragHintText,
                     color = EinkDarkGray,
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.Caption,
-                    letterSpacing = 0.3.sp,
-                    maxLines = 1
+                    fontSize = hintFontSize,
+                    letterSpacing = hintLetterSpacing,
+                    maxLines = 1,
+                    softWrap = false
                 )
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = titleText,
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Caption,
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                softWrap = false
+            )
+            if (allowStackedDragHint) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = dragIconRes),
+                        contentDescription = null,
+                        tint = EinkDarkGray,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = dragHintText,
+                        color = EinkDarkGray,
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Caption,
+                        letterSpacing = 0.3.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
     }
@@ -1000,51 +1115,202 @@ private fun LandscapeQuickAlignmentSection(
     val firstLabel = stringResource(
         if (isVerticalAxis) R.string.preview_align_top_short else R.string.preview_align_left_short
     )
+    val centerLabel = stringResource(R.string.preview_align_center)
     val lastLabel = stringResource(
         if (isVerticalAxis) R.string.preview_align_bottom_short else R.string.preview_align_right_short
     )
+    val firstIconRes = if (isVerticalAxis) R.drawable.ic_align_top else R.drawable.ic_align_left
+    val centerIconRes = if (isVerticalAxis) R.drawable.ic_align_center else R.drawable.ic_align_center_horizontal
+    val lastIconRes = if (isVerticalAxis) R.drawable.ic_align_bottom else R.drawable.ic_align_right
+    val isFirstSelected = activeVal <= 0.05f
+    val isCenterSelected = activeVal in 0.45f..0.55f
+    val isLastSelected = activeVal >= 0.95f
+    val onFirstClick = {
+        val nextX = if (isVerticalAxis) state.cropOffsetX else 0f
+        val nextY = if (isVerticalAxis) 0f else state.cropOffsetY
+        callbacks.onCropOffsetChange(nextX, nextY)
+        callbacks.onCropOffsetCommit(nextX, nextY)
+    }
+    val onCenterClick = {
+        callbacks.onCropOffsetChange(0.5f, 0.5f)
+        callbacks.onCropOffsetCommit(0.5f, 0.5f)
+    }
+    val onLastClick = {
+        val nextX = if (isVerticalAxis) state.cropOffsetX else 1f
+        val nextY = if (isVerticalAxis) 1f else state.cropOffsetY
+        callbacks.onCropOffsetChange(nextX, nextY)
+        callbacks.onCropOffsetCommit(nextX, nextY)
+    }
 
+    if (useHorizontalLayout) {
+        val cellLabels = listOf(firstLabel, centerLabel, lastLabel)
+        val innerWidthPx = (railWidthPx - with(density) { 7.dp.toPx().toInt() }).coerceAtLeast(0)
+        val equalCellBudgetPx = ((innerWidthPx / 3) - with(density) { 8.dp.toPx().toInt() }).coerceAtLeast(0)
+        val fitsEqual = rememberTextsFit(
+            texts = cellLabels,
+            maxWidthPx = equalCellBudgetPx,
+            style = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.Caption,
+                letterSpacing = 0.2.sp
+            )
+        )
+        val tileFontSize = rememberCombinedTextFittingFontSize(
+            texts = cellLabels,
+            maxCombinedWidthPx = (innerWidthPx - with(density) { 24.dp.toPx().toInt() }).coerceAtLeast(0),
+            baseStyle = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.sp
+            ),
+            maxFontSize = BooxTextSizes.Caption,
+            minFontSize = 10.sp
+        ) ?: 10.sp
+        val measureStyle = TextStyle(
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = tileFontSize,
+            letterSpacing = 0.sp
+        )
+        val padPx = with(density) { 8.dp.toPx() }
+        val minCellPx = with(density) { 40.dp.toPx() }
+        val firstMeasuredPx = rememberTextWidthPx(firstLabel, measureStyle)
+        val centerMeasuredPx = rememberTextWidthPx(centerLabel, measureStyle)
+        val lastMeasuredPx = rememberTextWidthPx(lastLabel, measureStyle)
+
+        val firstWeight = if (fitsEqual) 1f else (firstMeasuredPx + padPx).coerceAtLeast(minCellPx)
+        val centerWeight = if (fitsEqual) 1f else (centerMeasuredPx + padPx).coerceAtLeast(minCellPx)
+        val lastWeight = if (fitsEqual) 1f else (lastMeasuredPx + padPx).coerceAtLeast(minCellPx)
+        val resolvedFontSize = if (fitsEqual) BooxTextSizes.Caption else tileFontSize
+        val resolvedLetterSpacing = if (fitsEqual) 0.2.sp else 0.sp
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(horizontalBarHeight)
+                .border(2.dp, EinkBlack, RectangleShape)
+                .background(EinkWhite),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LandscapeAlignTileItem(
+                text = firstLabel,
+                iconRes = firstIconRes,
+                isSelected = isFirstSelected,
+                fontSize = resolvedFontSize,
+                letterSpacing = resolvedLetterSpacing,
+                onClick = onFirstClick,
+                modifier = Modifier
+                    .weight(firstWeight)
+                    .fillMaxHeight()
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.5.dp)
+                    .fillMaxHeight()
+                    .background(EinkBlack)
+            )
+            LandscapeAlignTileItem(
+                text = centerLabel,
+                iconRes = centerIconRes,
+                isSelected = isCenterSelected,
+                fontSize = resolvedFontSize,
+                letterSpacing = resolvedLetterSpacing,
+                onClick = onCenterClick,
+                modifier = Modifier
+                    .weight(centerWeight)
+                    .fillMaxHeight()
+            )
+            Box(
+                modifier = Modifier
+                    .width(1.5.dp)
+                    .fillMaxHeight()
+                    .background(EinkBlack)
+            )
+            LandscapeAlignTileItem(
+                text = lastLabel,
+                iconRes = lastIconRes,
+                isSelected = isLastSelected,
+                fontSize = resolvedFontSize,
+                letterSpacing = resolvedLetterSpacing,
+                onClick = onLastClick,
+                modifier = Modifier
+                    .weight(lastWeight)
+                    .fillMaxHeight()
+            )
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(2.dp, EinkBlack, RectangleShape)
+                .background(EinkWhite)
+        ) {
+            LandscapeAlignRowItem(
+                text = firstLabel,
+                iconRes = firstIconRes,
+                isSelected = isFirstSelected,
+                rowHeight = rowHeight,
+                onClick = onFirstClick
+            )
+            HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
+            LandscapeAlignRowItem(
+                text = centerLabel,
+                iconRes = centerIconRes,
+                isSelected = isCenterSelected,
+                rowHeight = rowHeight,
+                onClick = onCenterClick
+            )
+            HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
+            LandscapeAlignRowItem(
+                text = lastLabel,
+                iconRes = lastIconRes,
+                isSelected = isLastSelected,
+                rowHeight = rowHeight,
+                onClick = onLastClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun LandscapeAlignTileItem(
+    text: String,
+    iconRes: Int,
+    isSelected: Boolean,
+    fontSize: TextUnit,
+    letterSpacing: TextUnit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(2.dp, EinkBlack, RectangleShape)
-            .background(EinkWhite)
+        modifier = modifier
+            .background(if (isSelected) EinkBlack else EinkWhite)
+            .selectable(
+                selected = isSelected,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+            .padding(horizontal = 3.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
-        LandscapeAlignRowItem(
-            text = firstLabel,
-            iconRes = if (isVerticalAxis) R.drawable.ic_align_top else R.drawable.ic_align_left,
-            isSelected = activeVal <= 0.05f,
-            rowHeight = rowHeight,
-            onClick = {
-                val nextX = if (isVerticalAxis) state.cropOffsetX else 0f
-                val nextY = if (isVerticalAxis) 0f else state.cropOffsetY
-                callbacks.onCropOffsetChange(nextX, nextY)
-                callbacks.onCropOffsetCommit(nextX, nextY)
-            }
+        Icon(
+            painter = painterResource(id = iconRes),
+            contentDescription = null,
+            tint = if (isSelected) EinkWhite else EinkBlack,
+            modifier = Modifier.size(14.dp)
         )
-        HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
-        LandscapeAlignRowItem(
-            text = stringResource(R.string.preview_align_center),
-            iconRes = if (isVerticalAxis) R.drawable.ic_align_center else R.drawable.ic_align_center_horizontal,
-            isSelected = activeVal in 0.45f..0.55f,
-            rowHeight = rowHeight,
-            onClick = {
-                callbacks.onCropOffsetChange(0.5f, 0.5f)
-                callbacks.onCropOffsetCommit(0.5f, 0.5f)
-            }
-        )
-        HorizontalDivider(thickness = 1.5.dp, color = EinkBlack)
-        LandscapeAlignRowItem(
-            text = lastLabel,
-            iconRes = if (isVerticalAxis) R.drawable.ic_align_bottom else R.drawable.ic_align_right,
-            isSelected = activeVal >= 0.95f,
-            rowHeight = rowHeight,
-            onClick = {
-                val nextX = if (isVerticalAxis) state.cropOffsetX else 1f
-                val nextY = if (isVerticalAxis) 1f else state.cropOffsetY
-                callbacks.onCropOffsetChange(nextX, nextY)
-                callbacks.onCropOffsetCommit(nextX, nextY)
-            }
+        Text(
+            text = text,
+            color = if (isSelected) EinkWhite else EinkBlack,
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSize,
+            letterSpacing = letterSpacing,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1675,20 +1941,72 @@ private fun PreviewCanvasBox(
 
         val showProgressOverlay = state.renderConfig.showProgressOverlay && !state.isEffectivePrivacyCoverActive
         val activeProgressPos = state.renderConfig.effectiveProgressPosition()
-        if (rendered != null && rendered.accessDeniedPath == null && showProgressOverlay) {
-            val activeBookProgress = (state.bookResult as? BookQueryResult.Success)?.book?.readingProgress
-            val previewProgress = activeBookProgress ?: SAMPLE_READING_PROGRESS
+        val activeBookProgress = (state.bookResult as? BookQueryResult.Success)?.book?.readingProgress
+        val previewProgress = activeBookProgress ?: SAMPLE_READING_PROGRESS
+        var measuredProgressBounds by remember(
+            showProgressOverlay,
+            state.renderConfig.progressOverlayStyle,
+            activeProgressPos,
+            state.renderConfig.progressFormat,
+            width,
+            height
+        ) {
+            mutableStateOf<PlacementRect?>(null)
+        }
+        val canShowOverlays = rendered != null && rendered.accessDeniedPath == null
+        val (virtualCanvasW, virtualCanvasH) = resolvePreviewCanvasDimensions(state)
+        if (canShowOverlays && showProgressOverlay) {
             ReadingProgressPreviewOverlay(
                 progress = previewProgress,
                 style = state.renderConfig.progressOverlayStyle,
                 format = state.renderConfig.progressFormat,
                 position = activeProgressPos,
+                virtualCanvasWidth = virtualCanvasW,
+                virtualCanvasHeight = virtualCanvasH,
+                modifier = Modifier.matchParentSize(),
+                onOverlayBoundsChanged = { nextRect ->
+                    val prev = measuredProgressBounds
+                    val changed = prev == null || nextRect == null ||
+                        abs(prev.left - nextRect.left) > 0.5f ||
+                        abs(prev.top - nextRect.top) > 0.5f ||
+                        abs(prev.right - nextRect.right) > 0.5f ||
+                        abs(prev.bottom - nextRect.bottom) > 0.5f
+                    if (changed) {
+                        measuredProgressBounds = nextRect
+                    }
+                }
+            )
+        }
+
+        if (canShowOverlays && state.renderConfig.hasOwnerInfo) {
+            val ownerStyle = when (rendered.sourceFormat) {
+                "PRIVACY_STANDBY", "TYPOGRAPHIC_COVER" -> OwnerInfoStyle.EDITORIAL_BORDERLESS
+                else -> OwnerInfoStyle.PILL
+            }
+            val frameInsetFraction = when (rendered.sourceFormat) {
+                "PRIVACY_STANDBY" -> EinkCanvasRenderer.FLYLEAF_INNER_MARGIN_FRACTION
+                "TYPOGRAPHIC_COVER" -> EinkCanvasRenderer.TYPOGRAPHIC_INNER_MARGIN_FRACTION
+                else -> 0f
+            }
+            OwnerInfoPreviewOverlay(
+                text = state.renderConfig.ownerInfoText,
+                position = state.renderConfig.ownerInfoPosition,
+                style = ownerStyle,
+                isDarkBackground = state.renderConfig.effectiveTypographicMarginColor() == MarginColor.BLACK,
+                frameInsetFraction = frameInsetFraction,
+                virtualCanvasWidth = virtualCanvasW,
+                virtualCanvasHeight = virtualCanvasH,
+                progress = if (showProgressOverlay) previewProgress else null,
+                progressStyle = if (showProgressOverlay) state.renderConfig.progressOverlayStyle else null,
+                progressFormat = state.renderConfig.progressFormat,
+                progressPosition = if (showProgressOverlay) activeProgressPos else null,
+                measuredProgressBoundsPx = if (showProgressOverlay) measuredProgressBounds else null,
                 modifier = Modifier.matchParentSize()
             )
         }
 
         if (onOpenFullscreen != null) {
-            val bottomOffset = when {
+            val baseBottomOffset = when {
                 showProgressOverlay &&
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.FOOTER &&
                         activeProgressPos == ProgressOverlayPosition.BOTTOM -> 48.dp
@@ -1699,6 +2017,23 @@ private fun PreviewCanvasBox(
                         state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.EDGE_BAR &&
                         activeProgressPos == ProgressOverlayPosition.BOTTOM -> 18.dp
                 else -> 10.dp
+            }
+            val bottomOffset = if (
+                canShowOverlays &&
+                state.renderConfig.hasOwnerInfo &&
+                state.renderConfig.ownerInfoPosition == OwnerInfoPosition.BOTTOM
+            ) {
+                when {
+                    showProgressOverlay &&
+                        state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.FOOTER &&
+                        activeProgressPos == ProgressOverlayPosition.BOTTOM -> baseBottomOffset + 32.dp
+                    showProgressOverlay &&
+                        state.renderConfig.progressOverlayStyle == ProgressOverlayStyle.CORNER_PILL &&
+                        activeProgressPos == ProgressOverlayPosition.BOTTOM_LEFT -> baseBottomOffset
+                    else -> maxOf(baseBottomOffset, 50.dp)
+                }
+            } else {
+                baseBottomOffset
             }
             val startOffset = if (
                 showProgressOverlay &&
@@ -2371,32 +2706,80 @@ private fun ReadingProgressPreviewOverlay(
     style: ProgressOverlayStyle,
     format: ProgressFormat,
     position: ProgressOverlayPosition,
-    modifier: Modifier = Modifier
+    virtualCanvasWidth: Int,
+    virtualCanvasHeight: Int,
+    modifier: Modifier = Modifier,
+    onOverlayBoundsChanged: (PlacementRect?) -> Unit = {}
 ) {
-    val label = progress.formatted(format)
-    val fraction = progress.fraction
+    val isComplete = progress.isComplete
+    val label = if (isComplete) {
+        stringResource(R.string.progress_complete_label)
+    } else {
+        progress.formatted(format)
+    }
+    val effectiveFraction = if (isComplete) 1f else progress.fraction
+    val completeTagModifier = if (isComplete) {
+        Modifier.testTag(UiTestTags.COVER_PREVIEW_PROGRESS_COMPLETE)
+    } else {
+        Modifier
+    }
+    val density = LocalDensity.current
 
-    Box(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier) {
+        val previewW = constraints.maxWidth.toFloat()
+        val previewH = constraints.maxHeight.toFloat()
+        if (previewW <= 0f || previewH <= 0f || virtualCanvasWidth <= 0 || virtualCanvasHeight <= 0) {
+            return@BoxWithConstraints
+        }
+        val canvasW = virtualCanvasWidth.toFloat()
+        val canvasH = virtualCanvasHeight.toFloat()
+        val scaleX = previewW / canvasW
+        val scaleY = previewH / canvasH
+        val scale = minOf(scaleX, scaleY).coerceAtLeast(0.01f)
+        val shortSide = minOf(canvasW, canvasH)
+        val overlayUnit = EinkCanvasRenderer.computeOverlayUnit(canvasW, canvasH)
+
         when (style) {
             ProgressOverlayStyle.EDGE_BAR -> {
+                val padPx = with(density) { 2.dp.toPx() }
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(2.dp)
                 ) {
-                    val barThickness = (minOf(maxWidth, maxHeight) * 0.022f).coerceIn(5.dp, 8.dp)
-                    val dividerThickness = 1.5.dp
+                    val barThickness = with(density) {
+                        ((overlayUnit * 0.018f).coerceAtLeast(16f) * scale)
+                            .coerceAtLeast(3.dp.toPx())
+                            .toDp()
+                    }
+                    val dividerThickness = with(density) {
+                        ((overlayUnit * 0.003f).coerceAtLeast(2f) * scale)
+                            .coerceAtLeast(1f)
+                            .toDp()
+                    }
                     if (position == ProgressOverlayPosition.LEFT || position == ProgressOverlayPosition.RIGHT) {
                         val isLeft = position == ProgressOverlayPosition.LEFT
-                        val fillHeight = (maxHeight * fraction).coerceAtLeast(4.dp).coerceAtMost(maxHeight)
+                        val fillHeight = (maxHeight * effectiveFraction).coerceAtLeast(4.dp).coerceAtMost(maxHeight)
                         Box(
                             modifier = Modifier
                                 .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
                                 .fillMaxHeight()
                                 .width(barThickness)
                                 .background(EinkLightGray)
+                                .onGloballyPositioned { coords ->
+                                    val pos = coords.positionInParent()
+                                    onOverlayBoundsChanged(
+                                        PlacementRect(
+                                            left = pos.x + padPx,
+                                            top = pos.y + padPx,
+                                            right = pos.x + padPx + coords.size.width,
+                                            bottom = pos.y + padPx + coords.size.height
+                                        )
+                                    )
+                                }
+                                .then(completeTagModifier)
                         ) {
-                            if (fraction > 0f) {
+                            if (effectiveFraction > 0f) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
@@ -2415,15 +2798,27 @@ private fun ReadingProgressPreviewOverlay(
                         }
                     } else {
                         val isTop = position == ProgressOverlayPosition.TOP
-                        val fillWidth = (maxWidth * fraction).coerceAtLeast(4.dp).coerceAtMost(maxWidth)
+                        val fillWidth = (maxWidth * effectiveFraction).coerceAtLeast(4.dp).coerceAtMost(maxWidth)
                         Box(
                             modifier = Modifier
                                 .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .height(barThickness)
                                 .background(EinkLightGray)
+                                .onGloballyPositioned { coords ->
+                                    val pos = coords.positionInParent()
+                                    onOverlayBoundsChanged(
+                                        PlacementRect(
+                                            left = pos.x + padPx,
+                                            top = pos.y + padPx,
+                                            right = pos.x + padPx + coords.size.width,
+                                            bottom = pos.y + padPx + coords.size.height
+                                        )
+                                    )
+                                }
+                                .then(completeTagModifier)
                         ) {
-                            if (fraction > 0f) {
+                            if (effectiveFraction > 0f) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.CenterStart)
@@ -2450,79 +2845,113 @@ private fun ReadingProgressPreviewOverlay(
                     ProgressOverlayPosition.BOTTOM_LEFT -> Alignment.BottomStart
                     else -> Alignment.BottomEnd
                 }
-                val bottomPad = if (
-                    position == ProgressOverlayPosition.BOTTOM_LEFT ||
-                    position == ProgressOverlayPosition.BOTTOM_RIGHT
-                ) {
-                    14.dp
-                } else {
-                    10.dp
+                val textSizeSp = with(density) { (overlayUnit * 0.038f * scale).toSp() }
+                val padXDp = with(density) { (overlayUnit * 0.028f * scaleX).toDp() }
+                val padYDp = with(density) { (overlayUnit * 0.016f * scaleY).toDp() }
+                val marginXDp = with(density) { (shortSide * 0.035f * scaleX).toDp() }
+                val topMarginDp = with(density) { (shortSide * 0.035f * scaleY).toDp() }
+                val bottomMarginDp = with(density) { (maxOf(shortSide * 0.035f, canvasH * 0.052f) * scaleY).toDp() }
+                val strokeDp = with(density) { ((overlayUnit * 0.003f).coerceAtLeast(2f) * scale).coerceAtLeast(1f).toDp() }
+                val shadowDp = with(density) { ((overlayUnit * 0.0045f).coerceAtLeast(3f) * scale).coerceAtLeast(1f).toDp() }
+                val topPad = when (position) {
+                    ProgressOverlayPosition.TOP_LEFT,
+                    ProgressOverlayPosition.TOP_RIGHT -> topMarginDp
+                    else -> 0.dp
+                }
+                val bottomPad = when (position) {
+                    ProgressOverlayPosition.BOTTOM_LEFT,
+                    ProgressOverlayPosition.BOTTOM_RIGHT -> bottomMarginDp
+                    else -> 0.dp
                 }
                 Box(
                     modifier = Modifier
                         .align(pillAlignment)
-                        .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = bottomPad)
+                        .padding(start = marginXDp, end = marginXDp, top = topPad, bottom = bottomPad)
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInParent()
+                            onOverlayBoundsChanged(
+                                PlacementRect(
+                                    left = pos.x,
+                                    top = pos.y,
+                                    right = pos.x + coords.size.width,
+                                    bottom = pos.y + coords.size.height
+                                )
+                            )
+                        }
+                        .then(completeTagModifier)
                 ) {
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .offset(x = 2.dp, y = 2.dp)
+                            .offset(x = shadowDp, y = shadowDp)
                             .background(EinkBlack)
                     )
                     Box(
                         modifier = Modifier
-                            .border(2.dp, EinkBlack, RectangleShape)
+                            .border(strokeDp, EinkBlack, RectangleShape)
                             .background(EinkWhite)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = padXDp, vertical = padYDp)
                     ) {
                         Text(
                             text = label,
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = BooxTextSizes.Control,
-                            maxLines = 1
+                            fontSize = textSizeSp,
+                            lineHeight = textSizeSp * 1.05f,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
             ProgressOverlayStyle.FOOTER -> {
                 val isTop = position == ProgressOverlayPosition.TOP
+                val footerLayout = EinkCanvasRenderer.computeFooterOverlayLayout(canvasW, canvasH, isTop)
+                val outerStrokeDp = with(density) { (footerLayout.outerStroke * scale).coerceAtLeast(1f).toDp() }
+                val innerStrokeDp = with(density) { (footerLayout.dividerStroke * scale).coerceAtLeast(0.75f).toDp() }
+                val trackHeightDp = with(density) { (footerLayout.trackHeight * scaleY).coerceAtLeast(2.dp.toPx()).toDp() }
+                val labelBandHeightDp = with(density) { (footerLayout.labelBandHeight * scaleY).toDp() }
+                val padXDp = with(density) { (shortSide * 0.035f * scaleX).toDp() }
+                val textSizeSp = with(density) { (overlayUnit * 0.033f * scale).toSp() }
                 val drawOuterDivider: @Composable () -> Unit = {
-                    HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                    HorizontalDivider(thickness = outerStrokeDp, color = EinkBlack)
                 }
                 val drawTrackBand: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(trackHeightDp)
                             .background(EinkWhite)
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(fraction)
+                                .fillMaxWidth(effectiveFraction)
                                 .background(EinkBlack)
                         )
                     }
                 }
                 val drawInnerDivider: @Composable () -> Unit = {
-                    HorizontalDivider(thickness = 1.dp, color = EinkBlack)
+                    HorizontalDivider(thickness = innerStrokeDp, color = EinkBlack)
                 }
                 val drawLabelStrip: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .height(labelBandHeightDp)
+                            .padding(horizontal = padXDp),
+                        contentAlignment = Alignment.CenterEnd
                     ) {
                         Text(
                             text = label,
                             color = EinkBlack,
                             fontFamily = GoogleSansFlex,
                             fontWeight = FontWeight.Bold,
-                            fontSize = BooxTextSizes.Caption,
+                            fontSize = textSizeSp,
+                            lineHeight = textSizeSp * 1.05f,
                             maxLines = 1,
-                            modifier = Modifier.align(Alignment.CenterEnd)
+                            softWrap = false
                         )
                     }
                 }
@@ -2531,6 +2960,18 @@ private fun ReadingProgressPreviewOverlay(
                         .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(EinkWhite)
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInParent()
+                            onOverlayBoundsChanged(
+                                PlacementRect(
+                                    left = pos.x,
+                                    top = pos.y,
+                                    right = pos.x + coords.size.width,
+                                    bottom = pos.y + coords.size.height
+                                )
+                            )
+                        }
+                        .then(completeTagModifier)
                 ) {
                     if (isTop) {
                         drawLabelStrip()
@@ -2547,49 +2988,323 @@ private fun ReadingProgressPreviewOverlay(
             }
             ProgressOverlayStyle.BOOKMARK -> {
                 val isLeft = position == ProgressOverlayPosition.TOP_LEFT
+                val sideMarginDp = with(density) { (shortSide * 0.055f * scaleX).toDp() }
+                val textSizeSp = with(density) {
+                    ((if (isComplete) overlayUnit * 0.025f else overlayUnit * 0.033f) * scale).toSp()
+                }
+                val padXDp = with(density) { (overlayUnit * 0.026f * scaleX).toDp() }
+                val padTopDp = with(density) { (overlayUnit * 0.028f * scaleY).toDp() }
+                val padBottomDp = with(density) { (overlayUnit * 0.022f * scaleY).toDp() }
+                val gapDp = with(density) { (overlayUnit * 0.015f * scaleY).toDp() }
+                val miniBarHDp = with(density) { ((overlayUnit * 0.008f).coerceAtLeast(6f) * scaleY).coerceAtLeast(2f).toDp() }
+                val minWidthDp = with(density) { (overlayUnit * 0.108f * scaleX).toDp() }
+                val strokeDp = with(density) { ((overlayUnit * 0.003f).coerceAtLeast(2f) * scale).coerceAtLeast(1f).toDp() }
+                val miniStrokeDp = with(density) { ((overlayUnit * 0.003f).coerceAtLeast(2f) * 0.7f * scale).coerceAtLeast(0.75f).toDp() }
+                val shadowDp = with(density) { ((overlayUnit * 0.0045f).coerceAtLeast(3f) * scale).coerceAtLeast(1f).toDp() }
+                val strokePx = with(density) { strokeDp.toPx() }
                 Box(
                     modifier = Modifier
                         .align(if (isLeft) Alignment.TopStart else Alignment.TopEnd)
-                        .padding(start = if (isLeft) 14.dp else 0.dp, end = if (isLeft) 0.dp else 14.dp)
+                        .padding(start = if (isLeft) sideMarginDp else 0.dp, end = if (isLeft) 0.dp else sideMarginDp)
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInParent()
+                            onOverlayBoundsChanged(
+                                PlacementRect(
+                                    left = pos.x,
+                                    top = pos.y,
+                                    right = pos.x + coords.size.width,
+                                    bottom = pos.y + coords.size.height
+                                )
+                            )
+                        }
+                        .then(completeTagModifier)
                 ) {
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .offset(x = 2.dp, y = 2.dp)
+                            .offset(x = shadowDp, y = shadowDp)
                             .background(EinkBlack)
                     )
-                    Column(
+                    Box(
                         modifier = Modifier
-                            .widthIn(min = 48.dp)
+                            .width(IntrinsicSize.Max)
+                            .widthIn(min = minWidthDp)
                             .background(EinkWhite)
-                            .border(2.dp, EinkBlack, RectangleShape)
-                            .padding(horizontal = 9.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = label,
-                            color = EinkBlack,
-                            fontFamily = GoogleSansFlex,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = BooxTextSizes.Caption,
-                            maxLines = 1
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(5.dp)
-                                .border(1.dp, EinkBlack, RectangleShape)
-                                .background(EinkWhite)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(fraction)
-                                    .background(EinkBlack)
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            val half = strokePx / 2f
+                            drawLine(
+                                color = EinkBlack,
+                                start = Offset(half, 0f),
+                                end = Offset(half, size.height),
+                                strokeWidth = strokePx
+                            )
+                            drawLine(
+                                color = EinkBlack,
+                                start = Offset(size.width - half, 0f),
+                                end = Offset(size.width - half, size.height),
+                                strokeWidth = strokePx
+                            )
+                            drawLine(
+                                color = EinkBlack,
+                                start = Offset(0f, size.height - half),
+                                end = Offset(size.width, size.height - half),
+                                strokeWidth = strokePx
                             )
                         }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = padXDp,
+                                    end = padXDp,
+                                    top = padTopDp,
+                                    bottom = padBottomDp
+                                ),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(gapDp)
+                        ) {
+                            Text(
+                                text = label,
+                                color = EinkBlack,
+                                fontFamily = GoogleSansFlex,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = textSizeSp,
+                                lineHeight = textSizeSp * 1.05f,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(miniBarHDp)
+                                    .border(miniStrokeDp, EinkBlack, RectangleShape)
+                                    .background(EinkWhite)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(effectiveFraction)
+                                        .background(EinkBlack)
+                                )
+                            }
+                        }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Suppress("UnusedBoxWithConstraintsScope")
+@Composable
+private fun OwnerInfoPreviewOverlay(
+    text: String,
+    position: OwnerInfoPosition,
+    style: OwnerInfoStyle,
+    isDarkBackground: Boolean,
+    frameInsetFraction: Float,
+    virtualCanvasWidth: Int,
+    virtualCanvasHeight: Int,
+    progress: ReadingProgress?,
+    progressStyle: ProgressOverlayStyle?,
+    progressFormat: ProgressFormat,
+    progressPosition: ProgressOverlayPosition?,
+    measuredProgressBoundsPx: PlacementRect?,
+    modifier: Modifier = Modifier
+) {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val completeLabel = stringResource(R.string.progress_complete_label)
+
+    BoxWithConstraints(modifier = modifier) {
+        val previewW = constraints.maxWidth.toFloat()
+        val previewH = constraints.maxHeight.toFloat()
+        if (previewW <= 0f || previewH <= 0f || virtualCanvasWidth <= 0 || virtualCanvasHeight <= 0) {
+            return@BoxWithConstraints
+        }
+
+        val canvasW = virtualCanvasWidth.toFloat()
+        val canvasH = virtualCanvasHeight.toFloat()
+        val scaleX = previewW / canvasW
+        val scaleY = previewH / canvasH
+        val scale = minOf(scaleX, scaleY).coerceAtLeast(0.01f)
+
+        val ownerTextStyleBase = TextStyle(
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = if (style == OwnerInfoStyle.EDITORIAL_BORDERLESS) 0.08.em else 0.015.em
+        )
+        val progressTextStyleBase = TextStyle(
+            fontFamily = GoogleSansFlex,
+            fontWeight = FontWeight.Bold
+        )
+
+        val computedProgressBounds = if (progress != null && progressStyle != null && progressPosition != null) {
+            EinkCanvasRenderer.computeProgressOverlayBounds(
+                canvasWidth = canvasW,
+                canvasHeight = canvasH,
+                progress = progress,
+                style = progressStyle,
+                format = progressFormat,
+                position = progressPosition,
+                completeLabel = completeLabel,
+                measureTextSize = { lbl, virtualSize ->
+                    val measured = textMeasurer.measure(
+                        text = lbl,
+                        style = progressTextStyleBase.copy(
+                            fontSize = with(density) { (virtualSize * scale).toSp() }
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    (measured.size.width / scale) to (measured.size.height / scale)
+                }
+            )
+        } else {
+            null
+        }
+
+        val measuredVirtualBounds = measuredProgressBoundsPx?.let { r ->
+            PlacementRect(
+                left = r.left / scaleX,
+                top = r.top / scaleY,
+                right = r.right / scaleX,
+                bottom = r.bottom / scaleY
+            )
+        }
+
+        val effectiveProgressBounds = when {
+            computedProgressBounds != null && measuredVirtualBounds != null -> PlacementRect(
+                left = minOf(computedProgressBounds.left, measuredVirtualBounds.left),
+                top = measuredVirtualBounds.top,
+                right = maxOf(computedProgressBounds.right, measuredVirtualBounds.right),
+                bottom = measuredVirtualBounds.bottom
+            )
+            else -> computedProgressBounds ?: measuredVirtualBounds
+        }
+
+        val overlayUnit = EinkCanvasRenderer.computeOverlayUnit(canvasW, canvasH)
+        val progressCardBottomInset = if (
+            measuredVirtualBounds == null &&
+            progressStyle == ProgressOverlayStyle.CORNER_PILL
+        ) {
+            (overlayUnit * 0.0045f).coerceAtLeast(3f)
+        } else {
+            0f
+        }
+
+        val layout = EinkCanvasRenderer.computeOwnerInfoPlacement(
+            canvasWidth = canvasW,
+            canvasHeight = canvasH,
+            text = text,
+            position = position,
+            style = style,
+            progressStyle = progressStyle,
+            progressPosition = progressPosition,
+            progressBounds = effectiveProgressBounds,
+            progressCardBottomInset = progressCardBottomInset,
+            frameInsetFraction = frameInsetFraction,
+            measureTextWidth = { str, virtualSize ->
+                val measured = textMeasurer.measure(
+                    text = str,
+                    style = ownerTextStyleBase.copy(
+                        fontSize = with(density) { (virtualSize * scale).toSp() }
+                    ),
+                    maxLines = 1,
+                    softWrap = false
+                )
+                measured.size.width / scale
+            }
+        ) ?: return@BoxWithConstraints
+
+        val boxLeftDp = with(density) { (layout.rect.left * scaleX).toDp() }
+        val boxTopDp = with(density) { (layout.rect.top * scaleY).toDp() }
+        val boxWidthDp = with(density) { (layout.rect.width * scaleX).toDp() }
+        val boxHeightDp = with(density) { (layout.rect.height * scaleY).toDp() }
+        val textFontSizeSp = with(density) { (layout.textSize * scale).toSp() }
+
+        when (style) {
+            OwnerInfoStyle.PILL -> {
+                val strokePx = (layout.stroke * scale).coerceAtLeast(1f)
+                if (layout.isTopFlushTab) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = boxLeftDp, y = boxTopDp)
+                            .size(width = boxWidthDp, height = boxHeightDp)
+                            .background(EinkWhite, RectangleShape)
+                            .testTag(UiTestTags.COVER_PREVIEW_OWNER_INFO),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            val half = strokePx / 2f
+                            drawLine(
+                                color = EinkBlack,
+                                start = Offset(half, 0f),
+                                end = Offset(half, size.height),
+                                strokeWidth = strokePx
+                            )
+                            drawLine(
+                                color = EinkBlack,
+                                start = Offset(size.width - half, 0f),
+                                end = Offset(size.width - half, size.height),
+                                strokeWidth = strokePx
+                            )
+                            drawLine(
+                                color = EinkBlack,
+                                start = Offset(0f, size.height - half),
+                                end = Offset(size.width, size.height - half),
+                                strokeWidth = strokePx
+                            )
+                        }
+                        Text(
+                            text = layout.displayText,
+                            color = EinkBlack,
+                            style = ownerTextStyleBase.copy(fontSize = textFontSizeSp),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    val strokeDp = with(density) { strokePx.toDp() }
+                    Box(
+                        modifier = Modifier
+                            .offset(x = boxLeftDp, y = boxTopDp)
+                            .size(width = boxWidthDp, height = boxHeightDp)
+                            .border(strokeDp, EinkBlack, RectangleShape)
+                            .background(EinkWhite, RectangleShape)
+                            .testTag(UiTestTags.COVER_PREVIEW_OWNER_INFO),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = layout.displayText,
+                            color = EinkBlack,
+                            style = ownerTextStyleBase.copy(fontSize = textFontSizeSp),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            OwnerInfoStyle.EDITORIAL_BORDERLESS -> {
+                val fgColor = if (isDarkBackground) Color(0xFFC2BEB6) else Color(0xFF444444)
+                Box(
+                    modifier = Modifier
+                        .offset(x = boxLeftDp, y = boxTopDp)
+                        .size(width = boxWidthDp, height = boxHeightDp)
+                        .testTag(UiTestTags.COVER_PREVIEW_OWNER_INFO),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = layout.displayText,
+                        color = fgColor,
+                        style = ownerTextStyleBase.copy(fontSize = textFontSizeSp),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

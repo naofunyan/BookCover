@@ -2,7 +2,9 @@ package com.naofunyan.bookcover.data
 
 import com.naofunyan.bookcover.preferences.ProgressFormat
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NeoReaderRepositoryTest {
@@ -134,5 +136,23 @@ class NeoReaderRepositoryTest {
         assertEquals(85, syntheticScaledToTotalPage.currentPage)
         assertEquals(539, syntheticScaledToTotalPage.totalPages)
         assertEquals(15, syntheticScaledToTotalPage.percentage)
+    }
+
+    @Test
+    fun readingProgress_isComplete_handlesEdgeCasesAccurately() {
+        assertFalse(ReadingProgress(currentPage = 1, totalPages = 1, percentage = 100).isComplete)
+        assertTrue(ReadingProgress(currentPage = 2, totalPages = 2, percentage = 100).isComplete)
+        assertFalse(ReadingProgress(currentPage = 299, totalPages = 300, percentage = 100).isComplete)
+        assertTrue(ReadingProgress(currentPage = 300, totalPages = 300, percentage = 100).isComplete)
+        assertTrue(ReadingProgress(currentPage = 0, totalPages = 0, percentage = 100).isComplete)
+        assertFalse(ReadingProgress(currentPage = 0, totalPages = 300, percentage = 0).isComplete)
+        assertTrue(
+            ReadingProgress(
+                currentPage = 285,
+                totalPages = 300,
+                percentage = 95,
+                isMarkedComplete = true
+            ).isComplete
+        )
     }
 }

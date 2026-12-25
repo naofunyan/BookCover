@@ -1885,4 +1885,251 @@ class CoverScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(UiTestTags.COVER_READING_TICKER).assertIsDisplayed()
     }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun completeProgressBadge_andOwnerInfoOverlay_renderInPreviewAndProgressCard() {
+        val completeBook = UiTestFixtures.sampleBook().copy(
+            readingProgress = com.naofunyan.bookcover.data.ReadingProgress(
+                currentPage = 285,
+                totalPages = 300,
+                percentage = 95,
+                isMarkedComplete = true
+            )
+        )
+        var ownerText by mutableStateOf("If found: alex@example.com")
+        var privacyEnabled by mutableStateOf(false)
+        var sourceFormat by mutableStateOf("JPEG")
+        var progressStyle by mutableStateOf(ProgressOverlayStyle.CORNER_PILL)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        bookResult = BookQueryResult.Success(completeBook),
+                        renderConfig = RenderConfig(
+                            showProgressOverlay = true,
+                            progressOverlayStyle = progressStyle,
+                            ownerInfoText = ownerText,
+                            ownerInfoPosition = com.naofunyan.bookcover.preferences.OwnerInfoPosition.BOTTOM,
+                            privacyModeEnabled = privacyEnabled
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult().copy(
+                            sourceFormat = sourceFormat,
+                            isFallback = sourceFormat != "JPEG",
+                            sourcePreviewBitmap = if (sourceFormat == "JPEG") UiTestFixtures.samplePreviewBitmap() else null
+                        )
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Complete badge & SHOWS AS text on normal cover
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_PROGRESS_COMPLETE, useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("COMPLETE", substring = false, useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_OWNER_INFO, useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("SHOWS AS COMPLETE", substring = false, useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Same-edge FOOTER embeds Owner Info into a single COVER_PREVIEW_OWNER_INFO node
+        progressStyle = ProgressOverlayStyle.FOOTER
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_OWNER_INFO, useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("If found: alex@example.com", substring = false, useUnmergedTree = true)
+            .assertIsDisplayed()
+        progressStyle = ProgressOverlayStyle.CORNER_PILL
+        composeRule.waitForIdle()
+
+        // Typographic cover keeps Owner Info overlay
+        sourceFormat = "TYPOGRAPHIC_COVER"
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_OWNER_INFO, useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Privacy Standby keeps Owner Info overlay
+        privacyEnabled = true
+        sourceFormat = "PRIVACY_STANDBY"
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_OWNER_INFO, useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Blank text hides Owner Info overlay
+        ownerText = ""
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_OWNER_INFO, useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1240dp-h930dp-xhdpi")
+    fun tablet10Landscape100Scale_dragHintSharesRowWithPositionAndActionBarFitsUnclipped() {
+        val coverBmp = UiTestFixtures.samplePreviewBitmap(width = 400, height = 420)
+        val state = UiTestFixtures.sampleUiState(
+            profile = UiTestFixtures.sampleProfile(
+                model = "NoteAir",
+                panelWidth = 1860,
+                panelHeight = 2480
+            ),
+            renderConfig = RenderConfig(scaleMode = ScaleMode.FIT_CENTER),
+            renderedResult = UiTestFixtures.sampleRenderedResult(coverBmp).copy(
+                originalWidth = 400,
+                originalHeight = 420
+            ),
+            appUiScale = 1.0f
+        )
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.0f) {
+                Box(modifier = Modifier.size(width = 855.dp, height = 365.dp)) {
+                    CoverScreen(
+                        state = state,
+                        callbacks = UiTestFixtures.noopCallbacks()
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sideBySideBounds = composeRule.onNodeWithTag(UiTestTags.COVER_LANDSCAPE_SIDE_BY_SIDE)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val posBounds = composeRule.onNodeWithText(context.getString(R.string.preview_quick_alignment))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dragBounds = composeRule.onNodeWithText(context.getString(R.string.preview_drag_vertical))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected POSITION and DRAG UP/DOWN on same row (pos=${posBounds.top}, drag=${dragBounds.top})",
+            kotlin.math.abs(posBounds.top.value - dragBounds.top.value) <= 4f
+        )
+        assertTrue(
+            "Expected POSITION left of DRAG UP/DOWN (${posBounds.right} < ${dragBounds.left})",
+            posBounds.right < dragBounds.left
+        )
+
+        val topBounds = composeRule.onNodeWithText(context.getString(R.string.preview_align_top_short))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val centerBounds = composeRule.onNodeWithText(context.getString(R.string.preview_align_center))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bottomBounds = composeRule.onNodeWithText(context.getString(R.string.preview_align_bottom_short))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("Expected TOP above CENTER (${topBounds.bottom} <= ${centerBounds.top})", topBounds.bottom <= centerBounds.top)
+        assertTrue("Expected CENTER above BOTTOM (${centerBounds.bottom} <= ${bottomBounds.top})", centerBounds.bottom <= bottomBounds.top)
+
+        val topTileBounds = composeRule.onNodeWithText(context.getString(R.string.preview_align_top_short))
+            .getUnclippedBoundsInRoot()
+        val rotateBounds = composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fullscreenBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected vertical alignment rows to retain readable height (label=${topTileBounds.height}, bottom=${bottomBounds.bottom}, rotate=${rotateBounds.top})",
+            rotateBounds.top >= bottomBounds.bottom
+        )
+        assertTrue(
+            "Expected rotate button unclipped inside side-by-side card (${rotateBounds.bottom} <= ${sideBySideBounds.bottom + 1.dp})",
+            rotateBounds.bottom <= sideBySideBounds.bottom + 1.dp
+        )
+        assertTrue(
+            "Expected fullscreen button unclipped inside side-by-side card (${fullscreenBounds.bottom} <= ${sideBySideBounds.bottom + 1.dp})",
+            fullscreenBounds.bottom <= sideBySideBounds.bottom + 1.dp
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1240dp-h930dp-xhdpi")
+    fun tablet10Landscape125Scale_alignmentSwitchesToHorizontalTrackWithoutSqueezing() {
+        val coverBmp = UiTestFixtures.samplePreviewBitmap(width = 400, height = 420)
+        val committedOffsets = mutableListOf<Float>()
+        var cropY by mutableStateOf(0.5f)
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                Box(modifier = Modifier.size(width = 684.dp, height = 310.dp)) {
+                    CoverScreen(
+                        state = UiTestFixtures.sampleUiState(
+                            profile = UiTestFixtures.sampleProfile(
+                                model = "NoteAir",
+                                panelWidth = 1860,
+                                panelHeight = 2480
+                            ),
+                            renderConfig = RenderConfig(scaleMode = ScaleMode.FIT_CENTER),
+                            renderedResult = UiTestFixtures.sampleRenderedResult(coverBmp).copy(
+                                originalWidth = 400,
+                                originalHeight = 420
+                            ),
+                            appUiScale = 1.25f
+                        ).copy(cropOffsetY = cropY),
+                        callbacks = UiTestFixtures.noopCallbacks().copy(
+                            onCropOffsetChange = { _, nextY -> cropY = nextY },
+                            onCropOffsetCommit = { _, nextY -> committedOffsets.add(nextY) }
+                        )
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sideBySideBounds = composeRule.onNodeWithTag(UiTestTags.COVER_LANDSCAPE_SIDE_BY_SIDE)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        val topNode = composeRule.onNodeWithText(context.getString(R.string.preview_align_top_short))
+            .assertIsDisplayed()
+        val centerNode = composeRule.onNodeWithText(context.getString(R.string.preview_align_center))
+            .assertIsDisplayed()
+        val bottomNode = composeRule.onNodeWithText(context.getString(R.string.preview_align_bottom_short))
+            .assertIsDisplayed()
+
+        val topBounds = topNode.getUnclippedBoundsInRoot()
+        val centerBounds = centerNode.getUnclippedBoundsInRoot()
+        val bottomBounds = bottomNode.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected TOP, CENTER, BOTTOM on same horizontal row (top=${topBounds.top}, center=${centerBounds.top}, bottom=${bottomBounds.top})",
+            kotlin.math.abs(topBounds.top.value - centerBounds.top.value) <= 1f &&
+                kotlin.math.abs(centerBounds.top.value - bottomBounds.top.value) <= 1f
+        )
+        assertTrue("Expected TOP left of CENTER (${topBounds.right} <= ${centerBounds.left})", topBounds.right <= centerBounds.left)
+        assertTrue("Expected CENTER left of BOTTOM (${centerBounds.right} <= ${bottomBounds.left})", centerBounds.right <= bottomBounds.left)
+
+        val rotateBounds = composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fullscreenBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected rotate button unclipped inside side-by-side card (${rotateBounds.bottom} <= ${sideBySideBounds.bottom + 1.dp})",
+            rotateBounds.bottom <= sideBySideBounds.bottom + 1.dp
+        )
+        assertTrue(
+            "Expected fullscreen button unclipped inside side-by-side card (${fullscreenBounds.bottom} <= ${sideBySideBounds.bottom + 1.dp})",
+            fullscreenBounds.bottom <= sideBySideBounds.bottom + 1.dp
+        )
+
+        topNode.performClick()
+        centerNode.performClick()
+        bottomNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(0f, 0.5f, 1f), committedOffsets)
+    }
 }

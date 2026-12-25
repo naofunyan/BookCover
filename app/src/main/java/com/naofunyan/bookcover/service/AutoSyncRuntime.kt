@@ -425,7 +425,8 @@ internal object AutoSyncRuntime {
         val forceReprocess = configChanged || boundSidecarChanged
 
         val progressSigForBook = if (config.showProgressOverlay) {
-            ScreensaverPipeline.computeProgressSignature(book.readingProgress, config)
+            val effectiveLang = AppLocalization.resolveEffectiveLanguageCode(syncPrefs.selectedLanguageCode)
+            ScreensaverPipeline.computeProgressSignature(book.readingProgress, config, effectiveLang)
         } else {
             null
         }

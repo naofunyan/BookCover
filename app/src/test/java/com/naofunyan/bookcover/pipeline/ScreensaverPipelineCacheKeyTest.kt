@@ -4,13 +4,16 @@ import com.naofunyan.bookcover.data.ReadingProgress
 import com.naofunyan.bookcover.preferences.CanvasOrientation
 import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.OwnerInfoPosition
 import com.naofunyan.bookcover.preferences.ProgressFormat
 import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScreensaverPipelineCacheKeyTest {
@@ -708,5 +711,112 @@ class ScreensaverPipelineCacheKeyTest {
         assertNotEquals(baseKey, wpKeyBase)
         assertNotEquals(wpKeyBase, wpKeyCropped)
         assertNotEquals(wpKeyBase, wpKeyRotated)
+    }
+
+    @Test
+    fun completeProgressSignature_distinguishesCompletionAndLocaleWithoutAffectingEdgeBar() {
+        val almostDone = ReadingProgress(currentPage = 299, totalPages = 300, percentage = 100)
+        val done = ReadingProgress(currentPage = 300, totalPages = 300, percentage = 100)
+
+        val pillPercentCfg = RenderConfig(
+            showProgressOverlay = true,
+            progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+            progressFormat = ProgressFormat.PERCENT
+        )
+        val pillPageCfg = pillPercentCfg.copy(progressFormat = ProgressFormat.PAGE)
+        val edgeBarCfg = pillPercentCfg.copy(progressOverlayStyle = ProgressOverlayStyle.EDGE_BAR)
+
+        val sigAlmost = ScreensaverPipeline.computeProgressSignature(almostDone, pillPercentCfg, "EN")
+        val sigDoneEn = ScreensaverPipeline.computeProgressSignature(done, pillPercentCfg, "EN")
+        val sigDoneVi = ScreensaverPipeline.computeProgressSignature(done, pillPercentCfg, "VI")
+        val sigDonePageEn = ScreensaverPipeline.computeProgressSignature(done, pillPageCfg, "EN")
+
+        assertNotEquals(sigAlmost, sigDoneEn)
+        assertNotEquals(sigDoneEn, sigDoneVi)
+        assertEquals(sigDoneEn, sigDonePageEn)
+        assertTrue(sigDoneEn.contains("COMPLETE:EN"))
+        assertTrue(sigDoneVi.contains("COMPLETE:VI"))
+
+        val edgeEn = ScreensaverPipeline.computeProgressSignature(done, edgeBarCfg, "EN")
+        val edgeVi = ScreensaverPipeline.computeProgressSignature(done, edgeBarCfg, "VI")
+        assertEquals(edgeEn, edgeVi)
+        assertFalse(edgeEn.contains("COMPLETE"))
+    }
+
+    @Test
+    fun ownerInfo_hashesIntoFingerprintAndCacheKeysWithoutLeakingRawPii() {
+        val rawContact = "If found: private.user@example.com"
+        val profile = com.naofunyan.bookcover.hardware.DeviceProfile(
+            manufacturer = "ONYX",
+            model = "GoColor7",
+            device = "GoColor7",
+            sdkInt = 33,
+            androidRelease = "13",
+            panelWidth = 1264,
+            panelHeight = 1680,
+            aspectRatio = "3:4",
+            formFactorLabel = "7.0\" E-Ink",
+            densityDpi = 300,
+            isColorEink = true
+        )
+        val baseCfg = RenderConfig(ownerInfoText = "", ownerInfoPosition = OwnerInfoPosition.BOTTOM)
+        val ownerBottomCfg = RenderConfig(ownerInfoText = rawContact, ownerInfoPosition = OwnerInfoPosition.BOTTOM)
+        val ownerTopCfg = RenderConfig(ownerInfoText = rawContact, ownerInfoPosition = OwnerInfoPosition.TOP)
+        val ownerOtherCfg = RenderConfig(ownerInfoText = "Call 555-0199", ownerInfoPosition = OwnerInfoPosition.BOTTOM)
+
+        val hash1 = ScreensaverPipeline.hashOwnerInfo(rawContact)
+        assertEquals(8, hash1.length)
+        assertEquals("", ScreensaverPipeline.hashOwnerInfo("   "))
+
+        val fpBase = ScreensaverPipeline.computeRenderConfigFingerprint(baseCfg, true)
+        val fpBottom = ScreensaverPipeline.computeRenderConfigFingerprint(ownerBottomCfg, true)
+        val fpTop = ScreensaverPipeline.computeRenderConfigFingerprint(ownerTopCfg, true)
+        val fpOther = ScreensaverPipeline.computeRenderConfigFingerprint(ownerOtherCfg, true)
+
+        assertFalse(fpBase.contains("|own="))
+        assertTrue(fpBottom.contains("|own=$hash1:BOTTOM"))
+        assertFalse(fpBottom.contains(rawContact))
+        assertFalse(fpBottom.contains("private.user"))
+        assertNotEquals(fpBase, fpBottom)
+        assertNotEquals(fpBottom, fpTop)
+        assertNotEquals(fpBottom, fpOther)
+
+        val privBase = ScreensaverPipeline.computePrivacyCacheKey(baseCfg, 0L, profile)
+        val privBottom = ScreensaverPipeline.computePrivacyCacheKey(ownerBottomCfg, 0L, profile)
+        val privTop = ScreensaverPipeline.computePrivacyCacheKey(ownerTopCfg, 0L, profile)
+        assertNotEquals(privBase, privBottom)
+        assertNotEquals(privBottom, privTop)
+        assertFalse(privBottom.contains("example.com"))
+
+        val keyBase = ScreensaverPipeline.computeCacheKey(
+            uuid = "u",
+            filePath = "/Books/a.epub",
+            fileLastModified = 10L,
+            fileSize = 100L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false
+        )
+        val keyWithOwner = ScreensaverPipeline.computeCacheKey(
+            uuid = "u",
+            filePath = "/Books/a.epub",
+            fileLastModified = 10L,
+            fileSize = 100L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            ownerInfoHash = hash1,
+            ownerInfoPosition = OwnerInfoPosition.BOTTOM
+        )
+        assertNotEquals(keyBase, keyWithOwner)
+        assertFalse(keyWithOwner.contains("example.com"))
     }
 }

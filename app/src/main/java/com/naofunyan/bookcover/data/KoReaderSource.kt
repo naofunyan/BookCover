@@ -120,6 +120,9 @@ class KoReaderSource(
                 ?: stats?.int("pages")?.takeIf { it > 0 }
             val lastPage = table.int("last_page")?.takeIf { it > 0 }
             val percentFinished = table.double("percent_finished")?.coerceIn(0.0, 1.0)
+            val isMarkedComplete = table.table("summary")
+                ?.string("status")
+                ?.equals("complete", ignoreCase = true) == true
 
             val progress = if (totalPages != null && (lastPage != null || percentFinished != null)) {
                 val currentPage = lastPage?.coerceIn(1, totalPages)
@@ -132,7 +135,15 @@ class KoReaderSource(
                 ReadingProgress(
                     currentPage = currentPage,
                     totalPages = totalPages,
-                    percentage = percentage
+                    percentage = percentage,
+                    isMarkedComplete = isMarkedComplete
+                )
+            } else if (isMarkedComplete) {
+                ReadingProgress(
+                    currentPage = 1,
+                    totalPages = 0,
+                    percentage = 100,
+                    isMarkedComplete = true
                 )
             } else {
                 null

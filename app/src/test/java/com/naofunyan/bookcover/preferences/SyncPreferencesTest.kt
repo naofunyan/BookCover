@@ -442,4 +442,36 @@ class SyncPreferencesTest {
         prefs.isPrivacyModeEnabled = false
         assertFalse(prefs.loadConfig().privacyModeEnabled)
     }
+
+    @Test
+    fun ownerInfo_sanitizesAndRoundTripsWithCommit() {
+        val defaultConfig = prefs.loadConfig()
+        assertEquals("", defaultConfig.ownerInfoText)
+        assertEquals(OwnerInfoPosition.BOTTOM, defaultConfig.ownerInfoPosition)
+        assertFalse(defaultConfig.hasOwnerInfo)
+
+        assertEquals(
+            "If found: a@b.com",
+            SyncPreferences.sanitizeOwnerInfoText("  If found:\n\t  a@b.com   ")
+        )
+        val overLimit = "x".repeat(SyncPreferences.MAX_OWNER_INFO_LENGTH + 20)
+        assertEquals(SyncPreferences.MAX_OWNER_INFO_LENGTH, SyncPreferences.sanitizeOwnerInfoText(overLimit).length)
+        val boundarySpace = "a".repeat(SyncPreferences.MAX_OWNER_INFO_LENGTH - 1) + "  b"
+        assertEquals(
+            "a".repeat(SyncPreferences.MAX_OWNER_INFO_LENGTH - 1),
+            SyncPreferences.sanitizeOwnerInfoText(boundarySpace)
+        )
+
+        prefs.setOwnerInfo("If found:\n  alex@example.com", OwnerInfoPosition.TOP)
+        val saved = prefs.loadConfig()
+        assertTrue(saved.hasOwnerInfo)
+        assertEquals("If found: alex@example.com", saved.ownerInfoText)
+        assertEquals(OwnerInfoPosition.TOP, saved.ownerInfoPosition)
+
+        prefs.setOwnerInfo("   \n\t  ", OwnerInfoPosition.BOTTOM)
+        val cleared = prefs.loadConfig()
+        assertFalse(cleared.hasOwnerInfo)
+        assertEquals("", cleared.ownerInfoText)
+        assertEquals(OwnerInfoPosition.BOTTOM, cleared.ownerInfoPosition)
+    }
 }

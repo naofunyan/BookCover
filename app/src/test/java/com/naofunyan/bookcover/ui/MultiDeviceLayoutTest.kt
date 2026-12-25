@@ -867,4 +867,32 @@ class MultiDeviceLayoutTest {
             .performClick()
         assertEquals(1, clicks)
     }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xxhdpi")
+    fun ownerInfoModal_palmaAt125Percent_fitsFooterClearAndSaveWithoutClipping() {
+        var viewportWidthDp = 0.dp
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                val profile = LocalBooxUiProfile.current
+                viewportWidthDp = profile.effectiveWidthDp.dp
+                com.naofunyan.bookcover.ui.screens.SettingsOwnerInfoModal(
+                    initialText = "If found: alex@example.com",
+                    initialPosition = com.naofunyan.bookcover.preferences.OwnerInfoPosition.BOTTOM,
+                    onSave = { _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val clearBounds = composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_CLEAR_BTN)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val saveBounds = composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_SAVE_BTN)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("CLEAR overlaps SAVE ($clearBounds vs $saveBounds)", clearBounds.right <= saveBounds.left)
+        assertTrue("SAVE clipped past viewport ($saveBounds vs $viewportWidthDp)", saveBounds.right <= viewportWidthDp + 0.5.dp)
+    }
 }

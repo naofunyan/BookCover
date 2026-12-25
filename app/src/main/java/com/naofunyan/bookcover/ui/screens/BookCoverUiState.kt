@@ -13,6 +13,7 @@ import com.naofunyan.bookcover.preferences.HiddenBookBehavior
 import com.naofunyan.bookcover.preferences.HiddenBooksSortOrder
 import com.naofunyan.bookcover.preferences.IgnoredFormatGroup
 import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.OwnerInfoPosition
 import com.naofunyan.bookcover.preferences.ProgressFormat
 import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
@@ -163,5 +164,6 @@ data class BookCoverCallbacks(
     val onGrantMissingFolder: (folderPath: String) -> Unit = {},
     val onToggleUsageAccessTieBreaker: (Boolean) -> Unit = {},
     val onOpenUsageAccessSettings: () -> Unit = {},
+    val onSaveOwnerInfo: (text: String, position: OwnerInfoPosition) -> Unit = { _, _ -> },
     val onVersionBadgeTap: () -> Unit
 )

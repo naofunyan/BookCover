@@ -31,8 +31,16 @@ fun computeThirdPartyBookUuid(sourceId: String, canonicalOrNormalizedPath: Strin
 data class ReadingProgress(
     val currentPage: Int,
     val totalPages: Int,
-    val percentage: Int
+    val percentage: Int,
+    val isMarkedComplete: Boolean = false
 ) {
+    val isComplete: Boolean
+        get() = isMarkedComplete || when {
+            totalPages > 1 -> currentPage >= totalPages
+            totalPages <= 0 -> percentage >= 100
+            else -> false
+        }
+
     val fraction: Float
         get() = (currentPage.toFloat() / totalPages.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
 

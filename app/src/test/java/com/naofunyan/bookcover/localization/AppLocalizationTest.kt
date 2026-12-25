@@ -1,6 +1,7 @@
 package com.naofunyan.bookcover.localization
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -26,5 +27,15 @@ class AppLocalizationTest {
         assertEquals(Locale.GERMAN, AppLocalization.resolveLocale("DE"))
         assertEquals(Locale.FRENCH, AppLocalization.resolveLocale("FR"))
         assertEquals(expectedEs, AppLocalization.resolveLocale("ES"))
+    }
+
+    @Test
+    fun `resolveEffectiveLanguageCode returns uppercase ISO language without crashing`() {
+        assertEquals("EN", AppLocalization.resolveEffectiveLanguageCode("EN"))
+        assertEquals("EN", AppLocalization.resolveEffectiveLanguageCode("en"))
+        assertEquals("VI", AppLocalization.resolveEffectiveLanguageCode("VI"))
+        assertEquals("VI", AppLocalization.resolveEffectiveLanguageCode("vi"))
+        val systemCode = AppLocalization.resolveEffectiveLanguageCode("SYSTEM")
+        assertTrue(systemCode.isNotBlank() && systemCode == systemCode.uppercase(Locale.US))
     }
 }

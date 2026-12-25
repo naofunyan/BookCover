@@ -94,6 +94,11 @@ enum class ProgressFormat {
     PAGE
 }
 
+enum class OwnerInfoPosition(@param:StringRes val displayNameRes: Int) {
+    BOTTOM(R.string.preview_align_bottom_short),
+    TOP(R.string.preview_align_top_short)
+}
+
 enum class ProgressOverlayPosition(@param:StringRes val displayNameRes: Int) {
     TOP(R.string.preview_align_top_short),
     BOTTOM(R.string.preview_align_bottom_short),
@@ -146,8 +151,13 @@ data class RenderConfig(
     val progressPositions: Map<ProgressOverlayStyle, ProgressOverlayPosition> = emptyMap(),
     val einkEnhancementEnabled: Boolean = true,
     val privacyModeEnabled: Boolean = false,
-    val privacyExclusions: PrivacyExclusionsConfig = PrivacyExclusionsConfig()
+    val privacyExclusions: PrivacyExclusionsConfig = PrivacyExclusionsConfig(),
+    val ownerInfoText: String = "",
+    val ownerInfoPosition: OwnerInfoPosition = OwnerInfoPosition.BOTTOM
 ) {
+    val hasOwnerInfo: Boolean
+        get() = ownerInfoText.isNotBlank()
+
     fun effectiveScaleMode(isFallback: Boolean): ScaleMode =
         if (isFallback) fallbackScaleMode else scaleMode
 
@@ -211,6 +221,9 @@ class SyncPreferences(private val context: Context) {
         const val KEY_PROGRESS_OVERLAY_STYLE = "progress_overlay_style"
         const val KEY_PROGRESS_FORMAT = "progress_format"
         const val KEY_PROGRESS_POS_PREFIX = "progress_pos_"
+        const val MAX_OWNER_INFO_LENGTH = 60
+        const val KEY_OWNER_INFO_TEXT = "owner_info_text"
+        const val KEY_OWNER_INFO_POSITION = "owner_info_position"
         const val KEY_EINK_ENHANCEMENT_ENABLED = "eink_enhancement_enabled"
         const val KEY_PRIVACY_MODE_ENABLED = "privacy_mode_enabled"
         const val KEY_PRIVACY_TILE_ADDED = "privacy_tile_added"
@@ -296,6 +309,13 @@ class SyncPreferences(private val context: Context) {
         fun sanitizeAppUiScale(value: Float): Float =
             APP_UI_SCALE_OPTIONS.minByOrNull { kotlin.math.abs(it - value) } ?: 1.0f
 
+        fun sanitizeOwnerInfoText(raw: String): String =
+            raw.replace(Regex("[\\r\\n\\t]+"), " ")
+                .replace(Regex("\\s{2,}"), " ")
+                .trim()
+                .take(MAX_OWNER_INFO_LENGTH)
+                .trimEnd()
+
         fun normalizeRotationDegrees(degrees: Int): Int {
             val normalized = ((degrees % 360) + 360) % 360
             return when {
@@ -361,6 +381,8 @@ class SyncPreferences(private val context: Context) {
         val einkEnhancementEnabled = prefs.getBoolean(KEY_EINK_ENHANCEMENT_ENABLED, true)
         val privacyModeEnabled = prefs.getBoolean(KEY_PRIVACY_MODE_ENABLED, false)
         val privacyExclusions = loadPrivacyExclusions()
+        val ownerInfoText = sanitizeOwnerInfoText(prefs.getString(KEY_OWNER_INFO_TEXT, "").orEmpty())
+        val ownerInfoPosition = readEnum(KEY_OWNER_INFO_POSITION, OwnerInfoPosition.BOTTOM)
 
         return RenderConfig(
             scaleMode = scaleMode,
@@ -378,7 +400,9 @@ class SyncPreferences(private val context: Context) {
             progressPositions = progressPositions,
             einkEnhancementEnabled = einkEnhancementEnabled,
             privacyModeEnabled = privacyModeEnabled,
-            privacyExclusions = privacyExclusions
+            privacyExclusions = privacyExclusions,
+            ownerInfoText = ownerInfoText,
+            ownerInfoPosition = ownerInfoPosition
         )
     }
 
@@ -427,6 +451,14 @@ class SyncPreferences(private val context: Context) {
         val sanitized = if (position in allowed) position else ProgressOverlayPosition.defaultFor(style)
         prefs.edit(commit = true) {
             putString("$KEY_PROGRESS_POS_PREFIX${style.name}", sanitized.name)
+        }
+    }
+
+    fun setOwnerInfo(text: String, position: OwnerInfoPosition) {
+        val sanitized = sanitizeOwnerInfoText(text)
+        prefs.edit(commit = true) {
+            putString(KEY_OWNER_INFO_TEXT, sanitized)
+            putString(KEY_OWNER_INFO_POSITION, position.name)
         }
     }
 
