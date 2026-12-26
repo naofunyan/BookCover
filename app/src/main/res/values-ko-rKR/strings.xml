@@ -23,6 +23,8 @@
     <string name="common_send">SEND</string>
     <string name="common_copy">COPY</string>
     <string name="common_remove">REMOVE</string>
+    <string name="common_add">ADD</string>
+    <string name="common_edit">EDIT</string>
     <string name="common_replace">REPLACE</string>
     <string name="common_selected">SELECTED</string>
     <string name="common_ready">Ready</string>
@@ -722,4 +724,17 @@
     <string name="toast_privacy_book_added">Book hidden.</string>
     <string name="toast_privacy_book_exists">Book already hidden.</string>
     <string name="toast_privacy_book_unsupported">Could not read this file. Pick a book from internal storage or an SD card.</string>
+    <!-- Standby Overlays & Owner Info -->
+    <string name="progress_complete_label">COMPLETE</string>
+    <string name="settings_owner_info_title">CONTACT INFORMATION</string>
+    <string name="settings_owner_info_desc_empty">Add an \"If found\" email or phone number to show on your screensaver.</string>
+    <string name="settings_owner_info_modal_subtitle">SHOWN ON BOOK &amp; PRIVACY COVERS</string>
+    <string name="settings_owner_info_input_label">CONTACT LINE</string>
+    <string name="settings_owner_info_input_placeholder">If found: name@email.com</string>
+    <string name="settings_owner_info_char_count">%1$d/%2$d</string>
+    <string name="settings_owner_info_position_label">POSITION</string>
+    <string name="settings_owner_info_btn_clear">CLEAR</string>
+    <string name="settings_owner_info_btn_save">SAVE</string>
+    <string name="toast_owner_info_saved">Contact info saved.</string>
+    <string name="toast_owner_info_cleared">Contact info removed.</string>
 </resources>
