@@ -10,6 +10,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -67,6 +68,14 @@ class CoverScreenTest {
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
+    private fun updateStateAndWait(block: () -> Unit) {
+        composeRule.runOnIdle {
+            block()
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun primaryCta_reflectsAppOff_syncing_applied_andUnsyncedStates() {
         var isAppEnabled by mutableStateOf(false)
@@ -97,9 +106,10 @@ class CoverScreenTest {
             .assertTextContains(context.getString(R.string.banner_app_off_title))
 
         // 2. Syncing => Saving & disabled (never flashes Save & Apply or Unsaved footer)
-        isAppEnabled = true
-        isSyncing = true
-        composeRule.waitForIdle()
+        updateStateAndWait {
+            isAppEnabled = true
+            isSyncing = true
+        }
         composeRule.onNodeWithTag(UiTestTags.COVER_SYNC_CTA)
             .performScrollTo()
             .assertIsNotEnabled()
@@ -113,22 +123,25 @@ class CoverScreenTest {
         }
 
         // 3. In sync => Applied & enabled
-        isSyncing = false
-        isInSync = true
-        composeRule.waitForIdle()
+        updateStateAndWait {
+            isSyncing = false
+            isInSync = true
+        }
         composeRule.onNodeWithTag(UiTestTags.COVER_SYNC_CTA)
             .performScrollTo()
             .assertIsEnabled()
             .assertTextContains(context.getString(R.string.cover_cta_applied))
 
         // 4. Unsynced => Save & Apply, clicking fires onSyncNow
-        isInSync = false
-        composeRule.waitForIdle()
+        updateStateAndWait {
+            isInSync = false
+        }
         composeRule.onNodeWithTag(UiTestTags.COVER_SYNC_CTA)
             .performScrollTo()
             .assertIsEnabled()
             .assertTextContains(context.getString(R.string.cover_cta_save_apply))
             .performClick()
+        composeRule.waitForIdle()
 
         assertEquals(1, syncClicks)
     }
