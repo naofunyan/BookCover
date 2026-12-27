@@ -50,19 +50,30 @@ class DebouncedSyncTrigger(
     private val debounceMs: Long = 500L,
     private val onTrigger: suspend () -> Unit
 ) {
-    private var job: Job? = null
+    private var timerJob: Job? = null
+    private var executionJob: Job? = null
 
     fun trigger() {
-        job?.cancel()
-        job = scope.launch {
+        timerJob?.cancel()
+        timerJob = scope.launch {
             delay(debounceMs.milliseconds)
-            onTrigger()
+            timerJob = null
+            executionJob = scope.launch {
+                onTrigger()
+            }
         }
     }
 
     fun cancel() {
-        job?.cancel()
-        job = null
+        timerJob?.cancel()
+        timerJob = null
+    }
+
+    fun cancelAll() {
+        timerJob?.cancel()
+        timerJob = null
+        executionJob?.cancel()
+        executionJob = null
     }
 }
 

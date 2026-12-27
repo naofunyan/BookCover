@@ -56,6 +56,7 @@ class PlaySyncJobAndObserverTest {
     fun tearDown() {
         ContentTriggerSyncJobService.cancel(context)
         PlayLiveAutoSyncObserver.stop(context)
+        ForegroundReaderTracker.stop(context, clearObserved = true)
         PlayLiveAutoSyncObserver.lastProcessedUuid = null
         PlayLiveAutoSyncObserver.lastProcessedProgressSignature = null
     }
@@ -252,6 +253,30 @@ class PlaySyncJobAndObserverTest {
     }
 
     @Test
+    fun playLiveAutoSyncObserver_resetsBeforeSleepRateLimiterOnScreenOn() {
+        prefs.isAppEnabled = true
+        prefs.isAutoSyncEnabled = true
+        PlayLiveAutoSyncObserver.ensureRunning(context)
+        assertTrue(PlayLiveAutoSyncObserver.isActive)
+
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(10))
+
+        app.sendBroadcast(Intent(AutoSyncRuntime.ACTION_BEFORE_GOING_TO_SLEEP))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(
+            "Expected BEFORE_GOING_TO_SLEEP cooldown bucket to be consumed",
+            PlayLiveAutoSyncObserver.broadcastRateLimiter.tryAcquireBeforeSleep()
+        )
+
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(
+            "Expected ACTION_SCREEN_ON to reset BEFORE_SLEEP cooldown bucket for next lock cycle",
+            PlayLiveAutoSyncObserver.broadcastRateLimiter.tryAcquireBeforeSleep()
+        )
+    }
+
+    @Test
     fun playLiveAutoSyncObserver_rateLimitsSystemGoingToSleepAndManagesKoReaderWatchLifecycle() {
         val koReaderTreeUri = DocumentsContract.buildTreeDocumentUri(
             "com.android.externalstorage.documents",
@@ -322,6 +347,196 @@ class PlaySyncJobAndObserverTest {
         assertFalse(
             "Expected ONYX_SYSTEM_GOING_TO_SLEEP to consume BEFORE_SLEEP cooldown bucket",
             PlayLiveAutoSyncObserver.broadcastRateLimiter.tryAcquireBeforeSleep()
+        )
+    }
+
+    @Test
+    fun playLiveAutoSyncObserver_managesReadestWatchLifecycle() {
+        val picturesTreeUri = DocumentsContract.buildTreeDocumentUri(
+            SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+            "primary:Pictures"
+        )
+        context.getSharedPreferences(SafStorageAccessor.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit(commit = true) { clear() }
+        val safAccessor = SafStorageAccessor(context)
+        context.contentResolver.takePersistableUriPermission(
+            picturesTreeUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+        safAccessor.addTreeUri(picturesTreeUri)
+
+        prefs.isAppEnabled = true
+        prefs.isAutoSyncEnabled = true
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+        PlayLiveAutoSyncObserver.ensureRunning(context)
+        assertTrue(PlayLiveAutoSyncObserver.isActive)
+        assertFalse(PlayLiveAutoSyncObserver.isReadestWatchActive)
+
+        // Switching to Readest starts foreground watch
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra(
+                    "args_component",
+                    ComponentName("com.bilingify.readest", "com.bilingify.readest.MainActivity")
+                )
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(
+            "Expected Readest foreground watch to activate on Readest top component change",
+            PlayLiveAutoSyncObserver.isReadestWatchActive
+        )
+
+        // Switching away stops Readest foreground watch
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra("args_component", ComponentName("com.onyx", "com.onyx.StartupActivity"))
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(
+            "Expected Readest foreground watch to stop when leaving Readest",
+            PlayLiveAutoSyncObserver.isReadestWatchActive
+        )
+
+        // Switching back restarts watch, and ONYX_SYSTEM_GOING_TO_SLEEP stops it
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(10))
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra(
+                    "args_component",
+                    ComponentName("com.bilingify.readest", "com.bilingify.readest.MainActivity")
+                )
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(PlayLiveAutoSyncObserver.isReadestWatchActive)
+
+        app.sendBroadcast(Intent(AutoSyncRuntime.ACTION_ONYX_SYSTEM_GOING_TO_SLEEP))
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertFalse(
+            "Expected Readest foreground watch to stop on ONYX_SYSTEM_GOING_TO_SLEEP",
+            PlayLiveAutoSyncObserver.isReadestWatchActive
+        )
+
+        PlayLiveAutoSyncObserver.stop(context)
+        assertFalse(PlayLiveAutoSyncObserver.isReadestWatchActive)
+    }
+
+    @Test
+    fun playLiveAutoSyncObserver_recordsObservedReaderIgnoresNonReadersAndDoesNotStarveReaderSwitch() {
+        prefs.isAppEnabled = true
+        prefs.isAutoSyncEnabled = true
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+        PlayLiveAutoSyncObserver.ensureRunning(context)
+        assertTrue(PlayLiveAutoSyncObserver.isActive)
+        assertNull(prefs.loadObservedForegroundReader())
+
+        // 1. Launcher broadcast consumes appSwitchLimiter, must NOT record observed reader
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra("args_component", ComponentName("com.onyx", "com.onyx.StartupActivity"))
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertNull(prefs.loadObservedForegroundReader())
+        assertFalse(
+            "Expected Launcher broadcast to consume appSwitchLimiter",
+            PlayLiveAutoSyncObserver.broadcastRateLimiter.tryAcquireAppSwitch()
+        )
+
+        // 2. Immediate Readest switch (inside 500ms cooldown!) must still record & acquire reader limiter
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra(
+                    "args_component",
+                    ComponentName("com.bilingify.readest", "com.bilingify.readest.MainActivity")
+                )
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("com.bilingify.readest", prefs.loadObservedForegroundReader()?.packageName)
+        assertFalse(
+            "Expected Readest broadcast to consume readerForegroundSwitchLimiter independently",
+            PlayLiveAutoSyncObserver.broadcastRateLimiter.tryAcquireReaderForegroundSwitch()
+        )
+
+        // 3. DreamActivity and BookCover UI must NOT overwrite observed reader
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra("args_component", ComponentName("com.onyx", "android.service.dreams.DreamActivity"))
+            }
+        )
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra(
+                    "args_component",
+                    ComponentName("com.naofunyan.bookcover", "com.naofunyan.bookcover.MainActivity")
+                )
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("com.bilingify.readest", prefs.loadObservedForegroundReader()?.packageName)
+
+        // 4. Stopping observer clears stale observed foreground reader
+        PlayLiveAutoSyncObserver.stop(context)
+        assertNull(prefs.loadObservedForegroundReader())
+    }
+
+    @Test
+    fun playLiveAutoSyncObserver_activatesReadestWatchWhenOnlyBookFolderIsGranted() {
+        val booksTreeUri = DocumentsContract.buildTreeDocumentUri(
+            SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+            "primary:Books"
+        )
+        context.getSharedPreferences(SafStorageAccessor.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit(commit = true) { clear() }
+        val safAccessor = SafStorageAccessor(context)
+        context.contentResolver.takePersistableUriPermission(
+            booksTreeUri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+        safAccessor.addTreeUri(booksTreeUri)
+
+        prefs.isAppEnabled = true
+        prefs.isAutoSyncEnabled = true
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+        PlayLiveAutoSyncObserver.ensureRunning(context)
+        assertTrue(PlayLiveAutoSyncObserver.isActive)
+        assertFalse(PlayLiveAutoSyncObserver.isReadestWatchActive)
+
+        app.sendBroadcast(
+            Intent(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE).apply {
+                putExtra(
+                    "args_component",
+                    ComponentName("com.bilingify.readest", "com.bilingify.readest.MainActivity")
+                )
+            }
+        )
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(
+            "Expected Readest watch to activate using granted book folder without /Pictures",
+            PlayLiveAutoSyncObserver.isReadestWatchActive
+        )
+
+        PlayLiveAutoSyncObserver.stop(context)
+        assertFalse(PlayLiveAutoSyncObserver.isReadestWatchActive)
+    }
+
+    @Test
+    fun playLiveAutoSyncObserver_stopPreservesObservedReaderWhileForegroundTrackerIsActive() {
+        prefs.isAppEnabled = true
+        prefs.isAutoSyncEnabled = true
+        ForegroundReaderTracker.start(context)
+        PlayLiveAutoSyncObserver.ensureRunning(context)
+
+        prefs.recordObservedForegroundReader("com.bilingify.readest", synchronous = true)
+        PlayLiveAutoSyncObserver.stop(context)
+
+        assertEquals(
+            "Observed foreground reader must stay intact while ForegroundReaderTracker is active",
+            "com.bilingify.readest",
+            prefs.loadObservedForegroundReader()?.packageName
         )
     }
 }

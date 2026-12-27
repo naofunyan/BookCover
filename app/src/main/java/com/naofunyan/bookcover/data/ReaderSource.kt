@@ -8,6 +8,7 @@ enum class ReaderSourceAvailability {
     READY,
     NOT_INSTALLED,
     FOLDER_ACCESS_MISSING,
+    SETUP_REQUIRED,
     UNSUPPORTED_ON_FLAVOR,
     ERROR
 }
@@ -20,6 +21,7 @@ data class ReaderSourceStatus(
     val supportsAutoTriggerOnPlay: Boolean = false,
     val defaultDataFolders: List<String> = emptyList(),
     val customFolderPath: String? = null,
+    val detectedFolderPath: String? = null,
     val lastDetectedBook: ActiveBook? = null,
     val detailMessage: String? = null
 )
@@ -67,4 +69,10 @@ interface ReaderSource {
         storageAccessor: StorageAccessor,
         customFolderPath: String? = null
     ): BookQueryResult
+
+    suspend fun resolveDetectedFolderPath(
+        storageAccessor: StorageAccessor,
+        customFolderPath: String? = null,
+        lastDetectedBook: ActiveBook? = null
+    ): String? = null
 }

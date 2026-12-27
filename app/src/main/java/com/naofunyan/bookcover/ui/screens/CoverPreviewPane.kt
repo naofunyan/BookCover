@@ -1939,10 +1939,11 @@ private fun PreviewCanvasBox(
             }
         }
 
-        val showProgressOverlay = state.renderConfig.showProgressOverlay && !state.isEffectivePrivacyCoverActive
-        val activeProgressPos = state.renderConfig.effectiveProgressPosition()
         val activeBookProgress = (state.bookResult as? BookQueryResult.Success)?.book?.readingProgress
-        val previewProgress = activeBookProgress ?: SAMPLE_READING_PROGRESS
+        val showProgressOverlay = state.renderConfig.showProgressOverlay &&
+            !state.isEffectivePrivacyCoverActive &&
+            activeBookProgress != null
+        val activeProgressPos = state.renderConfig.effectiveProgressPosition()
         var measuredProgressBounds by remember(
             showProgressOverlay,
             state.renderConfig.progressOverlayStyle,
@@ -1957,7 +1958,7 @@ private fun PreviewCanvasBox(
         val (virtualCanvasW, virtualCanvasH) = resolvePreviewCanvasDimensions(state)
         if (canShowOverlays && showProgressOverlay) {
             ReadingProgressPreviewOverlay(
-                progress = previewProgress,
+                progress = activeBookProgress,
                 style = state.renderConfig.progressOverlayStyle,
                 format = state.renderConfig.progressFormat,
                 position = activeProgressPos,
@@ -1996,7 +1997,7 @@ private fun PreviewCanvasBox(
                 frameInsetFraction = frameInsetFraction,
                 virtualCanvasWidth = virtualCanvasW,
                 virtualCanvasHeight = virtualCanvasH,
-                progress = if (showProgressOverlay) previewProgress else null,
+                progress = if (showProgressOverlay) activeBookProgress else null,
                 progressStyle = if (showProgressOverlay) state.renderConfig.progressOverlayStyle else null,
                 progressFormat = state.renderConfig.progressFormat,
                 progressPosition = if (showProgressOverlay) activeProgressPos else null,

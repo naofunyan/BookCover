@@ -51,6 +51,19 @@ class PrivacyModeTileServiceTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
     }
 
+    private fun waitForPrivacySyncIdle(minSeqExclusive: Long = -1L, timeoutMs: Long = 15_000L) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            val current = ExternalSyncStateSignal.events.value
+            if (current.seq > minSeqExclusive && !current.isPrivacySyncing) {
+                break
+            }
+            Thread.sleep(25)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+    }
+
     private fun latestToastText(): String? = ShadowToast.getTextOfLatestToast()
 
     @Test
@@ -102,7 +115,7 @@ class PrivacyModeTileServiceTest {
         assertEquals(Tile.STATE_ACTIVE, tile.state)
         service.onClick()
         assertTrue("Second click within 1s must be ignored by rate limiter", prefs.isPrivacyModeEnabled)
-        drainMainAndBackground()
+        waitForPrivacySyncIdle()
     }
 
     @Test
@@ -176,7 +189,7 @@ class PrivacyModeTileServiceTest {
         assertTrue(duringOn.seq > seqBeforeOn)
         assertTrue(duringOn.isPrivacySyncing)
 
-        drainMainAndBackground()
+        waitForPrivacySyncIdle(minSeqExclusive = duringOn.seq)
         val afterOn = ExternalSyncStateSignal.events.value
         assertTrue(afterOn.seq > duringOn.seq)
         assertFalse(afterOn.isPrivacySyncing)

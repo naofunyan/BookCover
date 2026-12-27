@@ -18,9 +18,10 @@ import android.util.Log
  *
  * 2. "onyx_dream_refresh":
  *    - Receiver: OnyxDaydreamService dynamic receiver ($registerRefreshBroadcast$1)
- *    - Effect: If daydream is actively running or dozing, wakes daydream, calls invokeStopDozing(),
- *      reloads the bitmap from disk, executes applyGCOnce() (hardware full E-ink refresh),
- *      and re-dozes (invokeStartDozing()).
+ *    - Effect: On BOOX ImageDream, wakes daydream (invokeStopDozing), refreshes clock/status bar
+ *      (BaseStyleDream.refreshContent), and re-dozes (invokeStartDozing). Note: ImageDream does NOT
+ *      reload cover.png from disk once ImageDream.initContent() has already run; updated covers
+ *      appear on the next sleep cycle.
  *
  * 3. "update_standby_pic":
  *    - Broadcast notifying any other standby picture listeners in Onyx UI.

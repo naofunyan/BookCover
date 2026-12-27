@@ -16,6 +16,7 @@ import com.naofunyan.bookcover.localization.AppLocalization
 import org.json.JSONArray
 import java.io.File
 import java.io.InputStream
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 data class SafGrantedFolder(
@@ -28,9 +29,27 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
 
     companion object {
         private const val TAG = "SafStorageAccessor"
+        const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
         const val PREFS_NAME = "bookcover_storage_prefs"
         const val KEY_SAF_TREE_URI = "saf_tree_uri"
         const val KEY_SAF_TREE_URIS = "saf_tree_uris"
+        private const val MAX_SAF_SCAN_DIRS = 24
+        private const val MAX_SAF_LEAF_PROBES = 64
+        private const val MAX_SAF_SCAN_BUDGET_NS = 350_000_000L
+        private val COMMON_COVER_SUBFOLDERS = listOf("Readest", "Pictures", "Pictures/Readest")
+        private val SKIPPED_SUBFOLDER_NAMES = setOf(
+            "android", "koreader", "librera", "moonreader", "tachiyomi", "mihon",
+            "onyx", "screenshots", "alarms", "music", "movies", "notifications",
+            "podcasts", "recordings", "ringtones", "backups", "baidutts", "dicts",
+            "notetemplate"
+        )
+
+        private fun shouldSkipSubfolderTraversal(dirName: String): Boolean {
+            if (dirName.isBlank()) return false
+            return dirName.startsWith(".") ||
+                dirName.endsWith(".sdr", ignoreCase = true) ||
+                dirName.lowercase(Locale.ROOT) in SKIPPED_SUBFOLDER_NAMES
+        }
 
         private fun logWarn(msg: String) {
             try {
@@ -80,8 +99,10 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
         @SuppressLint("SdCardPath")
         fun resolveRelativeSegments(nativePath: String, treeDocId: String): List<String>? {
             val normalizedNative = when {
+                nativePath == "/sdcard" -> "/storage/emulated/0"
                 nativePath.startsWith("/sdcard/") ->
                     "/storage/emulated/0/" + nativePath.removePrefix("/sdcard/")
+                nativePath == "/storage/self/primary" -> "/storage/emulated/0"
                 nativePath.startsWith("/storage/self/primary/") ->
                     "/storage/emulated/0/" + nativePath.removePrefix("/storage/self/primary/")
                 else -> nativePath
@@ -93,6 +114,10 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
                 "/storage/emulated/0/"
             } else {
                 "/storage/$treeVolume/"
+            }
+
+            if (normalizedNative.trimEnd('/').equals(volumePrefix.trimEnd('/'), ignoreCase = true)) {
+                return if (treeSubPath.isEmpty()) emptyList() else null
             }
 
             if (!normalizedNative.startsWith(volumePrefix, ignoreCase = true)) {
@@ -166,8 +191,37 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             }
 
             return runCatching {
-                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", docId)
+                DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_AUTHORITY, docId)
             }.getOrNull()
+        }
+
+        /**
+         * Resolves a native absolute path from an ExternalStorageProvider tree document ID
+         * such as `primary:Pictures/Readest` or `4A21-0000:Readest`.
+         */
+        fun resolveNativePathFromTreeDocId(treeDocId: String): String? {
+            if (treeDocId.isBlank()) return null
+            val (volume, subPath) = parseTreeDocId(treeDocId)
+            if (volume.isBlank()) return null
+            val base = if (volume.equals("primary", ignoreCase = true)) {
+                "/storage/emulated/0"
+            } else {
+                "/storage/$volume"
+            }
+            return if (subPath.isNotEmpty()) "$base/$subPath" else base
+        }
+
+        /**
+         * Resolves a native absolute path from a SAF tree URI only when backed by
+         * local storage ([EXTERNAL_STORAGE_AUTHORITY]); returns `null` for cloud providers.
+         */
+        fun resolveNativePathFromTreeUri(treeUri: Uri): String? {
+            if (!EXTERNAL_STORAGE_AUTHORITY.equals(treeUri.authority, ignoreCase = true)) {
+                return null
+            }
+            val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+                ?: return null
+            return resolveNativePathFromTreeDocId(docId)
         }
     }
 
@@ -246,7 +300,11 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
         val saved = getSavedTreeUris()
         if (saved.isEmpty()) return emptyList()
 
-        val persistedList: List<UriPermission> = context.contentResolver.persistedUriPermissions
+        val persistedList: List<UriPermission> = try {
+            ArrayList(context.contentResolver.persistedUriPermissions)
+        } catch (_: Exception) {
+            emptyList()
+        }
         val activeUris = persistedList.filter { it.isReadPermission }.map { it.uri }.toSet()
 
         val localized = AppLocalization.localizedContext(context)
@@ -339,6 +397,119 @@ class SafStorageAccessor(private val context: Context) : StorageAccessor {
             }
         }
         return emptyList()
+    }
+
+    override fun getGrantedRootPaths(): List<String> =
+        getGrantedFolders().mapNotNull { resolveNativePathFromTreeDocId(it.treeDocId) }.distinct()
+
+    override fun findFilesByName(fileName: String, maxDepth: Int): List<StorageEntry> {
+        if (fileName.isBlank()) return emptyList()
+        val folders = getGrantedFolders()
+        if (folders.isEmpty()) return emptyList()
+
+        val resultsByPath = LinkedHashMap<String, StorageEntry>()
+        fun recordEntry(entry: StorageEntry) {
+            if (entry.lastModifiedMillis <= 0L && entry.sizeBytes <= 0L) return
+            val key = entry.absolutePath.trimEnd('/').lowercase()
+            val existing = resultsByPath[key]
+            if (existing == null || entry.lastModifiedMillis >= existing.lastModifiedMillis) {
+                resultsByPath[key] = entry
+            }
+        }
+
+        val rootPaths = folders.mapNotNull { resolveNativePathFromTreeDocId(it.treeDocId)?.trimEnd('/') }
+            .distinct()
+
+        val scanStartNs = System.nanoTime()
+        val probedPaths = HashSet<String>()
+
+        // Phase 1: guaranteed O(1) root and common cover subfolder checks across eligible granted folders
+        for (rootPath in rootPaths) {
+            if (shouldSkipSubfolderTraversal(rootPath.substringAfterLast('/'))) continue
+            val isPicturesRoot = rootPath.endsWith("/Pictures", ignoreCase = true)
+            val candidatePaths = buildList {
+                add("$rootPath/$fileName")
+                for (sub in COMMON_COVER_SUBFOLDERS) {
+                    if (isPicturesRoot && sub.startsWith("Pictures", ignoreCase = true)) continue
+                    add("$rootPath/$sub/$fileName")
+                }
+            }
+            for (candidatePath in candidatePaths) {
+                if (!probedPaths.add(candidatePath.lowercase(Locale.ROOT))) continue
+                val stamp = getDirectFileStamp(candidatePath) ?: continue
+                recordEntry(
+                    StorageEntry(
+                        name = fileName,
+                        absolutePath = candidatePath,
+                        isDirectory = false,
+                        sizeBytes = stamp.sizeBytes,
+                        lastModifiedMillis = stamp.lastModifiedMillis
+                    )
+                )
+            }
+        }
+
+        // Phase 2: bounded BFS into subfolders
+        val depthLimit = maxDepth.coerceAtLeast(0)
+        if (depthLimit > 0) {
+            val queue = ArrayDeque<Pair<String, Int>>()
+            val visitedDirs = HashSet<String>()
+            var listedDirs = 0
+            var probedLeaves = 0
+
+            for (rootPath in rootPaths) {
+                if (!shouldSkipSubfolderTraversal(rootPath.substringAfterLast('/'))) {
+                    queue.addLast(rootPath to 0)
+                }
+            }
+
+            while (queue.isNotEmpty()) {
+                if (listedDirs >= MAX_SAF_SCAN_DIRS ||
+                    (listedDirs > 0 && System.nanoTime() - scanStartNs >= MAX_SAF_SCAN_BUDGET_NS)
+                ) {
+                    break
+                }
+                val (dirPath, depth) = queue.removeFirst()
+                val dirKey = dirPath.trimEnd('/').lowercase()
+                if (!visitedDirs.add(dirKey)) continue
+                listedDirs++
+
+                val children = listChildren(dirPath)
+                for (child in children) {
+                    if (!child.isDirectory && child.name.equals(fileName, ignoreCase = true)) {
+                        recordEntry(child)
+                    } else if (
+                        child.isDirectory &&
+                        !shouldSkipSubfolderTraversal(child.name)
+                    ) {
+                        val nextDepth = depth + 1
+                        if (nextDepth < depthLimit) {
+                            queue.addLast(child.absolutePath.trimEnd('/') to nextDepth)
+                        } else if (nextDepth == depthLimit && probedLeaves < MAX_SAF_LEAF_PROBES) {
+                            if (System.nanoTime() - scanStartNs >= MAX_SAF_SCAN_BUDGET_NS) {
+                                break
+                            }
+                            probedLeaves++
+                            val leafPath = "${child.absolutePath.trimEnd('/')}/$fileName"
+                            val stamp = getDirectFileStamp(leafPath)
+                            if (stamp != null) {
+                                recordEntry(
+                                    StorageEntry(
+                                        name = fileName,
+                                        absolutePath = leafPath,
+                                        isDirectory = false,
+                                        sizeBytes = stamp.sizeBytes,
+                                        lastModifiedMillis = stamp.lastModifiedMillis
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return resultsByPath.values.toList()
     }
 
     private fun queryChildEntries(

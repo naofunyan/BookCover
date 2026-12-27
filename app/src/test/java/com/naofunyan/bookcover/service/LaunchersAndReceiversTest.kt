@@ -10,6 +10,7 @@ import android.service.quicksettings.TileService
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import com.naofunyan.bookcover.MainActivity
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.writer.BooxScreensaverLauncher
 import com.naofunyan.bookcover.writer.OnyxScreensaverNotifier
@@ -96,6 +97,27 @@ class LaunchersAndReceiversTest {
         }
         assertEquals(MainActivity.LaunchRoute.NORMAL, activity.resolveLaunchRoute(fromTileIntent))
         assertNull(Shadows.shadowOf(app).nextStartedActivity)
+    }
+
+    @Test
+    fun mainActivity_skipsInitialResumeRefreshIncrement_andRefreshesOnSubsequentResumes() {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            setClass(context, MainActivity::class.java)
+        }
+        val controller = Robolectric.buildActivity(MainActivity::class.java, launcherIntent)
+            .create()
+            .start()
+            .resume()
+        try {
+            assertEquals(0, controller.get().refreshSignalForTest)
+            controller.pause().resume()
+            assertEquals(1, controller.get().refreshSignalForTest)
+            controller.pause().resume()
+            assertEquals(2, controller.get().refreshSignalForTest)
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test
@@ -262,5 +284,55 @@ class LaunchersAndReceiversTest {
     fun autoSyncIntentFilter_includesOnyxTopComponentChangeBroadcast() {
         val filter = AutoSyncRuntime.buildAutoSyncEventIntentFilter()
         assertTrue(filter.hasAction(AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE))
+    }
+
+    @Test
+    fun syncTrampoline_resolvePreSyncDelayMs_adaptsByForegroundReaderAndAppState() {
+        val now = 1_700_000_000_000L
+
+        // App disabled -> 0ms
+        prefs.isAppEnabled = false
+        assertEquals(0L, SyncTrampolineActivity.resolvePreSyncDelayMs(prefs, nowMillis = now))
+
+        // App enabled, unknown foreground with NeoReader enabled -> 450ms
+        prefs.isAppEnabled = true
+        prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, true)
+        assertEquals(450L, SyncTrampolineActivity.resolvePreSyncDelayMs(prefs, nowMillis = now))
+
+        // Readest foreground -> 0ms
+        prefs.recordObservedForegroundReader("com.bilingify.readest", now - 1_000L, synchronous = true)
+        assertEquals(0L, SyncTrampolineActivity.resolvePreSyncDelayMs(prefs, nowMillis = now))
+
+        // Librera / KOReader foreground -> 250ms
+        prefs.recordObservedForegroundReader("com.foobnix.pdf.reader", now - 1_000L, synchronous = true)
+        assertEquals(250L, SyncTrampolineActivity.resolvePreSyncDelayMs(prefs, nowMillis = now))
+        prefs.recordObservedForegroundReader("org.koreader.launcher", now - 1_000L, synchronous = true)
+        assertEquals(250L, SyncTrampolineActivity.resolvePreSyncDelayMs(prefs, nowMillis = now))
+
+        // NeoReader foreground -> 450ms
+        prefs.recordObservedForegroundReader("com.onyx.kreader", now - 1_000L, synchronous = true)
+        assertEquals(450L, SyncTrampolineActivity.resolvePreSyncDelayMs(prefs, nowMillis = now))
+
+        // Privacy mode -> 0ms
+        prefs.isPrivacyModeEnabled = true
+        assertEquals(0L, SyncTrampolineActivity.resolvePreSyncDelayMs(prefs, nowMillis = now))
+
+        // NeoReader disabled, Readest-only -> 0ms; with KOReader/Librera enabled -> 250ms
+        prefs.isPrivacyModeEnabled = false
+        prefs.clearObservedForegroundReader(synchronous = true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, false)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, false)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.LIBRERA, false)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+        assertEquals(0L, SyncTrampolineActivity.resolvePreSyncDelayMs(prefs, nowMillis = now))
+
+        prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, true)
+        assertEquals(250L, SyncTrampolineActivity.resolvePreSyncDelayMs(prefs, nowMillis = now))
+    }
+
+    @Test
+    fun quickSyncTile_notifyTrampolineSyncFinished_clearsSyncingFlag() {
+        QuickSyncTileService.notifyTrampolineSyncFinished()
+        assertFalse(QuickSyncTileService.isSyncingForTest())
     }
 }

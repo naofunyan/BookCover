@@ -42,6 +42,12 @@ class QuickSyncTileService : TileService() {
         @Volatile private var isSyncing = false
         internal val clickRateLimiter = ExternalSyncRateLimiter(minIntervalMs = 2_000L)
 
+        internal fun notifyTrampolineSyncFinished() {
+            isSyncing = false
+        }
+
+        internal fun isSyncingForTest(): Boolean = isSyncing
+
         private fun showToast(appContext: android.content.Context, message: String, length: Int = Toast.LENGTH_SHORT) {
             Handler(Looper.getMainLooper()).post {
                 try {
@@ -223,11 +229,13 @@ class QuickSyncTileService : TileService() {
                 }
             }
         } else {
-            // Trampoline runs in its own Activity; clear the debounce guard after a short cooldown.
+            // Trampoline clears isSyncing immediately upon completion; keep a safety fallback reset.
             persistentTileScope.launch {
-                delay(2000.milliseconds)
-                isSyncing = false
-                tileRef.get()?.updateTileUi()
+                delay(6000.milliseconds)
+                if (isSyncing) {
+                    isSyncing = false
+                    tileRef.get()?.updateTileUi()
+                }
             }
         }
     }

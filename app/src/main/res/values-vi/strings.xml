@@ -65,6 +65,7 @@
     <string name="ticker_badge_setup">THIẾT LẬP</string>
     <string name="ticker_msg_setup">Cần quyền truy cập bộ nhớ</string>
     <string name="ticker_badge_reading">ĐANG ĐỌC</string>
+    <string name="ticker_msg_readest_cover">Bìa sách đang đọc từ Readest</string>
     <string name="ticker_badge_waiting">ĐANG CHỜ</string>
     <string name="ticker_msg_waiting">Mở sách trong trình đọc của bạn</string>
     <string name="ticker_msg_waiting_reader">Mở sách trong %1$s</string>
@@ -149,7 +150,8 @@
 
     <!-- Reading Progress -->
     <string name="progress_card_title">TIẾN ĐỘ ĐỌC</string>
-    <string name="progress_sample_notice">CHƯA CÓ TIẾN ĐỘ - ĐANG HIỆN MẪU 64%</string>
+    <string name="progress_unavailable_readest">Không khả dụng với Readest (Chỉ có bìa sách).</string>
+    <string name="progress_unavailable_book">Chưa có tiến độ nào được lưu.</string>
     <string name="progress_style_label">KIỂU HIỂN THỊ</string>
     <string name="progress_index_of_total">%1$d / %2$d</string>
     <string name="progress_value_format_label">ĐỊNH DẠNG</string>
@@ -186,7 +188,7 @@
     <string name="onboarding_step3_tab">3 - ĐỒNG BỘ</string>
     <string name="onboarding_step1_github_eyebrow">BƯỚC 1 - CẤP QUYỀN TRUY CẬP</string>
     <string name="onboarding_step1_github_title">ĐỌC BÌA SÁCH TỪ THƯ VIỆN</string>
-    <string name="onboarding_step1_github_body">Cấp quyền truy cập tệp để BookCover cập nhật màn hình chờ bằng bìa sách từ NeoReader, KOReader và Librera. Mọi dữ liệu đều nằm trên thiết bị của bạn.</string>
+    <string name="onboarding_step1_github_body">Cấp quyền truy cập tệp để BookCover cập nhật màn hình chờ bằng bìa sách từ NeoReader, KOReader, Librera và Readest. Mọi dữ liệu đều nằm trên thiết bị của bạn.</string>
     <string name="onboarding_step1_play_eyebrow">BƯỚC 1 - THƯ MỤC SÁCH</string>
     <string name="onboarding_step1_play_title">CHỌN THƯ MỤC CHỨA SÁCH VÀ TÀI LIỆU</string>
     <string name="onboarding_step1_play_body">Để bảo vệ quyền riêng tư, Android yêu cầu bạn chọn các thư mục chứa sách và tài liệu của bạn. Ảnh bìa sẽ tự động được lưu vào %1$s.</string>
@@ -290,12 +292,19 @@
     <string name="settings_side_buttons_desc_scroll">Chuyển trang lên xuống gọn gàng.</string>
     <string name="settings_side_buttons_desc_tabs">Phím trên mở mục Bìa sách, phím dưới mở mục Cài đặt.</string>
     <string name="settings_side_buttons_desc_rotate">Phím trên xoay trái (-90°), phím dưới xoay phải (+90°) ở màn hình Xem trước bìa và Xem trước toàn màn hình.</string>
+    <string name="settings_folder_access_title">QUYỀN TRUY CẬP THƯ MỤC</string>
+    <string name="settings_folder_access_desc">Quản lý các thư mục được cấp quyền cho sách và trình đọc.</string>
     <string name="settings_saf_folders_title">THƯ MỤC SÁCH</string>
     <string name="settings_saf_folders_desc">Chọn các thư mục chứa sách hoặc tài liệu của bạn.</string>
     <string name="settings_saf_btn_add_first">THÊM THƯ MỤC</string>
     <string name="settings_saf_btn_add_more">+ THƯ MỤC</string>
     <string name="settings_saf_empty_notice">CHƯA CÓ THƯ MỤC NÀO - NHẤN THÊM THƯ MỤC ĐỂ CHỌN</string>
+    <string name="settings_saf_books_empty_notice">CHƯA CÓ THƯ MỤC SÁCH NÀO. NHẤN THÊM THƯ MỤC ĐỂ CẤP QUYỀN TRUY CẬP SÁCH.</string>
     <string name="settings_saf_read_only_access">CHẾ ĐỘ CHỈ ĐỌC</string>
+    <string name="settings_saf_app_folders_title">THƯ MỤC TRÌNH ĐỌC SÁCH</string>
+    <string name="settings_saf_app_folders_desc">Thư mục đã cấp quyền cho trình đọc sách. Gỡ thư mục sẽ tạm dừng đồng bộ từ trình đọc đó cho đến khi bạn cấp lại quyền trong mục Trình đọc sách.</string>
+    <string name="settings_saf_used_by">DÙNG CHO %1$s</string>
+    <string name="settings_saf_read_only_also_used_by">CHỈ ĐỌC. CŨNG DÙNG CHO %1$s</string>
     <string name="settings_cat_appearance_controls">GIAO DIỆN &amp; ĐIỀU KHIỂN</string>
     <string name="settings_language_title">NGÔN NGỮ</string>
     <string name="settings_language_desc">Chọn ngôn ngữ hiển thị cho BookCover.</string>
@@ -367,7 +376,7 @@
     <string name="privacy_q1">1. THÔNG TIN CHÚNG TÔI THU THẬP</string>
     <string name="privacy_a1">BookCover được xây dựng theo kiến trúc ưu tiên xử lý cục bộ (local-first). Ứng dụng không yêu cầu tài khoản người dùng, không thu thập thông tin cá nhân nhận dạng trực tiếp (như họ tên hay địa chỉ email) và không theo dõi thói quen đọc sách của bạn. Tùy vào bản phân phối (Play Store, GitHub hoặc F-Droid) và cài đặt, BookCover xử lý các thông tin sau:\n- Dữ liệu đọc &amp; siêu dữ liệu sách trên thiết bị (chỉ xử lý cục bộ): BookCover truy vấn các ContentProvider cục bộ của Onyx NeoReader và, nếu bạn bật, đọc tệp lịch sử, hồ sơ và sidecar cục bộ của KOReader và Librera chỉ để lấy: đường dẫn tệp của cuốn sách đang mở; tiêu đề và tác giả; tiến độ đọc của bạn. Dữ liệu này cùng các tệp sách trên máy không bao giờ được gửi ra khỏi thiết bị.\n- Tín hiệu Quyền truy cập sử dụng (tùy chọn, mặc định tắt - chỉ bản GitHub &amp; F-Droid): Nếu bạn chủ động bật Quyền truy cập sử dụng trong Cài đặt → Trình đọc sách, BookCover chỉ kiểm tra UsageStatsManager ngay trên thiết bị để xem trình đọc đang bật nào được mở gần nhất. Tín hiệu này chỉ nằm trên thiết bị và không bao giờ được ghi nhật ký ra ngoài hay tải lên.\n- Báo cáo sự cố (tùy chọn, mặc định tắt - chỉ bản Play Store &amp; GitHub): Chia sẻ nhật ký sự cố mặc định tắt và chỉ bật khi bạn chủ động chọn tại Cài đặt → Chia sẻ nhật ký sự cố. Nếu bạn bật, BookCover sẽ gửi tới Sentry: dấu vết ngăn xếp (stack trace) khi xảy ra lỗi; siêu dữ liệu kỹ thuật cơ bản: mẫu thiết bị, phiên bản Android, phiên bản ứng dụng và bản phân phối; không bao giờ bao gồm: tên sách, tác giả, tên người dùng/thiết bị hay nội dung đọc; bộ lọc trên thiết bị cũng xóa đường dẫn tệp cục bộ, URI content:// / file:// và mã định danh nội bộ trước khi gửi.\n- Kiểm tra &amp; tải bản cập nhật (chỉ bản GitHub): Khi bạn mở BookCover (tối đa mỗi 24 giờ một lần) hoặc tự kiểm tra cập nhật trong Cài đặt: thiết bị gửi yêu cầu tới GitHub Releases API công khai, nơi nhìn thấy địa chỉ IP của bạn và User-Agent của ứng dụng (BookCover/&lt;version&gt;); ETag được gửi kèm để không tải lại dữ liệu bản phát hành chưa thay đổi; nếu bạn chọn Tải &amp; Cài đặt, tệp APK đã ký và tệp tổng kiểm SHA-256 sẽ được tải từ GitHub.\n- Hỗ trợ &amp; phản hồi do bạn chủ động gửi (tùy chọn - mọi phiên bản): Nếu bạn tự nguyện gửi báo lỗi hoặc góp ý qua Google Form, email hoặc GitHub Issues, chúng tôi chỉ nhận những gì bạn chọn gửi: nội dung tin nhắn của bạn; địa chỉ email (không bắt buộc); thông tin chẩn đoán thiết bị và màn hình được điền sẵn mà bạn có thể xem lại trước khi gửi.\n- Không tự động thu thập dữ liệu (bản F-Droid): Bản phân phối F-Droid không yêu cầu quyền INTERNET của Android và tự nó không thể thu thập hay truyền bất kỳ dữ liệu nào ra khỏi thiết bị của bạn.</string>
     <string name="privacy_q2">2. QUYỀN TRUY CẬP VÀ MỤC ĐÍCH SỬ DỤNG</string>
-    <string name="privacy_a2">BookCover chỉ yêu cầu những quyền cần thiết cho tính năng cốt lõi, giới hạn theo từng bản phân phối:\n- Tệp &amp; Bộ nhớ - MANAGE_EXTERNAL_STORAGE, READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE (GitHub &amp; F-Droid); Storage Access Framework &amp; MediaStore (Play Store): Chỉ dùng cục bộ trên thiết bị để: đọc tệp sách đang mở (như EPUB, PDF, CBZ, MOBI, AZW3); trích xuất ảnh bìa và lưu bộ nhớ đệm bản xem trước trên máy; lưu ảnh màn hình chờ đã kết xuất vào Pictures/cover.png. Trên bản GitHub và F-Droid, việc bật KOReader cũng quản lý một tệp Lua hỗ trợ nhỏ trong koreader/patches/ (2-bookcover-live-progress.lua) để tiến độ đọc được lưu trước khi máy vào chế độ chờ, và xóa tệp này khi tắt KOReader. Tệp của bạn không bao giờ được tải lên hay truyền ra khỏi thiết bị.\n- Khả năng hiển thị gói ứng dụng - &lt;queries&gt; cho các gói Onyx Boox &amp; các trình đọc hỗ trợ (mọi phiên bản): Dùng trên Android 11 trở lên chỉ để: kiểm tra các trình đọc được hỗ trợ (NeoReader, KOReader, Librera) đã cài đặt hay chưa và truy vấn các ContentProvider cục bộ của Onyx NeoReader; mở các màn hình hệ thống của Onyx Boox (Màn hình chờ, Đóng băng/Quản lý ứng dụng và cài đặt NaviBall). BookCover không thống kê hay truyền danh sách ứng dụng đã cài của bạn.\n- Quyền truy cập sử dụng - PACKAGE_USAGE_STATS (tùy chọn, mặc định tắt - chỉ bản GitHub &amp; F-Droid): Chỉ khi bạn chủ động bật trong Cài đặt → Trình đọc sách, BookCover kiểm tra UsageStatsManager ngay trên thiết bị chỉ để nhận biết trình đọc đang bật nào được mở gần nhất khi phân định giữa nhiều trình đọc. Tín hiệu này không bao giờ được tải lên hay ghi nhật ký ra ngoài, và quyền này hoàn toàn không có trong bản Play Store.\n- Internet - INTERNET (chỉ bản Play Store &amp; GitHub): Chỉ dùng để: gửi báo cáo sự cố tùy chọn tới Sentry, chỉ khi Chia sẻ nhật ký sự cố đang bật; kiểm tra và tải bản cập nhật đã xác minh từ GitHub Releases (chỉ bản GitHub). Lưu lượng mạng chỉ dùng HTTPS. Bản F-Droid loại bỏ hoàn toàn quyền này.\n- Cài đặt bản cập nhật - REQUEST_INSTALL_PACKAGES (chỉ bản GitHub): Chỉ dùng khi bạn nhấn Tải &amp; Cài đặt trong hộp thoại Có gì mới để: chuyển tệp APK đã được xác minh SHA-256 và chứng chỉ ký cho trình cài đặt gói của Android; để bạn tự xác nhận cài đặt trong hộp thoại hệ thống của Android. Không có trong bản Play Store và F-Droid.\n- Đồng bộ nền &amp; Dịch vụ nền trước - FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (chỉ bản GitHub &amp; F-Droid): Dùng để: chạy trình theo dõi ứng dụng đọc sách trong nền (CoverSyncService); tạm thời giữ máy không ngủ trong lúc Pictures/cover.png hoàn tất kết xuất trước khi màn hình E-Ink chuyển sang chế độ chờ; cho phép bạn miễn trừ BookCover khỏi giới hạn pin để tự động đồng bộ hoạt động liên tục.\n- Thông báo - POST_NOTIFICATIONS (chỉ bản GitHub &amp; F-Droid): Chỉ dùng trên Android 13+ để hiển thị thông báo trạng thái dịch vụ nền trước mà Android bắt buộc khi tự động đồng bộ nền đang chạy. BookCover không gửi thông báo đẩy hay thông báo quảng cáo.\n- Khởi động hoàn tất - RECEIVE_BOOT_COMPLETED (mọi phiên bản): Dùng để khôi phục đồng bộ ảnh bìa trong nền sau khi khởi động lại thiết bị hoặc cập nhật ứng dụng: Play Store: kích hoạt lại tác vụ JobScheduler; GitHub &amp; F-Droid: khởi động lại CoverSyncService; GitHub: đồng thời xóa các tệp cập nhật còn sót sau khi ứng dụng được cập nhật.</string>
+    <string name="privacy_a2">BookCover chỉ yêu cầu những quyền cần thiết cho tính năng cốt lõi, giới hạn theo từng bản phân phối:\n- Tệp &amp; Bộ nhớ - MANAGE_EXTERNAL_STORAGE, READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE (GitHub &amp; F-Droid); Storage Access Framework &amp; MediaStore (Play Store): Chỉ dùng cục bộ trên thiết bị để: đọc tệp sách đang mở (như EPUB, PDF, CBZ, MOBI, AZW3); trích xuất ảnh bìa và lưu bộ nhớ đệm bản xem trước trên máy; lưu ảnh màn hình chờ đã kết xuất vào Pictures/cover.png. Trên bản GitHub và F-Droid, việc bật KOReader cũng quản lý một tệp Lua hỗ trợ nhỏ trong koreader/patches/ (2-bookcover-live-progress.lua) để tiến độ đọc được lưu trước khi máy vào chế độ chờ, và xóa tệp này khi tắt KOReader. Tệp của bạn không bao giờ được tải lên hay truyền ra khỏi thiết bị.\n- Khả năng hiển thị gói ứng dụng - &lt;queries&gt; cho các gói Onyx Boox &amp; các trình đọc hỗ trợ (mọi phiên bản): Dùng trên Android 11 trở lên chỉ để: kiểm tra các trình đọc được hỗ trợ (NeoReader, KOReader, Librera) đã cài đặt hay chưa và truy vấn các ContentProvider cục bộ của Onyx NeoReader; mở các màn hình hệ thống của Onyx Boox (Màn hình chờ, Đóng băng/Quản lý ứng dụng và cài đặt NaviBall). BookCover không thống kê hay truyền danh sách ứng dụng đã cài của bạn.\n- Quyền truy cập sử dụng - PACKAGE_USAGE_STATS (tùy chọn, mặc định tắt - chỉ bản GitHub &amp; F-Droid): Chỉ khi bạn chủ động bật trong Cài đặt → Trình đọc sách, BookCover kiểm tra UsageStatsManager ngay trên thiết bị chỉ để nhận biết trình đọc đang bật nào được mở gần nhất khi phân định giữa nhiều trình đọc. Tín hiệu này không bao giờ được tải lên hay ghi nhật ký ra ngoài, và quyền này hoàn toàn không có trong bản Play Store.\n- Internet - INTERNET (chỉ bản Play Store &amp; GitHub): Chỉ dùng để: gửi báo cáo sự cố tùy chọn tới Sentry, chỉ khi Chia sẻ nhật ký sự cố đang bật; kiểm tra và tải bản cập nhật đã xác minh từ GitHub Releases (chỉ bản GitHub). Lưu lượng mạng chỉ dùng HTTPS. Bản F-Droid loại bỏ hoàn toàn quyền này.\n- Cài đặt bản cập nhật - REQUEST_INSTALL_PACKAGES (chỉ bản GitHub): Chỉ dùng khi bạn nhấn Tải &amp; Cài đặt trong hộp thoại Có gì mới để: chuyển tệp APK đã được xác minh SHA-256 và chứng chỉ ký cho trình cài đặt gói của Android; để bạn tự xác nhận cài đặt trong hộp thoại hệ thống của Android. Không có trong bản Play Store và F-Droid.\n- Đồng bộ nền &amp; Dịch vụ nền trước - FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS (chỉ bản GitHub &amp; F-Droid): Dùng để: chạy trình theo dõi trình đọc sách trong nền (CoverSyncService); tạm thời giữ máy không ngủ trong lúc Pictures/cover.png hoàn tất kết xuất trước khi màn hình E-Ink chuyển sang chế độ chờ; cho phép bạn miễn trừ BookCover khỏi giới hạn pin để tự động đồng bộ hoạt động liên tục.\n- Thông báo - POST_NOTIFICATIONS (chỉ bản GitHub &amp; F-Droid): Chỉ dùng trên Android 13+ để hiển thị thông báo trạng thái dịch vụ nền trước mà Android bắt buộc khi tự động đồng bộ nền đang chạy. BookCover không gửi thông báo đẩy hay thông báo quảng cáo.\n- Khởi động hoàn tất - RECEIVE_BOOT_COMPLETED (mọi phiên bản): Dùng để khôi phục đồng bộ ảnh bìa trong nền sau khi khởi động lại thiết bị hoặc cập nhật ứng dụng: Play Store: kích hoạt lại tác vụ JobScheduler; GitHub &amp; F-Droid: khởi động lại CoverSyncService; GitHub: đồng thời xóa các tệp cập nhật còn sót sau khi ứng dụng được cập nhật.</string>
     <string name="privacy_q3">3. CÁCH CHÚNG TÔI SỬ DỤNG THÔNG TIN</string>
     <string name="privacy_a3">BookCover chỉ sử dụng thông tin cho các mục đích sau:\n- Cung cấp tính năng cốt lõi (mọi phiên bản): Xử lý siêu dữ liệu và tệp sách hoàn toàn trên thiết bị để: trích xuất ảnh bìa sách; kết xuất màn hình chờ tối ưu cho E-Ink (căn tỷ lệ, dithering, lớp hiển thị tiến độ đọc tùy chọn); cập nhật Pictures/cover.png.\n- Chẩn đoán lỗi &amp; cải thiện độ ổn định (chỉ bản Play Store &amp; GitHub): Phân tích báo cáo sự cố đã lọc sạch và siêu dữ liệu kỹ thuật cơ bản, chỉ khi Chia sẻ nhật ký sự cố đang bật, để sửa lỗi trên các dòng máy và firmware Onyx Boox.\n- Kiểm tra &amp; cài đặt bản cập nhật (chỉ bản GitHub): So sánh phiên bản đang cài với bản phát hành công khai mới nhất trên GitHub Releases: khi ứng dụng ở nền trước, tối đa mỗi 24 giờ một lần; hoặc khi bạn tự kiểm tra trong Cài đặt; chỉ tải APK đã xác minh khi bạn chọn cập nhật.\n- Phản hồi hỗ trợ &amp; góp ý (tùy chọn - mọi phiên bản): Xem xét báo lỗi, yêu cầu bổ sung cấu hình thiết bị và các câu hỏi bạn tự nguyện gửi qua email, Google Forms hoặc GitHub Issues.\n\nBookCover không sử dụng bất kỳ thông tin nào cho quảng cáo, phân tích hành vi, lập hồ sơ người dùng hay theo dõi chéo ứng dụng.</string>
     <string name="privacy_q4">4. CHIA SẺ THÔNG TIN</string>
@@ -400,7 +409,7 @@
     <string name="faq_q4">VÌ SAO ẢNH BÌA BỊ CẮT KHI KHÓA MÁY Ở CHẾ ĐỘ NGANG?</string>
     <string name="faq_a4">Màn hình chờ của BOOX tự xoay theo hướng màn hình. Mở ứng dụng Màn hình chờ trong mục Ứng dụng và chọn Thu phóng hình ảnh là "Giãn chiều dọc" để ảnh bìa vừa khít màn hình khi để dọc và không bị cắt khi xoay ngang.</string>
     <string name="faq_q5">HỖ TRỢ NHỮNG TRÌNH ĐỌC SÁCH NÀO?</string>
-    <string name="faq_a5">BookCover hỗ trợ Onyx NeoReader, KOReader và Librera. Bạn có thể bật hoặc tắt từng trình đọc bất cứ lúc nào tại Cài đặt → Trình đọc sách.</string>
+    <string name="faq_a5">BookCover hỗ trợ Onyx NeoReader, KOReader, Librera và Readest. Bạn có thể bật hoặc tắt từng trình đọc bất cứ lúc nào tại Cài đặt → Trình đọc sách.</string>
     <string name="feedback_google_form">GOOGLE FORM</string>
     <string name="feedback_device_info_header">THÔNG TIN THIẾT BỊ CHO GOOGLE FORM</string>
     <string name="feedback_toast_copied_for_form">Đã sao chép thông tin thiết bị - hãy dán vào biểu mẫu</string>
@@ -559,7 +568,7 @@
     <string name="update_install_error_generic" tools:ignore="UnusedResources">Không thể hoàn tất cập nhật trong ứng dụng.</string>
     <string name="update_install_error_confirm_unavailable" tools:ignore="UnusedResources">Không thể mở hộp thoại xác nhận của trình cài đặt.</string>
     <string name="update_install_error_status" tools:ignore="UnusedResources">Trình cài đặt trả về mã trạng thái %1$d.</string>
-    <string name="reading_apps_none_enabled">Chưa bật ứng dụng đọc sách nào. Vào Cài đặt → Trình đọc sách để bật ít nhất một ứng dụng.</string>
+    <string name="reading_apps_none_enabled">Chưa bật trình đọc sách nào. Vào Cài đặt → Trình đọc sách để bật ít nhất một ứng dụng.</string>
     <string name="koreader_folder_missing">Thiếu quyền truy cập thư mục KOReader (%1$s).</string>
     <string name="koreader_empty_note">Không tìm thấy sách mở gần đây trong KOReader.</string>
     <string name="librera_play_android_data_unsupported">Bản Play Store không hỗ trợ hồ sơ Librera nằm trong Android/data.</string>
@@ -568,6 +577,7 @@
     <string name="librera_no_recent_file_note">Không tìm thấy %1$s trong hồ sơ Librera.</string>
     <string name="librera_read_recent_failed_note">Không thể đọc %1$s.</string>
     <string name="librera_empty_note">Không có sách mở gần đây nào được ghi nhận trong Librera.</string>
+    <string name="readest_folder_missing">Thiếu quyền truy cập thư mục Readest (%1$s).</string>
     <string name="reader_source_query_failed">Truy vấn trình đọc sách thất bại.</string>
     <string name="settings_reading_apps_title">TRÌNH ĐỌC SÁCH</string>
     <string name="settings_reading_apps_desc">Chọn trình đọc sách được phép cập nhật màn hình chờ.</string>
@@ -579,6 +589,7 @@
     <string name="reading_app_status_ready">SẴN SÀNG</string>
     <string name="reading_app_status_not_installed">CHƯA CÀI ĐẶT</string>
     <string name="reading_app_status_folder_missing">THIẾU THƯ MỤC</string>
+    <string name="reading_app_status_setup_required">CẦN THIẾT LẬP</string>
     <string name="reading_app_status_unsupported">KHÔNG HỖ TRỢ</string>
     <string name="reading_app_status_error">LỖI</string>
     <string name="reading_app_last_book_label">PHÁT HIỆN GẦN NHẤT</string>
@@ -587,6 +598,17 @@
     <string name="reading_app_pick_folder">CẤP THƯ MỤC</string>
     <string name="reading_app_change_folder">ĐỔI</string>
     <string name="reading_app_clear_folder">ĐẶT LẠI</string>
+    <string name="reading_app_readest_fallback_title">Readest</string>
+    <string name="reading_app_readest_missing_cover_note">Bật \"Save Book Cover\" trong Readest (Main Menu → Advanced Settings), sau đó mở một cuốn sách.</string>
+    <string name="reading_app_readest_setup_note">Trong Readest: Main Menu → Advanced Settings → Save Book Cover, sau đó mở một cuốn sách. BookCover sẽ tự động nhận diện (hoặc nhấn THAY ĐỔI). Chỉ có bìa, không có tiến độ đọc.</string>
+    <string name="reading_app_readest_setup_note_play">Trong Readest: Main Menu → Advanced Settings → Save Book Cover, sau đó mở một cuốn sách. Lưu ảnh bìa vào thư mục đã cấp quyền để tự động nhận diện, hoặc nhấn THAY ĐỔI để chọn thư mục khác. Chỉ có bìa, không có tiến độ đọc.</string>
+    <string name="reading_app_readest_folder_missing_note_play">Trong Readest: Main Menu → Advanced Settings → Save Book Cover, sau đó mở một cuốn sách. Nhấn CẤP QUYỀN THƯ MỤC để chọn nơi Readest lưu ảnh bìa (VD: Pictures), hoặc lưu vào thư mục sách đã cấp quyền. Chỉ có bìa, không có tiến độ đọc.</string>
+    <string name="reading_app_readest_folder_not_granted_play">Chưa cấp quyền</string>
+    <string name="reading_app_readest_auto_folder_direct">Tự động nhận diện (Bộ nhớ thiết bị)</string>
+    <string name="reading_app_readest_auto_folder_play">Tự động nhận diện (Thư mục đã cấp quyền)</string>
+    <string name="reading_app_readest_ready_note">Chỉ có bìa - Readest không xuất tên sách hay tiến độ đọc.</string>
+    <string name="reading_app_readest_play_note">Tự động đồng bộ khi chuyển trình đọc hoặc khóa màn hình (tắt tính năng Đóng băng trên Boox). Chỉ có bìa - Readest không xuất tên sách hay tiến độ đọc.</string>
+    <string name="toast_readest_local_folder_only">Vui lòng chọn một thư mục trên bộ nhớ thiết bị.</string>
     <string name="reading_app_neoreader_desc">Tự động đồng bộ khi bạn đọc sách bằng Onyx NeoReader.</string>
     <string name="settings_usage_access_title">NHẬN DIỆN TRÌNH ĐỌC SÁCH ĐANG DÙNG</string>
     <string name="settings_usage_access_desc_on">Đang hiển thị ảnh bìa theo trình đọc bạn mở gần nhất.</string>
@@ -601,8 +623,8 @@
     <string name="banner_missing_folder_title">CẦN CẤP QUYỀN THƯ MỤC</string>
     <string name="banner_missing_folder_body">BookCover đã tìm thấy sách bạn đang đọc, nhưng cần quyền truy cập vào thư mục:\n%1$s</string>
     <string name="banner_missing_folder_cta">CẤP QUYỀN THƯ MỤC</string>
-    <string name="banner_choose_reading_apps_cta">ĐỔI ỨNG DỤNG ĐỌC SÁCH</string>
-    <string name="onboarding_reading_apps_body">Dùng KOReader hay Librera? Chọn trình đọc đồng bộ ảnh bìa.</string>
+    <string name="banner_choose_reading_apps_cta">ĐỔI TRÌNH ĐỌC SÁCH</string>
+    <string name="onboarding_reading_apps_body">Dùng KOReader, Librera hay Readest? Chọn trình đọc đồng bộ ảnh bìa.</string>
     <string name="ticker_badge_best_guess">ƯỚC ĐOÁN</string>
     <string name="reading_app_koreader_patch_note">Khởi động lại KOReader một lần sau khi bật tùy chọn này để cập nhật tiến độ đọc.</string>
     <string name="reading_app_koreader_play_progress_note">Tự động đồng bộ khi chuyển trình đọc hoặc tắt/mở màn hình (cần tắt Đóng băng Boox). Tiến độ đọc trên ảnh bìa có thể chậm hơn trang hiện tại do KOReader không lưu ngay sau mỗi lần lật trang.</string>

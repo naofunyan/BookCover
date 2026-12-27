@@ -45,6 +45,7 @@ import com.naofunyan.bookcover.data.NeoReaderRepository
 import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceRegistry
 import com.naofunyan.bookcover.data.ReaderSourceStatus
+import com.naofunyan.bookcover.data.ReadestSource
 import com.naofunyan.bookcover.extractor.BitmapDecodeUtils
 import com.naofunyan.bookcover.hardware.DeviceProfileResolver
 import com.naofunyan.bookcover.localization.AppLocalization
@@ -54,6 +55,7 @@ import com.naofunyan.bookcover.pipeline.PrivacySyncOutcome
 import com.naofunyan.bookcover.pipeline.RenderedScreensaverResult
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import com.naofunyan.bookcover.pipeline.ScreensaverSyncOutcome
+import com.naofunyan.bookcover.pipeline.StartupCachedPreview
 import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.HiddenBookBehavior
 import com.naofunyan.bookcover.preferences.OwnerInfoPosition
@@ -65,6 +67,7 @@ import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
 import com.naofunyan.bookcover.service.AutoSyncControllerFactory
 import com.naofunyan.bookcover.service.BooxOptimizationLauncher
 import com.naofunyan.bookcover.service.ExternalSyncStateSignal
+import com.naofunyan.bookcover.service.ForegroundReaderTracker
 import com.naofunyan.bookcover.service.ForegroundReaderDetectorFactory
 import com.naofunyan.bookcover.storage.SafStorageAccessor
 import com.naofunyan.bookcover.storage.StorageAccessor
@@ -98,6 +101,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -311,6 +315,10 @@ fun BookCoverApp(
         )
     }
     var readerSourceStatuses by remember { mutableStateOf<List<ReaderSourceStatus>>(emptyList()) }
+    var readerSourceStatusesNeedRefresh by remember { mutableStateOf(false) }
+    var lastPreQueriedBooks by remember { mutableStateOf<Map<String, BookQueryResult>>(emptyMap()) }
+    var activeSourceInspectJob by remember { mutableStateOf<Job?>(null) }
+    var startupCachedPreview by remember { mutableStateOf<StartupCachedPreview?>(null) }
     var isUsageAccessGranted by remember { mutableStateOf(foregroundDetector.hasUsageAccessPermission()) }
     var isUsageAccessTieBreakerEnabled by remember {
         mutableStateOf(isUsageAccessGranted && syncPrefs.isUsageAccessTieBreakerEnabled)
@@ -530,23 +538,62 @@ fun BookCoverApp(
     val safTreeLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
+        val targetSourceId = pendingSafFolderSourceId
+        pendingSafFolderSourceId = null
         if (treeUri != null) {
             try {
-                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                baseContext.contentResolver.takePersistableUriPermission(treeUri, flags)
-                (storageAccessor as? SafStorageAccessor)?.addTreeUri(treeUri)
-                refreshPermissionState()
-                if (pendingSafFolderSourceId != null) {
-                    pendingSafFolderSourceId = null
+                if (targetSourceId == ReaderSourceIds.READEST) {
+                    val resolvedPath = SafStorageAccessor.resolveNativePathFromTreeUri(treeUri)
+                    if (resolvedPath == null) {
+                        Toast.makeText(
+                            localizedContext,
+                            localizedContext.getString(R.string.toast_readest_local_folder_only),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        return@rememberLauncherForActivityResult
+                    }
+                    val normalized = ReadestSource.resolveRootDir(resolvedPath)
+                    if (ReadestSource.shouldPersistCustomFolderSelection(
+                            flavorName = storageAccessor.flavorName,
+                            selectedFolderPath = normalized,
+                            existingCustomFolderPath = syncPrefs.getReaderCustomFolderPath(ReaderSourceIds.READEST),
+                            isDefaultFolderAlreadyGranted = storageAccessor.isPathCoveredByGrant(
+                                ReadestSource.DEFAULT_DATA_FOLDER
+                            )
+                        )
+                    ) {
+                        syncPrefs.setReaderCustomFolderPath(
+                            ReaderSourceIds.READEST,
+                            normalized
+                        )
+                    }
+                }
+                if (storageAccessor.flavorName == "play") {
+                    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    baseContext.contentResolver.takePersistableUriPermission(treeUri, flags)
+                    (storageAccessor as? SafStorageAccessor)?.addTreeUri(treeUri)
+                    refreshPermissionState()
+                    if (showOnboarding && !starterSyncedFromBook) {
+                        starterCoverAttempted = false
+                        starterCoverReady = false
+                        starterCoverError = null
+                    }
+                }
+                if (targetSourceId != null) {
                     autoSyncController.syncReaderSourcesChanged()
                 }
                 coroutineScope.launch {
-                    readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor)
-                    bookResult = if (storageAccessor.hasStoragePermission()) {
-                        activeBookResolver.resolveActiveBook(storageAccessor)
+                    val resolution = if (storageAccessor.hasStoragePermission()) {
+                        activeBookResolver.resolveActiveBookDetailed(storageAccessor)
                     } else {
                         null
                     }
+                    bookResult = resolution?.result
+                    val preQueried = resolution?.queriedBySourceId.orEmpty()
+                    lastPreQueriedBooks = preQueried
+                    readerSourceStatusesNeedRefresh = false
+                    activeSourceInspectJob?.cancel()
+                    readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor, preQueried)
                 }
             } catch (e: Exception) {
                 Toast.makeText(
@@ -612,6 +659,7 @@ fun BookCoverApp(
 
     val onToggleAppEnabled: (Boolean) -> Unit = { enable ->
         syncPrefs.isAppEnabled = enable
+        ForegroundReaderTracker.syncState(baseContext)
         isAppEnabled = enable
         if (enable) {
             if (isAutoSyncEnabled && !autoSyncController.isRunning) {
@@ -1388,6 +1436,63 @@ fun BookCoverApp(
 
     var activeRefreshJob by remember { mutableStateOf<Job?>(null) }
 
+    val scheduleInspectAllSources: (Map<String, BookQueryResult>) -> Unit = { preQueried ->
+        activeSourceInspectJob?.cancel()
+        readerSourceStatusesNeedRefresh = false
+        val job = coroutineScope.launch(start = CoroutineStart.LAZY) {
+            readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor, preQueried)
+        }
+        activeSourceInspectJob = job
+        job.start()
+    }
+
+    LaunchedEffect(Unit) {
+        if (hasPermission &&
+            !showOnboarding &&
+            selectedTab == BookCoverTab.COVER &&
+            !renderConfig.privacyModeEnabled &&
+            bookResult == null &&
+            renderedResult == null
+        ) {
+            val startup = screensaverPipeline.loadLastCachedPreviewForStartup(
+                storageAccessor = storageAccessor,
+                config = renderConfig,
+                profile = profile
+            )
+            if (startup != null &&
+                bookResult == null &&
+                renderedResult == null &&
+                !effectivePrivacyCoverActive &&
+                hasPermission &&
+                selectedTab == BookCoverTab.COVER &&
+                !forceFallbackPreview
+            ) {
+                savedBookCropOffset = startup.renderedResult.cropOffsetX to startup.renderedResult.cropOffsetY
+                cropOffsetX = startup.renderedResult.cropOffsetX
+                cropOffsetY = startup.renderedResult.cropOffsetY
+                savedBookRotation = startup.renderedResult.rotationDegrees
+                rotationDegrees = startup.renderedResult.rotationDegrees
+                renderedResult = startup.renderedResult
+                startupCachedPreview = startup
+            }
+        }
+    }
+
+    LaunchedEffect(
+        readerSourceStatusesNeedRefresh,
+        isRefreshing,
+        isRenderingPreview,
+        selectedTab,
+        showOnboarding
+    ) {
+        if (!readerSourceStatusesNeedRefresh) return@LaunchedEffect
+        val needsImmediate = selectedTab == BookCoverTab.SETTINGS || showOnboarding
+        val coverIdle = !isRefreshing && !isRenderingPreview
+        if (needsImmediate || coverIdle) {
+            scheduleInspectAllSources(lastPreQueriedBooks)
+        }
+    }
+
     val refreshData: () -> Unit = {
         activeRefreshJob?.cancel()
         isRefreshing = true
@@ -1439,13 +1544,25 @@ fun BookCoverApp(
         val currentHasPermission = hasPermission
         val refreshJob = coroutineScope.launch(start = CoroutineStart.LAZY) {
             try {
-                val (resolvedProfile, inspectedFile, hasConflict) = withContext(Dispatchers.IO) {
+                val bookDeferred = async(Dispatchers.IO) {
+                    if (currentHasPermission) {
+                        activeBookResolver.resolveActiveBookDetailed(storageAccessor)
+                    } else {
+                        null
+                    }
+                }
+                val deviceAndFileDeferred = async(Dispatchers.IO) {
                     Triple(
                         DeviceProfileResolver.resolve(baseContext),
                         screensaverWriter.inspectExistingScreensaverFile(),
                         screensaverWriter.hasPlayOwnershipConflict()
                     )
                 }
+
+                val resolution = bookDeferred.await()
+                bookResult = resolution?.result
+
+                val (resolvedProfile, inspectedFile, hasConflict) = deviceAndFileDeferred.await()
                 profile = resolvedProfile
                 fileStatus = inspectedFile
                 if (hasConflict) {
@@ -1461,11 +1578,15 @@ fun BookCoverApp(
                     }
                     clearNotOwnerErrorIfNeeded()
                 }
-                readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor)
-                bookResult = if (currentHasPermission) {
-                    activeBookResolver.resolveActiveBook(storageAccessor)
-                } else {
-                    null
+
+                val preQueried = resolution?.queriedBySourceId.orEmpty()
+                lastPreQueriedBooks = preQueried
+                readerSourceStatusesNeedRefresh = true
+                if (selectedTab == BookCoverTab.SETTINGS ||
+                    showOnboarding ||
+                    resolution?.result !is BookQueryResult.Success
+                ) {
+                    scheduleInspectAllSources(preQueried)
                 }
             } finally {
                 if (activeRefreshJob === coroutineContext[Job]) {
@@ -1515,56 +1636,90 @@ fun BookCoverApp(
         permissionSummary = storageAccessor.getPermissionSummary()
         grantedBookFolders = (storageAccessor as? SafStorageAccessor)?.getGrantedFolders().orEmpty()
         profile = withContext(Dispatchers.IO) { DeviceProfileResolver.resolve(baseContext) }
-        readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor)
-        if (hasPermission && bookResult !is BookQueryResult.Success) {
-            bookResult = activeBookResolver.resolveActiveBook(storageAccessor)
+        val preQueried = if (hasPermission && bookResult !is BookQueryResult.Success) {
+            val resolution = activeBookResolver.resolveActiveBookDetailed(storageAccessor)
+            bookResult = resolution.result
+            resolution.queriedBySourceId
+        } else {
+            lastPreQueriedBooks
         }
+        lastPreQueriedBooks = preQueried
+        readerSourceStatusesNeedRefresh = false
+        activeSourceInspectJob?.cancel()
+        readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor, preQueried)
     }
 
-    val runInitialCoverCreation: () -> Unit = {
+    val runInitialCoverCreation: (preferActiveBookOverExisting: Boolean) -> Unit = { preferActiveBookOverExisting ->
         if (!isCreatingStarterCover) {
             isCreatingStarterCover = true
             starterCoverAttempted = true
             starterCoverError = null
             starterCoverIsNotOwner = false
+            val activeBookForStarter = if (hasPermission) {
+                (bookResult as? BookQueryResult.Success)?.book
+            } else {
+                null
+            }
             coroutineScope.launch {
                 try {
-                    val activeBookForStarter = if (hasPermission) {
-                        (bookResult as? BookQueryResult.Success)?.book
-                    } else {
-                        null
+                    val res = screensaverPipeline.ensureInitialScreensaverFile(
+                        storageAccessor = storageAccessor,
+                        book = activeBookForStarter,
+                        config = renderConfig,
+                        profile = profile,
+                        preferActiveBookOverExisting = preferActiveBookOverExisting
+                    )
+                    val refreshedFile = withContext(Dispatchers.IO) {
+                        screensaverWriter.inspectExistingScreensaverFile()
                     }
-                    when (
-                        val res = screensaverPipeline.ensureInitialScreensaverFile(
-                            storageAccessor = storageAccessor,
-                            book = activeBookForStarter,
-                            config = renderConfig,
-                            profile = profile
-                        )
-                    ) {
-                        InitialCoverResult.AlreadyExists,
+                    val refreshedHistory = syncPrefs.loadSyncHistory()
+                    fileStatus = refreshedFile
+                    syncHistory = refreshedHistory
+                    val hasValidFile = refreshedFile.exists && refreshedFile.fileSizeBytes > 0L
+
+                    when (res) {
+                        InitialCoverResult.AlreadyExists -> {
+                            starterCoverReady = hasValidFile
+                            starterSyncedFromBook = hasValidFile &&
+                                activeBookForStarter != null &&
+                                refreshedHistory.lastSyncedTimestampMillis > 0L &&
+                                refreshedHistory.lastSyncedBookUuid == activeBookForStarter.uuid
+                            if (hasValidFile) {
+                                clearNotOwnerErrorIfNeeded()
+                            } else {
+                                starterCoverError = localizedContext.getString(R.string.starter_error_create_failed)
+                            }
+                        }
                         InitialCoverResult.GeneratedStarter -> {
-                            starterCoverReady = true
+                            starterCoverReady = hasValidFile
                             starterSyncedFromBook = false
-                            clearNotOwnerErrorIfNeeded()
+                            if (hasValidFile) {
+                                clearNotOwnerErrorIfNeeded()
+                            } else {
+                                starterCoverError = localizedContext.getString(R.string.starter_error_create_failed)
+                            }
                         }
                         is InitialCoverResult.GeneratedFromBook -> {
-                            starterCoverReady = true
-                            starterSyncedFromBook = true
-                            clearNotOwnerErrorIfNeeded()
+                            starterCoverReady = hasValidFile
+                            starterSyncedFromBook = hasValidFile
+                            if (hasValidFile) {
+                                clearNotOwnerErrorIfNeeded()
+                            } else {
+                                starterCoverError = localizedContext.getString(R.string.starter_error_create_failed)
+                            }
                         }
                         is InitialCoverResult.Error -> {
+                            starterCoverReady = false
+                            starterSyncedFromBook = false
                             starterCoverError = res.reason
                             starterCoverIsNotOwner = res.isNotOwnerError
                         }
                     }
-                    fileStatus = withContext(Dispatchers.IO) {
-                        screensaverWriter.inspectExistingScreensaverFile()
-                    }
-                    syncHistory = syncPrefs.loadSyncHistory()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    starterCoverReady = false
+                    starterSyncedFromBook = false
                     starterCoverError = e.message ?: localizedContext.getString(R.string.starter_error_create_failed)
                 } finally {
                     isCreatingStarterCover = false
@@ -1629,7 +1784,7 @@ fun BookCoverApp(
                         screensaverWriter.inspectExistingScreensaverFile()
                     }
                     if (showOnboarding) {
-                        runInitialCoverCreation()
+                        runInitialCoverCreation(true)
                     } else {
                         onSyncNow()
                     }
@@ -1681,67 +1836,31 @@ fun BookCoverApp(
             return@LaunchedEffect
         }
         val book = (bookResult as? BookQueryResult.Success)?.book
+        val hasValidFile = fileStatus.exists && fileStatus.fileSizeBytes > 0L
         if (book != null) {
-            val existingFile = withContext(Dispatchers.IO) {
-                screensaverWriter.inspectExistingScreensaverFile()
-            }
-            val existingHistory = syncPrefs.loadSyncHistory()
-            fileStatus = existingFile
-            syncHistory = existingHistory
             if (!shouldCreateInitialOnboardingCover(
                     showOnboarding = showOnboarding,
                     hasActiveBook = true,
                     activeBookUuid = book.uuid,
                     isCreatingStarterCover = isCreatingStarterCover,
                     starterCoverReady = starterCoverReady,
-                    fileExists = existingFile.exists,
-                    fileSizeBytes = existingFile.fileSizeBytes,
-                    lastSyncedBookUuid = existingHistory.lastSyncedBookUuid,
-                    lastSyncedTimestamp = existingHistory.lastSyncedTimestampMillis
+                    fileExists = fileStatus.exists,
+                    fileSizeBytes = fileStatus.fileSizeBytes,
+                    lastSyncedBookUuid = syncHistory.lastSyncedBookUuid,
+                    lastSyncedTimestamp = syncHistory.lastSyncedTimestampMillis
                 )
             ) {
-                starterCoverReady = true
-                starterCoverAttempted = true
+                if (hasValidFile) {
+                    starterCoverReady = true
+                    starterSyncedFromBook = syncHistory.lastSyncedTimestampMillis > 0L &&
+                        syncHistory.lastSyncedBookUuid == book.uuid
+                    starterCoverAttempted = true
+                }
                 return@LaunchedEffect
             }
-            isCreatingStarterCover = true
-            starterCoverAttempted = true
-            coroutineScope.launch {
-                try {
-                    when (
-                        val outcome = screensaverPipeline.syncActiveBook(
-                            storageAccessor = storageAccessor,
-                            book = book,
-                            config = renderConfig,
-                            profile = profile,
-                            skipIfAlreadyInSync = true,
-                            triggerSource = "Onboarding Initial"
-                        )
-                    ) {
-                        is ScreensaverSyncOutcome.Success -> {
-                            starterCoverReady = true
-                            starterSyncedFromBook = true
-                            clearNotOwnerErrorIfNeeded()
-                        }
-                        is ScreensaverSyncOutcome.Error -> {
-                            starterCoverError = outcome.reason
-                            starterCoverIsNotOwner = outcome.isNotOwnerError
-                        }
-                    }
-                    fileStatus = withContext(Dispatchers.IO) {
-                        screensaverWriter.inspectExistingScreensaverFile()
-                    }
-                    syncHistory = syncPrefs.loadSyncHistory()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    starterCoverError = e.message ?: localizedContext.getString(R.string.starter_error_create_failed)
-                } finally {
-                    isCreatingStarterCover = false
-                }
-            }
-        } else if (!fileStatus.exists && !starterCoverReady) {
-            runInitialCoverCreation()
+            runInitialCoverCreation(true)
+        } else if (!hasValidFile && !starterCoverReady) {
+            runInitialCoverCreation(false)
         }
     }
 
@@ -1790,6 +1909,7 @@ fun BookCoverApp(
         if (selectedTab != BookCoverTab.COVER) return@LaunchedEffect
         val requestId = ++previewRequestId[0]
         if (effectivePrivacyCoverActive) {
+            startupCachedPreview = null
             val isWpPrivacy = renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
                 renderConfig.hasCustomWallpaper
             val sourceKey = "PRIVACY|$isWpPrivacy|${renderConfig.fallbackMode}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}"
@@ -1853,6 +1973,15 @@ fun BookCoverApp(
 
         val book = (bookResult as? BookQueryResult.Success)?.book
         if (book == null || !hasPermission) {
+            if (bookResult == null &&
+                isRefreshing &&
+                hasPermission &&
+                !forceFallbackPreview &&
+                startupCachedPreview != null
+            ) {
+                return@LaunchedEffect
+            }
+            startupCachedPreview = null
             lastRenderedSourceKey = null
             renderedResult = null
             cachedIllustrationKey = null
@@ -1947,6 +2076,38 @@ fun BookCoverApp(
         }
 
         val shouldForceFallback = forceFallbackPreview || isKnownCoverless
+        val pendingStartup = startupCachedPreview
+        if (pendingStartup != null) {
+            startupCachedPreview = null
+            if (!shouldForceFallback) {
+                val promoted = screensaverPipeline.promoteStartupPreviewIfValid(
+                    storageAccessor = storageAccessor,
+                    book = book,
+                    config = renderConfig,
+                    profile = profile,
+                    startupPreview = pendingStartup,
+                    cropOffsetX = if (isNewSource) null else cropOffsetX,
+                    cropOffsetY = if (isNewSource) null else cropOffsetY,
+                    rotationDegrees = if (isNewSource) null else rotationDegrees
+                )
+                if (promoted != null) {
+                    if (isNewSource) {
+                        cropOffsetX = promoted.cropOffsetX
+                        cropOffsetY = promoted.cropOffsetY
+                        rotationDegrees = promoted.rotationDegrees
+                        savedBookCropOffset = promoted.cropOffsetX to promoted.cropOffsetY
+                        savedBookRotation = promoted.rotationDegrees
+                    }
+                    lastRenderedSourceKey = sourceKey
+                    activeFallbackCacheKey = null
+                    cachedIllustrationKey = illustratedSourceKey
+                    cachedIllustrationResult = promoted
+                    renderedResult = promoted
+                    isRenderingPreview = false
+                    return@LaunchedEffect
+                }
+            }
+        }
         isRenderingPreview = true
         try {
             val result = screensaverPipeline.renderForPreview(
@@ -2635,8 +2796,11 @@ fun BookCoverApp(
             starterCoverError = null
             starterCoverIsNotOwner = false
             lastSyncOutcome = null
-            starterCoverReady = fileStatus.exists
-            starterSyncedFromBook = false
+            val hasValidFile = fileStatus.exists && fileStatus.fileSizeBytes > 0L
+            starterCoverReady = hasValidFile
+            starterSyncedFromBook = hasValidFile &&
+                syncHistory.lastSyncedTimestampMillis > 0L &&
+                (bookResult as? BookQueryResult.Success)?.book?.uuid == syncHistory.lastSyncedBookUuid
             wallpaperSignalState = WallpaperSignalState.IDLE
             openedBooxWallpaperPending = false
             syncPrefs.resetOnboardingProgress()
@@ -2647,6 +2811,20 @@ fun BookCoverApp(
         onRemoveSafFolder = { uri ->
             (storageAccessor as? SafStorageAccessor)?.removeTreeUri(uri)
             refreshPermissionState()
+            autoSyncController.syncReaderSourcesChanged()
+            coroutineScope.launch {
+                val resolution = if (storageAccessor.hasStoragePermission()) {
+                    activeBookResolver.resolveActiveBookDetailed(storageAccessor)
+                } else {
+                    null
+                }
+                bookResult = resolution?.result
+                val preQueried = resolution?.queriedBySourceId.orEmpty()
+                lastPreQueriedBooks = preQueried
+                readerSourceStatusesNeedRefresh = false
+                activeSourceInspectJob?.cancel()
+                readerSourceStatuses = activeBookResolver.inspectAllSources(storageAccessor, preQueried)
+            }
         },
         onSelectLanguage = { code ->
             syncPrefs.selectedLanguageCode = code
@@ -2764,12 +2942,12 @@ fun BookCoverApp(
             }
         },
         onPickReaderFolder = { sourceId, suggestedPath ->
-            if (storageAccessor.flavorName == "play") {
+            if (storageAccessor.flavorName == "play" || sourceId == ReaderSourceIds.READEST) {
                 pendingSafFolderSourceId = sourceId
                 val initialUri = suggestedPath?.let { SafStorageAccessor.buildSuggestedInitialUri(it) }
                     ?: DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents",
-                        "primary:Books"
+                        SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+                        if (sourceId == ReaderSourceIds.READEST) "primary:Pictures" else "primary:Books"
                     )
                 safTreeLauncher.launch(initialUri)
             }
@@ -3092,7 +3270,7 @@ fun BookCoverApp(
                     },
                     onRetryGenerateStarter = {
                         starterCoverAttempted = false
-                        runInitialCoverCreation()
+                        runInitialCoverCreation(true)
                     },
                     onCloseOnboarding = closeOnboarding,
                     allowBackToCaller = openedOnboardingFromSettings

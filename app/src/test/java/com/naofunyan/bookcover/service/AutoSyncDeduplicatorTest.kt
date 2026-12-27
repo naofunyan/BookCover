@@ -1,6 +1,7 @@
 package com.naofunyan.bookcover.service
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -8,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoSyncDeduplicatorTest {
@@ -168,5 +170,47 @@ class AutoSyncDeduplicatorTest {
         testScheduler.advanceTimeBy(600)
 
         assertEquals("Cancelled trigger must not execute", 0, executionCount)
+    }
+
+    @Test
+    fun testDebouncedSyncTriggerDoesNotCancelInFlightExecutionOnCancelOrRetrigger() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val testScope = TestScope(testDispatcher)
+
+        var startedCount = 0
+        var completedCount = 0
+        val debouncer = DebouncedSyncTrigger(
+            scope = testScope,
+            debounceMs = 200L
+        ) {
+            startedCount++
+            delay(300.milliseconds)
+            completedCount++
+        }
+
+        // Start execution and suspend mid-flight
+        debouncer.trigger()
+        testScheduler.advanceTimeBy(200)
+        testScheduler.runCurrent()
+        assertEquals(1, startedCount)
+        assertEquals(0, completedCount)
+
+        // cancel() must NOT abort an already-running execution
+        debouncer.cancel()
+        testScheduler.advanceTimeBy(300)
+        testScheduler.runCurrent()
+        assertEquals(1, completedCount)
+
+        // Starting a second execution, retriggering cancels only the pending timer, not in-flight work
+        debouncer.trigger()
+        testScheduler.advanceTimeBy(200)
+        testScheduler.runCurrent()
+        assertEquals(2, startedCount)
+        assertEquals(1, completedCount)
+
+        debouncer.cancelAll()
+        testScheduler.advanceTimeBy(400)
+        testScheduler.runCurrent()
+        assertEquals("cancelAll() must cancel the in-flight execution", 1, completedCount)
     }
 }

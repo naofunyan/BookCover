@@ -19,6 +19,7 @@ object ReaderSourceIds {
     const val NEOREADER = "neoreader"
     const val KOREADER = "koreader"
     const val LIBRERA = "librera"
+    const val READEST = "readest"
 }
 
 fun computeThirdPartyBookUuid(sourceId: String, canonicalOrNormalizedPath: String): String {

@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.core.content.edit
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.data.ReaderSourceIds
+import com.naofunyan.bookcover.service.ForegroundReaderEvent
 import com.naofunyan.bookcover.updates.GithubReleaseInfo
 import org.json.JSONArray
 import org.json.JSONObject
@@ -283,6 +284,8 @@ class SyncPreferences(private val context: Context) {
         private const val KEY_READER_ENABLED_PREFIX = "reader_source_enabled_"
         private const val KEY_READER_FOLDER_PREFIX = "reader_source_folder_"
         private const val KEY_USAGE_ACCESS_TIE_BREAKER = "usage_access_tie_breaker_enabled"
+        private const val KEY_OBSERVED_FOREGROUND_READER_PKG = "observed_foreground_reader_pkg"
+        private const val KEY_OBSERVED_FOREGROUND_READER_TS = "observed_foreground_reader_ts"
         private const val KEY_CACHED_PANEL_WIDTH = "cached_panel_width"
         private const val KEY_CACHED_PANEL_HEIGHT = "cached_panel_height"
         private const val KEY_DEFAULT_CROP_X = "default_crop_x"
@@ -709,6 +712,31 @@ class SyncPreferences(private val context: Context) {
         set(value) {
             prefs.edit(commit = true) { putBoolean(KEY_USAGE_ACCESS_TIE_BREAKER, value) }
         }
+
+    fun recordObservedForegroundReader(
+        packageName: String,
+        timestampMillis: Long = System.currentTimeMillis(),
+        synchronous: Boolean = false
+    ) {
+        if (packageName.isBlank() || timestampMillis <= 0L) return
+        prefs.edit(commit = synchronous) {
+            putString(KEY_OBSERVED_FOREGROUND_READER_PKG, packageName.trim())
+            putLong(KEY_OBSERVED_FOREGROUND_READER_TS, timestampMillis)
+        }
+    }
+
+    fun loadObservedForegroundReader(): ForegroundReaderEvent? {
+        val pkg = prefs.getString(KEY_OBSERVED_FOREGROUND_READER_PKG, null)?.takeIf { it.isNotBlank() }
+        val ts = prefs.getLong(KEY_OBSERVED_FOREGROUND_READER_TS, 0L)
+        return if (pkg != null && ts > 0L) ForegroundReaderEvent(pkg, ts) else null
+    }
+
+    fun clearObservedForegroundReader(synchronous: Boolean = false) {
+        prefs.edit(commit = synchronous) {
+            remove(KEY_OBSERVED_FOREGROUND_READER_PKG)
+            remove(KEY_OBSERVED_FOREGROUND_READER_TS)
+        }
+    }
 
     var lastUpdateCheckMillis: Long
         get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)

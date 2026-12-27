@@ -784,4 +784,73 @@ class OnboardingScreenTest {
         composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_SYNC).assertIsSelected()
         composeRule.onNodeWithTag(UiTestTags.ONBOARDING_STEP_LINK).assertIsEnabled()
     }
+
+    @Test
+    fun step2_errorWithMissingFileNeverShowsReadyEvenWhenInitialCoverFlagIsTrue() {
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "play",
+                        fileExists = false,
+                        fileSizeBytes = 0L
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = "Outside granted storage folders",
+                    starterSyncedFromBook = false,
+                    initialStageName = "LINK_BOOX",
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.ONBOARDING_CONFLICT_BANNER)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("COULD NOT CREATE COVER.PNG")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Pictures/cover.png - Ready")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun step2_syncedBookSubtitleReflectsActualSyncFlagNotActiveBookPresence() {
+        var syncedFromBook by mutableStateOf(false)
+
+        composeRule.setContent {
+            EinkTheme {
+                OnboardingScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        hasPermission = true,
+                        storageFlavor = "play",
+                        fileExists = true,
+                        fileSizeBytes = 120_000L
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    isInitialCoverReady = true,
+                    isGeneratingStarter = false,
+                    starterError = null,
+                    starterSyncedFromBook = syncedFromBook,
+                    initialStageName = "LINK_BOOX",
+                    onRetryGenerateStarter = {},
+                    onCloseOnboarding = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Pictures/cover.png - Ready")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Synced book cover").assertDoesNotExist()
+
+        syncedFromBook = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Synced book cover")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
 }

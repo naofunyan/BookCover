@@ -26,6 +26,12 @@ class LibreraSource(
         private const val MAX_JSON_BYTES = 512 * 1024
         private const val EPOCH_SECONDS_THRESHOLD = 10_000_000_000L
 
+        val PACKAGE_NAMES: Set<String> = setOf(
+            "com.foobnix.pro.pdf.reader",
+            "com.foobnix.pdf.reader",
+            "com.foobnix.libre.pdf.reader"
+        )
+
         @SuppressLint("SdCardPath")
         internal fun normalizeLibreraPath(rawPath: String): String {
             var path = rawPath.trim()
@@ -134,11 +140,7 @@ class LibreraSource(
 
     override val id: String = ReaderSourceIds.LIBRERA
     override val displayName: String = "Librera"
-    override val candidatePackages: List<String> = listOf(
-        "com.foobnix.pro.pdf.reader",
-        "com.foobnix.pdf.reader",
-        "com.foobnix.libre.pdf.reader"
-    )
+    override val candidatePackages: List<String> = PACKAGE_NAMES.toList()
     override val defaultDataFolders: List<String> = listOf(DEFAULT_DATA_FOLDER)
     override val supportsAutoTriggerOnPlay: Boolean = false
 

@@ -474,6 +474,7 @@ private fun resolveReaderDisplayName(
         ReaderSourceIds.NEOREADER -> "NeoReader"
         ReaderSourceIds.KOREADER -> "KOReader"
         ReaderSourceIds.LIBRERA -> "Librera"
+        ReaderSourceIds.READEST -> "Readest"
         else -> sourceId
     }
 }

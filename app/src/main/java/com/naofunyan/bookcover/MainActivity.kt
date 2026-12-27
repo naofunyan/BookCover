@@ -48,6 +48,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var neoReaderRepository: NeoReaderRepository
 
     private val refreshTrigger = mutableIntStateOf(0)
+    internal val refreshSignalForTest: Int
+        get() = refreshTrigger.intValue
+    private var hasCompletedInitialResume = false
     private val openSettingsDirectly = mutableStateOf(false)
     private var sideButtonHandler: ((isUp: Boolean) -> Boolean)? = null
 
@@ -228,6 +231,10 @@ class MainActivity : ComponentActivity() {
             prefs.resumeSettingsOnLaunch = false
         }
         updateRecentsExclusion(prefs.isAppEnabled)
-        refreshTrigger.intValue++
+        if (hasCompletedInitialResume) {
+            refreshTrigger.intValue++
+        } else {
+            hasCompletedInitialResume = true
+        }
     }
 }

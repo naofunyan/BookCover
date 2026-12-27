@@ -1,14 +1,26 @@
 package com.naofunyan.bookcover.pipeline
 
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Color
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
+import java.io.FileOutputStream
+import java.util.Properties
 import kotlin.io.path.createTempDirectory
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class PreviewCoverCacheTest {
 
     private fun sampleMetadata(
@@ -159,6 +171,92 @@ class PreviewCoverCacheTest {
                 )
             )
             assertTrue(PreviewCoverCache.isSidecarValid(sampleMetadata(), null))
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testBookMetadataFields_roundTripAndLegacyFallback() {
+        val tmpDir = createTempDirectory("preview_cache_book_meta").toFile()
+        try {
+            val file = File(tmpDir, "meta.properties")
+            val fullMeta = sampleMetadata().copy(
+                bookTitle = "Rascal Does Not Dream",
+                bookAuthors = "Hajime Kamoshida",
+                bookExtension = "epub",
+                bookSourceId = "koreader"
+            )
+            PreviewCoverCache.writeMetadata(file, fullMeta)
+            assertEquals(fullMeta, PreviewCoverCache.readMetadata(file))
+
+            // Legacy meta.properties without the new book* keys must parse with empty defaults
+            val legacyProps = Properties().apply {
+                setProperty("uuid", "uuid-legacy")
+                setProperty("filePath", "/storage/emulated/0/Books/Legacy.epub")
+                setProperty("sourceFormat", "EPUB")
+                setProperty("strategyDescription", "EPUB 2")
+                setProperty("originalWidth", "800")
+                setProperty("originalHeight", "1200")
+                setProperty("hasExtractedAuthor", "false")
+                setProperty("extractedAuthor", "")
+                setProperty("fileLastModified", "1700000000000")
+                setProperty("fileSize", "12345")
+            }
+            FileOutputStream(file).use { legacyProps.store(it, null) }
+            val parsedLegacy = PreviewCoverCache.readMetadata(file)
+            assertNotNull(parsedLegacy)
+            assertEquals("", parsedLegacy?.bookTitle)
+            assertEquals("", parsedLegacy?.bookAuthors)
+            assertEquals("", parsedLegacy?.bookExtension)
+            assertEquals("", parsedLegacy?.bookSourceId)
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testSaveAsync_hitsMemoryImmediately_persistsAfterAwait_andClearCancelsPendingWrite() = runTest {
+        val tmpDir = createTempDirectory("preview_cache_async_test").toFile()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        try {
+            val cache = PreviewCoverCache(tmpDir, writeDispatcher = dispatcher)
+            val meta = sampleMetadata(uuid = "uuid-async", filePath = "/storage/Books/Async.epub").copy(
+                bookTitle = "Async Book",
+                bookSourceId = "neoreader"
+            )
+            val bitmap = Bitmap.createBitmap(64, 96, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.RED)
+            }
+
+            // Before scheduler advances, in-memory hit works immediately while disk files aren't written yet
+            cache.saveAsync(meta, bitmap)
+            val immediate = cache.loadLatest()
+            assertNotNull(immediate)
+            assertEquals("uuid-async", immediate?.metadata?.uuid)
+            assertTrue(immediate?.sourcePreviewBitmap === bitmap)
+            assertEquals(
+                "uuid-async",
+                cache.loadIfValid("uuid-async", "/storage/Books/Async.epub", 1700000000000L, 2048576L)?.metadata?.uuid
+            )
+
+            // Advancing scheduler flushes to disk so a fresh PreviewCoverCache instance can hydrate it
+            testScheduler.advanceUntilIdle()
+            cache.awaitPendingWrites()
+            val reloaded = PreviewCoverCache(tmpDir, writeDispatcher = dispatcher).loadLatest()
+            assertNotNull(reloaded)
+            assertEquals("uuid-async", reloaded?.metadata?.uuid)
+            assertEquals("Async Book", reloaded?.metadata?.bookTitle)
+            assertEquals("neoreader", reloaded?.metadata?.bookSourceId)
+
+            // clear() before a queued saveAsync executes prevents resurrecting cleared files
+            val meta2 = sampleMetadata(uuid = "uuid-cleared", filePath = "/storage/Books/Cleared.epub")
+            cache.saveAsync(meta2, bitmap)
+            cache.clear()
+            testScheduler.advanceUntilIdle()
+            cache.awaitPendingWrites()
+            assertNull(cache.loadLatest())
+            assertNull(PreviewCoverCache(tmpDir, writeDispatcher = dispatcher).loadLatest())
         } finally {
             tmpDir.deleteRecursively()
         }

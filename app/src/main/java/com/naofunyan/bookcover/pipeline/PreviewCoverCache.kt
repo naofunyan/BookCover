@@ -3,10 +3,19 @@ package com.naofunyan.bookcover.pipeline
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.naofunyan.bookcover.storage.FileStamp
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.Properties
+import java.util.concurrent.atomic.AtomicLong
 
 internal data class CachedPreviewMetadata(
     val uuid: String,
@@ -21,7 +30,11 @@ internal data class CachedPreviewMetadata(
     val coverImagePath: String = "",
     val sidecarCoverPath: String = "",
     val sidecarFileLastModified: Long = 0L,
-    val sidecarFileSize: Long = 0L
+    val sidecarFileSize: Long = 0L,
+    val bookTitle: String = "",
+    val bookAuthors: String = "",
+    val bookExtension: String = "",
+    val bookSourceId: String = ""
 )
 
 internal data class LoadedPreviewCache(
@@ -35,11 +48,20 @@ internal data class LoadedPreviewCache(
  * continuing to read pages in NeoReader or reopening the app avoids slow SAF
  * EPUB re-extraction while switching to a different book refreshes cleanly.
  */
-internal class PreviewCoverCache(cacheRootDir: File) {
+internal class PreviewCoverCache(
+    cacheRootDir: File,
+    writeDispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
 
     private val dir = File(cacheRootDir, "preview_cover_cache")
     private val metaFile = File(dir, "meta.properties")
     private val imageFile = File(dir, "source_preview.png")
+    private val diskLock = Any()
+    private val writeMutex = Mutex()
+    private val writeGeneration = AtomicLong(0L)
+    @Volatile private var inMemoryEntry: LoadedPreviewCache? = null
+    @Volatile private var pendingWriteJob: Job? = null
+    private val writeScope = CoroutineScope(SupervisorJob() + writeDispatcher)
 
     companion object {
         internal fun isMetadataMatch(
@@ -96,6 +118,10 @@ internal class PreviewCoverCache(cacheRootDir: File) {
             setProperty("sidecarCoverPath", metadata.sidecarCoverPath)
             setProperty("sidecarFileLastModified", metadata.sidecarFileLastModified.toString())
             setProperty("sidecarFileSize", metadata.sidecarFileSize.toString())
+            setProperty("bookTitle", metadata.bookTitle)
+            setProperty("bookAuthors", metadata.bookAuthors)
+            setProperty("bookExtension", metadata.bookExtension)
+            setProperty("bookSourceId", metadata.bookSourceId)
         }
 
         internal fun writeMetadata(targetFile: File, metadata: CachedPreviewMetadata) {
@@ -136,7 +162,11 @@ internal class PreviewCoverCache(cacheRootDir: File) {
                     coverImagePath = props.getProperty("coverImagePath").orEmpty(),
                     sidecarCoverPath = props.getProperty("sidecarCoverPath").orEmpty(),
                     sidecarFileLastModified = props.getProperty("sidecarFileLastModified")?.toLongOrNull() ?: 0L,
-                    sidecarFileSize = props.getProperty("sidecarFileSize")?.toLongOrNull() ?: 0L
+                    sidecarFileSize = props.getProperty("sidecarFileSize")?.toLongOrNull() ?: 0L,
+                    bookTitle = props.getProperty("bookTitle").orEmpty(),
+                    bookAuthors = props.getProperty("bookAuthors").orEmpty(),
+                    bookExtension = props.getProperty("bookExtension").orEmpty(),
+                    bookSourceId = props.getProperty("bookSourceId").orEmpty()
                 )
             } catch (_: Exception) {
                 null
@@ -144,7 +174,6 @@ internal class PreviewCoverCache(cacheRootDir: File) {
         }
     }
 
-    @Synchronized
     fun loadIfValid(
         uuid: String,
         filePath: String,
@@ -153,37 +182,116 @@ internal class PreviewCoverCache(cacheRootDir: File) {
         coverImagePath: String = "",
         sidecarStampLookup: ((String) -> FileStamp?)? = null
     ): LoadedPreviewCache? {
-        if (!imageFile.exists() || imageFile.length() <= 0L) return null
-        val metadata = readMetadata(metaFile) ?: return null
-        if (!isMetadataMatch(metadata, uuid, filePath, directFileMtime, directFileSize, coverImagePath)) {
-            return null
-        }
-        if (metadata.sidecarCoverPath.isNotBlank() && sidecarStampLookup != null) {
-            if (!isSidecarValid(metadata, sidecarStampLookup(metadata.sidecarCoverPath))) {
-                return null
+        val mem = inMemoryEntry
+        if (mem != null && !mem.sourcePreviewBitmap.isRecycled) {
+            if (isMetadataMatch(mem.metadata, uuid, filePath, directFileMtime, directFileSize, coverImagePath)) {
+                val sidecarOk = mem.metadata.sidecarCoverPath.isBlank() ||
+                    sidecarStampLookup == null ||
+                    isSidecarValid(mem.metadata, sidecarStampLookup(mem.metadata.sidecarCoverPath))
+                if (sidecarOk) {
+                    return mem
+                }
             }
         }
-        val bitmap = try {
-            BitmapFactory.decodeFile(imageFile.absolutePath)
-        } catch (_: Exception) {
-            null
-        } ?: return null
+        return synchronized(diskLock) {
+            if (!imageFile.exists() || imageFile.length() <= 0L) return@synchronized null
+            val metadata = readMetadata(metaFile) ?: return@synchronized null
+            if (!isMetadataMatch(metadata, uuid, filePath, directFileMtime, directFileSize, coverImagePath)) {
+                return@synchronized null
+            }
+            if (metadata.sidecarCoverPath.isNotBlank() && sidecarStampLookup != null) {
+                if (!isSidecarValid(metadata, sidecarStampLookup(metadata.sidecarCoverPath))) {
+                    return@synchronized null
+                }
+            }
+            val bitmap = try {
+                BitmapFactory.decodeFile(imageFile.absolutePath)
+            } catch (_: Exception) {
+                null
+            } ?: return@synchronized null
 
-        return LoadedPreviewCache(
-            metadata = metadata,
-            sourcePreviewBitmap = bitmap
-        )
+            LoadedPreviewCache(
+                metadata = metadata,
+                sourcePreviewBitmap = bitmap
+            ).also { inMemoryEntry = it }
+        }
     }
 
-    @Synchronized
+    fun loadLatest(): LoadedPreviewCache? {
+        val mem = inMemoryEntry
+        if (mem != null &&
+            !mem.sourcePreviewBitmap.isRecycled &&
+            mem.metadata.originalWidth > 0 &&
+            mem.metadata.originalHeight > 0
+        ) {
+            return mem
+        }
+        return synchronized(diskLock) {
+            if (!imageFile.exists() || imageFile.length() <= 0L) return@synchronized null
+            val metadata = readMetadata(metaFile) ?: return@synchronized null
+            if (metadata.originalWidth <= 0 || metadata.originalHeight <= 0) {
+                return@synchronized null
+            }
+            val bitmap = try {
+                BitmapFactory.decodeFile(imageFile.absolutePath)
+            } catch (_: Exception) {
+                null
+            } ?: return@synchronized null
+
+            LoadedPreviewCache(
+                metadata = metadata,
+                sourcePreviewBitmap = bitmap
+            ).also { inMemoryEntry = it }
+        }
+    }
+
+    fun saveAsync(metadata: CachedPreviewMetadata, sourcePreviewBitmap: Bitmap) {
+        if (sourcePreviewBitmap.isRecycled) return
+        val gen = writeGeneration.incrementAndGet()
+        inMemoryEntry = LoadedPreviewCache(
+            metadata = metadata,
+            sourcePreviewBitmap = sourcePreviewBitmap
+        )
+        val bitmapForDisk = runCatching {
+            sourcePreviewBitmap.copy(sourcePreviewBitmap.config ?: Bitmap.Config.ARGB_8888, false)
+        }.getOrNull() ?: sourcePreviewBitmap
+        val shouldRecycleCopy = bitmapForDisk !== sourcePreviewBitmap
+        pendingWriteJob = writeScope.launch {
+            try {
+                writeMutex.withLock {
+                    if (writeGeneration.get() != gen || bitmapForDisk.isRecycled) return@withLock
+                    writeToDiskIfCurrent(gen, metadata, bitmapForDisk)
+                }
+            } finally {
+                if (shouldRecycleCopy && !bitmapForDisk.isRecycled) {
+                    bitmapForDisk.recycle()
+                }
+            }
+        }
+    }
+
     fun save(metadata: CachedPreviewMetadata, sourcePreviewBitmap: Bitmap) {
         if (sourcePreviewBitmap.isRecycled) return
+        val gen = writeGeneration.incrementAndGet()
+        inMemoryEntry = LoadedPreviewCache(
+            metadata = metadata,
+            sourcePreviewBitmap = sourcePreviewBitmap
+        )
+        writeToDiskIfCurrent(gen, metadata, sourcePreviewBitmap)
+    }
+
+    private fun writeToDiskIfCurrent(
+        gen: Long,
+        metadata: CachedPreviewMetadata,
+        bitmap: Bitmap
+    ) {
+        if (bitmap.isRecycled || writeGeneration.get() != gen) return
         val tmpImage = File(dir, "${imageFile.name}.tmp")
         val tmpMeta = File(dir, "${metaFile.name}.tmp")
         try {
             if (!dir.exists() && !dir.mkdirs()) return
             FileOutputStream(tmpImage).use { out ->
-                val ok = sourcePreviewBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                val ok = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                 out.flush()
                 if (!ok) return
             }
@@ -192,13 +300,16 @@ internal class PreviewCoverCache(cacheRootDir: File) {
                 props.store(out, null)
                 out.flush()
             }
-            // Invalidate old metadata before swapping image so a partial failure can never pair
-            // old metadata with a new book's artwork.
-            if (metaFile.exists()) {
-                metaFile.delete()
+            synchronized(diskLock) {
+                if (writeGeneration.get() != gen) return@synchronized
+                // Invalidate old metadata before swapping image so a partial failure can never pair
+                // old metadata with a new book's artwork.
+                if (metaFile.exists()) {
+                    metaFile.delete()
+                }
+                replaceAtomically(tmpImage, imageFile)
+                replaceAtomically(tmpMeta, metaFile)
             }
-            replaceAtomically(tmpImage, imageFile)
-            replaceAtomically(tmpMeta, metaFile)
         } catch (_: Exception) {
             // Best-effort cache; failure must never block rendering
         } finally {
@@ -207,13 +318,20 @@ internal class PreviewCoverCache(cacheRootDir: File) {
         }
     }
 
-    @Synchronized
     fun clear() {
-        try {
-            if (metaFile.exists()) metaFile.delete()
-        } catch (_: Exception) {}
-        try {
-            if (imageFile.exists()) imageFile.delete()
-        } catch (_: Exception) {}
+        writeGeneration.incrementAndGet()
+        inMemoryEntry = null
+        synchronized(diskLock) {
+            try {
+                if (metaFile.exists()) metaFile.delete()
+            } catch (_: Exception) {}
+            try {
+                if (imageFile.exists()) imageFile.delete()
+            } catch (_: Exception) {}
+        }
+    }
+
+    internal suspend fun awaitPendingWrites() {
+        pendingWriteJob?.join()
     }
 }

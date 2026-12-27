@@ -63,6 +63,17 @@ interface StorageAccessor {
     fun listChildren(dirPath: String): List<StorageEntry> = emptyList()
 
     /**
+     * Returns normalized local root paths currently covered by storage grants or active volumes.
+     */
+    fun getGrantedRootPaths(): List<String> = emptyList()
+
+    /**
+     * Searches within granted storage scope for files matching [fileName] (case-insensitive)
+     * up to [maxDepth] levels below each root.
+     */
+    fun findFilesByName(fileName: String, maxDepth: Int = 2): List<StorageEntry> = emptyList()
+
+    /**
      * Human-readable permission summary for diagnostic UI.
      */
     fun getPermissionSummary(): String

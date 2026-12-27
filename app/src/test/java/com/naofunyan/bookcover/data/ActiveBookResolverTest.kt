@@ -222,4 +222,233 @@ class ActiveBookResolverTest {
         assertEquals(ReaderSourceAvailability.NOT_INSTALLED, statuses[1].availability)
         assertEquals(null, statuses[1].lastDetectedBook)
     }
+
+    @Test
+    fun resolveActiveBook_playFlavorPrefersObservedForegroundReadestOverNewerKoReaderMtime() = runTest {
+        prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.LIBRERA, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+        prefs.isUsageAccessTieBreakerEnabled = false
+
+        val now = 10_000_000L
+        val readestBook = sampleBook(ReaderSourceIds.READEST, "Readest", now - 48L * 60L * 1000L)
+        val libreraBook = sampleBook(ReaderSourceIds.LIBRERA, "Librera Book", now - 2L * 60L * 1000L)
+        val koBook = sampleBook(ReaderSourceIds.KOREADER, "KOReader Book", now - 60L * 1000L)
+        val neoBook = sampleBook(ReaderSourceIds.NEOREADER, "NeoReader Book", now - 3L * 60L * 1000L)
+        prefs.recordObservedForegroundReader("com.bilingify.readest", now - 10_000L, synchronous = true)
+
+        val resolver = ActiveBookResolver(
+            sources = listOf(
+                FakeReaderSource(ReaderSourceIds.NEOREADER, "NeoReader", listOf("com.onyx.kreader"), result = BookQueryResult.Success(neoBook)),
+                FakeReaderSource(ReaderSourceIds.LIBRERA, "Librera", LibreraSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(libreraBook)),
+                FakeReaderSource(ReaderSourceIds.KOREADER, "KOReader", KoReaderSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(koBook)),
+                FakeReaderSource(ReaderSourceIds.READEST, "Readest", ReadestSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(readestBook))
+            ),
+            syncPreferences = prefs,
+            foregroundDetector = FakeForegroundDetector(isSupportedOnFlavor = false, permitted = false),
+            clockMillis = { now }
+        )
+
+        val res = resolver.resolveActiveBook(dummyStorage) as BookQueryResult.Success
+        assertEquals(ReaderSourceIds.READEST, res.book.sourceId)
+    }
+
+    @Test
+    fun resolveActiveBook_observedForegroundToleratesBriefBackgroundFlushFromPreviousReader() = runTest {
+        prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+
+        val observedTs = 10_000_000L
+        val readestBook = sampleBook(ReaderSourceIds.READEST, "Readest", observedTs - 60_000L)
+        // KOReader flushes settings.reader.lua 2s after switching away (within 5s grace)
+        val koBook = sampleBook(ReaderSourceIds.KOREADER, "KOReader Book", observedTs + 2_000L)
+        prefs.recordObservedForegroundReader("com.bilingify.readest", observedTs, synchronous = true)
+
+        val resolver = ActiveBookResolver(
+            sources = listOf(
+                FakeReaderSource(ReaderSourceIds.KOREADER, "KOReader", KoReaderSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(koBook)),
+                FakeReaderSource(ReaderSourceIds.READEST, "Readest", ReadestSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(readestBook))
+            ),
+            syncPreferences = prefs,
+            foregroundDetector = FakeForegroundDetector(isSupportedOnFlavor = false, permitted = false),
+            clockMillis = { observedTs + 10_000L }
+        )
+
+        val res = resolver.resolveActiveBook(dummyStorage) as BookQueryResult.Success
+        assertEquals(ReaderSourceIds.READEST, res.book.sourceId)
+    }
+
+    @Test
+    fun resolveActiveBook_staleObservedForegroundYieldsToMuchNewerBookAfterProcessDeath() = runTest {
+        prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+
+        val observedTs = 10_000_000L
+        val readestBook = sampleBook(ReaderSourceIds.READEST, "Readest", observedTs - 60_000L)
+        // NeoReader opened a book 2 min later (> 5s grace) after observer missed broadcast
+        val neoBook = sampleBook(ReaderSourceIds.NEOREADER, "NeoReader Book", observedTs + 120_000L)
+        prefs.recordObservedForegroundReader("com.bilingify.readest", observedTs, synchronous = true)
+
+        val resolver = ActiveBookResolver(
+            sources = listOf(
+                FakeReaderSource(ReaderSourceIds.NEOREADER, "NeoReader", listOf("com.onyx.kreader"), result = BookQueryResult.Success(neoBook)),
+                FakeReaderSource(ReaderSourceIds.READEST, "Readest", ReadestSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(readestBook))
+            ),
+            syncPreferences = prefs,
+            foregroundDetector = FakeForegroundDetector(isSupportedOnFlavor = false, permitted = false),
+            clockMillis = { observedTs + 180_000L }
+        )
+
+        val res = resolver.resolveActiveBook(dummyStorage) as BookQueryResult.Success
+        assertEquals(ReaderSourceIds.NEOREADER, res.book.sourceId)
+    }
+
+    @Test
+    fun resolveActiveBook_expiredObservedForegroundFallsBackToHighestTimestamp() = runTest {
+        prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+
+        val now = 100_000_000L
+        val readestBook = sampleBook(ReaderSourceIds.READEST, "Readest", now - 8L * 60L * 60L * 1000L)
+        val koBook = sampleBook(ReaderSourceIds.KOREADER, "KOReader Book", now - 7L * 60L * 60L * 1000L)
+        // Observed event older than 6h recency window
+        prefs.recordObservedForegroundReader("com.bilingify.readest", now - 6L * 60L * 60L * 1000L - 1_000L, synchronous = true)
+
+        val resolver = ActiveBookResolver(
+            sources = listOf(
+                FakeReaderSource(ReaderSourceIds.KOREADER, "KOReader", KoReaderSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(koBook)),
+                FakeReaderSource(ReaderSourceIds.READEST, "Readest", ReadestSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(readestBook))
+            ),
+            syncPreferences = prefs,
+            foregroundDetector = FakeForegroundDetector(isSupportedOnFlavor = false, permitted = false),
+            clockMillis = { now }
+        )
+
+        val res = resolver.resolveActiveBook(dummyStorage) as BookQueryResult.Success
+        assertEquals(ReaderSourceIds.KOREADER, res.book.sourceId)
+    }
+
+    @Test
+    fun resolveActiveBook_observedForegroundFallbackIgnoresEmptyOrDisabledSource() = runTest {
+        prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+
+        val now = 10_000_000L
+        val koBook = sampleBook(ReaderSourceIds.KOREADER, "KOReader Book", now - 60_000L)
+        prefs.recordObservedForegroundReader("com.bilingify.readest", now - 5_000L, synchronous = true)
+
+        val resolver = ActiveBookResolver(
+            sources = listOf(
+                FakeReaderSource(ReaderSourceIds.KOREADER, "KOReader", KoReaderSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(koBook)),
+                FakeReaderSource(
+                    ReaderSourceIds.READEST,
+                    "Readest",
+                    ReadestSource.PACKAGE_NAMES.toList(),
+                    result = BookQueryResult.EmptyLibrary(true, true, "Missing cover")
+                )
+            ),
+            syncPreferences = prefs,
+            foregroundDetector = FakeForegroundDetector(isSupportedOnFlavor = false, permitted = false),
+            clockMillis = { now }
+        )
+
+        val res = resolver.resolveActiveBook(dummyStorage) as BookQueryResult.Success
+        assertEquals(ReaderSourceIds.KOREADER, res.book.sourceId)
+    }
+
+    @Test
+    fun resolveActiveBook_usageAccessTakesPriorityOverObservedForegroundWhenGranted() = runTest {
+        prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+        prefs.isUsageAccessTieBreakerEnabled = true
+
+        val now = 10_000_000L
+        val neoBook = sampleBook(ReaderSourceIds.NEOREADER, "NeoReader Book", now - 120_000L)
+        val readestBook = sampleBook(ReaderSourceIds.READEST, "Readest", now - 60_000L)
+        prefs.recordObservedForegroundReader("com.bilingify.readest", now - 5_000L, synchronous = true)
+
+        val resolver = ActiveBookResolver(
+            sources = listOf(
+                FakeReaderSource(ReaderSourceIds.NEOREADER, "NeoReader", listOf("com.onyx.kreader"), result = BookQueryResult.Success(neoBook)),
+                FakeReaderSource(ReaderSourceIds.READEST, "Readest", ReadestSource.PACKAGE_NAMES.toList(), result = BookQueryResult.Success(readestBook))
+            ),
+            syncPreferences = prefs,
+            foregroundDetector = FakeForegroundDetector(
+                isSupportedOnFlavor = true,
+                permitted = true,
+                event = ForegroundReaderEvent("com.onyx.kreader", now - 30_000L)
+            ),
+            clockMillis = { now }
+        )
+
+        val res = resolver.resolveActiveBook(dummyStorage) as BookQueryResult.Success
+        assertEquals(ReaderSourceIds.NEOREADER, res.book.sourceId)
+    }
+
+    @Test
+    fun resolveActiveBookDetailed_andInspectAllSources_reusesPreQueriedBooksWithoutRequerying() = runTest {
+        prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, true)
+        prefs.setReaderSourceEnabled(ReaderSourceIds.LIBRERA, false)
+
+        val neoBook = sampleBook(ReaderSourceIds.NEOREADER, "Neo Book", 2_000L)
+        val koBook = sampleBook(ReaderSourceIds.KOREADER, "KO Book", 1_000L)
+        val libreraBook = sampleBook(ReaderSourceIds.LIBRERA, "Librera Book", 500L)
+
+        var neoQueries = 0
+        var koQueries = 0
+        var libreraQueries = 0
+
+        fun countingSource(
+            id: String,
+            name: String,
+            pkg: String,
+            book: ActiveBook,
+            onQuery: () -> Unit
+        ) = object : ReaderSource {
+            override val id: String = id
+            override val displayName: String = name
+            override val candidatePackages: List<String> = listOf(pkg)
+            override val defaultDataFolders: List<String> = emptyList()
+            override val supportsAutoTriggerOnPlay: Boolean = true
+            override suspend fun inspectAvailability(
+                storageAccessor: StorageAccessor,
+                customFolderPath: String?
+            ) = ReaderSourceAvailability.READY
+            override suspend fun queryCurrentBook(
+                storageAccessor: StorageAccessor,
+                customFolderPath: String?
+            ): BookQueryResult {
+                onQuery()
+                return BookQueryResult.Success(book)
+            }
+        }
+
+        val resolver = ActiveBookResolver(
+            sources = listOf(
+                countingSource(ReaderSourceIds.NEOREADER, "NeoReader", "com.onyx.kreader", neoBook) { neoQueries++ },
+                countingSource(ReaderSourceIds.KOREADER, "KOReader", "org.koreader.launcher", koBook) { koQueries++ },
+                countingSource(ReaderSourceIds.LIBRERA, "Librera", "com.foobnix.pdf.reader", libreraBook) { libreraQueries++ }
+            ),
+            syncPreferences = prefs,
+            foregroundDetector = FakeForegroundDetector(permitted = false)
+        )
+
+        val resolution = resolver.resolveActiveBookDetailed(dummyStorage)
+        assertEquals(ReaderSourceIds.NEOREADER, (resolution.result as BookQueryResult.Success).book.sourceId)
+        assertEquals(1, neoQueries)
+        assertEquals(1, koQueries)
+        assertEquals(0, libreraQueries)
+        assertEquals(setOf(ReaderSourceIds.NEOREADER, ReaderSourceIds.KOREADER), resolution.queriedBySourceId.keys)
+
+        val statuses = resolver.inspectAllSources(dummyStorage, resolution.queriedBySourceId)
+        assertEquals(3, statuses.size)
+        assertEquals("Neo Book", statuses[0].lastDetectedBook?.title)
+        assertEquals("KO Book", statuses[1].lastDetectedBook?.title)
+        assertEquals("Librera Book", statuses[2].lastDetectedBook?.title)
+        assertEquals(1, neoQueries)
+        assertEquals(1, koQueries)
+        assertEquals(1, libreraQueries)
+    }
 }

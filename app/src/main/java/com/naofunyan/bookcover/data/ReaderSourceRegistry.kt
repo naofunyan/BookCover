@@ -9,6 +9,12 @@ import com.naofunyan.bookcover.service.ForegroundReaderDetectorFactory
 
 object ReaderSourceRegistry {
 
+    val KNOWN_READER_PACKAGES: Set<String> =
+        setOf(NeoReaderRepository.NEO_READER_PACKAGE) +
+            KoReaderSource.PACKAGE_NAMES +
+            LibreraSource.PACKAGE_NAMES +
+            ReadestSource.PACKAGE_NAMES
+
     fun createDefaultSources(
         context: Context,
         neoReaderRepository: NeoReaderRepository = NeoReaderRepository(context)
@@ -17,7 +23,8 @@ object ReaderSourceRegistry {
         return listOf(
             NeoReaderSource(appContext, neoReaderRepository),
             KoReaderSource(appContext),
-            LibreraSource(appContext)
+            LibreraSource(appContext),
+            ReadestSource(appContext)
         )
     }
 

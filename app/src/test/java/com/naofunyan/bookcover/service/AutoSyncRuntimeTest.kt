@@ -212,6 +212,74 @@ class AutoSyncRuntimeTest {
     }
 
     @Test
+    fun testResolveSleepFollowUpDelaysExtendsWindowWhenReadestEnabled() = runTest {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        val prefs = com.naofunyan.bookcover.preferences.SyncPreferences(context)
+        prefs.setReaderSourceEnabled(com.naofunyan.bookcover.data.ReaderSourceIds.READEST, false)
+        assertTrue(
+            AutoSyncRuntime.SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS.contentEquals(
+                AutoSyncRuntime.resolveSleepFollowUpDelays(prefs)
+            )
+        )
+
+        prefs.setReaderSourceEnabled(com.naofunyan.bookcover.data.ReaderSourceIds.READEST, true)
+        val readestDelays = AutoSyncRuntime.resolveSleepFollowUpDelays(prefs)
+        assertTrue(
+            AutoSyncRuntime.READEST_SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS.contentEquals(readestDelays)
+        )
+        assertEquals(listOf(450L, 1100L, 2000L, 3100L, 4200L), readestDelays.toList())
+
+        // Succeeds on attempt 5 (3100ms)
+        var attempts5 = 0
+        val res5 = AutoSyncRuntime.runSleepProgressSync(
+            shouldRunFollowUps = { true },
+            isStillSleeping = { true },
+            syncAttempt = {
+                attempts5++
+                attempts5 >= 5
+            },
+            wasSyncedSinceSleepStart = { false },
+            followUpDelaysMs = readestDelays
+        )
+        assertTrue(res5)
+        assertEquals(5, attempts5)
+        assertEquals(3100L, testScheduler.currentTime)
+
+        // Succeeds on attempt 6 (4200ms)
+        var attempts6 = 0
+        val res6 = AutoSyncRuntime.runSleepProgressSync(
+            shouldRunFollowUps = { true },
+            isStillSleeping = { true },
+            syncAttempt = {
+                attempts6++
+                attempts6 >= 6
+            },
+            wasSyncedSinceSleepStart = { false },
+            followUpDelaysMs = readestDelays
+        )
+        assertTrue(res6)
+        assertEquals(6, attempts6)
+        assertEquals(3100L + 4200L, testScheduler.currentTime)
+
+        // Still exits immediately at 0ms when attempt 1 succeeds
+        var attempts1 = 0
+        val start = testScheduler.currentTime
+        val res1 = AutoSyncRuntime.runSleepProgressSync(
+            shouldRunFollowUps = { true },
+            isStillSleeping = { true },
+            syncAttempt = {
+                attempts1++
+                true
+            },
+            wasSyncedSinceSleepStart = { false },
+            followUpDelaysMs = readestDelays
+        )
+        assertTrue(res1)
+        assertEquals(1, attempts1)
+        assertEquals(0L, testScheduler.currentTime - start)
+    }
+
+    @Test
     fun testClaimDreamRefreshTimestampDeduplicatesAndPreventsRegression() {
         val lastRefreshed = AtomicLong(1000L)
 
@@ -335,6 +403,22 @@ class AutoSyncRuntimeTest {
         assertTrue(limiter.tryAcquireSleepSave())
         assertTrue(limiter.tryAcquireBookAction(AutoSyncRuntime.ACTION_DOCUMENT_SAVED))
         assertTrue(limiter.tryAcquireAppSwitch())
+    }
+
+    @Test
+    fun testAutoSyncBroadcastRateLimiterResetBeforeSleepOnlyClearsPreSleepBucket() {
+        val fakeNowMs = 10_000L
+        val limiter = AutoSyncBroadcastRateLimiter(nowElapsedMs = { fakeNowMs })
+
+        assertTrue(limiter.tryAcquireBeforeSleep())
+        assertTrue(limiter.tryAcquireSleepSave())
+        assertFalse(limiter.tryAcquireBeforeSleep())
+        assertFalse(limiter.tryAcquireSleepSave())
+
+        limiter.resetBeforeSleep()
+
+        assertTrue(limiter.tryAcquireBeforeSleep())
+        assertFalse(limiter.tryAcquireSleepSave())
     }
 
     @Test

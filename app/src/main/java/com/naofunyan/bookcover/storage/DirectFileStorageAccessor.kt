@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.naofunyan.bookcover.R
@@ -14,6 +15,7 @@ import com.naofunyan.bookcover.preferences.PrivacyExclusionMatcher
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.util.Locale
 
 class DirectFileStorageAccessor(
     private val context: Context,
@@ -23,6 +25,15 @@ class DirectFileStorageAccessor(
 
     companion object {
         private const val TAG = "DirectStorageAccessor"
+        private const val MAX_DIRECT_SCAN_DIRS = 160
+        private val PRIORITY_SCAN_DIR_NAMES = setOf(
+            "pictures", "books", "download", "documents", "ebooks", "readest", "dcim", "manga"
+        )
+        private val SKIPPED_SCAN_DIR_NAMES = setOf(
+            "android", "koreader", "librera", "moonreader", "tachiyomi", "mihon",
+            "alarms", "music", "movies", "notifications", "podcasts", "recordings",
+            "ringtones", "backups", "baidutts", "dicts", "notetemplate"
+        )
         private val EMULATED_USER_ROOT_REGEX = Regex("""^/storage/emulated/\d+/.+""")
         private val REMOVABLE_VOLUME_ROOT_REGEX = Regex("""^/storage/(?!self/|emulated/)[^/]+/.+""")
         private val MNT_MEDIA_ROOT_REGEX = Regex("""^/mnt/(?:sdcard|media_rw/[^/]+)/.+""")
@@ -186,6 +197,151 @@ class DirectFileStorageAccessor(
                 sizeBytes = if (!isDir && canonicalChild.isFile) canonicalChild.length() else 0L,
                 lastModifiedMillis = canonicalChild.lastModified()
             )
+        }
+    }
+
+    private fun collectDirectScanRoots(): List<File> {
+        if (allowedReadRoots != null) {
+            return allowedReadRoots
+        }
+        val roots = mutableListOf<File>()
+        val primary = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+            ?: File("/storage/emulated/0")
+        roots.add(primary)
+        val storageDir = File("/storage")
+        storageDir.listFiles()?.forEach { child ->
+            val name = child.name.lowercase(Locale.ROOT)
+            if (name != "emulated" && name != "self" && name != "enc_emulated" &&
+                child.isDirectory && child.canRead()
+            ) {
+                roots.add(child)
+            }
+        }
+        return roots
+    }
+
+    override fun getGrantedRootPaths(): List<String> {
+        if (!hasStoragePermission()) return emptyList()
+        return collectDirectScanRoots()
+            .mapNotNull { runCatching { it.canonicalPath }.getOrNull() }
+            .distinct()
+    }
+
+    override fun findFilesByName(fileName: String, maxDepth: Int): List<StorageEntry> {
+        if (fileName.isBlank() || !hasStoragePermission()) return emptyList()
+
+        val resultsByKey = LinkedHashMap<String, StorageEntry>()
+        fun recordReadableFile(candidate: File) {
+            val canonical = resolveAllowedReadableFile(candidate.path) ?: return
+            val size = canonical.length().coerceAtLeast(0L)
+            val modified = canonical.lastModified().coerceAtLeast(0L)
+            if (size <= 0L && modified <= 0L) return
+            val key = canonical.path.lowercase(Locale.ROOT)
+            val existing = resultsByKey[key]
+            if (existing == null || modified >= existing.lastModifiedMillis) {
+                resultsByKey[key] = StorageEntry(
+                    name = canonical.name,
+                    absolutePath = canonical.path,
+                    isDirectory = false,
+                    sizeBytes = size,
+                    lastModifiedMillis = modified
+                )
+            }
+        }
+
+        // Step 1: MediaStore.Files query when scanning real device storage
+        if (allowedReadRoots == null) {
+            queryMediaStoreByName(fileName, ::recordReadableFile)
+        }
+
+        // Step 2: Bounded direct BFS (covers .nomedia, MediaStore lag, SD card, and test roots)
+        val depthLimit = maxDepth.coerceIn(0, if (allowedReadRoots != null) 3 else 2)
+        val queue = ArrayDeque<Pair<File, Int>>()
+        val visitedDirs = HashSet<String>()
+        var scannedDirs = 0
+
+        for (root in collectDirectScanRoots()) {
+            queue.addLast(root to 0)
+        }
+
+        while (queue.isNotEmpty() && scannedDirs < MAX_DIRECT_SCAN_DIRS) {
+            val (dir, depth) = queue.removeFirst()
+            val canonicalDir = resolveAllowedReadableDir(dir.path) ?: continue
+            val dirKey = canonicalDir.path.lowercase(Locale.ROOT)
+            if (!visitedDirs.add(dirKey)) continue
+            scannedDirs++
+
+            recordReadableFile(File(canonicalDir, fileName))
+
+            if (depth < depthLimit) {
+                val childDirs = canonicalDir.listFiles()
+                    ?.filter { child ->
+                        child.isDirectory &&
+                            child.canRead() &&
+                            !child.name.startsWith(".") &&
+                            !child.name.endsWith(".sdr", ignoreCase = true) &&
+                            child.name.lowercase(Locale.ROOT) !in SKIPPED_SCAN_DIR_NAMES
+                    }
+                    ?.sortedWith(
+                        compareByDescending<File> { it.name.lowercase(Locale.ROOT) in PRIORITY_SCAN_DIR_NAMES }
+                            .thenBy { it.name.lowercase(Locale.ROOT) }
+                    )
+                    .orEmpty()
+                for (childDir in childDirs) {
+                    queue.addLast(childDir to (depth + 1))
+                }
+            }
+        }
+
+        return resultsByKey.values.toList()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun queryMediaStoreByName(fileName: String, onCandidate: (File) -> Unit) {
+        try {
+            val uri = MediaStore.Files.getContentUri("external")
+            val projection = arrayOf(
+                MediaStore.MediaColumns.DATA,
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.VOLUME_NAME
+            )
+            val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ?"
+            val selectionArgs = arrayOf(fileName)
+            context.contentResolver.query(uri, projection, selection, selectionArgs, null)?.use { cursor ->
+                val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+                val relIdx = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                val volIdx = cursor.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
+                while (cursor.moveToNext()) {
+                    val dataPath = if (dataIdx >= 0 && !cursor.isNull(dataIdx)) cursor.getString(dataIdx) else null
+                    if (!dataPath.isNullOrBlank()) {
+                        onCandidate(File(dataPath))
+                    } else {
+                        val relPath = if (relIdx >= 0 && !cursor.isNull(relIdx)) cursor.getString(relIdx) else ""
+                        val displayName = if (nameIdx >= 0 && !cursor.isNull(nameIdx)) cursor.getString(nameIdx) else null
+                        val volumeName = if (volIdx >= 0 && !cursor.isNull(volIdx)) cursor.getString(volIdx) else null
+                        if (!displayName.isNullOrBlank()) {
+                            val baseDir = if (volumeName.isNullOrBlank() ||
+                                volumeName.equals(MediaStore.VOLUME_EXTERNAL_PRIMARY, ignoreCase = true)
+                            ) {
+                                runCatching { Environment.getExternalStorageDirectory().absolutePath }
+                                    .getOrDefault("/storage/emulated/0")
+                            } else {
+                                "/storage/$volumeName"
+                            }
+                            val cleanRel = relPath.trim('/')
+                            val fullPath = if (cleanRel.isNotEmpty()) {
+                                "$baseDir/$cleanRel/$displayName"
+                            } else {
+                                "$baseDir/$displayName"
+                            }
+                            onCandidate(File(fullPath))
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
         }
     }
 

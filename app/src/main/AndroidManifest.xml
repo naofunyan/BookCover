@@ -18,6 +18,7 @@
         <package android:name="com.foobnix.pro.pdf.reader" />
         <package android:name="com.foobnix.pdf.reader" />
         <package android:name="com.foobnix.libre.pdf.reader" />
+        <package android:name="com.bilingify.readest" />
         <provider android:authorities="com.onyx.content.database.ContentProvider" />
         <provider android:authorities="com.onyx.kreader.statistics.provider" />
     </queries>

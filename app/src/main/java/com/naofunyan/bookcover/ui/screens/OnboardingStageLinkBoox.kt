@@ -59,7 +59,6 @@ internal fun OnboardingStageLinkBoox(
     starterError: String?,
     starterSyncedFromBook: Boolean,
     starterThumbnail: Bitmap?,
-    hasActiveBook: Boolean,
     fileSizeBytes: Long,
     isLinkConfirmed: Boolean = false,
     wallpaperSignalState: WallpaperSignalState,
@@ -92,7 +91,6 @@ internal fun OnboardingStageLinkBoox(
                     starterError = starterError,
                     starterSyncedFromBook = starterSyncedFromBook,
                     starterThumbnail = starterThumbnail,
-                    hasActiveBook = hasActiveBook,
                     fileSizeBytes = fileSizeBytes,
                     wallpaperSignalState = wallpaperSignalState,
                     onRetryGenerateStarter = onRetryGenerateStarter,
@@ -110,7 +108,6 @@ internal fun OnboardingStageLinkBoox(
                     starterError = starterError,
                     starterSyncedFromBook = starterSyncedFromBook,
                     starterThumbnail = starterThumbnail,
-                    hasActiveBook = hasActiveBook,
                     fileSizeBytes = fileSizeBytes,
                     isLinkConfirmed = isLinkConfirmed,
                     wallpaperSignalState = wallpaperSignalState,
@@ -139,7 +136,6 @@ internal fun OnboardingStageLinkBoox(
                 starterError = starterError,
                 starterSyncedFromBook = starterSyncedFromBook,
                 starterThumbnail = starterThumbnail,
-                hasActiveBook = hasActiveBook,
                 fileSizeBytes = fileSizeBytes,
                 isLinkConfirmed = isLinkConfirmed,
                 wallpaperSignalState = wallpaperSignalState,
@@ -165,7 +161,6 @@ private fun InitialCoverStatusStrip(
     starterError: String?,
     starterSyncedFromBook: Boolean,
     starterThumbnail: Bitmap?,
-    hasActiveBook: Boolean,
     fileSizeBytes: Long,
     wallpaperSignalState: WallpaperSignalState,
     onRetryGenerateStarter: () -> Unit,
@@ -305,7 +300,7 @@ private fun InitialCoverStatusStrip(
             } else {
                 stringResource(R.string.onboarding_ready_badge)
             }
-            val isSyncedFromBook = hasActiveBook || starterSyncedFromBook
+            val isSyncedFromBook = starterSyncedFromBook
             val isDetected = wallpaperSignalState == WallpaperSignalState.DETECTED
             val isNotDetected = wallpaperSignalState == WallpaperSignalState.NOT_DETECTED
             val contentHorizontalPad = if (isCompactMobile) 12.dp else 16.dp
@@ -571,7 +566,6 @@ private fun LinkBooxInstructionsContent(
     starterError: String?,
     starterSyncedFromBook: Boolean,
     starterThumbnail: Bitmap?,
-    hasActiveBook: Boolean,
     fileSizeBytes: Long,
     isLinkConfirmed: Boolean,
     wallpaperSignalState: WallpaperSignalState,
@@ -660,7 +654,6 @@ private fun LinkBooxInstructionsContent(
                 starterError = starterError,
                 starterSyncedFromBook = starterSyncedFromBook,
                 starterThumbnail = starterThumbnail,
-                hasActiveBook = hasActiveBook,
                 fileSizeBytes = fileSizeBytes,
                 wallpaperSignalState = wallpaperSignalState,
                 onRetryGenerateStarter = onRetryGenerateStarter,

@@ -17,6 +17,7 @@ import com.naofunyan.bookcover.data.ActiveBook
 import com.naofunyan.bookcover.data.ActiveBookResolver
 import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.NeoReaderRepository
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.hardware.DeviceProfileResolver
 import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.pipeline.HeadlessSyncResult
@@ -48,6 +49,14 @@ internal object AutoSyncRuntime {
     const val BOOK_BROADCAST_MIN_INTERVAL_MS = 1_000L
     const val APP_SWITCH_BROADCAST_MIN_INTERVAL_MS = 500L
     val SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS = longArrayOf(450L, 1100L, 2000L)
+    val READEST_SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS = longArrayOf(450L, 1100L, 2000L, 3100L, 4200L)
+
+    fun resolveSleepFollowUpDelays(syncPrefs: SyncPreferences): LongArray =
+        if (syncPrefs.isReaderSourceEnabled(ReaderSourceIds.READEST)) {
+            READEST_SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS
+        } else {
+            SLEEP_PROGRESS_FOLLOW_UP_DELAYS_MS
+        }
     const val ACTION_BEFORE_GOING_TO_SLEEP = "com.onyx.intent.action.ACTION_BEFORE_GOING_TO_SLEEP"
     const val ACTION_ONYX_SYSTEM_GOING_TO_SLEEP = "com.onyx.action.ONYX_SYSTEM_GOING_TO_SLEEP"
     const val ACTION_ONYX_DREAM_REFRESH = "onyx_dream_refresh"
@@ -591,8 +600,16 @@ internal class AutoSyncBroadcastRateLimiter(
         minIntervalMs = AutoSyncRuntime.APP_SWITCH_BROADCAST_MIN_INTERVAL_MS,
         nowElapsedMs = nowElapsedMs
     )
+    private val readerForegroundSwitchLimiter = ExternalSyncRateLimiter(
+        minIntervalMs = AutoSyncRuntime.APP_SWITCH_BROADCAST_MIN_INTERVAL_MS,
+        nowElapsedMs = nowElapsedMs
+    )
 
     fun tryAcquireBeforeSleep(): Boolean = beforeSleepLimiter.tryAcquire()
+
+    fun resetBeforeSleep() {
+        beforeSleepLimiter.reset()
+    }
 
     fun tryAcquireSleepSave(): Boolean = sleepSaveLimiter.tryAcquire()
 
@@ -605,11 +622,14 @@ internal class AutoSyncBroadcastRateLimiter(
 
     fun tryAcquireAppSwitch(): Boolean = appSwitchLimiter.tryAcquire()
 
+    fun tryAcquireReaderForegroundSwitch(): Boolean = readerForegroundSwitchLimiter.tryAcquire()
+
     fun reset() {
         beforeSleepLimiter.reset()
         sleepSaveLimiter.reset()
         documentSavedLimiter.reset()
         bookEventLimiter.reset()
         appSwitchLimiter.reset()
+        readerForegroundSwitchLimiter.reset()
     }
 }

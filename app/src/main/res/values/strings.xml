@@ -65,6 +65,7 @@
     <string name="ticker_badge_setup">SETUP</string>
     <string name="ticker_msg_setup">Storage access needed</string>
     <string name="ticker_badge_reading">READING</string>
+    <string name="ticker_msg_readest_cover">Current book cover from Readest</string>
     <string name="ticker_badge_waiting">WAITING</string>
     <string name="ticker_msg_waiting">Open a book in your reader</string>
     <string name="ticker_msg_waiting_reader">Open a book in %1$s</string>
@@ -149,7 +150,8 @@
 
     <!-- Reading Progress -->
     <string name="progress_card_title">READING PROGRESS</string>
-    <string name="progress_sample_notice">SAMPLE PREVIEW (64%) - NO PROGRESS SAVED YET</string>
+    <string name="progress_unavailable_readest">Unavailable for Readest (Cover only).</string>
+    <string name="progress_unavailable_book">No progress saved yet.</string>
     <string name="progress_style_label">STYLE</string>
     <string name="progress_index_of_total">%1$d / %2$d</string>
     <string name="progress_value_format_label">FORMAT</string>
@@ -186,7 +188,7 @@
     <string name="onboarding_step3_tab">3 - SYNC</string>
     <string name="onboarding_step1_github_eyebrow">STEP 1 - STORAGE ACCESS</string>
     <string name="onboarding_step1_github_title">READ COVERS FROM YOUR LIBRARY</string>
-    <string name="onboarding_step1_github_body">Allow file access so BookCover can update your screensaver with covers from NeoReader, KOReader, and Librera. Everything stays on your device.</string>
+    <string name="onboarding_step1_github_body">Allow file access so BookCover can update your screensaver with covers from NeoReader, KOReader, Librera, and Readest. Everything stays on your device.</string>
     <string name="onboarding_step1_play_eyebrow">STEP 1 - BOOK FOLDERS</string>
     <string name="onboarding_step1_play_title">CHOOSE WHERE YOUR BOOKS AND DOCUMENTS LIVE</string>
     <string name="onboarding_step1_play_body">To protect your privacy, Android asks you to choose the folders where you keep your books and documents. Covers are saved automatically to %1$s.</string>
@@ -290,12 +292,19 @@
     <string name="settings_side_buttons_desc_scroll">Jump up and down pages cleanly without swipe ghosting.</string>
     <string name="settings_side_buttons_desc_tabs">Top opens Cover tab, bottom opens Settings tab.</string>
     <string name="settings_side_buttons_desc_rotate">Top rotates left (-90°), bottom rotates right (+90°) on Cover Preview &amp; Fullscreen Preview.</string>
+    <string name="settings_folder_access_title">FOLDER ACCESS</string>
+    <string name="settings_folder_access_desc">Manage allowed folders for your books and reading apps.</string>
     <string name="settings_saf_folders_title">BOOK FOLDERS</string>
     <string name="settings_saf_folders_desc">Choose the folders where you keep your books or documents.</string>
     <string name="settings_saf_btn_add_first">ADD FOLDER</string>
     <string name="settings_saf_btn_add_more">+ FOLDER</string>
     <string name="settings_saf_empty_notice">NO FOLDERS ADDED YET - TAP ADD FOLDER TO CHOOSE ONE</string>
+    <string name="settings_saf_books_empty_notice">NO BOOK FOLDERS YET. TAP ADD FOLDER TO ALLOW ACCESS TO YOUR BOOKS.</string>
     <string name="settings_saf_read_only_access">READ-ONLY ACCESS</string>
+    <string name="settings_saf_app_folders_title">READING APP FOLDERS</string>
+    <string name="settings_saf_app_folders_desc">Allowed folders for reading apps. Removing one pauses syncing from that app until you grant access again in Reading Apps.</string>
+    <string name="settings_saf_used_by">USED BY %1$s</string>
+    <string name="settings_saf_read_only_also_used_by">READ-ONLY. ALSO USED BY %1$s</string>
     <string name="settings_cat_appearance_controls">APPEARANCE &amp; CONTROLS</string>
     <string name="settings_language_title">LANGUAGE</string>
     <string name="settings_language_desc">Choose the display language for BookCover.</string>
@@ -400,7 +409,7 @@
     <string name="faq_q4">WHY IS MY COVER CROPPED WHEN LOCKING IN LANDSCAPE?</string>
     <string name="faq_a4">BOOX Image Screensaver follows your screen orientation. Open the Screensaver app from your Apps screen and set Zoom Style to "Centred Blank Space" so covers fill the screen cleanly in portrait and stay uncropped in landscape.</string>
     <string name="faq_q5">WHICH READING APPS ARE SUPPORTED?</string>
-    <string name="faq_a5">BookCover supports Onyx NeoReader, KOReader, and Librera. You can enable or disable each reader anytime in Settings → Reading Apps.</string>
+    <string name="faq_a5">BookCover supports Onyx NeoReader, KOReader, Librera, and Readest. You can enable or disable each reader anytime in Settings → Reading Apps.</string>
     <string name="feedback_google_form">GOOGLE FORM</string>
     <string name="feedback_device_info_header">DEVICE INFO FOR GOOGLE FORM</string>
     <string name="feedback_toast_copied_for_form">Device info copied - paste it into the form</string>
@@ -568,6 +577,7 @@
     <string name="librera_no_recent_file_note">No %1$s found in Librera profile.</string>
     <string name="librera_read_recent_failed_note">Could not read %1$s.</string>
     <string name="librera_empty_note">No recent books recorded in Librera.</string>
+    <string name="readest_folder_missing">Missing access to the Readest folder (%1$s).</string>
     <string name="reader_source_query_failed">Reader source query failed.</string>
     <string name="settings_reading_apps_title">READING APPS</string>
     <string name="settings_reading_apps_desc">Choose which reading apps can update your screensaver.</string>
@@ -579,6 +589,7 @@
     <string name="reading_app_status_ready">READY</string>
     <string name="reading_app_status_not_installed">NOT INSTALLED</string>
     <string name="reading_app_status_folder_missing">FOLDER NEEDED</string>
+    <string name="reading_app_status_setup_required">SETUP NEEDED</string>
     <string name="reading_app_status_unsupported">UNSUPPORTED</string>
     <string name="reading_app_status_error">ERROR</string>
     <string name="reading_app_last_book_label">LAST DETECTED</string>
@@ -587,6 +598,17 @@
     <string name="reading_app_pick_folder">GRANT FOLDER</string>
     <string name="reading_app_change_folder">CHANGE</string>
     <string name="reading_app_clear_folder">RESET</string>
+    <string name="reading_app_readest_fallback_title">Readest</string>
+    <string name="reading_app_readest_missing_cover_note">Turn on \"Save Book Cover\" in Readest (Main Menu → Advanced Settings), then open a book.</string>
+    <string name="reading_app_readest_setup_note">In Readest: Main Menu → Advanced Settings → Save Book Cover, then open a book. BookCover detects it automatically (or tap CHANGE). Cover only, no reading progress.</string>
+    <string name="reading_app_readest_setup_note_play">In Readest: Main Menu → Advanced Settings → Save Book Cover, then open a book. Save covers in an allowed folder to auto-detect, or tap CHANGE to pick another. Cover only, no reading progress.</string>
+    <string name="reading_app_readest_folder_missing_note_play">In Readest: Main Menu → Advanced Settings → Save Book Cover, then open a book. Tap GRANT FOLDER to select where Readest saves covers (e.g., Pictures), or save them in an allowed book folder. Cover only, no reading progress.</string>
+    <string name="reading_app_readest_folder_not_granted_play">Not granted yet</string>
+    <string name="reading_app_readest_auto_folder_direct">Auto-detect (Device storage)</string>
+    <string name="reading_app_readest_auto_folder_play">Auto-detect (Granted folders)</string>
+    <string name="reading_app_readest_ready_note">Cover only - Readest doesn\'t export titles or reading progress.</string>
+    <string name="reading_app_readest_play_note">Auto-syncs when you switch apps or lock the screen (keep Boox Freeze off). Cover only - Readest doesn\'t export titles or reading progress.</string>
+    <string name="toast_readest_local_folder_only">Please select a folder on device storage.</string>
     <string name="reading_app_neoreader_desc">Auto-syncs anytime you read in Onyx NeoReader.</string>
     <string name="settings_usage_access_title">DETECT ACTIVE READING APP</string>
     <string name="settings_usage_access_desc_on">Matching the cover to whichever reading app you opened last.</string>
@@ -602,7 +624,7 @@
     <string name="banner_missing_folder_body">BookCover found your current book, but needs access to its folder:\n%1$s</string>
     <string name="banner_missing_folder_cta">GRANT ACCESS TO FOLDER</string>
     <string name="banner_choose_reading_apps_cta">CHANGE READING APPS</string>
-    <string name="onboarding_reading_apps_body">Using KOReader or Librera? Choose which reading apps sync your cover.</string>
+    <string name="onboarding_reading_apps_body">Using KOReader, Librera, or Readest? Choose which reading apps sync your cover.</string>
     <string name="ticker_badge_best_guess">BEST GUESS</string>
     <string name="reading_app_koreader_patch_note">Restart KOReader once after enabling this so reading progress stays up to date.</string>
     <string name="reading_app_koreader_play_progress_note">Auto-syncs on app switch and sleep/wake (keep Boox Freeze off). Cover progress may lag behind your current page, since KOReader doesn\'t save on every page turn.</string>

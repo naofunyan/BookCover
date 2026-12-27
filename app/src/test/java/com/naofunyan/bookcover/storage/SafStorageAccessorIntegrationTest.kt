@@ -273,6 +273,222 @@ class SafStorageAccessorIntegrationTest {
         )
     }
 
+    @Test
+    fun resolveNativePathHelpers_resolveLocalVolumesAndRejectCloudAuthorities() {
+        assertEquals(
+            "/storage/emulated/0/Pictures",
+            SafStorageAccessor.resolveNativePathFromTreeDocId("primary:Pictures")
+        )
+        assertEquals(
+            "/storage/emulated/0/Pictures/Readest",
+            SafStorageAccessor.resolveNativePathFromTreeDocId("primary:Pictures/Readest")
+        )
+        assertEquals(
+            "/storage/emulated/0",
+            SafStorageAccessor.resolveNativePathFromTreeDocId("primary:")
+        )
+        assertEquals(
+            "/storage/4A21-0000/Readest",
+            SafStorageAccessor.resolveNativePathFromTreeDocId("4A21-0000:Readest")
+        )
+
+        val localUri = DocumentsContract.buildTreeDocumentUri(
+            SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+            "primary:Pictures/Readest"
+        )
+        assertEquals(
+            "/storage/emulated/0/Pictures/Readest",
+            SafStorageAccessor.resolveNativePathFromTreeUri(localUri)
+        )
+
+        val cloudUri = DocumentsContract.buildTreeDocumentUri(
+            "com.google.android.apps.docs.storage",
+            "acc=1;doc=encoded:123"
+        )
+        assertNull(SafStorageAccessor.resolveNativePathFromTreeUri(cloudUri))
+    }
+
+    @Test
+    fun getGrantedRootPathsAndFindFilesByName_discoversNestedCoversAndSkipsHiddenAndAndroidDirs() {
+        val primaryRootUri = DocumentsContract.buildTreeDocumentUri(
+            SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+            "primary:"
+        )
+        val sdBooksUri = DocumentsContract.buildTreeDocumentUri(
+            SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+            "4A21-0000:Books"
+        )
+
+        val provider = Robolectric.buildContentProvider(FakeDocumentsProvider::class.java)
+            .create(ProviderInfo().apply { authority = SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY })
+            .get()
+
+        fun stampCursor(lastMod: Long, size: Long): MatrixCursor =
+            MatrixCursor(
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    DocumentsContract.Document.COLUMN_SIZE
+                )
+            ).apply {
+                addRow(arrayOf<Any>(lastMod, size))
+            }
+
+        fun childCursor(vararg rows: Array<Any>): MatrixCursor =
+            MatrixCursor(
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                )
+            ).apply {
+                rows.forEach { addRow(it) }
+            }
+
+        val dirMime = DocumentsContract.Document.MIME_TYPE_DIR
+        val rootCoverDoc = DocumentsContract.buildDocumentUriUsingTree(
+            sdBooksUri,
+            "4A21-0000:Books/last-book-cover.png"
+        )
+        val depth2CoverDoc = DocumentsContract.buildDocumentUriUsingTree(
+            sdBooksUri,
+            "4A21-0000:Books/Series/Arc1/last-book-cover.png"
+        )
+        val sdBooksChildrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(sdBooksUri, "4A21-0000:Books")
+        val seriesChildrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(sdBooksUri, "4A21-0000:Books/Series")
+        val primaryChildrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(primaryRootUri, "primary:")
+
+        provider.cursorsByUri[rootCoverDoc] = stampCursor(1_000L, 100L)
+        provider.cursorsByUri[depth2CoverDoc] = stampCursor(3_000L, 300L)
+        provider.cursorsByUri[primaryChildrenUri] = childCursor(
+            arrayOf("primary:.hidden", ".hidden", dirMime, 0L, 0L),
+            arrayOf("primary:Android", "Android", dirMime, 0L, 0L)
+        )
+        provider.cursorsByUri[sdBooksChildrenUri] = childCursor(
+            arrayOf("4A21-0000:Books/Shelf", "Shelf", dirMime, 0L, 0L),
+            arrayOf("4A21-0000:Books/Series", "Series", dirMime, 0L, 0L),
+            arrayOf("4A21-0000:Books/.hidden", ".hidden", dirMime, 0L, 0L),
+            arrayOf("4A21-0000:Books/Android", "Android", dirMime, 0L, 0L)
+        )
+        provider.cursorsByUri[seriesChildrenUri] = childCursor(
+            arrayOf("4A21-0000:Books/Series/Arc1", "Arc1", dirMime, 0L, 0L)
+        )
+        val shelfChildrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(sdBooksUri, "4A21-0000:Books/Shelf")
+        provider.cursorsByUri[shelfChildrenUri] = childCursor(
+            arrayOf("4A21-0000:Books/Shelf/last-book-cover.png", "last-book-cover.png", "image/png", 200L, 2_000L)
+        )
+
+        context.contentResolver.takePersistableUriPermission(primaryRootUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.contentResolver.takePersistableUriPermission(sdBooksUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        accessor.addTreeUri(primaryRootUri)
+        accessor.addTreeUri(sdBooksUri)
+
+        assertTrue(SafStorageAccessor.resolveRelativeSegments("/storage/emulated/0", "primary:")?.isEmpty() == true)
+        assertTrue(SafStorageAccessor.resolveRelativeSegments("/sdcard", "primary:")?.isEmpty() == true)
+        assertEquals(listOf("/storage/emulated/0", "/storage/4A21-0000/Books"), accessor.getGrantedRootPaths())
+
+        val found = accessor.findFilesByName("last-book-cover.png", maxDepth = 2)
+        val foundPaths = found.map { it.absolutePath }.toSet()
+        assertEquals(
+            setOf(
+                "/storage/4A21-0000/Books/last-book-cover.png",
+                "/storage/4A21-0000/Books/Shelf/last-book-cover.png",
+                "/storage/4A21-0000/Books/Series/Arc1/last-book-cover.png"
+            ),
+            foundPaths
+        )
+    }
+
+    @Test
+    fun findFilesByName_skipsReaderDataAndSdrDirsAndProbesReadestSubfolderInO1() {
+        val koreaderUri = DocumentsContract.buildTreeDocumentUri(
+            SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+            "primary:koreader"
+        )
+        val libreraUri = DocumentsContract.buildTreeDocumentUri(
+            SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+            "primary:Librera"
+        )
+        val picturesUri = DocumentsContract.buildTreeDocumentUri(
+            SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+            "primary:Pictures"
+        )
+        val booksUri = DocumentsContract.buildTreeDocumentUri(
+            SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY,
+            "primary:Books"
+        )
+
+        val provider = Robolectric.buildContentProvider(FakeDocumentsProvider::class.java)
+            .create(ProviderInfo().apply { authority = SafStorageAccessor.EXTERNAL_STORAGE_AUTHORITY })
+            .get()
+
+        fun stampCursor(lastMod: Long, size: Long): MatrixCursor =
+            MatrixCursor(
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    DocumentsContract.Document.COLUMN_SIZE
+                )
+            ).apply { addRow(arrayOf<Any>(lastMod, size)) }
+
+        fun childCursor(vararg rows: Array<Any>): MatrixCursor =
+            MatrixCursor(
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                )
+            ).apply { rows.forEach { addRow(it) } }
+
+        val dirMime = DocumentsContract.Document.MIME_TYPE_DIR
+        val readestCoverDoc = DocumentsContract.buildDocumentUriUsingTree(
+            picturesUri,
+            "primary:Pictures/Readest/last-book-cover.png"
+        )
+        val booksChildrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(booksUri, "primary:Books")
+
+        provider.cursorsByUri[readestCoverDoc] = stampCursor(9_000L, 4_096L)
+        provider.cursorsByUri[booksChildrenUri] = childCursor(
+            arrayOf("primary:Books/Book.sdr", "Book.sdr", dirMime, 0L, 0L)
+        )
+
+        listOf(koreaderUri, libreraUri, picturesUri, booksUri).forEach { uri ->
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            accessor.addTreeUri(uri)
+        }
+
+        val found = accessor.findFilesByName("last-book-cover.png", maxDepth = 2)
+        assertTrue(found.any { it.absolutePath == "/storage/emulated/0/Pictures/Readest/last-book-cover.png" })
+
+        val queriedStrings = provider.queriedUris.map { Uri.decode(it.toString()) }
+        assertTrue(
+            "Must NOT list children of primary:koreader: $queriedStrings",
+            queriedStrings.none { it.contains("/children") && it.contains("koreader") }
+        )
+        assertTrue(
+            "Must NOT query koreader/last-book-cover.png: $queriedStrings",
+            queriedStrings.none { it.contains("koreader/last-book-cover.png") }
+        )
+        assertTrue(
+            "Must NOT list children of primary:Librera: $queriedStrings",
+            queriedStrings.none { it.contains("/children") && it.contains("Librera") }
+        )
+        assertTrue(
+            "Must NOT query Librera/last-book-cover.png: $queriedStrings",
+            queriedStrings.none { it.contains("Librera/last-book-cover.png") }
+        )
+        assertTrue(
+            "Must NOT query Pictures/Pictures: $queriedStrings",
+            queriedStrings.none { it.contains("Pictures/Pictures") }
+        )
+        assertTrue(
+            "Must NOT list children of *.sdr directories: $queriedStrings",
+            queriedStrings.none { it.contains("/children") && it.contains("Book.sdr") }
+        )
+    }
+
     class FakeDocumentsProvider : ContentProvider() {
         val filesByUri = mutableMapOf<Uri, File>()
         val cursorsByUri = mutableMapOf<Uri, Cursor>()

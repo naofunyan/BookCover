@@ -76,6 +76,11 @@ data class RenderedCoverMetadata(
     val isFallback: Boolean
 )
 
+class StartupCachedPreview internal constructor(
+    internal val metadata: CachedPreviewMetadata,
+    val renderedResult: RenderedScreensaverResult
+)
+
 sealed class ScreensaverSyncOutcome {
     data class Success(
         val book: ActiveBook,
@@ -169,6 +174,167 @@ class ScreensaverPipeline(
     fun clearPreviewCache() {
         previewCoverCache.clear()
         PreviewRenderCache.clear()
+    }
+
+    internal suspend fun awaitPendingPreviewCacheWrites() {
+        previewCoverCache.awaitPendingWrites()
+    }
+
+    suspend fun loadLastCachedPreviewForStartup(
+        storageAccessor: StorageAccessor,
+        config: RenderConfig,
+        profile: DeviceProfile
+    ): StartupCachedPreview? = withContext(Dispatchers.IO) {
+        if (config.privacyModeEnabled) return@withContext null
+        val cached = previewCoverCache.loadLatest() ?: return@withContext null
+        val meta = cached.metadata
+        val effectiveCoverPath = meta.coverImagePath.ifBlank { meta.filePath }
+        if (effectiveCoverPath.isBlank() || !storageAccessor.isPathCoveredByGrant(effectiveCoverPath)) {
+            return@withContext null
+        }
+
+        val inferredSourceId = meta.bookSourceId.ifBlank {
+            when {
+                meta.uuid.startsWith("${ReaderSourceIds.KOREADER}:") -> ReaderSourceIds.KOREADER
+                meta.uuid.startsWith("${ReaderSourceIds.LIBRERA}:") -> ReaderSourceIds.LIBRERA
+                meta.uuid.startsWith("${ReaderSourceIds.READEST}:") -> ReaderSourceIds.READEST
+                else -> ReaderSourceIds.NEOREADER
+            }
+        }
+        if (!syncPreferences.isReaderSourceEnabled(inferredSourceId)) {
+            return@withContext null
+        }
+
+        val inferredExt = meta.bookExtension.ifBlank { java.io.File(meta.filePath).extension }
+        val syntheticBook = ActiveBook(
+            uuid = meta.uuid,
+            title = meta.bookTitle,
+            authors = meta.bookAuthors,
+            nativeAbsolutePath = meta.filePath,
+            lastAccessMillis = meta.fileLastModified,
+            extension = inferredExt,
+            querySyntaxUsed = "StartupCache",
+            sourceId = inferredSourceId,
+            coverImagePath = meta.coverImagePath.ifBlank { null }
+        )
+        if (PrivacyExclusionMatcher.match(syntheticBook, config.privacyExclusions) != null) {
+            return@withContext null
+        }
+
+        val (savedX, savedY) = syncPreferences.getCropOffset(meta.uuid)
+        val savedRot = EinkCanvasRenderer.normalizeRotationDegrees(
+            syncPreferences.getRotationDegrees(meta.uuid)
+        )
+        val result = RenderedScreensaverResult(
+            fullBitmap = cached.sourcePreviewBitmap,
+            previewBitmap = cached.sourcePreviewBitmap,
+            sourceFormat = meta.sourceFormat,
+            strategyDescription = "${meta.strategyDescription} (Startup Cache)",
+            originalWidth = meta.originalWidth,
+            originalHeight = meta.originalHeight,
+            extractedAuthor = meta.extractedAuthor,
+            isFallback = false,
+            cacheKey = "",
+            sourcePreviewBitmap = cached.sourcePreviewBitmap,
+            sourceFileLastModified = meta.fileLastModified,
+            sourceFileSize = meta.fileSize,
+            cropOffsetX = savedX.coerceIn(0f, 1f),
+            cropOffsetY = savedY.coerceIn(0f, 1f),
+            rotationDegrees = savedRot,
+            sidecarCoverPath = meta.sidecarCoverPath,
+            sidecarFileLastModified = meta.sidecarFileLastModified,
+            sidecarFileSize = meta.sidecarFileSize
+        )
+        prewarmPreviewCache(result, config, profile)
+        StartupCachedPreview(meta, result)
+    }
+
+    suspend fun promoteStartupPreviewIfValid(
+        storageAccessor: StorageAccessor,
+        book: ActiveBook,
+        config: RenderConfig,
+        profile: DeviceProfile,
+        startupPreview: StartupCachedPreview,
+        cropOffsetX: Float? = null,
+        cropOffsetY: Float? = null,
+        rotationDegrees: Int? = null
+    ): RenderedScreensaverResult? = withContext(Dispatchers.IO) {
+        val sourceBitmap = startupPreview.renderedResult.sourcePreviewBitmap ?: return@withContext null
+        if (sourceBitmap.isRecycled) return@withContext null
+        val effectiveCoverPath = resolveEffectiveCoverPath(book)
+        if (!storageAccessor.isPathCoveredByGrant(effectiveCoverPath)) return@withContext null
+
+        val directFile = storageAccessor.resolveDirectFile(effectiveCoverPath)
+        val directMtime = directFile?.lastModified()
+        val directSize = directFile?.length()
+        val meta = startupPreview.metadata
+        if (!PreviewCoverCache.isMetadataMatch(
+                metadata = meta,
+                uuid = book.uuid,
+                filePath = book.nativeAbsolutePath,
+                directFileMtime = directMtime,
+                directFileSize = directSize,
+                coverImagePath = book.coverImagePath.orEmpty()
+            )
+        ) {
+            return@withContext null
+        }
+        if (meta.sidecarCoverPath.isNotBlank()) {
+            val stamp = storageAccessor.getDirectFileStamp(meta.sidecarCoverPath)
+            if (!PreviewCoverCache.isSidecarValid(meta, stamp)) {
+                return@withContext null
+            }
+        }
+
+        val (savedX, savedY) = syncPreferences.getCropOffset(book.uuid)
+        val effectiveCropX = (cropOffsetX ?: savedX).coerceIn(0f, 1f)
+        val effectiveCropY = (cropOffsetY ?: savedY).coerceIn(0f, 1f)
+        val effectiveRotation = EinkCanvasRenderer.normalizeRotationDegrees(
+            rotationDegrees ?: syncPreferences.getRotationDegrees(book.uuid)
+        )
+        val fileMtime = directMtime ?: meta.fileLastModified
+        val fileLength = if (directSize != null && directSize > 0L) directSize else meta.fileSize
+        val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
+        val effectiveLang = AppLocalization.resolveEffectiveLanguageCode(syncPreferences.selectedLanguageCode)
+        val progressSignature = computeProgressSignature(book.readingProgress, config, effectiveLang)
+        val cacheKey = computeCacheKey(
+            book = book,
+            fileLastModified = fileMtime,
+            fileSize = fileLength,
+            config = config,
+            customWallpaperModified = wallpaperMtime,
+            profile = profile,
+            forceFallback = false,
+            cropOffsetX = effectiveCropX,
+            cropOffsetY = effectiveCropY,
+            progressSignature = progressSignature,
+            rotationDegrees = effectiveRotation,
+            sidecarCoverPath = meta.sidecarCoverPath,
+            sidecarLastModified = meta.sidecarFileLastModified,
+            sidecarSize = meta.sidecarFileSize
+        )
+        val promoted = RenderedScreensaverResult(
+            fullBitmap = sourceBitmap,
+            previewBitmap = sourceBitmap,
+            sourceFormat = meta.sourceFormat,
+            strategyDescription = "${meta.strategyDescription} (Cached)",
+            originalWidth = meta.originalWidth,
+            originalHeight = meta.originalHeight,
+            extractedAuthor = meta.extractedAuthor,
+            isFallback = false,
+            cacheKey = cacheKey,
+            sourcePreviewBitmap = sourceBitmap,
+            sourceFileLastModified = fileMtime,
+            sourceFileSize = fileLength,
+            cropOffsetX = effectiveCropX,
+            cropOffsetY = effectiveCropY,
+            rotationDegrees = effectiveRotation,
+            sidecarCoverPath = meta.sidecarCoverPath,
+            sidecarFileLastModified = meta.sidecarFileLastModified,
+            sidecarFileSize = meta.sidecarFileSize
+        )
+        prewarmPreviewCache(promoted, config, profile)
+        promoted
     }
 
     companion object {
@@ -544,7 +710,7 @@ class ScreensaverPipeline(
 
         if (!forceFallback) {
             if (!rendered.isFallback && rendered.accessDeniedPath == null && rendered.sourcePreviewBitmap != null) {
-                previewCoverCache.save(
+                previewCoverCache.saveAsync(
                     metadata = CachedPreviewMetadata(
                         uuid = book.uuid,
                         filePath = book.nativeAbsolutePath,
@@ -558,7 +724,11 @@ class ScreensaverPipeline(
                         coverImagePath = book.coverImagePath.orEmpty(),
                         sidecarCoverPath = rendered.sidecarCoverPath,
                         sidecarFileLastModified = rendered.sidecarFileLastModified,
-                        sidecarFileSize = rendered.sidecarFileSize
+                        sidecarFileSize = rendered.sidecarFileSize,
+                        bookTitle = book.title,
+                        bookAuthors = book.authors,
+                        bookExtension = book.extension,
+                        bookSourceId = book.sourceId
                     ),
                     sourcePreviewBitmap = rendered.sourcePreviewBitmap
                 )
@@ -1417,6 +1587,7 @@ class ScreensaverPipeline(
                     val readerFooterName = when (book.sourceId) {
                         ReaderSourceIds.KOREADER -> "KOREADER"
                         ReaderSourceIds.LIBRERA -> "LIBRERA"
+                        ReaderSourceIds.READEST -> "READEST"
                         else -> "NEOREADER"
                     }
                     val hideTypoFooter = config.hasOwnerInfo && config.ownerInfoPosition == OwnerInfoPosition.BOTTOM
@@ -1857,30 +2028,67 @@ class ScreensaverPipeline(
 
     /**
      * Ensures an initial cover.png exists on disk during first-time setup.
-     * If an active book is available, syncs it directly; otherwise renders a crisp
-     * Typographic starter cover so the user can immediately pick cover.png in Boox settings.
+     * Uses the active book cover on a best-effort basis when covered by storage grants,
+     * falling back automatically to a crisp Typographic starter cover if the book is
+     * missing, ungranted, or fails to extract so onboarding Step 2 can still complete.
      */
     suspend fun ensureInitialScreensaverFile(
         storageAccessor: StorageAccessor,
         book: ActiveBook?,
         config: RenderConfig,
-        profile: DeviceProfile
+        profile: DeviceProfile,
+        preferActiveBookOverExisting: Boolean = false
     ): InitialCoverResult = withContext(Dispatchers.IO) {
         val localized = AppLocalization.localizedContext(context)
-        val existing = screensaverWriter.inspectExistingScreensaverFile()
         if (screensaverWriter.hasPlayOwnershipConflict()) {
             return@withContext InitialCoverResult.Error(
                 reason = localized.getString(R.string.error_cover_not_owner),
                 isNotOwnerError = true
             )
         }
-        if (existing.exists && existing.fileSizeBytes > 0L) {
-            return@withContext InitialCoverResult.AlreadyExists
+
+        val effectiveBook = book?.takeIf {
+            storageAccessor.hasStoragePermission() &&
+                storageAccessor.isPathCoveredByGrant(resolveEffectiveCoverPath(it))
+        }
+        val existing = screensaverWriter.inspectExistingScreensaverFile()
+        val hasValidExisting = existing.exists && existing.fileSizeBytes > 0L
+        if (hasValidExisting) {
+            if (!preferActiveBookOverExisting || effectiveBook == null) {
+                return@withContext InitialCoverResult.AlreadyExists
+            }
+            val history = syncPreferences.loadSyncHistory()
+            if (history.lastSyncedTimestampMillis > 0L && history.lastSyncedBookUuid == effectiveBook.uuid) {
+                return@withContext InitialCoverResult.AlreadyExists
+            }
+            return@withContext when (
+                val outcome = syncActiveBook(
+                    storageAccessor = storageAccessor,
+                    book = effectiveBook,
+                    config = config,
+                    profile = profile,
+                    skipIfAlreadyInSync = true,
+                    triggerSource = "Onboarding Initial"
+                )
+            ) {
+                is ScreensaverSyncOutcome.Success -> InitialCoverResult.GeneratedFromBook(
+                    bookTitle = effectiveBook.title
+                )
+                is ScreensaverSyncOutcome.Error -> {
+                    if (outcome.isNotOwnerError) {
+                        InitialCoverResult.Error(
+                            reason = outcome.reason,
+                            isNotOwnerError = true
+                        )
+                    } else {
+                        InitialCoverResult.AlreadyExists
+                    }
+                }
+            }
         }
 
-        val effectiveBook = if (storageAccessor.hasStoragePermission()) book else null
         if (effectiveBook != null) {
-            return@withContext when (
+            when (
                 val outcome = syncActiveBook(
                     storageAccessor = storageAccessor,
                     book = effectiveBook,
@@ -1890,13 +2098,20 @@ class ScreensaverPipeline(
                     triggerSource = "Onboarding Initial"
                 )
             ) {
-                is ScreensaverSyncOutcome.Success -> InitialCoverResult.GeneratedFromBook(
-                    bookTitle = effectiveBook.title
-                )
-                is ScreensaverSyncOutcome.Error -> InitialCoverResult.Error(
-                    reason = outcome.reason,
-                    isNotOwnerError = outcome.isNotOwnerError
-                )
+                is ScreensaverSyncOutcome.Success -> {
+                    return@withContext InitialCoverResult.GeneratedFromBook(
+                        bookTitle = effectiveBook.title
+                    )
+                }
+                is ScreensaverSyncOutcome.Error -> {
+                    if (outcome.isNotOwnerError) {
+                        return@withContext InitialCoverResult.Error(
+                            reason = outcome.reason,
+                            isNotOwnerError = true
+                        )
+                    }
+                    // Fall through to starter cover so Step 2 is never blocked by book read issues.
+                }
             }
         }
 

@@ -1,0 +1,6 @@
+BookCover 1.2.0:
+- Added Readest reading app support (cover auto-detection and Play folder access)
+- Added Privacy Mode (with Quick Settings tile) and format/folder/book exclusions
+- Added automatic E-Ink cover optimization, smart Auto margin colors, and sidecar cover support
+- Added Contact Info and Complete status overlays
+- Improved Play KOReader/Readest live sync, Folder Access screen, and responsive E-Ink layouts

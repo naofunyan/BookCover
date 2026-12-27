@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceStatus
 import com.naofunyan.bookcover.preferences.BookExclusionMatch
 import com.naofunyan.bookcover.preferences.HiddenBookBehavior
@@ -143,7 +144,9 @@ internal fun ReadingSubHeaderTicker(
     val singleReaderName = remember(readerSourceStatuses) {
         resolveSingleEnabledReaderName(readerSourceStatuses)
     }
-    val useMiddleTruncation = hasPermission && bookResult is BookQueryResult.Success
+    val useMiddleTruncation = hasPermission &&
+        bookResult is BookQueryResult.Success &&
+        bookResult.book.sourceId != ReaderSourceIds.READEST
     val booxUiProfile = LocalBooxUiProfile.current
     val isCompactMobile = booxUiProfile.effectiveWidthDp < 420f
     val isLandscape = booxUiProfile.isLandscape
@@ -156,6 +159,12 @@ internal fun ReadingSubHeaderTicker(
         !hasPermission -> {
             badgeText = stringResource(R.string.ticker_badge_setup)
             mainText = stringResource(R.string.ticker_msg_setup)
+            authorText = null
+            extBadge = null
+        }
+        bookResult is BookQueryResult.Success && bookResult.book.sourceId == ReaderSourceIds.READEST -> {
+            badgeText = stringResource(R.string.ticker_badge_reading)
+            mainText = stringResource(R.string.ticker_msg_readest_cover)
             authorText = null
             extBadge = null
         }

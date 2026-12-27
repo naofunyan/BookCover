@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,8 +76,6 @@ import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
 import com.naofunyan.bookcover.ui.theme.BrutalistSectionCard
 import com.naofunyan.bookcover.ui.theme.BrutalistShadowBox
 import com.naofunyan.bookcover.ui.theme.EinkBlack
-import com.naofunyan.bookcover.ui.theme.EinkMutedText
-import com.naofunyan.bookcover.ui.theme.EinkSurfaceTint
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.updates.UpdateCheckState
 import java.util.Locale
@@ -96,6 +92,7 @@ private sealed interface SettingsOverlay {
     data object Privacy : SettingsOverlay
     data object ReadingApps : SettingsOverlay
     data object PrivacyExclusions : SettingsOverlay
+    data object FolderAccess : SettingsOverlay
     data object BooxSetup : SettingsOverlay
     data object Diagnostics : SettingsOverlay
 }
@@ -172,7 +169,8 @@ fun SettingsScreen(
                     stackButtonAtBottom = stackRowActions,
                     callbacks = callbacks,
                     onOpenReadingApps = { activeOverlay = SettingsOverlay.ReadingApps },
-                    onOpenPrivacyExclusions = { activeOverlay = SettingsOverlay.PrivacyExclusions }
+                    onOpenPrivacyExclusions = { activeOverlay = SettingsOverlay.PrivacyExclusions },
+                    onOpenFolderAccess = { activeOverlay = SettingsOverlay.FolderAccess }
                 )
 
                 // Category 2: Boox Integration
@@ -252,6 +250,12 @@ fun SettingsScreen(
                 onBack = { activeOverlay = SettingsOverlay.None },
                 sideButtonScrollEvent = sideButtonScrollEvent
             )
+            SettingsOverlay.FolderAccess -> SettingsFolderAccessView(
+                state = state,
+                callbacks = callbacks,
+                onBack = { activeOverlay = SettingsOverlay.None },
+                sideButtonScrollEvent = sideButtonScrollEvent
+            )
             SettingsOverlay.BooxSetup -> SettingsBooxSetupView(
                 state = state,
                 callbacks = callbacks,
@@ -273,27 +277,12 @@ private fun SyncAndReadingCategory(
     stackButtonAtBottom: Boolean,
     callbacks: BookCoverCallbacks,
     onOpenReadingApps: () -> Unit,
-    onOpenPrivacyExclusions: () -> Unit
+    onOpenPrivacyExclusions: () -> Unit,
+    onOpenFolderAccess: () -> Unit
 ) {
     val openButtonText = stringResource(R.string.common_open)
-    val addFolderButtonText = stringResource(
-        if (state.grantedBookFolders.isEmpty()) {
-            R.string.settings_saf_btn_add_first
-        } else {
-            R.string.settings_saf_btn_add_more
-        }
-    )
-    val removeButtonText = stringResource(R.string.common_remove)
     val categoryButtonWidth = rememberUnifiedSettingsButtonWidth(
-        buttons = buildList {
-            add(openButtonText to true)
-            if (state.storageFlavor == "play") {
-                add(addFolderButtonText to false)
-                if (state.grantedBookFolders.isNotEmpty()) {
-                    add(removeButtonText to false)
-                }
-            }
-        }
+        buttons = listOf(openButtonText to true)
     )
 
     BrutalistSectionCard(
@@ -347,11 +336,16 @@ private fun SyncAndReadingCategory(
 
         if (state.storageFlavor == "play") {
             HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-            PlaySafFoldersRow(
-                state = state,
-                stackButtonAtBottom = stackButtonAtBottom,
+            SettingsActionRow(
+                title = stringResource(R.string.settings_folder_access_title),
+                description = stringResource(R.string.settings_folder_access_desc),
+                buttonText = openButtonText,
+                buttonInverted = state.grantedBookFolders.isEmpty(),
                 buttonMinWidth = categoryButtonWidth,
-                callbacks = callbacks
+                trailingIconRes = R.drawable.ic_arrow_forward,
+                stackButtonAtBottom = stackButtonAtBottom,
+                modifier = Modifier.testTag(UiTestTags.SETTINGS_SAF_SECTION),
+                onButtonClick = onOpenFolderAccess
             )
         }
     }
@@ -631,209 +625,6 @@ private fun SideButtonsTriggerWithPopup(
 }
 
 @Composable
-private fun PlaySafFoldersRow(
-    state: BookCoverUiState,
-    stackButtonAtBottom: Boolean,
-    buttonMinWidth: Dp,
-    callbacks: BookCoverCallbacks
-) {
-    val addButtonText = stringResource(
-        if (state.grantedBookFolders.isEmpty()) {
-            R.string.settings_saf_btn_add_first
-        } else {
-            R.string.settings_saf_btn_add_more
-        }
-    )
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(UiTestTags.SETTINGS_SAF_SECTION)
-    ) {
-        if (stackButtonAtBottom) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_saf_folders_title),
-                        color = EinkBlack,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Title
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_saf_folders_desc),
-                        color = EinkBlack,
-                        fontSize = BooxTextSizes.Body,
-                        lineHeight = 21.sp
-                    )
-                }
-                SettingsRowFixedButton(
-                    text = addButtonText,
-                    isInverted = state.grantedBookFolders.isEmpty(),
-                    fullWidth = true,
-                    onClick = callbacks.onRequestStoragePermission
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_saf_folders_title),
-                        color = EinkBlack,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Title
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_saf_folders_desc),
-                        color = EinkBlack,
-                        fontSize = BooxTextSizes.Body,
-                        lineHeight = 21.sp
-                    )
-                }
-                SettingsRowFixedButton(
-                    text = addButtonText,
-                    isInverted = state.grantedBookFolders.isEmpty(),
-                    minWidth = buttonMinWidth,
-                    onClick = callbacks.onRequestStoragePermission
-                )
-            }
-        }
-
-        if (state.grantedBookFolders.isEmpty()) {
-            DashedDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(EinkSurfaceTint)
-                    .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .fillMaxHeight()
-                            .background(EinkBlack)
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_saf_empty_notice),
-                        color = EinkBlack,
-                        fontFamily = GoogleSansFlex,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Caption
-                    )
-                }
-            }
-        } else {
-            state.grantedBookFolders.forEach { folder ->
-                DashedDivider()
-                if (stackButtonAtBottom) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(EinkSurfaceTint)
-                            .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        SafFolderLabelRow(
-                            displayLabel = folder.displayLabel,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        SettingsRowFixedButton(
-                            text = stringResource(R.string.common_remove),
-                            isInverted = false,
-                            fullWidth = true,
-                            onClick = { callbacks.onRemoveSafFolder(folder.uri) }
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(EinkSurfaceTint)
-                            .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SafFolderLabelRow(
-                            displayLabel = folder.displayLabel,
-                            modifier = Modifier.weight(1f)
-                        )
-                        SettingsRowFixedButton(
-                            text = stringResource(R.string.common_remove),
-                            isInverted = false,
-                            minWidth = buttonMinWidth,
-                            onClick = { callbacks.onRemoveSafFolder(folder.uri) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SafFolderLabelRow(
-    displayLabel: String,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .width(3.dp)
-                .fillMaxHeight()
-                .background(EinkBlack)
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = displayLabel,
-                color = EinkBlack,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.BodySecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = stringResource(R.string.settings_saf_read_only_access),
-                color = EinkMutedText,
-                fontFamily = GoogleSansFlex,
-                fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Caption
-            )
-        }
-    }
-}
-
-@Composable
 private fun AppearanceAndControlsCategory(
     state: BookCoverUiState,
     stackButtonAtBottom: Boolean,
@@ -875,13 +666,13 @@ private fun AppearanceAndControlsCategory(
         val badgeTextStyle = TextStyle(
             fontFamily = GoogleSansFlex,
             fontWeight = FontWeight.Bold,
-            fontSize = if (stackButtonAtBottom) 11.sp else BooxTextSizes.Caption,
-            letterSpacing = 0.4.sp
+            fontSize = if (stackButtonAtBottom) 12.sp else 14.sp,
+            letterSpacing = 0.5.sp
         )
         val titleWidthPx = rememberTextWidthPx(text = scaleTitle, style = titleStyle)
         val badgeTextWidthPx = rememberTextWidthPx(text = scaleBadgeText, style = badgeTextStyle)
         val cardInnerWidthPx = with(density) { cardInnerWidthDp.roundToPx() }
-        val chromeAndGapPx = with(density) { 29.dp.roundToPx() }
+        val chromeAndGapPx = with(density) { 37.dp.roundToPx() }
         val badgeFitsInline = !isDefaultScale || !stackButtonAtBottom ||
             (titleWidthPx + badgeTextWidthPx + chromeAndGapPx) <= cardInnerWidthPx
 
@@ -889,7 +680,7 @@ private fun AppearanceAndControlsCategory(
             Box(
                 modifier = Modifier
                     .border(1.5.dp, EinkBlack, RectangleShape)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

@@ -12,12 +12,14 @@ import com.naofunyan.bookcover.data.KoReaderSource
 import com.naofunyan.bookcover.data.NeoReaderRepository
 import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceRegistry
+import com.naofunyan.bookcover.data.ReadestSource
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
 import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.storage.FileStamp
 import com.naofunyan.bookcover.storage.StorageAccessorFactory
 import com.naofunyan.bookcover.telemetry.BatterySessionMonitor
 import com.naofunyan.bookcover.writer.ScreensaverWriter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,11 +50,20 @@ object PlayLiveAutoSyncObserver {
     private const val KOREADER_WATCH_FAST_POLL_MS = 600L
     private const val KOREADER_WATCH_STEADY_POLL_MS = 1500L
     private const val KOREADER_WATCH_FAST_WINDOW_MS = 60_000L
+    private const val READEST_WATCH_FAST_POLL_MS = 350L
+    private const val READEST_WATCH_STEADY_POLL_MS = 800L
+    private const val READEST_WATCH_FAST_WINDOW_MS = 60_000L
+    private const val READEST_SETTLE_DELAY_MS = 120L
 
     private data class KoReaderWatchSnapshot(
         val historyStamp: FileStamp,
         val settingsStamp: FileStamp,
         val sidecarStamp: FileStamp
+    )
+
+    private data class ReadestWatchSnapshot(
+        val coverPath: String,
+        val stamp: FileStamp
     )
 
     private val observerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -68,6 +79,10 @@ object PlayLiveAutoSyncObserver {
         private set
 
     @Volatile
+    internal var isReadestWatchActive: Boolean = false
+        private set
+
+    @Volatile
     var lastProcessedUuid: String? = null
 
     @Volatile
@@ -77,10 +92,19 @@ object PlayLiveAutoSyncObserver {
     private var isKoReaderForeground: Boolean = false
 
     @Volatile
+    private var isReadestForeground: Boolean = false
+
+    @Volatile
     private var lastKnownKoReaderBookPath: String? = null
 
     @Volatile
+    private var lastKnownReadestCoverPath: String? = null
+
+    @Volatile
     private var lastObservedKoReaderSnapshot: KoReaderWatchSnapshot? = null
+
+    @Volatile
+    private var lastObservedReadestSnapshot: ReadestWatchSnapshot? = null
 
     private var statsObserver: ContentObserver? = null
     private var metadataObserver: ContentObserver? = null
@@ -92,7 +116,9 @@ object PlayLiveAutoSyncObserver {
     private var followUpJob: Job? = null
     private var sleepSyncJob: Job? = null
     private var koReaderWatchJob: Job? = null
+    private var readestWatchJob: Job? = null
     private var koReaderFastPollUntilElapsedMs: Long = 0L
+    private var readestFastPollUntilElapsedMs: Long = 0L
     private var lastSleepTriggerElapsedMs: Long = 0L
     private var lastSleepAction: String? = null
     private val lastDreamRefreshedSyncTimestamp = AtomicLong(0L)
@@ -100,7 +126,8 @@ object PlayLiveAutoSyncObserver {
 
     private fun hasEnabledThirdPartySource(prefs: SyncPreferences): Boolean =
         prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER) ||
-            prefs.isReaderSourceEnabled(ReaderSourceIds.LIBRERA)
+            prefs.isReaderSourceEnabled(ReaderSourceIds.LIBRERA) ||
+            prefs.isReaderSourceEnabled(ReaderSourceIds.READEST)
 
     private fun isInSleepProgressWindow(appContext: Context): Boolean {
         val isInteractive = appContext.getSystemService(PowerManager::class.java)?.isInteractive ?: true
@@ -182,7 +209,8 @@ object PlayLiveAutoSyncObserver {
                     if (!synced &&
                         !SyncPreferences(appContext).isPrivacyModeEnabled &&
                         !isInSleepProgressWindow(appContext) &&
-                        !isKoReaderWatchActive
+                        !isKoReaderWatchActive &&
+                        !isReadestWatchActive
                     ) {
                         scheduleFollowUps(
                             appContext = appContext,
@@ -254,13 +282,13 @@ object PlayLiveAutoSyncObserver {
             }
             eventReceiver = null
 
-            debouncedTrigger?.cancel()
+            debouncedTrigger?.cancelAll()
             debouncedTrigger = null
-            readingProgressDebouncer?.cancel()
+            readingProgressDebouncer?.cancelAll()
             readingProgressDebouncer = null
-            appSwitchDebouncer?.cancel()
+            appSwitchDebouncer?.cancelAll()
             appSwitchDebouncer = null
-            sleepObserverDebouncer?.cancel()
+            sleepObserverDebouncer?.cancelAll()
             sleepObserverDebouncer = null
             followUpJob?.cancel()
             followUpJob = null
@@ -273,9 +301,19 @@ object PlayLiveAutoSyncObserver {
             lastKnownKoReaderBookPath = null
             lastObservedKoReaderSnapshot = null
             koReaderFastPollUntilElapsedMs = 0L
+            readestWatchJob?.cancel()
+            readestWatchJob = null
+            isReadestWatchActive = false
+            isReadestForeground = false
+            lastKnownReadestCoverPath = null
+            lastObservedReadestSnapshot = null
+            readestFastPollUntilElapsedMs = 0L
             lastSleepTriggerElapsedMs = 0L
             lastSleepAction = null
             broadcastRateLimiter.reset()
+            if (!ForegroundReaderTracker.isActive) {
+                runCatching { SyncPreferences(appContext).clearObservedForegroundReader() }
+            }
             isActive = false
             Log.i(TAG, "Play in-process live auto-sync observer stopped.")
         }
@@ -457,6 +495,221 @@ object PlayLiveAutoSyncObserver {
         }
     }
 
+    private fun updateReadestForegroundState(appContext: Context, topPackage: String?) {
+        if (topPackage == null) return
+        if (topPackage in ReadestSource.PACKAGE_NAMES) {
+            isReadestForeground = true
+            readestFastPollUntilElapsedMs = SystemClock.elapsedRealtime() + READEST_WATCH_FAST_WINDOW_MS
+            if (!isInSleepProgressWindow(appContext)) {
+                startReadestForegroundWatch(appContext)
+            }
+        } else {
+            isReadestForeground = false
+            stopReadestForegroundWatch()
+        }
+    }
+
+    private fun startReadestForegroundWatch(appContext: Context) {
+        val prefs = SyncPreferences(appContext)
+        if (!prefs.isAppEnabled ||
+            !prefs.isAutoSyncEnabled ||
+            prefs.isPrivacyModeEnabled ||
+            !prefs.isReaderSourceEnabled(ReaderSourceIds.READEST)
+        ) {
+            return
+        }
+
+        synchronized(lock) {
+            if (!isActive || readestWatchJob?.isActive == true) {
+                return
+            }
+            isReadestWatchActive = true
+            readestWatchJob = observerScope.launch {
+                val selfJob = coroutineContext[Job]
+                try {
+                    val storageAccessor = StorageAccessorFactory.create(appContext)
+                    var discoveredPath: String? = null
+
+                    val initialCustomFolder = SyncPreferences(appContext)
+                        .getReaderCustomFolderPath(ReaderSourceIds.READEST)
+                    if (initialCustomFolder.isNullOrBlank() && storageAccessor.hasStoragePermission()) {
+                        discoveredPath = ReadestSource.resolveCoverCandidate(
+                            storageAccessor,
+                            null,
+                            forceDeepScan = false
+                        )?.coverPath
+                        if (discoveredPath != null) {
+                            lastKnownReadestCoverPath = discoveredPath
+                        }
+                    }
+
+                    fun resolveWatchTargets(customFolder: String?, knownDiscoveredPath: String?): List<String> {
+                        if (!customFolder.isNullOrBlank()) {
+                            val rootDir = ReadestSource.resolveRootDir(customFolder)
+                            return if (storageAccessor.isPathCoveredByGrant(rootDir)) {
+                                listOf(ReadestSource.resolveCoverPath(customFolder))
+                            } else {
+                                emptyList()
+                            }
+                        }
+                        if (!storageAccessor.hasStoragePermission()) {
+                            return emptyList()
+                        }
+                        val seen = LinkedHashSet<String>()
+                        val targets = mutableListOf<String>()
+                        fun addTarget(rawPath: String?) {
+                            if (rawPath.isNullOrBlank()) return
+                            val normalized = if (rawPath.endsWith("/${ReadestSource.COVER_FILE_NAME}", ignoreCase = true)) {
+                                rawPath
+                            } else {
+                                "${ReadestSource.resolveRootDir(rawPath)}/${ReadestSource.COVER_FILE_NAME}"
+                            }
+                            if (storageAccessor.isPathCoveredByGrant(normalized) &&
+                                seen.add(normalized.lowercase())
+                            ) {
+                                targets.add(normalized)
+                            }
+                        }
+                        addTarget(knownDiscoveredPath)
+                        addTarget(lastKnownReadestCoverPath)
+                        addTarget(ReadestSource.DEFAULT_DATA_FOLDER)
+                        for (root in storageAccessor.getGrantedRootPaths()) {
+                            addTarget(root)
+                            addTarget("${ReadestSource.resolveRootDir(root)}/Readest")
+                        }
+                        return targets
+                    }
+
+                    // Strictly O(1) polling via getDirectFileStamp — never fall back to DocumentFile.findFile()
+                    fun readBestSnapshot(targets: List<String>): ReadestWatchSnapshot {
+                        var best: ReadestWatchSnapshot? = null
+                        for (path in targets) {
+                            val stamp = storageAccessor.getDirectFileStamp(path) ?: continue
+                            if (stamp.lastModifiedMillis <= 0L && stamp.sizeBytes <= 0L) continue
+                            val candidate = ReadestWatchSnapshot(coverPath = path, stamp = stamp)
+                            if (best == null ||
+                                candidate.stamp.lastModifiedMillis > best.stamp.lastModifiedMillis ||
+                                (candidate.stamp.lastModifiedMillis == best.stamp.lastModifiedMillis &&
+                                    candidate.stamp.sizeBytes > best.stamp.sizeBytes)
+                            ) {
+                                best = candidate
+                            }
+                        }
+                        return best ?: ReadestWatchSnapshot(targets.first(), FileStamp())
+                    }
+
+                    val initialTargets = resolveWatchTargets(initialCustomFolder, discoveredPath)
+                    if (initialTargets.isEmpty()) {
+                        return@launch
+                    }
+
+                    val initialSnapshot = readBestSnapshot(initialTargets)
+                    val previousSnapshot = lastObservedReadestSnapshot
+                    if (previousSnapshot != null &&
+                        initialSnapshot != previousSnapshot &&
+                        initialSnapshot.stamp.sizeBytes > 0L
+                    ) {
+                        lastObservedReadestSnapshot = initialSnapshot
+                        lastKnownReadestCoverPath = initialSnapshot.coverPath
+                        observerScope.launch {
+                            evaluateAndSync(
+                                context = appContext,
+                                triggerSource = "Auto-Sync (Play Readest Watch)",
+                                allowProgressRefreshOnSameBook = true
+                            )
+                        }
+                    } else {
+                        lastObservedReadestSnapshot = initialSnapshot
+                        if (initialSnapshot.stamp.sizeBytes > 0L) {
+                            lastKnownReadestCoverPath = initialSnapshot.coverPath
+                        }
+                    }
+
+                    while (isActive && isReadestForeground && !isInSleepProgressWindow(appContext)) {
+                        val pollDelayMs = if (SystemClock.elapsedRealtime() < readestFastPollUntilElapsedMs) {
+                            READEST_WATCH_FAST_POLL_MS
+                        } else {
+                            READEST_WATCH_STEADY_POLL_MS
+                        }
+                        delay(pollDelayMs.milliseconds)
+
+                        if (!isActive || !isReadestForeground || isInSleepProgressWindow(appContext)) {
+                            break
+                        }
+                        val latestPrefs = SyncPreferences(appContext)
+                        if (!latestPrefs.isAppEnabled ||
+                            !latestPrefs.isAutoSyncEnabled ||
+                            latestPrefs.isPrivacyModeEnabled ||
+                            !latestPrefs.isReaderSourceEnabled(ReaderSourceIds.READEST)
+                        ) {
+                            break
+                        }
+
+                        val latestCustomFolder = latestPrefs.getReaderCustomFolderPath(ReaderSourceIds.READEST)
+                        val targets = resolveWatchTargets(latestCustomFolder, discoveredPath)
+                        if (targets.isEmpty()) {
+                            break
+                        }
+                        val currentSnapshot = readBestSnapshot(targets)
+                        val prev = lastObservedReadestSnapshot
+                        if (prev == null) {
+                            lastObservedReadestSnapshot = currentSnapshot
+                            continue
+                        }
+                        if (currentSnapshot != prev) {
+                            if (currentSnapshot.stamp.sizeBytes > 0L) {
+                                // Settle guard for Readest's in-place overwrite
+                                delay(READEST_SETTLE_DELAY_MS.milliseconds)
+                                val settled1 = storageAccessor.getDirectFileStamp(currentSnapshot.coverPath)
+                                    ?: FileStamp()
+                                val finalStamp = if (settled1 != currentSnapshot.stamp) {
+                                    delay(READEST_SETTLE_DELAY_MS.milliseconds)
+                                    storageAccessor.getDirectFileStamp(currentSnapshot.coverPath) ?: FileStamp()
+                                } else {
+                                    settled1
+                                }
+                                lastObservedReadestSnapshot = ReadestWatchSnapshot(currentSnapshot.coverPath, finalStamp)
+                                readestFastPollUntilElapsedMs =
+                                    SystemClock.elapsedRealtime() + READEST_WATCH_FAST_WINDOW_MS
+                                if (finalStamp.sizeBytes > 0L) {
+                                    lastKnownReadestCoverPath = currentSnapshot.coverPath
+                                    observerScope.launch {
+                                        evaluateAndSync(
+                                            context = appContext,
+                                            triggerSource = "Auto-Sync (Play Readest Watch)",
+                                            allowProgressRefreshOnSameBook = true
+                                        )
+                                    }
+                                }
+                            } else {
+                                lastObservedReadestSnapshot = currentSnapshot
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Readest foreground watch error: ${e.javaClass.simpleName}")
+                } finally {
+                    synchronized(lock) {
+                        if (readestWatchJob === selfJob) {
+                            readestWatchJob = null
+                            isReadestWatchActive = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopReadestForegroundWatch() {
+        synchronized(lock) {
+            readestWatchJob?.cancel()
+            readestWatchJob = null
+            isReadestWatchActive = false
+        }
+    }
+
     private fun registerContentObserversLocked(appContext: Context) {
         val (statsObs, metaObs) = AutoSyncRuntime.registerNeoReaderObservers(
             context = appContext,
@@ -565,6 +818,7 @@ object PlayLiveAutoSyncObserver {
                         readingProgressDebouncer?.cancel()
                         appSwitchDebouncer?.cancel()
                         stopKoReaderForegroundWatch()
+                        stopReadestForegroundWatch()
                         val sleepStartWallMs = System.currentTimeMillis()
                         val pendingResult = goAsync()
                         sleepSyncJob = observerScope.launch {
@@ -588,7 +842,10 @@ object PlayLiveAutoSyncObserver {
                                         SyncPreferences(appContext)
                                             .loadSyncHistory()
                                             .lastSyncedTimestampMillis >= sleepStartWallMs
-                                    }
+                                    },
+                                    followUpDelaysMs = AutoSyncRuntime.resolveSleepFollowUpDelays(
+                                        SyncPreferences(appContext)
+                                    )
                                 )
                                 if (didSync) {
                                     // If cover.png finished writing mid-sleep transition, nudge OnyxDaydreamService once settled
@@ -620,8 +877,12 @@ object PlayLiveAutoSyncObserver {
                         sleepSyncJob = null
                         lastSleepTriggerElapsedMs = 0L
                         lastSleepAction = null
+                        broadcastRateLimiter.resetBeforeSleep()
                         if (isKoReaderForeground) {
                             startKoReaderForegroundWatch(appContext)
+                        }
+                        if (isReadestForeground) {
+                            startReadestForegroundWatch(appContext)
                         }
                         observerScope.launch {
                             BatterySessionMonitor.syncPowerState(appContext)
@@ -630,11 +891,25 @@ object PlayLiveAutoSyncObserver {
                         readingProgressDebouncer?.trigger()
                     }
                     action == AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE -> {
+                        val topPackage = AutoSyncRuntime.extractTopComponentPackage(intent)
+                        val isKnownReader = topPackage != null && topPackage in ReaderSourceRegistry.KNOWN_READER_PACKAGES
+                        if (isKnownReader) {
+                            SyncPreferences(appContext).recordObservedForegroundReader(topPackage)
+                        }
                         updateKoReaderForegroundState(
                             appContext = appContext,
-                            topPackage = AutoSyncRuntime.extractTopComponentPackage(intent)
+                            topPackage = topPackage
                         )
-                        if (!isInSleepProgressWindow(appContext) && broadcastRateLimiter.tryAcquireAppSwitch()) {
+                        updateReadestForegroundState(
+                            appContext = appContext,
+                            topPackage = topPackage
+                        )
+                        val acquired = if (isKnownReader) {
+                            broadcastRateLimiter.tryAcquireReaderForegroundSwitch()
+                        } else {
+                            broadcastRateLimiter.tryAcquireAppSwitch()
+                        }
+                        if (!isInSleepProgressWindow(appContext) && acquired) {
                             appSwitchDebouncer?.trigger()
                         }
                     }
@@ -711,6 +986,12 @@ object PlayLiveAutoSyncObserver {
                 onActiveBookResolved = { book ->
                     if (book.sourceId == ReaderSourceIds.KOREADER && book.nativeAbsolutePath.isNotBlank()) {
                         lastKnownKoReaderBookPath = book.nativeAbsolutePath
+                    } else if (book.sourceId == ReaderSourceIds.READEST) {
+                        val coverPath = book.coverImagePath?.takeIf { it.isNotBlank() }
+                            ?: book.nativeAbsolutePath.takeIf { it.isNotBlank() }
+                        if (coverPath != null) {
+                            lastKnownReadestCoverPath = coverPath
+                        }
                     }
                 },
                 onProcessedStateUpdated = ::updateProcessedState,

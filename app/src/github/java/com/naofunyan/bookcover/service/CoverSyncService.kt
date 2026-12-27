@@ -346,6 +346,9 @@ class CoverSyncService : Service() {
         }
 
         stopFileObservers()
+        if (!SyncPreferences(this@CoverSyncService).isAppEnabled) {
+            runCatching { SyncPreferences(this@CoverSyncService).clearObservedForegroundReader() }
+        }
 
         debouncedTrigger.cancel()
         readingProgressDebouncer.cancel()
@@ -449,7 +452,10 @@ class CoverSyncService : Service() {
                             SyncPreferences(this@CoverSyncService)
                                 .loadSyncHistory()
                                 .lastSyncedTimestampMillis >= sleepStartWallMs
-                        }
+                        },
+                        followUpDelaysMs = AutoSyncRuntime.resolveSleepFollowUpDelays(
+                            SyncPreferences(this@CoverSyncService)
+                        )
                     )
                     if (followUpSynced) {
                         delay(350.milliseconds)
@@ -598,6 +604,7 @@ class CoverSyncService : Service() {
                         sleepSyncJob = null
                         lastSleepTriggerElapsedMs = 0L
                         lastSleepAction = null
+                        broadcastRateLimiter.resetBeforeSleep()
                         serviceScope.launch {
                             BatterySessionMonitor.syncPowerState(applicationContext)
                         }
@@ -611,9 +618,32 @@ class CoverSyncService : Service() {
                         readingProgressDebouncer.trigger()
                     }
                     action == AutoSyncRuntime.ACTION_ONYX_TOP_COMPONENT_CHANGE -> {
+                        val topPackage = AutoSyncRuntime.extractTopComponentPackage(intent)
+                        val isKnownReader = topPackage != null && topPackage in ReaderSourceRegistry.KNOWN_READER_PACKAGES
+                        if (isKnownReader) {
+                            val observedAt = System.currentTimeMillis()
+                            val syncPrefs = SyncPreferences(this@CoverSyncService)
+                            syncPrefs.recordObservedForegroundReader(
+                                packageName = topPackage,
+                                timestampMillis = observedAt,
+                                synchronous = false
+                            )
+                            serviceScope.launch {
+                                syncPrefs.recordObservedForegroundReader(
+                                    packageName = topPackage,
+                                    timestampMillis = observedAt,
+                                    synchronous = true
+                                )
+                            }
+                        }
+                        val acquired = if (isKnownReader) {
+                            broadcastRateLimiter.tryAcquireReaderForegroundSwitch()
+                        } else {
+                            broadcastRateLimiter.tryAcquireAppSwitch()
+                        }
                         if (!isInSleepProgressWindow() &&
                             hasEnabledThirdPartySource() &&
-                            broadcastRateLimiter.tryAcquireAppSwitch()
+                            acquired
                         ) {
                             appSwitchDebouncer.trigger()
                         }

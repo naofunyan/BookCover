@@ -65,6 +65,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReadingProgress
 import com.naofunyan.bookcover.preferences.ProgressFormat
 import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
@@ -98,6 +99,7 @@ internal fun ReadingProgressControlsCard(
     renderConfig: RenderConfig,
     bookProgress: ReadingProgress?,
     hasActiveBook: Boolean,
+    activeSourceId: String? = null,
     onToggleOverlay: (Boolean) -> Unit,
     onStyleChange: (ProgressOverlayStyle) -> Unit,
     onFormatChange: (ProgressFormat) -> Unit,
@@ -108,6 +110,8 @@ internal fun ReadingProgressControlsCard(
     val activeStyle = renderConfig.progressOverlayStyle
     val activeIdx = styles.indexOf(activeStyle).coerceAtLeast(0)
     val previewProgress = bookProgress ?: SAMPLE_READING_PROGRESS
+    val isProgressUnavailable = hasActiveBook && bookProgress == null
+    val effectiveShowProgress = renderConfig.showProgressOverlay && !isProgressUnavailable
 
     BoxWithConstraints(
         modifier = Modifier
@@ -196,10 +200,10 @@ internal fun ReadingProgressControlsCard(
             }
             Spacer(modifier = Modifier.width(headerGap))
             val progressToggleStateLabel = stringResource(
-                if (renderConfig.showProgressOverlay) R.string.common_on else R.string.common_off
+                if (effectiveShowProgress) R.string.common_on else R.string.common_off
             )
             BrutalistInlineSwitch(
-                checked = renderConfig.showProgressOverlay,
+                checked = effectiveShowProgress,
                 onCheckedChange = onToggleOverlay,
                 switchWidth = toggleTrackWidth,
                 minTouchHeight = 44.dp,
@@ -207,20 +211,27 @@ internal fun ReadingProgressControlsCard(
                 thumbTestTag = UiTestTags.COVER_PROGRESS_TOGGLE_THUMB,
                 gripTestTag = UiTestTags.COVER_PROGRESS_TOGGLE_THUMB_GRIP,
                 contentDescriptionText = "$headerTitleText: $progressToggleStateLabel",
-                stateDescriptionText = progressToggleStateLabel
+                stateDescriptionText = progressToggleStateLabel,
+                enabled = !isProgressUnavailable
             )
         }
 
-        if (renderConfig.showProgressOverlay) {
-            if (hasActiveBook && bookProgress == null) {
-                Text(
-                    text = stringResource(R.string.progress_sample_notice),
-                    color = EinkBlack,
-                    fontFamily = GoogleSansFlex,
-                    fontSize = BooxTextSizes.Caption,
-                    letterSpacing = 0.3.sp
-                )
-            }
+        if (isProgressUnavailable) {
+            Text(
+                text = stringResource(
+                    if (activeSourceId == ReaderSourceIds.READEST) {
+                        R.string.progress_unavailable_readest
+                    } else {
+                        R.string.progress_unavailable_book
+                    }
+                ),
+                color = EinkDarkGray,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Medium,
+                fontSize = BooxTextSizes.Body,
+                lineHeight = 20.sp
+            )
+        } else if (effectiveShowProgress) {
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(

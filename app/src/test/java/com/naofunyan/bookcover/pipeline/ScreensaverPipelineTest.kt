@@ -8,6 +8,7 @@ import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
 import com.naofunyan.bookcover.data.ActiveBook
 import com.naofunyan.bookcover.data.NeoReaderRepository
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReadingProgress
 import com.naofunyan.bookcover.hardware.DeviceProfile
 import com.naofunyan.bookcover.preferences.CanvasOrientation
@@ -23,10 +24,13 @@ import com.naofunyan.bookcover.storage.FileProbeResult
 import com.naofunyan.bookcover.storage.StorageAccessor
 import com.naofunyan.bookcover.storage.StorageEntry
 import com.naofunyan.bookcover.writer.ScreensaverWriter
+import com.naofunyan.bookcover.writer.ScreensaverWriterMediaStoreTest
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -389,6 +393,95 @@ class ScreensaverPipelineTest {
         )
         assertTrue("Expected GeneratedFromBook, got $fromBook", fromBook is InitialCoverResult.GeneratedFromBook)
         assertEquals("Synthetic Novel", (fromBook as InitialCoverResult.GeneratedFromBook).bookTitle)
+    }
+
+    @Test
+    fun ensureInitialScreensaverFile_ungrantedBookFallsBackToStarter_thenUpgradesWhenGranted() = runTest {
+        val epub = createSyntheticEpub("ungranted_onboarding_book.epub", includeCover = true)
+        val book = bookFor(epub, uuid = "uuid-ungranted-onboarding")
+        val ungrantedStorage = FakeStorageAccessor(
+            permitted = true,
+            filesByPath = mapOf(epub.absolutePath to epub),
+            coveredPaths = emptySet()
+        )
+
+        // 1. Active book exists but its folder is not granted => falls back to starter cover
+        val fallback = pipeline.ensureInitialScreensaverFile(
+            storageAccessor = ungrantedStorage,
+            book = book,
+            config = RenderConfig(),
+            profile = testProfile,
+            preferActiveBookOverExisting = true
+        )
+        assertTrue("Expected GeneratedStarter fallback, got $fallback", fallback is InitialCoverResult.GeneratedStarter)
+        val primaryFile = ScreensaverWriter.getPrimaryOnyxScreensaverFile()
+        assertTrue(primaryFile.exists() && primaryFile.length() > 0L)
+
+        // 2. Repeating while book is still ungranted keeps the valid starter file without failing
+        val keepStarter = pipeline.ensureInitialScreensaverFile(
+            storageAccessor = ungrantedStorage,
+            book = book,
+            config = RenderConfig(),
+            profile = testProfile,
+            preferActiveBookOverExisting = true
+        )
+        assertTrue("Expected AlreadyExists, got $keepStarter", keepStarter is InitialCoverResult.AlreadyExists)
+
+        // 3. Once the book's folder is granted, preferActiveBookOverExisting upgrades starter -> real cover
+        val grantedStorage = FakeStorageAccessor(
+            permitted = true,
+            filesByPath = mapOf(epub.absolutePath to epub),
+            coveredPaths = setOf(epub.absolutePath)
+        )
+        val upgraded = pipeline.ensureInitialScreensaverFile(
+            storageAccessor = grantedStorage,
+            book = book,
+            config = RenderConfig(),
+            profile = testProfile,
+            preferActiveBookOverExisting = true
+        )
+        assertTrue("Expected GeneratedFromBook upgrade, got $upgraded", upgraded is InitialCoverResult.GeneratedFromBook)
+        assertEquals("Synthetic Novel", (upgraded as InitialCoverResult.GeneratedFromBook).bookTitle)
+
+        // 4. Repeat call for the same synced book preserves AlreadyExists
+        val unchanged = pipeline.ensureInitialScreensaverFile(
+            storageAccessor = grantedStorage,
+            book = book,
+            config = RenderConfig(),
+            profile = testProfile,
+            preferActiveBookOverExisting = true
+        )
+        assertTrue("Expected AlreadyExists, got $unchanged", unchanged is InitialCoverResult.AlreadyExists)
+    }
+
+    @Test
+    fun ensureInitialScreensaverFile_playOwnershipConflictReturnsNotOwnerError() = runTest {
+        val providerInfo = android.content.pm.ProviderInfo().apply {
+            authority = android.provider.MediaStore.AUTHORITY
+        }
+        val provider = org.robolectric.Robolectric
+            .buildContentProvider(ScreensaverWriterMediaStoreTest.FakeMediaStoreProvider::class.java)
+            .create(providerInfo)
+            .get()
+        provider.backingDir = tempDir
+
+        val primaryFile = ScreensaverWriter.getPrimaryOnyxScreensaverFile()
+        primaryFile.parentFile?.mkdirs()
+        primaryFile.writeBytes(byteArrayOf(1, 2, 3, 4))
+
+        val playPipeline = ScreensaverPipeline(
+            context = context,
+            syncPreferences = prefs,
+            screensaverWriter = ScreensaverWriter(context, isPlayFlavor = true)
+        )
+        val result = playPipeline.ensureInitialScreensaverFile(
+            storageAccessor = FakeStorageAccessor(permitted = true),
+            book = null,
+            config = RenderConfig(),
+            profile = testProfile
+        )
+        assertTrue("Expected Error on ownership conflict, got $result", result is InitialCoverResult.Error)
+        assertTrue((result as InitialCoverResult.Error).isNotOwnerError)
     }
 
     @Test
@@ -1200,5 +1293,96 @@ class ScreensaverPipelineTest {
         assertEquals(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, prefs.loadSyncHistory().lastSyncedBookUuid)
         assertFalse(bookACoverBytes.contentEquals(coverFile.readBytes()))
         assertFalse(bookBCoverBytes.contentEquals(coverFile.readBytes()))
+    }
+
+    @Test
+    fun startupCachedPreview_hydratesPromotesAndGuardsPrivacyAndSourceState() = runTest {
+        val coverEpub = createSyntheticEpub("startup_cover.epub", includeCover = true)
+        val otherEpub = createSyntheticEpub("startup_other.epub", includeCover = true)
+        val storage = FakeStorageAccessor(
+            filesByPath = mapOf(
+                coverEpub.absolutePath to coverEpub,
+                otherEpub.absolutePath to otherEpub
+            )
+        )
+        val book = bookFor(coverEpub, uuid = "uuid-startup-1").copy(
+            title = "Startup Novel",
+            authors = "Startup Author",
+            sourceId = ReaderSourceIds.NEOREADER
+        )
+        val config = RenderConfig()
+
+        val rendered = pipeline.renderForPreview(storage, book, config, testProfile)
+        pipeline.awaitPendingPreviewCacheWrites()
+        assertFalse(rendered.isFallback)
+
+        // Hydrates immediately from cache
+        val startup = pipeline.loadLastCachedPreviewForStartup(storage, config, testProfile)
+        assertNotNull(startup)
+        assertTrue(startup!!.renderedResult.strategyDescription.contains("(Startup Cache)"))
+
+        // Guard: Privacy Mode ON -> null
+        assertNull(
+            pipeline.loadLastCachedPreviewForStartup(
+                storage,
+                config.copy(privacyModeEnabled = true),
+                testProfile
+            )
+        )
+
+        // Guard: Reader source disabled -> null
+        prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, false)
+        assertNull(pipeline.loadLastCachedPreviewForStartup(storage, config, testProfile))
+        prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, true)
+
+        // Guard: Hidden/excluded book -> null
+        prefs.addHiddenBook(uuid = book.uuid, title = book.title, rawPath = book.nativeAbsolutePath)
+        assertNull(pipeline.loadLastCachedPreviewForStartup(storage, prefs.loadConfig(), testProfile))
+        prefs.removeHiddenBook(uuid = book.uuid, rawPath = book.nativeAbsolutePath)
+
+        // Guard: Missing storage grant -> null
+        assertNull(
+            pipeline.loadLastCachedPreviewForStartup(
+                FakeStorageAccessor(permitted = false),
+                config,
+                testProfile
+            )
+        )
+
+        // Promote succeeds for matching book/file and reuses the exact bitmap instance
+        val promoted = pipeline.promoteStartupPreviewIfValid(
+            storageAccessor = storage,
+            book = book,
+            config = config,
+            profile = testProfile,
+            startupPreview = startup
+        )
+        assertNotNull(promoted)
+        assertTrue(promoted!!.sourcePreviewBitmap === startup.renderedResult.sourcePreviewBitmap)
+        assertTrue(promoted.strategyDescription.contains("(Cached)"))
+        assertEquals(rendered.cacheKey, promoted.cacheKey)
+
+        // Promote returns null when active book switched
+        assertNull(
+            pipeline.promoteStartupPreviewIfValid(
+                storageAccessor = storage,
+                book = bookFor(otherEpub, uuid = "uuid-startup-2"),
+                config = config,
+                profile = testProfile,
+                startupPreview = startup
+            )
+        )
+
+        // Promote returns null when file mtime changed
+        coverEpub.setLastModified(coverEpub.lastModified() + 5_000L)
+        assertNull(
+            pipeline.promoteStartupPreviewIfValid(
+                storageAccessor = storage,
+                book = book,
+                config = config,
+                profile = testProfile,
+                startupPreview = startup
+            )
+        )
     }
 }

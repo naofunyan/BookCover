@@ -199,6 +199,7 @@ internal fun SettingsReadingAppsView(
                                         },
                                         onPickFolder = {
                                             val suggested = leadingCard.customFolderPath
+                                                ?: leadingCard.detectedFolderPath
                                                 ?: leadingCard.defaultDataFolders.firstOrNull()
                                             callbacks.onPickReaderFolder(leadingCard.sourceId, suggested)
                                         },
@@ -224,6 +225,7 @@ internal fun SettingsReadingAppsView(
                                                 },
                                                 onPickFolder = {
                                                     val suggested = status.customFolderPath
+                                                        ?: status.detectedFolderPath
                                                         ?: status.defaultDataFolders.firstOrNull()
                                                     callbacks.onPickReaderFolder(status.sourceId, suggested)
                                                 },
@@ -249,6 +251,7 @@ internal fun SettingsReadingAppsView(
                                         },
                                         onPickFolder = {
                                             val suggested = status.customFolderPath
+                                                ?: status.detectedFolderPath
                                                 ?: status.defaultDataFolders.firstOrNull()
                                             callbacks.onPickReaderFolder(status.sourceId, suggested)
                                         },
@@ -373,13 +376,43 @@ private fun ReaderSourceStatusCard(
     isCompactColumn: Boolean = false
 ) {
     val isNotInstalled = status.availability == ReaderSourceAvailability.NOT_INSTALLED
-    val hasCustomFolder = !status.customFolderPath.isNullOrBlank()
-    val folderPathText = status.customFolderPath?.takeIf { it.isNotBlank() }
-        ?: status.defaultDataFolders.joinToString(", ")
+    val customFolder = status.customFolderPath?.takeIf { it.isNotBlank() }
+    val hasCustomFolder = customFolder != null
+    val detectedFolder = status.detectedFolderPath?.takeIf { it.isNotBlank() }
     val needsFolderGrant = storageFlavor == "play" &&
         status.availability == ReaderSourceAvailability.FOLDER_ACCESS_MISSING
+    val folderPathText = when {
+        customFolder != null -> customFolder
+        detectedFolder != null -> detectedFolder
+        status.sourceId == ReaderSourceIds.READEST -> stringResource(
+            when {
+                storageFlavor == "play" && needsFolderGrant ->
+                    R.string.reading_app_readest_folder_not_granted_play
+                storageFlavor == "play" ->
+                    R.string.reading_app_readest_auto_folder_play
+                else ->
+                    R.string.reading_app_readest_auto_folder_direct
+            }
+        )
+        else -> status.defaultDataFolders.joinToString(", ")
+    }
+    val needsReadestSetup = status.sourceId == ReaderSourceIds.READEST &&
+        status.availability == ReaderSourceAvailability.SETUP_REQUIRED
     val sourceNoteRes = when {
+        status.sourceId == ReaderSourceIds.READEST && needsFolderGrant ->
+            R.string.reading_app_readest_folder_missing_note_play
+        needsReadestSetup ->
+            if (storageFlavor == "play") {
+                R.string.reading_app_readest_setup_note_play
+            } else {
+                R.string.reading_app_readest_setup_note
+            }
         !status.isEnabled -> null
+        status.sourceId == ReaderSourceIds.READEST -> if (storageFlavor == "play") {
+            R.string.reading_app_readest_play_note
+        } else {
+            R.string.reading_app_readest_ready_note
+        }
         status.sourceId == ReaderSourceIds.KOREADER -> if (storageFlavor == "play") {
             R.string.reading_app_koreader_play_progress_note
         } else {
@@ -552,7 +585,8 @@ private fun ReaderSourceStatusCard(
                     } else {
                         R.string.reading_app_data_folder_label
                     }
-                    val showFolderButtons = !needsFolderGrant && (storageFlavor == "play" || hasCustomFolder)
+                    val showFolderButtons = !needsFolderGrant &&
+                        (storageFlavor == "play" || status.sourceId == ReaderSourceIds.READEST || hasCustomFolder)
                     val folderPathBlock: @Composable (Modifier) -> Unit = { blockModifier ->
                         Column(
                             modifier = blockModifier,
@@ -580,7 +614,7 @@ private fun ReaderSourceStatusCard(
                     }
                     val folderButtonsRow: @Composable () -> Unit = {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (storageFlavor == "play") {
+                            if (storageFlavor == "play" || status.sourceId == ReaderSourceIds.READEST) {
                                 CompactOutlineButton(
                                     text = stringResource(R.string.reading_app_change_folder),
                                     onClick = onPickFolder,
@@ -740,6 +774,23 @@ private fun ReaderAppIconTile(
             }
         }
 
+        ReaderSourceIds.READEST -> {
+            Box(
+                modifier = Modifier
+                    .size(tileSize)
+                    .background(EinkWhite, RectangleShape)
+                    .border(1.5.dp, EinkBlack, RectangleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_reader_readest),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(imageSize)
+                )
+            }
+        }
+
         else -> {
             Box(
                 modifier = Modifier
@@ -766,6 +817,7 @@ private fun ReaderAvailabilityBadge(availability: ReaderSourceAvailability) {
             ReaderSourceAvailability.READY -> R.string.reading_app_status_ready
             ReaderSourceAvailability.NOT_INSTALLED -> R.string.reading_app_status_not_installed
             ReaderSourceAvailability.FOLDER_ACCESS_MISSING -> R.string.reading_app_status_folder_missing
+            ReaderSourceAvailability.SETUP_REQUIRED -> R.string.reading_app_status_setup_required
             ReaderSourceAvailability.UNSUPPORTED_ON_FLAVOR -> R.string.reading_app_status_unsupported
             ReaderSourceAvailability.ERROR -> R.string.reading_app_status_error
         }
@@ -795,7 +847,8 @@ private fun ReaderAvailabilityBadge(availability: ReaderSourceAvailability) {
             }
         }
 
-        ReaderSourceAvailability.FOLDER_ACCESS_MISSING -> {
+        ReaderSourceAvailability.FOLDER_ACCESS_MISSING,
+        ReaderSourceAvailability.SETUP_REQUIRED -> {
             Box(
                 modifier = Modifier
                     .border(1.dp, EinkBlack, RectangleShape)

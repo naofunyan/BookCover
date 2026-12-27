@@ -63,7 +63,7 @@ import com.naofunyan.bookcover.ui.theme.EinkBlack
 import com.naofunyan.bookcover.ui.theme.EinkWhite
 import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
 
-private val WELCOME_READER_NAMES = listOf("NeoReader", "KOReader", "Librera")
+private val WELCOME_READER_NAMES = listOf("NeoReader", "KOReader", "Librera", "Readest")
 private val WELCOME_FILE_FORMATS = listOf("EPUB", "PDF", "CBZ", "MOBI", "AZW3")
 
 @OptIn(ExperimentalLayoutApi::class)

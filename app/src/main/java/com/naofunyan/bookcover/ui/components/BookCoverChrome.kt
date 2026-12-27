@@ -53,6 +53,7 @@ import com.naofunyan.bookcover.ui.UiTestTags
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
 import com.naofunyan.bookcover.ui.theme.GoogleSansFlex
 import com.naofunyan.bookcover.ui.theme.EinkBlack
+import com.naofunyan.bookcover.ui.theme.EinkDarkGray
 import com.naofunyan.bookcover.ui.theme.EinkLightGray
 import com.naofunyan.bookcover.ui.theme.EinkSecondaryGray
 import com.naofunyan.bookcover.ui.theme.EinkWhite
@@ -693,8 +694,12 @@ fun BrutalistInlineSwitch(
     thumbTestTag: String? = null,
     gripTestTag: String? = null,
     contentDescriptionText: String? = null,
-    stateDescriptionText: String? = null
+    stateDescriptionText: String? = null,
+    enabled: Boolean = true
 ) {
+    val isDisabledOff = !enabled && !checked
+    val borderColor = if (isDisabledOff) EinkDarkGray else EinkBlack
+    val offContentColor = if (isDisabledOff) EinkDarkGray else EinkBlack
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = minTouchHeight)
@@ -707,6 +712,7 @@ fun BrutalistInlineSwitch(
                 }
             }
             .clickable(
+                enabled = enabled,
                 role = Role.Switch,
                 onClick = { onCheckedChange(!checked) }
             ),
@@ -716,7 +722,7 @@ fun BrutalistInlineSwitch(
             modifier = Modifier
                 .width(switchWidth)
                 .height(visualHeight)
-                .border(2.dp, EinkBlack, RectangleShape)
+                .border(2.dp, borderColor, RectangleShape)
                 .background(if (checked) EinkBlack else EinkWhite, RectangleShape)
                 .padding(5.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -758,7 +764,8 @@ fun BrutalistInlineSwitch(
                     gripBarHeight = gripBarHeight,
                     gripGap = gripGap,
                     thumbTestTag = thumbTestTag,
-                    gripTestTag = gripTestTag
+                    gripTestTag = gripTestTag,
+                    inactiveThumbColor = offContentColor
                 )
                 Box(
                     modifier = Modifier
@@ -768,7 +775,7 @@ fun BrutalistInlineSwitch(
                 ) {
                     Text(
                         text = stringResource(R.string.common_off),
-                        color = EinkBlack,
+                        color = offContentColor,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
                         fontSize = controlFontSize,
@@ -790,9 +797,10 @@ private fun PowerSwitchThumb(
     gripBarHeight: Dp,
     gripGap: Dp,
     thumbTestTag: String? = null,
-    gripTestTag: String? = null
+    gripTestTag: String? = null,
+    inactiveThumbColor: Color = EinkBlack
 ) {
-    val thumbColor = if (checked) EinkWhite else EinkBlack
+    val thumbColor = if (checked) EinkWhite else inactiveThumbColor
     val gripColor = if (checked) EinkBlack else EinkWhite
     Box(
         modifier = Modifier

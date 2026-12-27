@@ -5,9 +5,15 @@ import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
 import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.data.ActiveBookResolver
+import com.naofunyan.bookcover.data.KoReaderSource
+import com.naofunyan.bookcover.data.LibreraSource
+import com.naofunyan.bookcover.data.ReaderSourceIds
+import com.naofunyan.bookcover.data.ReadestSource
 import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.pipeline.HeadlessSyncResult
 import com.naofunyan.bookcover.pipeline.ScreensaverPipeline
+import com.naofunyan.bookcover.preferences.SyncPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +47,38 @@ class SyncTrampolineActivity : Activity() {
         internal fun sanitizeTriggerSource(raw: String?): String {
             return if (raw != null && raw in ALLOWED_TRIGGER_SOURCES) raw else DEFAULT_TRIGGER_SOURCE
         }
+
+        internal fun resolvePreSyncDelayMs(
+            syncPreferences: SyncPreferences,
+            nowMillis: Long = System.currentTimeMillis()
+        ): Long {
+            if (!syncPreferences.isAppEnabled || syncPreferences.isPrivacyModeEnabled) {
+                return 0L
+            }
+            val observed = syncPreferences.loadObservedForegroundReader()
+            if (observed != null &&
+                (nowMillis - observed.timestampMillis) in 0L..ActiveBookResolver.DEFAULT_OBSERVED_FOREGROUND_RECENCY_WINDOW_MS
+            ) {
+                if (observed.packageName in ReadestSource.PACKAGE_NAMES) {
+                    return 0L
+                }
+                if (observed.packageName in KoReaderSource.PACKAGE_NAMES ||
+                    observed.packageName in LibreraSource.PACKAGE_NAMES
+                ) {
+                    return 250L
+                }
+            }
+            if (!syncPreferences.isReaderSourceEnabled(ReaderSourceIds.NEOREADER)) {
+                return if (syncPreferences.isReaderSourceEnabled(ReaderSourceIds.KOREADER) ||
+                    syncPreferences.isReaderSourceEnabled(ReaderSourceIds.LIBRERA)
+                ) {
+                    250L
+                } else {
+                    0L
+                }
+            }
+            return 450L
+        }
     }
 
     private val activityScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -53,6 +91,7 @@ class SyncTrampolineActivity : Activity() {
 
         if (!syncInFlight.compareAndSet(false, true)) {
             Log.d(TAG, "Ignoring concurrent trampoline sync trigger")
+            QuickSyncTileService.notifyTrampolineSyncFinished()
             ExternalSyncStateSignal.notifyChanged(isPrivacySyncing = false)
             finishQuietly()
             return
@@ -60,6 +99,7 @@ class SyncTrampolineActivity : Activity() {
         if (triggerSource != TRIGGER_PRIVACY_MODE_TILE && !syncRateLimiter.tryAcquire()) {
             syncInFlight.set(false)
             Log.d(TAG, "Rate-limiting rapid trampoline sync trigger")
+            QuickSyncTileService.notifyTrampolineSyncFinished()
             ExternalSyncStateSignal.notifyChanged(isPrivacySyncing = false)
             finishQuietly()
             return
@@ -67,10 +107,12 @@ class SyncTrampolineActivity : Activity() {
 
         activityScope.launch {
             try {
-                // Wait 450ms for NeoReader's onPause() SQLite write transaction to commit.
-                // On ARM Cortex-A53 (Boox Go Color 7), NeoReader takes 274ms - 350ms to finish
-                // writing the active book record to SQLite in Activity.onPause().
-                delay(450.milliseconds)
+                // NeoReader flushes active book metadata to SQLite in Activity.onPause() (~274ms-350ms),
+                // while Readest does not flush on pause and needs no artificial wait.
+                val preDelayMs = resolvePreSyncDelayMs(SyncPreferences(applicationContext))
+                if (preDelayMs > 0L) {
+                    delay(preDelayMs.milliseconds)
+                }
 
                 val pipeline = ScreensaverPipeline(applicationContext)
                 val result = pipeline.executeHeadlessSync(
@@ -79,6 +121,7 @@ class SyncTrampolineActivity : Activity() {
                 )
 
                 Log.i(TAG, "Trampoline sync completed with result: ${result::class.simpleName}")
+                QuickSyncTileService.notifyTrampolineSyncFinished()
                 BooxOptimizationLauncher.requestTileListeningStateRefresh(applicationContext)
 
                 val (toastMsg, toastLength) = if (triggerSource == TRIGGER_PRIVACY_MODE_TILE &&
@@ -98,6 +141,8 @@ class SyncTrampolineActivity : Activity() {
                 Log.d(TAG, "Trampoline sync error detail: ${e.message}", e)
             } finally {
                 syncInFlight.set(false)
+                QuickSyncTileService.notifyTrampolineSyncFinished()
+                BooxOptimizationLauncher.requestTileListeningStateRefresh(applicationContext)
                 ExternalSyncStateSignal.notifyChanged(isPrivacySyncing = false)
                 finishQuietly()
             }

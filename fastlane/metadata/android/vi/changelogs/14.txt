@@ -1,0 +1,6 @@
+BookCover 1.2.0:
+- Hỗ trợ thêm ứng dụng đọc Readest (tự động nhận diện ảnh bìa và cấp thư mục bản Play)
+- Thêm Chế độ Riêng tư (kèm ô Cài đặt nhanh) và quy tắc loại trừ theo định dạng, thư mục, sách
+- Thêm tối ưu ảnh bìa E-Ink, màu viền Tự động thông minh và ảnh bìa sidecar
+- Thêm lớp phủ Thông tin liên hệ và trạng thái Hoàn thành
+- Cải thiện đồng bộ trực tiếp KOReader/Readest bản Play, màn hình Quyền thư mục và giao diện E-Ink

@@ -53,7 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.naofunyan.bookcover.R
-import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.localization.AppLocalization
 import com.naofunyan.bookcover.ui.UiTestTags
 import com.naofunyan.bookcover.ui.components.ChevronUpDownIcon
@@ -97,6 +96,17 @@ internal fun resolveInitialOnboardingStage(
     }
 }
 
+internal fun isOnboardingCoverReady(
+    isNotOwnerConflict: Boolean,
+    starterError: String?,
+    @Suppress("UNUSED_PARAMETER") isInitialCoverReady: Boolean,
+    fileExists: Boolean,
+    fileSizeBytes: Long
+): Boolean {
+    if (isNotOwnerConflict || starterError != null) return false
+    return fileExists && fileSizeBytes > 0L
+}
+
 @Composable
 fun OnboardingScreen(
     state: BookCoverUiState,
@@ -115,7 +125,13 @@ fun OnboardingScreen(
     allowBackToCaller: Boolean = false
 ) {
     val isPlayFlavor = state.storageFlavor == "play"
-    val isCoverReady = !state.isNotOwnerConflict && (isInitialCoverReady || state.fileExists)
+    val isCoverReady = isOnboardingCoverReady(
+        isNotOwnerConflict = state.isNotOwnerConflict,
+        starterError = starterError,
+        isInitialCoverReady = isInitialCoverReady,
+        fileExists = state.fileExists,
+        fileSizeBytes = state.fileSizeBytes
+    )
 
     var currentStage by remember {
         mutableStateOf(
@@ -403,7 +419,6 @@ fun OnboardingScreen(
                                         starterError = starterError,
                                         starterSyncedFromBook = starterSyncedFromBook,
                                         starterThumbnail = starterThumbnail,
-                                        hasActiveBook = state.hasPermission && state.bookResult is BookQueryResult.Success,
                                         fileSizeBytes = state.fileSizeBytes,
                                         isLinkConfirmed = stage2Confirmed,
                                         wallpaperSignalState = wallpaperSignalState,

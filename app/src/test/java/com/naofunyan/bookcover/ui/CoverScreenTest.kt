@@ -2132,4 +2132,52 @@ class CoverScreenTest {
         composeRule.waitForIdle()
         assertEquals(listOf(0f, 0.5f, 1f), committedOffsets)
     }
+
+    @Test
+    fun readestBook_showsReadestCoverBannerAndDisablesProgressWithoutSampleOverlay() {
+        var toggleCalled = false
+        val readestBook = UiTestFixtures.sampleBook(
+            title = "Readest",
+            authors = "",
+            progress = null
+        ).copy(
+            sourceId = com.naofunyan.bookcover.data.ReaderSourceIds.READEST,
+            extension = "",
+            coverImagePath = "/storage/emulated/0/Pictures/last-book-cover.png"
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        bookResult = BookQueryResult.Success(readestBook),
+                        renderConfig = RenderConfig(
+                            showProgressOverlay = true,
+                            progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult()
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onToggleProgressOverlay = { toggleCalled = true }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Top ticker shows [READING] Current book cover in Readest
+        composeRule.onNodeWithText("READING").assertIsDisplayed()
+        composeRule.onNodeWithText("Current book cover from Readest").assertIsDisplayed()
+        composeRule.onNodeWithText("READEST").assertDoesNotExist()
+
+        // Reading Progress card stays visually OFF & disabled, with no 64% sample preview or style controls
+        composeRule.onNodeWithText("Unavailable for Readest (Cover only).")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("64%", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.progress_style_label)).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE).performClick()
+        composeRule.waitForIdle()
+        assertFalse("Disabled progress switch should not invoke callback", toggleCalled)
+    }
 }

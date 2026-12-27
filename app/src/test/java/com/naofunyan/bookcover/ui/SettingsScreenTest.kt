@@ -1,6 +1,7 @@
 package com.naofunyan.bookcover.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -8,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -31,9 +33,11 @@ import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceStatus
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.SideButtonAction
+import com.naofunyan.bookcover.storage.SafGrantedFolder
 import com.naofunyan.bookcover.ui.screens.SettingsReadingAppsView
 import com.naofunyan.bookcover.ui.screens.SettingsScreen
 import com.naofunyan.bookcover.ui.screens.UpdateReleaseModal
+import com.naofunyan.bookcover.ui.screens.classifySafGrantedFolders
 import com.naofunyan.bookcover.ui.theme.EinkTheme
 import com.naofunyan.bookcover.updates.GithubReleaseInfo
 import com.naofunyan.bookcover.updates.UpdateCheckState
@@ -931,7 +935,239 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun settingsHub_keepsBookFoldersInlineAndSideButtonsUnderAppearance() {
+    fun readingAppsView_readestSetupRequiredShowsBadgeNoteAndChangeWithoutOpenButton() {
+        var pickedSourceId: String? = null
+        val statuses = listOf(
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.NEOREADER,
+                displayName = "NeoReader",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = true
+            ),
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.READEST,
+                displayName = "Readest",
+                availability = ReaderSourceAvailability.SETUP_REQUIRED,
+                isEnabled = false,
+                defaultDataFolders = listOf("/storage/emulated/0/Pictures")
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsReadingAppsView(
+                    state = UiTestFixtures.sampleUiState(storageFlavor = "github").copy(
+                        readerSourceStatuses = statuses
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onPickReaderFolder = { id, _ -> pickedSourceId = id }
+                    ),
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("SETUP NEEDED").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "In Readest: Main Menu → Advanced Settings → Save Book Cover, then open a book. BookCover detects it automatically (or tap CHANGE). Cover only, no reading progress."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("CHANGE").performClick()
+        assertEquals(ReaderSourceIds.READEST, pickedSourceId)
+        composeRule.onNodeWithText("OPEN READEST").assertDoesNotExist()
+    }
+
+    @Test
+    fun readingAppsView_readestShowsDetectedFolderPathAndSuggestsItOnChange() {
+        var suggestedPath: String? = null
+        val statuses = listOf(
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.READEST,
+                displayName = "Readest",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = true,
+                defaultDataFolders = listOf("/storage/emulated/0/Pictures"),
+                detectedFolderPath = "/storage/4A21-0000/Books/Manga"
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsReadingAppsView(
+                    state = UiTestFixtures.sampleUiState(storageFlavor = "play").copy(
+                        readerSourceStatuses = statuses
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onPickReaderFolder = { _, path -> suggestedPath = path }
+                    ),
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("DATA FOLDER").assertIsDisplayed()
+        composeRule.onNodeWithText("/storage/4A21-0000/Books/Manga").assertIsDisplayed()
+        composeRule.onNodeWithText("CHANGE").performClick()
+        assertEquals("/storage/4A21-0000/Books/Manga", suggestedPath)
+    }
+
+    @Test
+    fun readingAppsView_playReadestSetupRequiredShowsAutoDetectLabelAndPlayCopy() {
+        val statuses = listOf(
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.READEST,
+                displayName = "Readest",
+                availability = ReaderSourceAvailability.SETUP_REQUIRED,
+                isEnabled = false,
+                defaultDataFolders = listOf("/storage/emulated/0/Pictures")
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsReadingAppsView(
+                    state = UiTestFixtures.sampleUiState(storageFlavor = "play").copy(
+                        readerSourceStatuses = statuses
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Auto-detect (Granted folders)").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "In Readest: Main Menu → Advanced Settings → Save Book Cover, then open a book. Save covers in an allowed folder to auto-detect, or tap CHANGE to pick another. Cover only, no reading progress."
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun readingAppsView_playReadestFolderMissingShowsGrantFolderButtonAndNotGrantedCopy() {
+        var pickedSourceId: String? = null
+        var pickedSuggestedPath: String? = null
+        val statuses = listOf(
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.READEST,
+                displayName = "Readest",
+                availability = ReaderSourceAvailability.FOLDER_ACCESS_MISSING,
+                isEnabled = false,
+                defaultDataFolders = listOf("/storage/emulated/0/Pictures")
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsReadingAppsView(
+                    state = UiTestFixtures.sampleUiState(storageFlavor = "play").copy(
+                        readerSourceStatuses = statuses
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks().copy(
+                        onPickReaderFolder = { id, path ->
+                            pickedSourceId = id
+                            pickedSuggestedPath = path
+                        }
+                    ),
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("FOLDER NEEDED").assertIsDisplayed()
+        composeRule.onNodeWithText("Not granted yet").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "In Readest: Main Menu → Advanced Settings → Save Book Cover, then open a book. Tap GRANT FOLDER to select where Readest saves covers (e.g., Pictures), or save them in an allowed book folder. Cover only, no reading progress."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("CHANGE").assertDoesNotExist()
+        composeRule.onNodeWithText("GRANT FOLDER").performClick()
+        assertEquals(ReaderSourceIds.READEST, pickedSourceId)
+        assertEquals("/storage/emulated/0/Pictures", pickedSuggestedPath)
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h1000dp-xxhdpi")
+    fun readingAppsView_fourReadersRenderBalancedTwoByTwoGridOnWideScreen() {
+        val statuses = listOf(
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.NEOREADER,
+                displayName = "NeoReader",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = true
+            ),
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.KOREADER,
+                displayName = "KOReader",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = false,
+                defaultDataFolders = listOf("/storage/emulated/0/koreader")
+            ),
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.LIBRERA,
+                displayName = "Librera",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = false,
+                defaultDataFolders = listOf("/storage/emulated/0/Librera")
+            ),
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.READEST,
+                displayName = "Readest",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = false,
+                defaultDataFolders = listOf("/storage/emulated/0/Pictures")
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsReadingAppsView(
+                    state = UiTestFixtures.sampleUiState(storageFlavor = "play").copy(
+                        readerSourceStatuses = statuses
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    onBack = {}
+                )
+            }
+        }
+
+        val neoBounds = composeRule.onNodeWithText("NeoReader", useUnmergedTree = true).getBoundsInRoot()
+        val koBounds = composeRule.onNodeWithText("KOReader", useUnmergedTree = true).getBoundsInRoot()
+        val libreraBounds = composeRule.onNodeWithText("Librera", useUnmergedTree = true).getBoundsInRoot()
+        val readestBounds = composeRule.onNodeWithText("Readest", useUnmergedTree = true).getBoundsInRoot()
+
+        assertTrue("KOReader should sit to the right of NeoReader", koBounds.left > neoBounds.right)
+        assertTrue("NeoReader and KOReader should share row 1", abs((neoBounds.top - koBounds.top).value) < 4f)
+        assertTrue("Readest should sit to the right of Librera", readestBounds.left > libreraBounds.right)
+        assertTrue("Librera and Readest should share row 2", abs((libreraBounds.top - readestBounds.top).value) < 4f)
+    }
+
+    @Test
+    fun readingAppsView_readestReadyEnabledOmitsSetupInstructions() {
+        val statuses = listOf(
+            ReaderSourceStatus(
+                sourceId = ReaderSourceIds.READEST,
+                displayName = "Readest",
+                availability = ReaderSourceAvailability.READY,
+                isEnabled = true,
+                defaultDataFolders = listOf("/storage/emulated/0/Pictures")
+            )
+        )
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsReadingAppsView(
+                    state = UiTestFixtures.sampleUiState(storageFlavor = "github").copy(
+                        readerSourceStatuses = statuses
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(),
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Cover only - Readest doesn't export titles or reading progress.").assertIsDisplayed()
+        composeRule.onNodeWithText("In Readest:", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsHub_showsFolderAccessEntryAndSideButtonsUnderAppearance() {
         composeRule.setContent {
             EinkTheme {
                 SettingsScreen(
@@ -2295,5 +2531,272 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag(UiTestTags.SETTINGS_OWNER_INFO_CLEAR_BTN).performClick()
         composeRule.waitForIdle()
         assertEquals("", savedText)
+    }
+
+    private fun testSafFolder(treeDocId: String, displayLabel: String): SafGrantedFolder =
+        SafGrantedFolder(
+            uri = Uri.parse("content://com.android.externalstorage.documents/tree/${Uri.encode(treeDocId)}"),
+            treeDocId = treeDocId,
+            displayLabel = displayLabel
+        )
+
+    private fun testReaderStatuses(
+        readestCustomFolder: String? = null
+    ): List<ReaderSourceStatus> = listOf(
+        ReaderSourceStatus(
+            sourceId = ReaderSourceIds.NEOREADER,
+            displayName = "NeoReader",
+            isEnabled = true,
+            availability = ReaderSourceAvailability.READY
+        ),
+        ReaderSourceStatus(
+            sourceId = ReaderSourceIds.KOREADER,
+            displayName = "KOReader",
+            isEnabled = true,
+            availability = ReaderSourceAvailability.READY,
+            defaultDataFolders = listOf("/storage/emulated/0/koreader")
+        ),
+        ReaderSourceStatus(
+            sourceId = ReaderSourceIds.LIBRERA,
+            displayName = "Librera",
+            isEnabled = true,
+            availability = ReaderSourceAvailability.READY,
+            defaultDataFolders = listOf("/storage/emulated/0/Librera")
+        ),
+        ReaderSourceStatus(
+            sourceId = ReaderSourceIds.READEST,
+            displayName = "Readest",
+            isEnabled = true,
+            availability = ReaderSourceAvailability.READY,
+            defaultDataFolders = listOf("/storage/emulated/0/Pictures"),
+            customFolderPath = readestCustomFolder
+        )
+    )
+
+    @Test
+    fun classifySafGrantedFolders_splitsBookAndReaderFoldersAndHandlesCustomAndFallback() {
+        val sdBooks = testSafFolder("4A21-0000:Books", "SD (4A21-0000) / Books")
+        val downloadTest = testSafFolder("primary:Download/test", "Internal / Download/test")
+        val koReader = testSafFolder("primary:koreader", "Internal / koreader")
+        val librera = testSafFolder("primary:Librera", "Internal / Librera")
+        val pictures = testSafFolder("primary:Pictures", "Internal / Pictures")
+        val customReadest = testSafFolder("primary:Pictures/Readest", "Internal / Pictures/Readest")
+
+        // Standard defaults
+        val standard = classifySafGrantedFolders(
+            grantedFolders = listOf(sdBooks, downloadTest, koReader, librera, pictures),
+            readerSourceStatuses = testReaderStatuses()
+        )
+        assertEquals(listOf(sdBooks, downloadTest), standard.bookFolders.map { it.folder })
+        assertTrue(standard.bookFolders.all { it.coveredAppNames.isEmpty() })
+        assertEquals(listOf(koReader, librera, pictures), standard.readingAppFolders.map { it.folder })
+        assertEquals(listOf("KOReader"), standard.readingAppFolders[0].appNames)
+        assertEquals(listOf("Librera"), standard.readingAppFolders[1].appNames)
+        assertEquals(listOf("Readest"), standard.readingAppFolders[2].appNames)
+
+        // Custom Readest folder inside Pictures marks Pictures as book folder covering Readest
+        val withCustom = classifySafGrantedFolders(
+            grantedFolders = listOf(pictures, customReadest),
+            readerSourceStatuses = testReaderStatuses(readestCustomFolder = "/storage/emulated/0/Pictures/Readest")
+        )
+        assertEquals(1, withCustom.bookFolders.size)
+        assertEquals(pictures, withCustom.bookFolders[0].folder)
+        assertEquals(listOf("Readest"), withCustom.bookFolders[0].coveredAppNames)
+        assertEquals(listOf(customReadest), withCustom.readingAppFolders.map { it.folder })
+        assertEquals(listOf("Readest"), withCustom.readingAppFolders[0].appNames)
+
+        // Fallback defaults when readerSourceStatuses is empty
+        val fallback = classifySafGrantedFolders(
+            grantedFolders = listOf(sdBooks, koReader, librera, pictures),
+            readerSourceStatuses = emptyList()
+        )
+        assertEquals(listOf(sdBooks), fallback.bookFolders.map { it.folder })
+        assertEquals(listOf("KOReader", "Librera", "Readest"), fallback.readingAppFolders.flatMap { it.appNames })
+
+        // Auto-detected Readest inside Book Folder keeps it under BOOK FOLDERS with Readest label
+        val autoAtRootStatuses = testReaderStatuses().map { status ->
+            if (status.sourceId == ReaderSourceIds.READEST) {
+                status.copy(detectedFolderPath = "/storage/4A21-0000/Books")
+            } else {
+                status
+            }
+        }
+        val autoAtRoot = classifySafGrantedFolders(
+            grantedFolders = listOf(sdBooks),
+            readerSourceStatuses = autoAtRootStatuses
+        )
+        assertEquals(listOf(sdBooks), autoAtRoot.bookFolders.map { it.folder })
+        assertEquals(listOf("Readest"), autoAtRoot.bookFolders[0].coveredAppNames)
+        assertTrue(autoAtRoot.readingAppFolders.isEmpty())
+
+        val autoInSubdirStatuses = testReaderStatuses().map { status ->
+            if (status.sourceId == ReaderSourceIds.READEST) {
+                status.copy(detectedFolderPath = "/storage/4A21-0000/Books/Manga")
+            } else {
+                status
+            }
+        }
+        val autoInSubdir = classifySafGrantedFolders(
+            grantedFolders = listOf(sdBooks),
+            readerSourceStatuses = autoInSubdirStatuses
+        )
+        assertEquals(listOf(sdBooks), autoInSubdir.bookFolders.map { it.folder })
+        assertEquals(listOf("Readest"), autoInSubdir.bookFolders[0].coveredAppNames)
+        assertTrue(autoInSubdir.readingAppFolders.isEmpty())
+    }
+
+    @Test
+    fun folderAccess_emptyStateShowsSummaryOpensSubScreenAndInvokesAddAndBack() {
+        var requestStorageCalls = 0
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        storageFlavor = "play",
+                        grantedBookFolders = emptyList()
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onRequestStoragePermission = { requestStorageCalls++ }
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("FOLDER ACCESS").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Manage allowed folders for your books and reading apps."
+        ).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_FOLDER_ACCESS_VIEW).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_FOLDER_ACCESS_BOOK_CARD).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_FOLDER_ACCESS_APP_CARD).assertDoesNotExist()
+        composeRule.onNodeWithText("NO FOLDERS ADDED YET - TAP ADD FOLDER TO CHOOSE ONE").assertIsDisplayed()
+        composeRule.onNodeWithText("ADD FOLDER").performClick()
+        assertEquals(1, requestStorageCalls)
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SUBSCREEN_BACK).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_FOLDER_ACCESS_VIEW).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION).assertIsDisplayed()
+    }
+
+    @Test
+    fun folderAccess_separatesBookAndReadingAppFoldersAndRemovesTargetedFolder() {
+        var removedUri: Uri? = null
+        val sdBooks = testSafFolder("4A21-0000:Books", "SD (4A21-0000) / Books")
+        val downloadTest = testSafFolder("primary:Download/test", "Internal / Download/test")
+        val koReader = testSafFolder("primary:koreader", "Internal / koreader")
+        val librera = testSafFolder("primary:Librera", "Internal / Librera")
+        val pictures = testSafFolder("primary:Pictures", "Internal / Pictures")
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        storageFlavor = "play",
+                        grantedBookFolders = listOf(sdBooks, downloadTest, koReader, librera, pictures)
+                    ).copy(
+                        readerSourceStatuses = testReaderStatuses()
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onRemoveSafFolder = { removedUri = it }
+                    )
+                )
+            }
+        }
+
+        // Main Settings hub stays compact with summary and no inline REMOVE buttons
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Manage allowed folders for your books and reading apps.")
+            .assertIsDisplayed()
+        composeRule.onAllNodesWithText("REMOVE").assertCountEquals(0)
+
+        // Open dedicated Folder Access sub-screen
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_FOLDER_ACCESS_BOOK_CARD).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_FOLDER_ACCESS_APP_CARD).assertIsDisplayed()
+        composeRule.onNodeWithText("+ FOLDER").assertIsDisplayed()
+        composeRule.onAllNodesWithText("READ-ONLY ACCESS").assertCountEquals(2)
+        composeRule.onNodeWithText("USED BY KOREADER").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("USED BY LIBRERA").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("USED BY READEST").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.settingsSafRemoveFolder("primary:koreader"))
+            .performScrollTo()
+            .performClick()
+        assertEquals(koReader.uri, removedUri)
+    }
+
+    @Test
+    fun folderAccess_parentFolderCoveringCustomReaderShowsAlsoUsedBySubtitle() {
+        val pictures = testSafFolder("primary:Pictures", "Internal / Pictures")
+        val customReadest = testSafFolder("primary:Pictures/Readest", "Internal / Pictures/Readest")
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        storageFlavor = "play",
+                        grantedBookFolders = listOf(pictures, customReadest)
+                    ).copy(
+                        readerSourceStatuses = testReaderStatuses(
+                            readestCustomFolder = "/storage/emulated/0/Pictures/Readest"
+                        )
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION).performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_FOLDER_ACCESS_BOOK_CARD).assertIsDisplayed()
+        composeRule.onNodeWithText("READ-ONLY. ALSO USED BY READEST").assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_FOLDER_ACCESS_APP_CARD).assertIsDisplayed()
+        composeRule.onNodeWithText("USED BY READEST").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun folderAccess_onlyAppFoldersShowsOneAppSummaryAndBooksEmptyNotice() {
+        val koReader = testSafFolder("primary:koreader", "Internal / koreader")
+
+        composeRule.setContent {
+            EinkTheme {
+                SettingsScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        storageFlavor = "play",
+                        grantedBookFolders = listOf(koReader)
+                    ).copy(
+                        readerSourceStatuses = testReaderStatuses()
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Manage allowed folders for your books and reading apps.")
+            .assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_SAF_SECTION).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("ADD FOLDER").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "NO BOOK FOLDERS YET. TAP ADD FOLDER TO ALLOW ACCESS TO YOUR BOOKS."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.SETTINGS_FOLDER_ACCESS_APP_CARD).assertIsDisplayed()
+        composeRule.onNodeWithText("USED BY KOREADER").performScrollTo().assertIsDisplayed()
     }
 }

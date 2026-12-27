@@ -409,7 +409,18 @@ class SyncPreferencesTest {
         assertTrue(prefs.isReaderSourceEnabled(ReaderSourceIds.NEOREADER))
         assertFalse(prefs.isReaderSourceEnabled(ReaderSourceIds.KOREADER))
         assertFalse(prefs.isReaderSourceEnabled(ReaderSourceIds.LIBRERA))
+        assertFalse(prefs.isReaderSourceEnabled(ReaderSourceIds.READEST))
         assertFalse(prefs.isUsageAccessTieBreakerEnabled)
+
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+        assertTrue(prefs.isReaderSourceEnabled(ReaderSourceIds.READEST))
+        prefs.setReaderCustomFolderPath(ReaderSourceIds.READEST, "/storage/emulated/0/Pictures/Readest")
+        assertEquals(
+            "/storage/emulated/0/Pictures/Readest",
+            prefs.getReaderCustomFolderPath(ReaderSourceIds.READEST)
+        )
+        prefs.setReaderCustomFolderPath(ReaderSourceIds.READEST, null)
+        assertNull(prefs.getReaderCustomFolderPath(ReaderSourceIds.READEST))
 
         prefs.setReaderSourceEnabled(ReaderSourceIds.KOREADER, true)
         prefs.setReaderSourceEnabled(ReaderSourceIds.NEOREADER, false)
@@ -473,5 +484,24 @@ class SyncPreferencesTest {
         assertFalse(cleared.hasOwnerInfo)
         assertEquals("", cleared.ownerInfoText)
         assertEquals(OwnerInfoPosition.BOTTOM, cleared.ownerInfoPosition)
+    }
+
+    @Test
+    fun observedForegroundReader_roundTripsGuardsInvalidAndClears() {
+        assertNull(prefs.loadObservedForegroundReader())
+
+        prefs.recordObservedForegroundReader("", 1_000L, synchronous = true)
+        assertNull(prefs.loadObservedForegroundReader())
+
+        prefs.recordObservedForegroundReader("com.bilingify.readest", 0L, synchronous = true)
+        assertNull(prefs.loadObservedForegroundReader())
+
+        prefs.recordObservedForegroundReader("  com.bilingify.readest  ", 1_700_000_000_000L, synchronous = true)
+        val loaded = prefs.loadObservedForegroundReader()
+        assertEquals("com.bilingify.readest", loaded?.packageName)
+        assertEquals(1_700_000_000_000L, loaded?.timestampMillis)
+
+        prefs.clearObservedForegroundReader(synchronous = true)
+        assertNull(prefs.loadObservedForegroundReader())
     }
 }
