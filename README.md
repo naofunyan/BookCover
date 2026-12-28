@@ -32,7 +32,7 @@
 <a id="about"></a>
 ## ℹ️  About
 
-BookCover is a free, open-source, local-first utility for Onyx Boox E-Ink devices that automatically detects your currently open book in **NeoReader**, **KOReader**, or **Librera**, extracts its cover artwork, and updates your standby screensaver across all E-Ink screen sizes and aspect ratios.
+BookCover is a free, open-source, local-first utility for Onyx Boox E-Ink devices that automatically detects your currently open book in **NeoReader**, **KOReader**, **Librera**, or **Readest**, extracts its cover artwork, and updates your standby screensaver across all E-Ink screen sizes and aspect ratios.
 
 <img src="assets/about.png" width="2000" alt="BookCover About" />
 
@@ -52,21 +52,23 @@ BookCover is a free, open-source, local-first utility for Onyx Boox E-Ink device
 Here's what you can do with BookCover:
 
 - **Automatic & on-demand sync:** Updates your screensaver automatically in the background as you read, or sync anytime via the **Quick Settings Tile** or **NaviBall**.
-- **Built for E-Ink:** Crisp, flat brutalist UI with adjustable scaling (90% - 125%), plus screensaver rendering tailored to every Onyx BOOX panel size, aspect ratio, and DPI.
-- **Custom layout & rotation:** Switch between Fit, Fill, Stretch, and Framed modes, pick black or white margins, or rotate covers.
-- **Reading progress overlays:** Optionally display reading progress (`%` or page count) as an **Edge Bar**, **Corner Pill**, **Footer**, or **Bookmark** with customizable placement.
-- **Smart fallbacks:** Automatically generates a clean **Typographic Cover** or displays your own **Custom Image** whenever a book has no embedded cover or uses another format.
+- **Built for E-Ink:** Crisp, flat brutalist UI with adjustable scaling (90% - 125%), automatic E-Ink cover optimization, and screensaver rendering tailored to every Onyx BOOX panel size, aspect ratio, and DPI.
+- **Custom layout, smart margins & rotation:** Switch between Fit, Fill, Stretch, and Framed modes, pick auto, black, or white margins, or rotate covers.
+- **Reading progress & standby overlays:** Optionally display reading progress (`%` or page count) as an **Edge Bar**, **Corner Pill**, **Footer**, or **Bookmark**, plus **Complete** status and lockscreen **Contact Info** overlays.
+- **Privacy Mode & exclusions:** Hide sensitive covers on standby in one tap (with an optional Quick Settings Tile), or exclude books by format, folder, or title.
+- **Sidecar covers & smart fallbacks:** Reads local sidecar cover images and Calibre `metadata.opf` files, and generates a clean **Typographic Cover** or **Custom Image** fallback whenever a book has no embedded cover or uses another format.
 - **Physical button controls:** Map page-turn or volume buttons to scroll, switch tabs, or rotate covers inside the app.
 
 ### Supported apps & formats
 
 | Category | Supported |
 | --- | --- |
-| 📖 **Reading apps** | **NeoReader** (built-in), **KOReader**, **Librera** |
+| 📖 **Reading apps** | **NeoReader** (built-in), **KOReader**, **Librera**, **Readest** *(cover sync only)* |
 | 🗂️ **File formats** | `.epub`, `.pdf`, `.mobi`, `.azw3`, `.azw`, `.cbz` / `.zip` |
 
 > [!NOTE]
-> If you encounter an issue with a specific format or book file, please report it in the [Issues](https://github.com/naofunyan/BookCover/issues) tab using the `💾 Unsupported file format` template.
+> - **Readest** syncs exported cover artwork only (Reading progress/Complete overlays and book/format exclusion rules are not available for Readest).
+> - If you encounter an issue with a specific format or book file, please report it in the [Issues](https://github.com/naofunyan/BookCover/issues) tab using the `💾 Unsupported file format` template.
 
 <a id="installation"></a>
 ## 💾 Installation
@@ -115,7 +117,7 @@ Have an idea or feature request? Feel free to share it in [Issues](https://githu
 
 - **Privacy & Security:** BookCover is local-first: your books, documents, and reading progress stay on your device. Read the [Privacy Policy](PRIVACY_POLICY.md), [Security Policy](.github/SECURITY.md), and [Threat Model](.github/THREAT_MODEL.md) for details, or report vulnerabilities privately via [GitHub Security Advisories](https://github.com/naofunyan/BookCover/security/advisories/new).
 - **Disclaimer & Liability:** BookCover is provided "AS IS" and used at your own risk. The developers and contributors are not liable for any claims, damages, or legal consequences arising from your use of the app; you are solely responsible for how you use it.
-- **Trademarks:** BookCover is an unofficial, independent project and is not affiliated with or endorsed by Onyx International Inc., KOReader, or Librera. ONYX, BOOX, ONYX BOOX, and NeoReader are trademarks of Onyx International Inc., and KOReader and Librera belong to their respective owners and projects. Google Play and the Google Play logo are trademarks of Google LLC.
+- **Trademarks:** BookCover is an unofficial, independent project and is not affiliated with or endorsed by Onyx International Inc., KOReader, Librera, or Readest. ONYX, BOOX, ONYX BOOX, and NeoReader are trademarks of Onyx International Inc., and KOReader, Librera, and Readest belong to their respective owners and projects. Google Play and the Google Play logo are trademarks of Google LLC.
 
 <a id="license"></a>
 ## 📄 License

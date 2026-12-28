@@ -1,12 +1,13 @@
-BookCover is a free, open-source, local-first utility for Onyx BOOX E-Ink devices. It automatically detects your currently open book in NeoReader, KOReader, or Librera, extracts its cover artwork, and updates your standby screensaver across all E-Ink screen sizes and aspect ratios.
+BookCover is a free, open-source, local-first utility for Onyx BOOX E-Ink devices. It automatically detects your currently open book in NeoReader, KOReader, Librera, or Readest, extracts its cover artwork, and updates your standby screensaver across all E-Ink screen sizes and aspect ratios.
 
-Note: Designed specifically for Onyx BOOX e-readers (supports NeoReader, KOReader, and Librera).
+Note: Designed specifically for Onyx BOOX e-readers (supports NeoReader, KOReader, Librera, and Readest — cover sync only for Readest).
 
 Features:
-- Automatic and on-demand sync: Updates your screensaver automatically in the background as you read in NeoReader, KOReader, or Librera, or sync anytime via the Quick Settings Tile or NaviBall.
-- Built for E-Ink: Crisp, high-contrast UI with adjustable scaling (90%-125%) and screensaver rendering tailored to every Onyx BOOX panel size, aspect ratio, and DPI.
-- Custom layout and rotation: Switch between Fit, Fill, Stretch, and Framed modes, choose black or white margins, and rotate covers.
-- Reading progress overlays: Optionally display reading progress (percentage or exact page count) as an Edge Bar, Corner Pill, Footer, or Bookmark with customizable placement.
-- Wide format support and smart fallbacks: Extracts embedded covers from EPUB, PDF, MOBI, AZW3, and CBZ/ZIP files. For coverless books or other formats (such as FB2, CBR, or TXT), automatically generates a typographic cover or displays your own custom image.
+- Automatic and on-demand sync: Updates your screensaver automatically in the background as you read in NeoReader, KOReader, Librera, or Readest, or sync anytime via the Quick Settings Tile or NaviBall.
+- Built for E-Ink: Crisp, high-contrast UI with adjustable scaling (90%-125%), automatic E-Ink cover optimization, and screensaver rendering tailored to every Onyx BOOX panel size, aspect ratio, and DPI.
+- Custom layout, smart margins, and rotation: Switch between Fit, Fill, Stretch, and Framed modes, use smart Auto, black, or white margins, and rotate covers.
+- Reading progress and standby overlays: Optionally display reading progress (percentage or exact page count) as an Edge Bar, Corner Pill, Footer, or Bookmark, plus Complete status and lockscreen Contact Info overlays.
+- Privacy Mode and exclusions: Hide sensitive covers on standby with one tap (including an optional Quick Settings Tile), or exclude books by format, folder, or title.
+- Wide format support, sidecar covers, and smart fallbacks: Extracts embedded covers from EPUB, PDF, MOBI, AZW3, and CBZ/ZIP files, reads local sidecar cover images and Calibre metadata.opf metadata, and generates a typographic cover or custom image fallback when needed.
 - Physical button controls: Map page-turn or volume buttons to scroll, switch tabs, or rotate covers inside the app.
 - 100% offline F-Droid edition: No internet permission, no telemetry, and no tracking. Your books, documents, and reading progress stay on your device.
