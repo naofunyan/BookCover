@@ -24,6 +24,7 @@ import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.preferences.SideButtonAction
 import com.naofunyan.bookcover.preferences.SyncHistoryRecord
+import com.naofunyan.bookcover.preferences.TypographicStyle
 import com.naofunyan.bookcover.storage.SafGrantedFolder
 import com.naofunyan.bookcover.updates.UpdateCheckState
 
@@ -115,6 +116,7 @@ data class BookCoverCallbacks(
     val onCanvasOrientationChange: (CanvasOrientation, Boolean) -> Unit = { _, _ -> },
     val onToggleEinkEnhancement: (Boolean) -> Unit = {},
     val onFallbackModeChange: (FallbackMode) -> Unit,
+    val onTypographicStyleChange: (TypographicStyle) -> Unit = {},
     val onToggleProgressOverlay: (Boolean) -> Unit,
     val onProgressStyleChange: (ProgressOverlayStyle) -> Unit,
     val onProgressFormatChange: (ProgressFormat) -> Unit,

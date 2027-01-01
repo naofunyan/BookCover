@@ -25,9 +25,11 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
+import com.naofunyan.bookcover.preferences.TypographicStyle
 import com.naofunyan.bookcover.ui.components.BookCoverBottomBar
 import com.naofunyan.bookcover.ui.components.BookCoverTab
 import com.naofunyan.bookcover.ui.components.BookCoverTopBar
@@ -894,5 +896,321 @@ class MultiDeviceLayoutTest {
             .getUnclippedBoundsInRoot()
         assertTrue("CLEAR overlaps SAVE ($clearBounds vs $saveBounds)", clearBounds.right <= saveBounds.left)
         assertTrue("SAVE clipped past viewport ($saveBounds vs $viewportWidthDp)", saveBounds.right <= viewportWidthDp + 0.5.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xxhdpi")
+    fun typographicStyleStepperAndDialog_palmaAt125PercentEn_fitsWithoutClipping() {
+        var viewportWidthDp = 0.dp
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 180, height = 240)
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                val profile = LocalBooxUiProfile.current
+                viewportWidthDp = profile.effectiveWidthDp.dp
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = UiTestFixtures.sampleProfile(
+                            model = "Palma",
+                            panelWidth = 824,
+                            panelHeight = 1648
+                        ),
+                        renderConfig = RenderConfig(
+                            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+                            typographicStyle = TypographicStyle.SWISS_GRID
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(bmp).copy(
+                            sourceFormat = "TYPOGRAPHIC_COVER",
+                            isFallback = true
+                        ),
+                        appUiScale = 1.25f
+                    ).copy(isActiveBookCoverless = true),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val prevBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PREV)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val triggerBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val nextBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_NEXT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("prev overlaps trigger ($prevBounds vs $triggerBounds)", prevBounds.right <= triggerBounds.left + 2.dp)
+        assertTrue("trigger overlaps next ($triggerBounds vs $nextBounds)", triggerBounds.right <= nextBounds.left + 2.dp)
+        assertTrue("next clipped past viewport ($nextBounds vs $viewportWidthDp)", nextBounds.right <= viewportWidthDp + 0.5.dp)
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).performClick()
+        composeRule.waitForIdle()
+        val dialogBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("dialog clipped past viewport ($dialogBounds vs $viewportWidthDp)", dialogBounds.right <= viewportWidthDp + 0.5.dp)
+        val classicOptionBounds = composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.CLASSIC.name))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val posterOptionBounds = composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.POSTER.name))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("POSTER option clipped past viewport ($posterOptionBounds vs $viewportWidthDp)", posterOptionBounds.right <= viewportWidthDp + 0.5.dp)
+        assertEquals(
+            "Page 1 row 1 and row 2 cards must share uniform height",
+            classicOptionBounds.height.value,
+            posterOptionBounds.height.value,
+            0.5f
+        )
+
+        // Verify pagination bar fits cleanly without overlap on Palma @ 125%
+        val pagePrevBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_PREV)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pageIndBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_INDICATOR)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pageNextBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("page prev overlaps indicator ($pagePrevBounds vs $pageIndBounds)", pagePrevBounds.right <= pageIndBounds.left + 1.dp)
+        assertTrue("page indicator overlaps next ($pageIndBounds vs $pageNextBounds)", pageIndBounds.right <= pageNextBounds.left + 1.dp)
+        assertTrue("page next clipped past dialog ($pageNextBounds vs $dialogBounds)", pageNextBounds.right <= dialogBounds.right + 0.5.dp)
+
+        // Flip to page 2 without scrolling and verify dialog height & pagination bar Y remain locked
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT).performClick()
+        composeRule.waitForIdle()
+        val page2DialogBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val page2NextBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Dialog height must stay identical when switching pages ($dialogBounds vs $page2DialogBounds)",
+            dialogBounds.height.value,
+            page2DialogBounds.height.value,
+            0.5f
+        )
+        assertEquals(
+            "Pagination button top Y must stay locked when switching pages ($pageNextBounds vs $page2NextBounds)",
+            pageNextBounds.top.value,
+            page2NextBounds.top.value,
+            0.5f
+        )
+        val literaryOptionBounds = composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.LITERARY.name))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("LITERARY option clipped past viewport ($literaryOptionBounds vs $viewportWidthDp)", literaryOptionBounds.right <= viewportWidthDp + 0.5.dp)
+        val artDecoOptionBounds = composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.ART_DECO.name))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("ART_DECO option clipped past viewport ($artDecoOptionBounds vs $viewportWidthDp)", artDecoOptionBounds.right <= viewportWidthDp + 0.5.dp)
+        val obiOptionBounds = composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.OBI.name))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("OBI option clipped past viewport ($obiOptionBounds vs $viewportWidthDp)", obiOptionBounds.right <= viewportWidthDp + 0.5.dp)
+        assertEquals(
+            "Page 1 and Page 2 cards must share identical height",
+            classicOptionBounds.height.value,
+            obiOptionBounds.height.value,
+            0.5f
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w412dp-h824dp-xxhdpi")
+    fun typographicStyleStepperAndDialog_palmaAt125PercentVi_fitsWithoutClipping() {
+        var viewportWidthDp = 0.dp
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 180, height = 240)
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                val profile = LocalBooxUiProfile.current
+                viewportWidthDp = profile.effectiveWidthDp.dp
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = UiTestFixtures.sampleProfile(
+                            model = "Palma",
+                            panelWidth = 824,
+                            panelHeight = 1648
+                        ),
+                        renderConfig = RenderConfig(
+                            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+                            typographicStyle = TypographicStyle.SWISS_GRID
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(bmp).copy(
+                            sourceFormat = "TYPOGRAPHIC_COVER",
+                            isFallback = true
+                        ),
+                        selectedLanguageCode = "VI",
+                        appUiScale = 1.25f
+                    ).copy(isActiveBookCoverless = true),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val prevBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PREV)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val triggerBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val nextBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_NEXT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("VI prev overlaps trigger ($prevBounds vs $triggerBounds)", prevBounds.right <= triggerBounds.left + 2.dp)
+        assertTrue("VI trigger overlaps next ($triggerBounds vs $nextBounds)", triggerBounds.right <= nextBounds.left + 2.dp)
+        assertTrue("VI next clipped past viewport ($nextBounds vs $viewportWidthDp)", nextBounds.right <= viewportWidthDp + 0.5.dp)
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).performClick()
+        composeRule.waitForIdle()
+        val dialogBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI dialog clipped past viewport ($dialogBounds vs $viewportWidthDp)", dialogBounds.right <= viewportWidthDp + 0.5.dp)
+        val posterOptionBounds = composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.POSTER.name))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI POSTER option clipped past viewport ($posterOptionBounds vs $viewportWidthDp)", posterOptionBounds.right <= viewportWidthDp + 0.5.dp)
+
+        val pagePrevBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_PREV)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pageIndBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_INDICATOR)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pageNextBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI page prev overlaps indicator ($pagePrevBounds vs $pageIndBounds)", pagePrevBounds.right <= pageIndBounds.left + 1.dp)
+        assertTrue("VI page indicator overlaps next ($pageIndBounds vs $pageNextBounds)", pageIndBounds.right <= pageNextBounds.left + 1.dp)
+        assertTrue("VI page next clipped past dialog ($pageNextBounds vs $dialogBounds)", pageNextBounds.right <= dialogBounds.right + 0.5.dp)
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT).performClick()
+        composeRule.waitForIdle()
+        val page2DialogBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val page2NextBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "VI dialog height must stay identical when switching pages ($dialogBounds vs $page2DialogBounds)",
+            dialogBounds.height.value,
+            page2DialogBounds.height.value,
+            0.5f
+        )
+        assertEquals(
+            "VI pagination button top Y must stay locked when switching pages ($pageNextBounds vs $page2NextBounds)",
+            pageNextBounds.top.value,
+            page2NextBounds.top.value,
+            0.5f
+        )
+        val literaryOptionBounds = composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.LITERARY.name))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI LITERARY option clipped past viewport ($literaryOptionBounds vs $viewportWidthDp)", literaryOptionBounds.right <= viewportWidthDp + 0.5.dp)
+        val artDecoOptionBounds = composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.ART_DECO.name))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI ART_DECO option clipped past viewport ($artDecoOptionBounds vs $viewportWidthDp)", artDecoOptionBounds.right <= viewportWidthDp + 0.5.dp)
+        val obiOptionBounds = composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.OBI.name))
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI OBI option clipped past viewport ($obiOptionBounds vs $viewportWidthDp)", obiOptionBounds.right <= viewportWidthDp + 0.5.dp)
+        assertEquals(
+            "VI Page 1 and Page 2 cards must share identical height",
+            posterOptionBounds.height.value,
+            obiOptionBounds.height.value,
+            0.5f
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w824dp-h412dp-xxhdpi")
+    fun typographicStylePickerDialog_palmaLandscape_staysWithinViewportAndPagesCleanly() {
+        var viewportWidthDp = 0.dp
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 180, height = 240)
+        composeRule.setContent {
+            EinkTheme {
+                val profile = LocalBooxUiProfile.current
+                viewportWidthDp = profile.effectiveWidthDp.dp
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = UiTestFixtures.sampleProfile(
+                            model = "Palma",
+                            panelWidth = 824,
+                            panelHeight = 1648
+                        ),
+                        renderConfig = RenderConfig(
+                            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+                            typographicStyle = TypographicStyle.CLASSIC
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(bmp).copy(
+                            sourceFormat = "TYPOGRAPHIC_COVER",
+                            isFallback = true
+                        )
+                    ).copy(isActiveBookCoverless = true),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER)
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val dialogBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Landscape dialog clipped horizontally ($dialogBounds vs $viewportWidthDp)",
+            dialogBounds.right <= viewportWidthDp + 0.5.dp
+        )
+        assertTrue(
+            "Landscape dialog clipped vertically ($dialogBounds vs 412.dp)",
+            dialogBounds.bottom <= 412.dp + 0.5.dp
+        )
+
+        // Pagination footer stays pinned and visible inside the short 412dp landscape height
+        val pagePrevBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_PREV)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pageIndBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_INDICATOR)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pageNextBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Landscape prev overlaps indicator", pagePrevBounds.right <= pageIndBounds.left + 1.dp)
+        assertTrue("Landscape indicator overlaps next", pageIndBounds.right <= pageNextBounds.left + 1.dp)
+        assertTrue("Landscape next clipped below viewport ($pageNextBounds)", pageNextBounds.bottom <= 412.dp + 0.5.dp)
+
+        // Flip to page 2 cleanly in landscape and verify page 2 items & locked height
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT).performClick()
+        composeRule.waitForIdle()
+        val page2DialogBounds = composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Landscape dialog height must stay identical across pages",
+            dialogBounds.height.value,
+            page2DialogBounds.height.value,
+            0.5f
+        )
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.LITERARY.name))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.OBI.name))
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 }

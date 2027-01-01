@@ -1,8 +1,14 @@
 package com.naofunyan.bookcover.renderer
 
 import com.naofunyan.bookcover.preferences.CanvasOrientation
+import com.naofunyan.bookcover.preferences.OwnerInfoPosition
+import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
+import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
+import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
+import com.naofunyan.bookcover.preferences.TypographicStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -427,6 +433,210 @@ class EinkCanvasRendererTest {
             assertEquals(layout.labelBottom, layout.trackTop, 0.001f)
             assertEquals(layout.trackBottom, layout.footerBottom, 0.001f)
             assertTrue(layout.dividerY < layout.outerBorderY)
+        }
+    }
+
+    @Test
+    fun testTypographicOwnerInfoInsets() {
+        val classic = EinkCanvasRenderer.typographicOwnerInfoInsets(TypographicStyle.CLASSIC)
+        assertEquals(EinkCanvasRenderer.TYPOGRAPHIC_INNER_MARGIN_FRACTION, classic.frameInsetFraction, 0.0001f)
+        assertEquals(0f, classic.safeLeftInsetFraction, 0.0001f)
+        assertEquals(0f, classic.horizontalInsetFraction, 0.0001f)
+        assertFalse(classic.preferStartAlign)
+
+        val swiss = EinkCanvasRenderer.typographicOwnerInfoInsets(TypographicStyle.SWISS_GRID)
+        assertEquals(0f, swiss.frameInsetFraction, 0.0001f)
+        assertEquals(0f, swiss.safeLeftInsetFraction, 0.0001f)
+        assertEquals(EinkCanvasRenderer.TYPOGRAPHIC_SWISS_GRID_MARGIN_FRACTION, swiss.horizontalInsetFraction, 0.0001f)
+        assertTrue(swiss.preferStartAlign)
+
+        val spine = EinkCanvasRenderer.typographicOwnerInfoInsets(TypographicStyle.SPINE)
+        assertEquals(0f, spine.frameInsetFraction, 0.0001f)
+        assertEquals(EinkCanvasRenderer.TYPOGRAPHIC_SPINE_PLATE_START_FRACTION, spine.safeLeftInsetFraction, 0.0001f)
+        assertEquals(0f, spine.horizontalInsetFraction, 0.0001f)
+        assertFalse(spine.preferStartAlign)
+
+        val poster = EinkCanvasRenderer.typographicOwnerInfoInsets(TypographicStyle.POSTER)
+        assertEquals(0f, poster.frameInsetFraction, 0.0001f)
+        assertEquals(0f, poster.safeLeftInsetFraction, 0.0001f)
+        assertEquals(EinkCanvasRenderer.TYPOGRAPHIC_POSTER_MARGIN_FRACTION, poster.horizontalInsetFraction, 0.0001f)
+        assertTrue(poster.preferStartAlign)
+
+        val literary = EinkCanvasRenderer.typographicOwnerInfoInsets(TypographicStyle.LITERARY)
+        assertEquals(0f, literary.frameInsetFraction, 0.0001f)
+        assertEquals(0f, literary.safeLeftInsetFraction, 0.0001f)
+        assertEquals(EinkCanvasRenderer.TYPOGRAPHIC_LITERARY_MARGIN_FRACTION, literary.horizontalInsetFraction, 0.0001f)
+        assertTrue(literary.preferStartAlign)
+    }
+
+    @Test
+    fun testShouldReserveTopTypographicInsetMatrix() {
+        for (style in TypographicStyle.entries) {
+            assertTrue(
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(typographicStyle = style, ownerInfoText = "alex@example.com", ownerInfoPosition = OwnerInfoPosition.TOP),
+                    hasReadingProgress = false
+                )
+            )
+            assertFalse(
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(typographicStyle = style, ownerInfoText = "alex@example.com", ownerInfoPosition = OwnerInfoPosition.BOTTOM),
+                    hasReadingProgress = false
+                )
+            )
+            assertTrue(
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.FOOTER,
+                        progressPositions = mapOf(ProgressOverlayStyle.FOOTER to ProgressOverlayPosition.TOP)
+                    ),
+                    hasReadingProgress = true
+                )
+            )
+            assertFalse(
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.FOOTER,
+                        progressPositions = mapOf(ProgressOverlayStyle.FOOTER to ProgressOverlayPosition.TOP)
+                    ),
+                    hasReadingProgress = false
+                )
+            )
+            assertFalse(
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.FOOTER,
+                        progressPositions = mapOf(ProgressOverlayStyle.FOOTER to ProgressOverlayPosition.BOTTOM)
+                    ),
+                    hasReadingProgress = true
+                )
+            )
+            assertFalse(
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.EDGE_BAR,
+                        progressPositions = mapOf(ProgressOverlayStyle.EDGE_BAR to ProgressOverlayPosition.TOP)
+                    ),
+                    hasReadingProgress = true
+                )
+            )
+
+            val expectLeftTopOverlayReserve = style != TypographicStyle.CLASSIC
+            val expectRightTopOverlayReserve =
+                style == TypographicStyle.SWISS_GRID ||
+                    style == TypographicStyle.POSTER ||
+                    style == TypographicStyle.LITERARY ||
+                    style == TypographicStyle.ART_DECO ||
+                    style == TypographicStyle.OBI
+            assertEquals(
+                expectLeftTopOverlayReserve,
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.BOOKMARK,
+                        progressPositions = mapOf(ProgressOverlayStyle.BOOKMARK to ProgressOverlayPosition.TOP_LEFT)
+                    ),
+                    hasReadingProgress = true
+                )
+            )
+            assertEquals(
+                expectRightTopOverlayReserve,
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.BOOKMARK,
+                        progressPositions = mapOf(ProgressOverlayStyle.BOOKMARK to ProgressOverlayPosition.TOP_RIGHT)
+                    ),
+                    hasReadingProgress = true
+                )
+            )
+            assertEquals(
+                expectLeftTopOverlayReserve,
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                        progressPositions = mapOf(ProgressOverlayStyle.CORNER_PILL to ProgressOverlayPosition.TOP_LEFT)
+                    ),
+                    hasReadingProgress = true
+                )
+            )
+            assertEquals(
+                expectRightTopOverlayReserve,
+                EinkCanvasRenderer.shouldReserveTopTypographicInset(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                        progressPositions = mapOf(ProgressOverlayStyle.CORNER_PILL to ProgressOverlayPosition.TOP_RIGHT)
+                    ),
+                    hasReadingProgress = true
+                )
+            )
+        }
+    }
+
+    @Test
+    fun testShouldHideTypographicFooterMatrix() {
+        for (style in TypographicStyle.entries) {
+            assertTrue(
+                EinkCanvasRenderer.shouldHideTypographicFooter(
+                    RenderConfig(typographicStyle = style, ownerInfoText = "owner@x.com", ownerInfoPosition = OwnerInfoPosition.BOTTOM),
+                    hasReadingProgress = false
+                )
+            )
+            assertFalse(
+                EinkCanvasRenderer.shouldHideTypographicFooter(
+                    RenderConfig(typographicStyle = style, ownerInfoText = "owner@x.com", ownerInfoPosition = OwnerInfoPosition.TOP),
+                    hasReadingProgress = false
+                )
+            )
+            val expectHideForBottomLeftPill = style != TypographicStyle.CLASSIC
+            assertEquals(
+                expectHideForBottomLeftPill,
+                EinkCanvasRenderer.shouldHideTypographicFooter(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                        progressPositions = mapOf(ProgressOverlayStyle.CORNER_PILL to ProgressOverlayPosition.BOTTOM_LEFT)
+                    ),
+                    hasReadingProgress = true
+                )
+            )
+            assertFalse(
+                EinkCanvasRenderer.shouldHideTypographicFooter(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                        progressPositions = mapOf(ProgressOverlayStyle.CORNER_PILL to ProgressOverlayPosition.BOTTOM_LEFT)
+                    ),
+                    hasReadingProgress = false
+                )
+            )
+            assertFalse(
+                EinkCanvasRenderer.shouldHideTypographicFooter(
+                    RenderConfig(
+                        typographicStyle = style,
+                        showProgressOverlay = true,
+                        progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                        progressPositions = mapOf(ProgressOverlayStyle.CORNER_PILL to ProgressOverlayPosition.BOTTOM_RIGHT)
+                    ),
+                    hasReadingProgress = true
+                )
+            )
         }
     }
 }

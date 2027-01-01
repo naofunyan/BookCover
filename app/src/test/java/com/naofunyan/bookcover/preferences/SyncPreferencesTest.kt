@@ -55,6 +55,7 @@ class SyncPreferencesTest {
         assertEquals(MarginColor.WHITE, config.effectiveTypographicMarginColor())
         assertEquals(CanvasOrientation.AUTO, config.fallbackCanvasOrientation)
         assertEquals(FallbackMode.TYPOGRAPHIC_COVER, config.fallbackMode)
+        assertEquals(TypographicStyle.CLASSIC, config.typographicStyle)
         assertTrue(config.einkEnhancementEnabled)
         assertFalse(config.hasCustomWallpaper)
         assertEquals(0L, config.customWallpaperRevision)
@@ -107,6 +108,7 @@ class SyncPreferencesTest {
             putString(SyncPreferences.KEY_FALLBACK_MARGIN_COLOR, "NEON")
             putString(SyncPreferences.KEY_FALLBACK_CANVAS_ORIENTATION, "SIDEWAYS")
             putString(SyncPreferences.KEY_FALLBACK_MODE, "UNKNOWN_FALLBACK")
+            putString(SyncPreferences.KEY_TYPOGRAPHIC_STYLE, "NON_EXISTENT_TYPO")
             putString(SyncPreferences.KEY_PROGRESS_OVERLAY_STYLE, "NON_EXISTENT_STYLE")
             putString(SyncPreferences.KEY_PROGRESS_FORMAT, "ROMAN_NUMERALS")
             // Valid enum constant, but disallowed for EDGE_BAR (only TOP/BOTTOM/LEFT/RIGHT allowed)
@@ -123,6 +125,7 @@ class SyncPreferencesTest {
         assertEquals(MarginColor.WHITE, config.effectiveTypographicMarginColor())
         assertEquals(CanvasOrientation.AUTO, config.fallbackCanvasOrientation)
         assertEquals(FallbackMode.TYPOGRAPHIC_COVER, config.fallbackMode)
+        assertEquals(TypographicStyle.CLASSIC, config.typographicStyle)
         assertEquals(ProgressOverlayStyle.EDGE_BAR, config.progressOverlayStyle)
         assertEquals(ProgressFormat.PERCENT, config.progressFormat)
         assertEquals(ProgressOverlayPosition.BOTTOM, config.effectiveProgressPosition(ProgressOverlayStyle.EDGE_BAR))
@@ -503,5 +506,28 @@ class SyncPreferencesTest {
 
         prefs.clearObservedForegroundReader(synchronous = true)
         assertNull(prefs.loadObservedForegroundReader())
+    }
+
+    @Test
+    fun typographicStyle_persistsAllValuesAndDefaultsToClassic() {
+        assertEquals(TypographicStyle.CLASSIC, prefs.loadConfig().typographicStyle)
+
+        for (style in listOf(
+            TypographicStyle.SWISS_GRID,
+            TypographicStyle.SPINE,
+            TypographicStyle.POSTER,
+            TypographicStyle.LITERARY,
+            TypographicStyle.ART_DECO,
+            TypographicStyle.OBI,
+            TypographicStyle.CLASSIC
+        )) {
+            prefs.setTypographicStyle(style)
+            assertEquals(style, prefs.loadConfig().typographicStyle)
+        }
+
+        // Invalid or future unknown enum value gracefully falls back to CLASSIC
+        context.getSharedPreferences(SyncPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit(commit = true) { putString(SyncPreferences.KEY_TYPOGRAPHIC_STYLE, "UNKNOWN_FUTURE_STYLE") }
+        assertEquals(TypographicStyle.CLASSIC, prefs.loadConfig().typographicStyle)
     }
 }

@@ -30,6 +30,7 @@ import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.preferences.SyncPreferences
+import com.naofunyan.bookcover.preferences.TypographicStyle
 import com.naofunyan.bookcover.renderer.EinkCanvasRenderer
 import com.naofunyan.bookcover.renderer.EinkImageOptimizer
 import com.naofunyan.bookcover.renderer.OwnerInfoStyle
@@ -417,6 +418,9 @@ class ScreensaverPipeline(
                 append("|own=").append(hashOwnerInfo(config.ownerInfoText))
                     .append(':').append(config.ownerInfoPosition.name)
             }
+            if (config.typographicStyle != TypographicStyle.CLASSIC) {
+                append("|typo=").append(config.typographicStyle.name)
+            }
         }
 
         /**
@@ -498,7 +502,8 @@ class ScreensaverPipeline(
             sidecarLastModified: Long = 0L,
             sidecarSize: Long = 0L,
             ownerInfoHash: String = "",
-            ownerInfoPosition: OwnerInfoPosition = OwnerInfoPosition.BOTTOM
+            ownerInfoPosition: OwnerInfoPosition = OwnerInfoPosition.BOTTOM,
+            typographicStyle: TypographicStyle = TypographicStyle.CLASSIC
         ): String {
             val raw = buildString {
                 append(uuid).append('|')
@@ -542,6 +547,9 @@ class ScreensaverPipeline(
                 if (ownerInfoHash.isNotBlank()) {
                     append("|own=").append(ownerInfoHash)
                         .append(':').append(ownerInfoPosition.name)
+                }
+                if (typographicStyle != TypographicStyle.CLASSIC) {
+                    append("|typo=").append(typographicStyle.name)
                 }
             }
             val md = MessageDigest.getInstance("SHA-256")
@@ -592,7 +600,8 @@ class ScreensaverPipeline(
             sidecarLastModified = sidecarLastModified,
             sidecarSize = sidecarSize,
             ownerInfoHash = hashOwnerInfo(config.ownerInfoText),
-            ownerInfoPosition = config.ownerInfoPosition
+            ownerInfoPosition = config.ownerInfoPosition,
+            typographicStyle = config.typographicStyle
         )
 
         fun createPreviewBitmap(fullBitmap: Bitmap, longEdge: Int = PREVIEW_LONG_EDGE_PX): Bitmap {
@@ -1590,7 +1599,10 @@ class ScreensaverPipeline(
                         ReaderSourceIds.READEST -> "READEST"
                         else -> "NEOREADER"
                     }
-                    val hideTypoFooter = config.hasOwnerInfo && config.ownerInfoPosition == OwnerInfoPosition.BOTTOM
+                    val hasReadingProgress = book.readingProgress != null
+                    val hideTypoFooter = EinkCanvasRenderer.shouldHideTypographicFooter(config, hasReadingProgress)
+                    val reserveTopTypoInset = EinkCanvasRenderer.shouldReserveTopTypographicInset(config, hasReadingProgress)
+                    val ownerInsets = EinkCanvasRenderer.typographicOwnerInfoInsets(config.typographicStyle)
                     val renderedFull = EinkCanvasRenderer.renderTypographicCover(
                         title = book.title,
                         author = resolvedAuthor,
@@ -1608,10 +1620,19 @@ class ScreensaverPipeline(
                             ""
                         } else {
                             localized.getString(R.string.renderer_typo_footer, readerFooterName)
-                        }
+                        },
+                        style = config.typographicStyle,
+                        reserveTopInset = reserveTopTypoInset
                     )
                     fullBitmap = renderedFull
-                    val progressBounds = maybeApplyProgressOverlay(renderedFull, book, config, includeOverlay, boldTf)
+                    val progressBounds = maybeApplyProgressOverlay(
+                        bitmap = renderedFull,
+                        book = book,
+                        config = config,
+                        includeOverlay = includeOverlay,
+                        boldTypeface = boldTf,
+                        safeLeftInsetFraction = ownerInsets.safeLeftInsetFraction
+                    )
                     if (!previewOnly) {
                         maybeApplyOwnerInfoOverlay(
                             bitmap = renderedFull,
@@ -1621,7 +1642,10 @@ class ScreensaverPipeline(
                             progressBounds = progressBounds,
                             progressHasShadow = progressBounds != null &&
                                 config.progressOverlayStyle == ProgressOverlayStyle.CORNER_PILL,
-                            frameInsetFraction = EinkCanvasRenderer.TYPOGRAPHIC_INNER_MARGIN_FRACTION,
+                            frameInsetFraction = ownerInsets.frameInsetFraction,
+                            safeLeftInsetFraction = ownerInsets.safeLeftInsetFraction,
+                            horizontalInsetFraction = ownerInsets.horizontalInsetFraction,
+                            preferStartAlign = ownerInsets.preferStartAlign,
                             regularTypeface = regularTf
                         )
                     }
@@ -1699,7 +1723,8 @@ class ScreensaverPipeline(
         book: ActiveBook,
         config: RenderConfig,
         includeOverlay: Boolean,
-        boldTypeface: android.graphics.Typeface? = null
+        boldTypeface: android.graphics.Typeface? = null,
+        safeLeftInsetFraction: Float = 0f
     ): PlacementRect? {
         if (!includeOverlay || !config.showProgressOverlay) return null
         val progress = book.readingProgress ?: return null
@@ -1720,7 +1745,8 @@ class ScreensaverPipeline(
             format = config.progressFormat,
             position = config.effectiveProgressPosition(),
             boldTypeface = resolvedBold,
-            completeLabel = completeLabel
+            completeLabel = completeLabel,
+            safeLeftInsetFraction = safeLeftInsetFraction
         )
     }
 
@@ -1732,6 +1758,9 @@ class ScreensaverPipeline(
         progressBounds: PlacementRect?,
         frameInsetFraction: Float,
         progressHasShadow: Boolean = false,
+        safeLeftInsetFraction: Float = 0f,
+        horizontalInsetFraction: Float = 0f,
+        preferStartAlign: Boolean = false,
         regularTypeface: android.graphics.Typeface? = null
     ) {
         if (!config.hasOwnerInfo) return
@@ -1747,6 +1776,9 @@ class ScreensaverPipeline(
             progressBounds = progressBounds,
             progressHasShadow = progressHasShadow,
             frameInsetFraction = frameInsetFraction,
+            safeLeftInsetFraction = safeLeftInsetFraction,
+            horizontalInsetFraction = horizontalInsetFraction,
+            preferStartAlign = preferStartAlign,
             regularTypeface = resolvedRegular
         )
     }

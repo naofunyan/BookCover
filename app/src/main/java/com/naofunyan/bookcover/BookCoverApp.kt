@@ -58,7 +58,6 @@ import com.naofunyan.bookcover.pipeline.ScreensaverSyncOutcome
 import com.naofunyan.bookcover.pipeline.StartupCachedPreview
 import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.HiddenBookBehavior
-import com.naofunyan.bookcover.preferences.OwnerInfoPosition
 import com.naofunyan.bookcover.preferences.PrivacyExclusionMatcher
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.SideButtonAction
@@ -687,6 +686,12 @@ fun BookCoverApp(
         }
     }
 
+    val buildTypographicFallbackCacheKey: (String, String, String?, RenderConfig, Boolean, String) -> String = { sourceKey, title, author, config, hasReadingProgress, langCode ->
+        val hideFooter = EinkCanvasRenderer.shouldHideTypographicFooter(config, hasReadingProgress)
+        val reserveTop = EinkCanvasRenderer.shouldReserveTopTypographicInset(config, hasReadingProgress)
+        "$sourceKey|TYPOGRAPHIC|${config.typographicStyle}|$title|${author.orEmpty()}|${config.effectiveTypographicMarginColor()}|${config.fallbackCanvasOrientation}|$langCode|$hideFooter|$reserveTop"
+    }
+
     val applyImmediatePrivacyPreviewTransition: (RenderConfig) -> Unit = { targetConfig ->
         val showPrivacyPreview = targetConfig.privacyModeEnabled ||
             (currentBook != null &&
@@ -735,7 +740,14 @@ fun BookCoverApp(
                 val fallbackCacheKey = if (targetConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER && targetConfig.hasCustomWallpaper) {
                     "$illustratedSourceKey|CUSTOM_WALLPAPER|${targetConfig.customWallpaperRevision}"
                 } else {
-                    "$illustratedSourceKey|TYPOGRAPHIC|${book.title}|${effectiveKnownAuthor.orEmpty()}|${targetConfig.effectiveTypographicMarginColor()}|${targetConfig.fallbackCanvasOrientation}|$selectedLanguageCode"
+                    buildTypographicFallbackCacheKey(
+                        illustratedSourceKey,
+                        book.title,
+                        effectiveKnownAuthor,
+                        targetConfig,
+                        book.readingProgress != null,
+                        selectedLanguageCode
+                    )
                 }
                 val cachedIllustration = cachedIllustrationResult
                 val cachedFallback = cachedFallbackResults[fallbackCacheKey]
@@ -1879,7 +1891,9 @@ fun BookCoverApp(
         savedWallpaperRotation = syncPrefs.getWallpaperRotationDegrees()
     }
 
-    val hideTypoFooter = renderConfig.hasOwnerInfo && renderConfig.ownerInfoPosition == OwnerInfoPosition.BOTTOM
+    val hasActiveBookProgress = activeBook?.readingProgress != null
+    val hideTypoFooter = EinkCanvasRenderer.shouldHideTypographicFooter(renderConfig, hasActiveBookProgress)
+    val reserveTopTypoInset = EinkCanvasRenderer.shouldReserveTopTypographicInset(renderConfig, hasActiveBookProgress)
 
     LaunchedEffect(
         bookResult,
@@ -1890,11 +1904,13 @@ fun BookCoverApp(
         renderConfig.fallbackMarginColor,
         renderConfig.fallbackCanvasOrientation,
         renderConfig.fallbackMode,
+        renderConfig.typographicStyle,
         renderConfig.hasCustomWallpaper,
         renderConfig.customWallpaperRevision,
         renderConfig.einkEnhancementEnabled,
         renderConfig.privacyModeEnabled,
         hideTypoFooter,
+        reserveTopTypoInset,
         effectivePrivacyCoverActive,
         forceFallbackPreview,
         selectedLanguageCode,
@@ -2007,7 +2023,7 @@ fun BookCoverApp(
         val sourceKey = "${book.uuid}|$forceFallbackPreview|$isShowingCustomWallpaper|${renderConfig.fallbackMode}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}"
         val isNewSource = sourceKey != lastRenderedSourceKey
 
-        val coverlessIllustrationKey = "$illustratedSourceKey|${renderConfig.fallbackMode}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|$hideTypoFooter"
+        val coverlessIllustrationKey = "$illustratedSourceKey|${renderConfig.fallbackMode}|${renderConfig.typographicStyle}|${renderConfig.fallbackMarginColor}|${renderConfig.fallbackCanvasOrientation}|${renderConfig.hasCustomWallpaper}|${renderConfig.customWallpaperRevision}|$selectedLanguageCode|$hideTypoFooter|$reserveTopTypoInset"
         val effectiveKnownAuthor = if (isKnownCoverless) {
             knownCoverlessAuthor
         } else {
@@ -2019,7 +2035,14 @@ fun BookCoverApp(
             if (renderConfig.fallbackMode == FallbackMode.CUSTOM_WALLPAPER && renderConfig.hasCustomWallpaper) {
                 "$illustratedSourceKey|CUSTOM_WALLPAPER|${renderConfig.customWallpaperRevision}"
             } else {
-                "$illustratedSourceKey|TYPOGRAPHIC|${book.title}|${author.orEmpty()}|${renderConfig.effectiveTypographicMarginColor()}|${renderConfig.fallbackCanvasOrientation}|$selectedLanguageCode|$hideTypoFooter"
+                buildTypographicFallbackCacheKey(
+                    illustratedSourceKey,
+                    book.title,
+                    author,
+                    renderConfig,
+                    book.readingProgress != null,
+                    selectedLanguageCode
+                )
             }
         }
         val fallbackCacheKey = buildFallbackCacheKey(effectiveKnownAuthor)
@@ -2546,6 +2569,10 @@ fun BookCoverApp(
             ) {
                 forceFallbackPreview = true
             }
+        },
+        onTypographicStyleChange = { style ->
+            syncPrefs.setTypographicStyle(style)
+            renderConfig = syncPrefs.loadConfig()
         },
         onToggleProgressOverlay = { enabled ->
             syncPrefs.setShowProgressOverlay(enabled)
@@ -3174,6 +3201,7 @@ fun BookCoverApp(
             },
             onToggleEinkEnhancement = { latestCallbacks.onToggleEinkEnhancement(it) },
             onFallbackModeChange = { latestCallbacks.onFallbackModeChange(it) },
+            onTypographicStyleChange = { latestCallbacks.onTypographicStyleChange(it) },
             onToggleProgressOverlay = { latestCallbacks.onToggleProgressOverlay(it) },
             onProgressStyleChange = { latestCallbacks.onProgressStyleChange(it) },
             onProgressFormatChange = { latestCallbacks.onProgressFormatChange(it) },

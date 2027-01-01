@@ -1939,6 +1939,20 @@ private fun PreviewCanvasBox(
             }
         }
 
+        val typoInsets = if (rendered?.sourceFormat == "TYPOGRAPHIC_COVER") {
+            EinkCanvasRenderer.typographicOwnerInfoInsets(state.renderConfig.typographicStyle)
+        } else {
+            null
+        }
+        val frameInsetFraction = when (rendered?.sourceFormat) {
+            "PRIVACY_STANDBY" -> EinkCanvasRenderer.FLYLEAF_INNER_MARGIN_FRACTION
+            "TYPOGRAPHIC_COVER" -> typoInsets?.frameInsetFraction ?: EinkCanvasRenderer.TYPOGRAPHIC_INNER_MARGIN_FRACTION
+            else -> 0f
+        }
+        val safeLeftInsetFraction = typoInsets?.safeLeftInsetFraction ?: 0f
+        val horizontalInsetFraction = typoInsets?.horizontalInsetFraction ?: 0f
+        val preferStartAlign = typoInsets?.preferStartAlign ?: false
+
         val activeBookProgress = (state.bookResult as? BookQueryResult.Success)?.book?.readingProgress
         val showProgressOverlay = state.renderConfig.showProgressOverlay &&
             !state.isEffectivePrivacyCoverActive &&
@@ -1949,6 +1963,7 @@ private fun PreviewCanvasBox(
             state.renderConfig.progressOverlayStyle,
             activeProgressPos,
             state.renderConfig.progressFormat,
+            safeLeftInsetFraction,
             width,
             height
         ) {
@@ -1964,6 +1979,7 @@ private fun PreviewCanvasBox(
                 position = activeProgressPos,
                 virtualCanvasWidth = virtualCanvasW,
                 virtualCanvasHeight = virtualCanvasH,
+                safeLeftInsetFraction = safeLeftInsetFraction,
                 modifier = Modifier.matchParentSize(),
                 onOverlayBoundsChanged = { nextRect ->
                     val prev = measuredProgressBounds
@@ -1984,17 +2000,15 @@ private fun PreviewCanvasBox(
                 "PRIVACY_STANDBY", "TYPOGRAPHIC_COVER" -> OwnerInfoStyle.EDITORIAL_BORDERLESS
                 else -> OwnerInfoStyle.PILL
             }
-            val frameInsetFraction = when (rendered.sourceFormat) {
-                "PRIVACY_STANDBY" -> EinkCanvasRenderer.FLYLEAF_INNER_MARGIN_FRACTION
-                "TYPOGRAPHIC_COVER" -> EinkCanvasRenderer.TYPOGRAPHIC_INNER_MARGIN_FRACTION
-                else -> 0f
-            }
             OwnerInfoPreviewOverlay(
                 text = state.renderConfig.ownerInfoText,
                 position = state.renderConfig.ownerInfoPosition,
                 style = ownerStyle,
                 isDarkBackground = state.renderConfig.effectiveTypographicMarginColor() == MarginColor.BLACK,
                 frameInsetFraction = frameInsetFraction,
+                safeLeftInsetFraction = safeLeftInsetFraction,
+                horizontalInsetFraction = horizontalInsetFraction,
+                preferStartAlign = preferStartAlign,
                 virtualCanvasWidth = virtualCanvasW,
                 virtualCanvasHeight = virtualCanvasH,
                 progress = if (showProgressOverlay) activeBookProgress else null,
@@ -2709,6 +2723,7 @@ private fun ReadingProgressPreviewOverlay(
     position: ProgressOverlayPosition,
     virtualCanvasWidth: Int,
     virtualCanvasHeight: Int,
+    safeLeftInsetFraction: Float = 0f,
     modifier: Modifier = Modifier,
     onOverlayBoundsChanged: (PlacementRect?) -> Unit = {}
 ) {
@@ -2846,6 +2861,10 @@ private fun ReadingProgressPreviewOverlay(
                     ProgressOverlayPosition.BOTTOM_LEFT -> Alignment.BottomStart
                     else -> Alignment.BottomEnd
                 }
+                val isLeft = position == ProgressOverlayPosition.TOP_LEFT ||
+                    position == ProgressOverlayPosition.MID_LEFT ||
+                    position == ProgressOverlayPosition.BOTTOM_LEFT
+                val safeLeftDp = with(density) { (shortSide * safeLeftInsetFraction * scaleX).toDp() }
                 val textSizeSp = with(density) { (overlayUnit * 0.038f * scale).toSp() }
                 val padXDp = with(density) { (overlayUnit * 0.028f * scaleX).toDp() }
                 val padYDp = with(density) { (overlayUnit * 0.016f * scaleY).toDp() }
@@ -2867,7 +2886,12 @@ private fun ReadingProgressPreviewOverlay(
                 Box(
                     modifier = Modifier
                         .align(pillAlignment)
-                        .padding(start = marginXDp, end = marginXDp, top = topPad, bottom = bottomPad)
+                        .padding(
+                            start = if (isLeft) safeLeftDp + marginXDp else marginXDp,
+                            end = marginXDp,
+                            top = topPad,
+                            bottom = bottomPad
+                        )
                         .onGloballyPositioned { coords ->
                             val pos = coords.positionInParent()
                             onOverlayBoundsChanged(
@@ -2990,6 +3014,9 @@ private fun ReadingProgressPreviewOverlay(
             ProgressOverlayStyle.BOOKMARK -> {
                 val isLeft = position == ProgressOverlayPosition.TOP_LEFT
                 val sideMarginDp = with(density) { (shortSide * 0.055f * scaleX).toDp() }
+                val safeLeftDp = with(density) { (shortSide * safeLeftInsetFraction * scaleX).toDp() }
+                val margin035Dp = with(density) { (shortSide * 0.035f * scaleX).toDp() }
+                val leftPadDp = if (safeLeftInsetFraction > 0f) safeLeftDp + margin035Dp else sideMarginDp
                 val textSizeSp = with(density) {
                     ((if (isComplete) overlayUnit * 0.025f else overlayUnit * 0.033f) * scale).toSp()
                 }
@@ -3006,7 +3033,7 @@ private fun ReadingProgressPreviewOverlay(
                 Box(
                     modifier = Modifier
                         .align(if (isLeft) Alignment.TopStart else Alignment.TopEnd)
-                        .padding(start = if (isLeft) sideMarginDp else 0.dp, end = if (isLeft) 0.dp else sideMarginDp)
+                        .padding(start = if (isLeft) leftPadDp else 0.dp, end = if (isLeft) 0.dp else sideMarginDp)
                         .onGloballyPositioned { coords ->
                             val pos = coords.positionInParent()
                             onOverlayBoundsChanged(
@@ -3105,6 +3132,9 @@ private fun OwnerInfoPreviewOverlay(
     style: OwnerInfoStyle,
     isDarkBackground: Boolean,
     frameInsetFraction: Float,
+    safeLeftInsetFraction: Float = 0f,
+    horizontalInsetFraction: Float = 0f,
+    preferStartAlign: Boolean = false,
     virtualCanvasWidth: Int,
     virtualCanvasHeight: Int,
     progress: ReadingProgress?,
@@ -3133,8 +3163,12 @@ private fun OwnerInfoPreviewOverlay(
 
         val ownerTextStyleBase = TextStyle(
             fontFamily = GoogleSansFlex,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = if (style == OwnerInfoStyle.EDITORIAL_BORDERLESS) 0.08.em else 0.015.em
+            fontWeight = if (style == OwnerInfoStyle.EDITORIAL_BORDERLESS) {
+                FontWeight.SemiBold
+            } else {
+                FontWeight.Medium
+            },
+            letterSpacing = if (style == OwnerInfoStyle.EDITORIAL_BORDERLESS) 0.04.em else 0.015.em
         )
         val progressTextStyleBase = TextStyle(
             fontFamily = GoogleSansFlex,
@@ -3150,6 +3184,7 @@ private fun OwnerInfoPreviewOverlay(
                 format = progressFormat,
                 position = progressPosition,
                 completeLabel = completeLabel,
+                safeLeftInsetFraction = safeLeftInsetFraction,
                 measureTextSize = { lbl, virtualSize ->
                     val measured = textMeasurer.measure(
                         text = lbl,
@@ -3206,6 +3241,9 @@ private fun OwnerInfoPreviewOverlay(
             progressBounds = effectiveProgressBounds,
             progressCardBottomInset = progressCardBottomInset,
             frameInsetFraction = frameInsetFraction,
+            safeLeftInsetFraction = safeLeftInsetFraction,
+            horizontalInsetFraction = horizontalInsetFraction,
+            preferStartAlign = preferStartAlign,
             measureTextWidth = { str, virtualSize ->
                 val measured = textMeasurer.measure(
                     text = str,
@@ -3290,13 +3328,18 @@ private fun OwnerInfoPreviewOverlay(
                 }
             }
             OwnerInfoStyle.EDITORIAL_BORDERLESS -> {
-                val fgColor = if (isDarkBackground) Color(0xFFC2BEB6) else Color(0xFF444444)
+                val fgColor = if (isDarkBackground) EinkWhite else EinkBlack
+                val boxAlignment = when {
+                    layout.horizontalAlign < 0 -> Alignment.CenterStart
+                    layout.horizontalAlign > 0 -> Alignment.CenterEnd
+                    else -> Alignment.Center
+                }
                 Box(
                     modifier = Modifier
                         .offset(x = boxLeftDp, y = boxTopDp)
                         .size(width = boxWidthDp, height = boxHeightDp)
                         .testTag(UiTestTags.COVER_PREVIEW_OWNER_INFO),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = boxAlignment
                 ) {
                     Text(
                         text = layout.displayText,

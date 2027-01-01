@@ -19,6 +19,7 @@ import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
 import com.naofunyan.bookcover.preferences.SideButtonAction
 import com.naofunyan.bookcover.preferences.SyncHistoryRecord
+import com.naofunyan.bookcover.preferences.TypographicStyle
 import com.naofunyan.bookcover.storage.SafGrantedFolder
 import com.naofunyan.bookcover.ui.screens.BookCoverCallbacks
 import com.naofunyan.bookcover.ui.screens.BookCoverUiState
@@ -160,6 +161,7 @@ internal object UiTestFixtures {
         onCanvasOrientationChange: (CanvasOrientation, Boolean) -> Unit = { _, _ -> },
         onToggleEinkEnhancement: (Boolean) -> Unit = {},
         onFallbackModeChange: (FallbackMode) -> Unit = {},
+        onTypographicStyleChange: (TypographicStyle) -> Unit = {},
         onToggleProgressOverlay: (Boolean) -> Unit = {},
         onProgressStyleChange: (ProgressOverlayStyle) -> Unit = {},
         onProgressFormatChange: (ProgressFormat) -> Unit = {},
@@ -189,6 +191,7 @@ internal object UiTestFixtures {
         onCanvasOrientationChange = onCanvasOrientationChange,
         onToggleEinkEnhancement = onToggleEinkEnhancement,
         onFallbackModeChange = onFallbackModeChange,
+        onTypographicStyleChange = onTypographicStyleChange,
         onToggleProgressOverlay = onToggleProgressOverlay,
         onProgressStyleChange = onProgressStyleChange,
         onProgressFormatChange = onProgressFormatChange,

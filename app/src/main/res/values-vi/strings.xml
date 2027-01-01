@@ -107,6 +107,22 @@
     <string name="framing_fallback_label">KIỂU BÌA THAY THẾ</string>
     <string name="framing_fallback_typographic">BÌA CHỮ</string>
     <string name="framing_fallback_custom">ẢNH TÙY CHỈNH</string>
+    <string name="framing_typo_style_label">KIỂU BÌA CHỮ</string>
+    <string name="framing_typo_style_modal_subtitle">CHỌN BỐ CỤC CHO SÁCH KHÔNG CÓ BÌA</string>
+    <string name="framing_typo_style_classic">CỔ ĐIỂN</string>
+    <string name="framing_typo_style_classic_desc">Bố cục căn giữa với khung viền đôi</string>
+    <string name="framing_typo_style_swiss_grid">LƯỚI THỤY SĨ</string>
+    <string name="framing_typo_style_swiss_grid_desc">Bố cục lưới mảnh, nhiều khoảng trống</string>
+    <string name="framing_typo_style_spine">GÁY SÁCH</string>
+    <string name="framing_typo_style_spine_desc">Bố cục bìa cứng với dải gáy ở mép trái</string>
+    <string name="framing_typo_style_poster">ÁP PHÍCH</string>
+    <string name="framing_typo_style_poster_desc">Bố cục tiêu đề xếp tầng với thanh đầu trang</string>
+    <string name="framing_typo_style_literary">VĂN HỌC</string>
+    <string name="framing_typo_style_literary_desc">Bố cục serif chữ đầu lớn với tác giả in nghiêng</string>
+    <string name="framing_typo_style_art_deco">ART DECO</string>
+    <string name="framing_typo_style_art_deco_desc">Bố cục hình học giật cấp với huy hiệu</string>
+    <string name="framing_typo_style_obi">DẢI BÌA OBI</string>
+    <string name="framing_typo_style_obi_desc">Bố cục đai sách với con dấu chữ lồng</string>
     <string name="framing_custom_thumbnail_desc">Xem trước ảnh tùy chỉnh</string>
     <string name="framing_custom_active_title">ĐÃ ĐẶT ẢNH THAY THẾ</string>
     <string name="framing_custom_meta">%1$s - %2$d KB</string>
@@ -494,6 +510,8 @@
     <string name="storage_sd_card">Thẻ SD (%1$s)</string>
     <string name="a11y_previous_style">Kiểu tiến độ trước</string>
     <string name="a11y_next_style">Kiểu tiến độ tiếp theo</string>
+    <string name="a11y_previous_typo_style">Kiểu bìa chữ trước</string>
+    <string name="a11y_next_typo_style">Kiểu bìa chữ tiếp theo</string>
     <string name="book_untitled">Sách chưa có tiêu đề</string>
     <string name="neoreader_empty_note">Chưa thấy sách nào đang mở trong NeoReader. Hãy mở một cuốn sách hoặc tài liệu trong NeoReader trước.</string>
     <string name="neoreader_error_security">Lỗi SecurityException khi truy cập Onyx ContentProvider: %1$s</string>
@@ -516,7 +534,7 @@
     <string name="storage_direct_probe_verified">Đã xác minh truy cập tệp trực tiếp: %1$d byte, fd=%2$d</string>
     <string name="storage_direct_probe_pfd_failed">Đọc được tệp nhưng không thể mở PFD: %1$s</string>
     <string name="renderer_standby_label">MÀN HÌNH CHỜ</string>
-    <string name="renderer_typo_badge">BOOKCOVER - %1$s</string>
+    <string name="renderer_typo_badge">%1$s</string>
     <string name="renderer_typo_untitled">Tài liệu chưa có tiêu đề</string>
     <string name="renderer_typo_footer">ĐANG MỞ TRONG %1$s</string>
     <string name="renderer_starter_title">Sẵn sàng đồng bộ</string>

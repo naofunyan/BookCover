@@ -38,6 +38,7 @@ import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
+import com.naofunyan.bookcover.preferences.TypographicStyle
 import com.naofunyan.bookcover.ui.components.BookCoverBottomBar
 import com.naofunyan.bookcover.ui.components.BookCoverTab
 import com.naofunyan.bookcover.ui.components.BookCoverTopBar
@@ -2192,5 +2193,153 @@ class CoverScreenTest {
         composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE).performClick()
         composeRule.waitForIdle()
         assertFalse("Disabled progress switch should not invoke callback", toggleCalled)
+    }
+
+    @Test
+    fun typographicStyleStepperAndDialog_stepAndPickAndHideOutsideBookTypographicFallback() {
+        var selectedStyle by mutableStateOf(TypographicStyle.CLASSIC)
+        var fallbackMode by mutableStateOf(FallbackMode.TYPOGRAPHIC_COVER)
+        var privacyEnabled by mutableStateOf(false)
+        var isCoverless by mutableStateOf(true)
+        var sourceFormat by mutableStateOf("TYPOGRAPHIC_COVER")
+        var isFallbackResult by mutableStateOf(true)
+
+        composeRule.setContent {
+            EinkTheme {
+                val bmp = UiTestFixtures.samplePreviewBitmap(width = 180, height = 240)
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        renderConfig = RenderConfig(
+                            fallbackMode = fallbackMode,
+                            typographicStyle = selectedStyle,
+                            privacyModeEnabled = privacyEnabled
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(bmp).copy(
+                            sourceFormat = sourceFormat,
+                            isFallback = isFallbackResult
+                        )
+                    ).copy(isActiveBookCoverless = isCoverless),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onTypographicStyleChange = { selectedStyle = it }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Visible with 1 / 7 counter on book Typographic Fallback
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("1 / 7").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.framing_typo_style_classic)).assertIsDisplayed()
+
+        // 2. Next/Previous stepper buttons cycle CLASSIC -> SWISS_GRID -> CLASSIC
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_NEXT).performClick()
+        composeRule.waitForIdle()
+        assertEquals(TypographicStyle.SWISS_GRID, selectedStyle)
+        composeRule.onNodeWithText("2 / 7").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PREV).performClick()
+        composeRule.waitForIdle()
+        assertEquals(TypographicStyle.CLASSIC, selectedStyle)
+
+        // 3. Clicking trigger opens paginated picker dialog on page 1 (styles #1-#4)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_PREV).assertIsNotEnabled()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT).assertIsEnabled()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_INDICATOR).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.LITERARY.name)).assertDoesNotExist()
+        val activeIconBounds = composeRule.onNodeWithTag(
+            UiTestTags.COVER_TYPO_STYLE_ACTIVE_ICON,
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val activeBadgeBounds = composeRule.onNodeWithTag(
+            UiTestTags.COVER_TYPO_STYLE_ACTIVE_BADGE,
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(activeIconBounds.right < activeBadgeBounds.left)
+
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.SPINE.name)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(TypographicStyle.SPINE, selectedStyle)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG).assertDoesNotExist()
+        composeRule.onNodeWithText("3 / 7").assertIsDisplayed()
+
+        // 3b. Open dialog again (page 1) and pick POSTER (4 / 7)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.POSTER.name)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(TypographicStyle.POSTER, selectedStyle)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG).assertDoesNotExist()
+        composeRule.onNodeWithText("4 / 7").assertIsDisplayed()
+
+        // 3c. Open dialog on page 1, page forward to page 2 (styles #5-#7), and pick LITERARY (5 / 7)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_PREV).assertIsEnabled()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT).assertIsNotEnabled()
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.CLASSIC.name)).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.LITERARY.name))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(TypographicStyle.LITERARY, selectedStyle)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG).assertDoesNotExist()
+        composeRule.onNodeWithText("5 / 7").assertIsDisplayed()
+
+        // 3d. Re-opening dialog with LITERARY selected starts directly on page 2; verify PREV/NEXT round-trip then pick ART_DECO (6 / 7)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_ACTIVE_BADGE, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_PREV).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.CLASSIC.name)).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_PAGE_NEXT).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.ART_DECO.name))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(TypographicStyle.ART_DECO, selectedStyle)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG).assertDoesNotExist()
+        composeRule.onNodeWithText("6 / 7").assertIsDisplayed()
+
+        // 3e. Open dialog directly on page 2 and pick OBI (7 / 7)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.coverTypoStyleOption(TypographicStyle.OBI.name))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(TypographicStyle.OBI, selectedStyle)
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_DIALOG).assertDoesNotExist()
+        composeRule.onNodeWithText("7 / 7").assertIsDisplayed()
+
+        // 4. Hidden for Custom Image fallback
+        updateStateAndWait { fallbackMode = FallbackMode.CUSTOM_WALLPAPER }
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).assertDoesNotExist()
+
+        // 5. Hidden for Privacy Mode Minimal Standby
+        updateStateAndWait {
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER
+            privacyEnabled = true
+            sourceFormat = "PRIVACY_STANDBY"
+        }
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).assertDoesNotExist()
+
+        // 6. Hidden for normal photo covers
+        updateStateAndWait {
+            privacyEnabled = false
+            isCoverless = false
+            sourceFormat = "EPUB"
+            isFallbackResult = false
+        }
+        composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).assertDoesNotExist()
     }
 }

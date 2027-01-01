@@ -39,6 +39,40 @@ enum class FallbackMode {
     CUSTOM_WALLPAPER
 }
 
+enum class TypographicStyle(
+    @param:StringRes val displayNameRes: Int,
+    @param:StringRes val descriptionRes: Int
+) {
+    CLASSIC(
+        displayNameRes = R.string.framing_typo_style_classic,
+        descriptionRes = R.string.framing_typo_style_classic_desc
+    ),
+    SWISS_GRID(
+        displayNameRes = R.string.framing_typo_style_swiss_grid,
+        descriptionRes = R.string.framing_typo_style_swiss_grid_desc
+    ),
+    SPINE(
+        displayNameRes = R.string.framing_typo_style_spine,
+        descriptionRes = R.string.framing_typo_style_spine_desc
+    ),
+    POSTER(
+        displayNameRes = R.string.framing_typo_style_poster,
+        descriptionRes = R.string.framing_typo_style_poster_desc
+    ),
+    LITERARY(
+        displayNameRes = R.string.framing_typo_style_literary,
+        descriptionRes = R.string.framing_typo_style_literary_desc
+    ),
+    ART_DECO(
+        displayNameRes = R.string.framing_typo_style_art_deco,
+        descriptionRes = R.string.framing_typo_style_art_deco_desc
+    ),
+    OBI(
+        displayNameRes = R.string.framing_typo_style_obi,
+        descriptionRes = R.string.framing_typo_style_obi_desc
+    )
+}
+
 enum class SideButtonAction(
     @param:StringRes val shortLabelRes: Int,
     @param:StringRes val displayNameRes: Int,
@@ -144,6 +178,7 @@ data class RenderConfig(
     val fallbackMarginColor: MarginColor = marginColor,
     val fallbackCanvasOrientation: CanvasOrientation = canvasOrientation,
     val fallbackMode: FallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+    val typographicStyle: TypographicStyle = TypographicStyle.CLASSIC,
     val hasCustomWallpaper: Boolean = false,
     val customWallpaperRevision: Long = 0L,
     val showProgressOverlay: Boolean = false,
@@ -216,6 +251,7 @@ class SyncPreferences(private val context: Context) {
         const val KEY_FALLBACK_MARGIN_COLOR = "fallback_margin_color"
         const val KEY_FALLBACK_CANVAS_ORIENTATION = "fallback_canvas_orientation"
         const val KEY_FALLBACK_MODE = "fallback_mode"
+        const val KEY_TYPOGRAPHIC_STYLE = "typographic_style"
         private const val KEY_HAS_CUSTOM_WALLPAPER = "has_custom_wallpaper"
         private const val KEY_CUSTOM_WALLPAPER_REVISION = "custom_wallpaper_revision"
         private const val KEY_SHOW_PROGRESS_OVERLAY = "show_progress_overlay"
@@ -371,6 +407,7 @@ class SyncPreferences(private val context: Context) {
         val fallbackMarginColor = readEnum(KEY_FALLBACK_MARGIN_COLOR, marginColor)
         val fallbackCanvasOrientation = readEnum(KEY_FALLBACK_CANVAS_ORIENTATION, canvasOrientation)
         val fallbackMode = readEnum(KEY_FALLBACK_MODE, FallbackMode.TYPOGRAPHIC_COVER)
+        val typographicStyle = readEnum(KEY_TYPOGRAPHIC_STYLE, TypographicStyle.CLASSIC)
 
         val showProgressOverlay = prefs.getBoolean(KEY_SHOW_PROGRESS_OVERLAY, false)
         val progressOverlayStyle = readEnum(KEY_PROGRESS_OVERLAY_STYLE, ProgressOverlayStyle.EDGE_BAR)
@@ -395,6 +432,7 @@ class SyncPreferences(private val context: Context) {
             fallbackMarginColor = fallbackMarginColor,
             fallbackCanvasOrientation = fallbackCanvasOrientation,
             fallbackMode = fallbackMode,
+            typographicStyle = typographicStyle,
             hasCustomWallpaper = hasValidWallpaper,
             customWallpaperRevision = wallpaperRevision,
             showProgressOverlay = showProgressOverlay,
@@ -435,6 +473,10 @@ class SyncPreferences(private val context: Context) {
 
     fun setFallbackMode(mode: FallbackMode) {
         prefs.edit(commit = true) { putString(KEY_FALLBACK_MODE, mode.name) }
+    }
+
+    fun setTypographicStyle(style: TypographicStyle) {
+        prefs.edit(commit = true) { putString(KEY_TYPOGRAPHIC_STYLE, style.name) }
     }
 
     fun setShowProgressOverlay(enabled: Boolean) {

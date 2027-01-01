@@ -10,6 +10,7 @@ import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
 import com.naofunyan.bookcover.preferences.ScaleMode
+import com.naofunyan.bookcover.preferences.TypographicStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -818,5 +819,93 @@ class ScreensaverPipelineCacheKeyTest {
         )
         assertNotEquals(keyBase, keyWithOwner)
         assertFalse(keyWithOwner.contains("example.com"))
+    }
+
+    @Test
+    fun typographicStyle_updatesFingerprintAndCacheKeyWhileKeepingClassicCompatibleAndPrivacyInvariant() {
+        val profile = com.naofunyan.bookcover.hardware.DeviceProfile(
+            manufacturer = "ONYX",
+            model = "GoColor7",
+            device = "GoColor7",
+            sdkInt = 33,
+            androidRelease = "13",
+            panelWidth = 1264,
+            panelHeight = 1680,
+            aspectRatio = "3:4",
+            formFactorLabel = "7.0\" E-Ink",
+            densityDpi = 300,
+            isColorEink = true
+        )
+        val classicCfg = RenderConfig(typographicStyle = TypographicStyle.CLASSIC)
+        val swissCfg = RenderConfig(typographicStyle = TypographicStyle.SWISS_GRID)
+        val spineCfg = RenderConfig(typographicStyle = TypographicStyle.SPINE)
+        val posterCfg = RenderConfig(typographicStyle = TypographicStyle.POSTER)
+        val literaryCfg = RenderConfig(typographicStyle = TypographicStyle.LITERARY)
+        val artDecoCfg = RenderConfig(typographicStyle = TypographicStyle.ART_DECO)
+        val obiCfg = RenderConfig(typographicStyle = TypographicStyle.OBI)
+
+        val fpClassic = ScreensaverPipeline.computeRenderConfigFingerprint(classicCfg, true)
+        val fpSwiss = ScreensaverPipeline.computeRenderConfigFingerprint(swissCfg, true)
+        val fpSpine = ScreensaverPipeline.computeRenderConfigFingerprint(spineCfg, true)
+        val fpPoster = ScreensaverPipeline.computeRenderConfigFingerprint(posterCfg, true)
+        val fpLiterary = ScreensaverPipeline.computeRenderConfigFingerprint(literaryCfg, true)
+        val fpArtDeco = ScreensaverPipeline.computeRenderConfigFingerprint(artDecoCfg, true)
+        val fpObi = ScreensaverPipeline.computeRenderConfigFingerprint(obiCfg, true)
+        assertFalse(fpClassic.contains("|typo="))
+        assertTrue(fpSwiss.contains("|typo=SWISS_GRID"))
+        assertTrue(fpSpine.contains("|typo=SPINE"))
+        assertTrue(fpPoster.contains("|typo=POSTER"))
+        assertTrue(fpLiterary.contains("|typo=LITERARY"))
+        assertTrue(fpArtDeco.contains("|typo=ART_DECO"))
+        assertTrue(fpObi.contains("|typo=OBI"))
+        assertEquals(
+            7,
+            setOf(fpClassic, fpSwiss, fpSpine, fpPoster, fpLiterary, fpArtDeco, fpObi).size
+        )
+
+        val keyDefault = ScreensaverPipeline.computeCacheKey(
+            uuid = "u",
+            filePath = "/Books/a.pdf",
+            fileLastModified = 10L,
+            fileSize = 100L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = true
+        )
+        val keysByStyle = TypographicStyle.entries.associateWith { style ->
+            ScreensaverPipeline.computeCacheKey(
+                uuid = "u",
+                filePath = "/Books/a.pdf",
+                fileLastModified = 10L,
+                fileSize = 100L,
+                scaleMode = ScaleMode.FIT_CENTER,
+                marginColor = MarginColor.WHITE,
+                fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+                customWallpaperModified = 0L,
+                panelWidth = 1264,
+                panelHeight = 1680,
+                forceFallback = true,
+                typographicStyle = style
+            )
+        }
+        assertEquals(keyDefault, keysByStyle[TypographicStyle.CLASSIC])
+        assertEquals(TypographicStyle.entries.size, keysByStyle.values.toSet().size)
+
+        val privClassic = ScreensaverPipeline.computePrivacyCacheKey(classicCfg, 0L, profile)
+        for (style in TypographicStyle.entries) {
+            assertEquals(
+                "Privacy cache key must not depend on $style",
+                privClassic,
+                ScreensaverPipeline.computePrivacyCacheKey(
+                    RenderConfig(typographicStyle = style),
+                    0L,
+                    profile
+                )
+            )
+        }
     }
 }
