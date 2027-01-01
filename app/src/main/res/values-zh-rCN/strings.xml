@@ -101,6 +101,22 @@
     <string name="framing_fallback_label">WHEN COVER IS MISSING</string>
     <string name="framing_fallback_typographic">TYPOGRAPHIC</string>
     <string name="framing_fallback_custom">CUSTOM IMAGE</string>
+    <string name="framing_typo_style_label">TYPOGRAPHIC STYLE</string>
+    <string name="framing_typo_style_modal_subtitle">CHOOSE A LAYOUT FOR BOOKS WITHOUT COVERS</string>
+    <string name="framing_typo_style_classic">CLASSIC</string>
+    <string name="framing_typo_style_classic_desc">Centered layout with a double border</string>
+    <string name="framing_typo_style_swiss_grid">SWISS GRID</string>
+    <string name="framing_typo_style_swiss_grid_desc">Hairline grid layout with open space</string>
+    <string name="framing_typo_style_spine">SPINE</string>
+    <string name="framing_typo_style_spine_desc">Hardcover layout with left-edge binding</string>
+    <string name="framing_typo_style_poster">POSTER</string>
+    <string name="framing_typo_style_poster_desc">Stacked title layout with a header bar</string>
+    <string name="framing_typo_style_literary">LITERARY</string>
+    <string name="framing_typo_style_literary_desc">Serif drop-cap layout with italic author</string>
+    <string name="framing_typo_style_art_deco">ART DECO</string>
+    <string name="framing_typo_style_art_deco_desc">Stepped geometric layout with a crest</string>
+    <string name="framing_typo_style_obi">JAPANESE OBI</string>
+    <string name="framing_typo_style_obi_desc">Belly-band layout with a monogram seal</string>
     <string name="framing_custom_thumbnail_desc">Custom image preview</string>
     <string name="framing_custom_active_title">SET AS FALLBACK</string>
     <string name="framing_custom_meta">%1$s - %2$d KB</string>
@@ -478,6 +494,8 @@
     <string name="storage_sd_card">SD (%1$s)</string>
     <string name="a11y_previous_style">Previous progress style</string>
     <string name="a11y_next_style">Next progress style</string>
+    <string name="a11y_previous_typo_style">Previous typographic style</string>
+    <string name="a11y_next_typo_style">Next typographic style</string>
     <string name="book_untitled">Untitled Book</string>
     <string name="neoreader_empty_note">No open book found in NeoReader. Open a book or document in NeoReader first.</string>
     <string name="neoreader_error_security">SecurityException accessing Onyx ContentProvider: %1$s</string>
@@ -500,7 +518,7 @@
     <string name="storage_direct_probe_verified">Direct file access verified: %1$d bytes, fd=%2$d</string>
     <string name="storage_direct_probe_pfd_failed">File is readable, but opening PFD failed: %1$s</string>
     <string name="renderer_standby_label">STANDBY</string>
-    <string name="renderer_typo_badge">BOOKCOVER - %1$s</string>
+    <string name="renderer_typo_badge">%1$s</string>
     <string name="renderer_typo_untitled">Untitled Document</string>
     <string name="renderer_typo_footer">OPEN IN %1$s</string>
     <string name="renderer_starter_title">Ready to Sync</string>
