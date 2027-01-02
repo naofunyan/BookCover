@@ -61,6 +61,8 @@ object EinkImageOptimizer {
     private const val BLUR_BACKDROP_LONG_EDGE_PX = 48
     private const val BLUR_RADIUS = 2
     private const val BLUR_PASSES = 2
+    private const val LOCKED_PREVIEW_BLUR_LONG_EDGE_PX = 120
+    private const val LOCKED_PREVIEW_BLUR_PASSES = 3
 
     private const val BASE_CONTRAST_GAIN_COLOR = 1.08f
     private const val MAX_CONTRAST_GAIN_COLOR = 1.24f
@@ -745,6 +747,46 @@ object EinkImageOptimizer {
 
         val temp = IntArray(count)
         repeat(BLUR_PASSES) {
+            boxBlurHorizontal(pixels, temp, dstW, dstH)
+            boxBlurVertical(temp, pixels, dstW, dstH)
+        }
+
+        scaled.setPixels(pixels, 0, dstW, 0, 0, dstW, dstH)
+        return scaled
+    }
+
+    /**
+     * Produces a softly blurred ~120px long-edge copy of [sourceBitmap] for the
+     * locked-out COVER ART preview overlay when per-book Fallback override is active.
+     * Works identically on Android 10–16 (API 29–36) without API 31+ Modifier.blur.
+     */
+    fun renderLockedPreviewBlurBitmap(sourceBitmap: Bitmap): Bitmap {
+        val w = sourceBitmap.width.coerceAtLeast(1)
+        val h = sourceBitmap.height.coerceAtLeast(1)
+        val maxDim = maxOf(w, h)
+        val scale = minOf(1f, LOCKED_PREVIEW_BLUR_LONG_EDGE_PX.toFloat() / maxDim.toFloat())
+        val dstW = (w * scale).roundToInt().coerceIn(1, LOCKED_PREVIEW_BLUR_LONG_EDGE_PX)
+        val dstH = (h * scale).roundToInt().coerceIn(1, LOCKED_PREVIEW_BLUR_LONG_EDGE_PX)
+
+        val scaled = if (w == dstW && h == dstH) {
+            sourceBitmap.copy(Bitmap.Config.ARGB_8888, true)
+        } else {
+            val rawScaled = sourceBitmap.scale(dstW, dstH, true)
+            if (rawScaled.isMutable && rawScaled.config == Bitmap.Config.ARGB_8888) {
+                rawScaled
+            } else {
+                rawScaled.copy(Bitmap.Config.ARGB_8888, true).also {
+                    if (rawScaled !== sourceBitmap) rawScaled.recycle()
+                }
+            }
+        }
+
+        val count = dstW * dstH
+        val pixels = IntArray(count)
+        scaled.getPixels(pixels, 0, dstW, 0, 0, dstW, dstH)
+
+        val temp = IntArray(count)
+        repeat(LOCKED_PREVIEW_BLUR_PASSES) {
             boxBlurHorizontal(pixels, temp, dstW, dstH)
             boxBlurVertical(temp, pixels, dstW, dstH)
         }

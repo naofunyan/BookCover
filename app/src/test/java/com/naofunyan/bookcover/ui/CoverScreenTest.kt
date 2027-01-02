@@ -31,9 +31,18 @@ import androidx.test.core.app.ApplicationProvider
 import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.data.BookQueryResult
 import com.naofunyan.bookcover.data.ReaderSourceAvailability
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceStatus
+import com.naofunyan.bookcover.data.ReadingProgress
+import com.naofunyan.bookcover.preferences.BookExclusionMatch
 import com.naofunyan.bookcover.preferences.CanvasOrientation
 import com.naofunyan.bookcover.preferences.FallbackMode
+import com.naofunyan.bookcover.preferences.HiddenBookBehavior
+import com.naofunyan.bookcover.preferences.HiddenBookEntry
+import com.naofunyan.bookcover.preferences.IgnoredFormatGroup
+import com.naofunyan.bookcover.preferences.MarginColor
+import com.naofunyan.bookcover.preferences.OwnerInfoPosition
+import com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig
 import com.naofunyan.bookcover.preferences.ProgressOverlayPosition
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
@@ -283,7 +292,7 @@ class CoverScreenTest {
     @Test
     fun marginTrack_showsThreeSegmentsForCover_andTwoSegmentsForTypographicFallback() {
         var isFallback by mutableStateOf(false)
-        var marginColor by mutableStateOf(com.naofunyan.bookcover.preferences.MarginColor.AUTO)
+        var marginColor by mutableStateOf(MarginColor.AUTO)
 
         composeRule.setContent {
             EinkTheme {
@@ -1833,15 +1842,15 @@ class CoverScreenTest {
         val state = UiTestFixtures.sampleUiState(
             renderConfig = RenderConfig(
                 privacyModeEnabled = false,
-                privacyExclusions = com.naofunyan.bookcover.preferences.PrivacyExclusionsConfig(
-                    hiddenBookBehavior = com.naofunyan.bookcover.preferences.HiddenBookBehavior.KEEP_PREVIOUS_COVER,
-                    ignoredFormats = setOf(com.naofunyan.bookcover.preferences.IgnoredFormatGroup.PDF)
+                privacyExclusions = PrivacyExclusionsConfig(
+                    hiddenBookBehavior = HiddenBookBehavior.KEEP_PREVIOUS_COVER,
+                    ignoredFormats = setOf(IgnoredFormatGroup.PDF)
                 )
             ),
             renderedResult = UiTestFixtures.sampleRenderedResult()
         ).copy(
-            activeBookExclusion = com.naofunyan.bookcover.preferences.BookExclusionMatch.IgnoredFormat(
-                group = com.naofunyan.bookcover.preferences.IgnoredFormatGroup.PDF,
+            activeBookExclusion = BookExclusionMatch.IgnoredFormat(
+                group = IgnoredFormatGroup.PDF,
                 extension = "PDF"
             )
         )
@@ -1904,7 +1913,7 @@ class CoverScreenTest {
     @Config(qualifiers = "w632dp-h840dp-xhdpi")
     fun completeProgressBadge_andOwnerInfoOverlay_renderInPreviewAndProgressCard() {
         val completeBook = UiTestFixtures.sampleBook().copy(
-            readingProgress = com.naofunyan.bookcover.data.ReadingProgress(
+            readingProgress = ReadingProgress(
                 currentPage = 285,
                 totalPages = 300,
                 percentage = 95,
@@ -1925,7 +1934,7 @@ class CoverScreenTest {
                             showProgressOverlay = true,
                             progressOverlayStyle = progressStyle,
                             ownerInfoText = ownerText,
-                            ownerInfoPosition = com.naofunyan.bookcover.preferences.OwnerInfoPosition.BOTTOM,
+                            ownerInfoPosition = OwnerInfoPosition.BOTTOM,
                             privacyModeEnabled = privacyEnabled
                         ),
                         renderedResult = UiTestFixtures.sampleRenderedResult().copy(
@@ -2155,7 +2164,7 @@ class CoverScreenTest {
             authors = "",
             progress = null
         ).copy(
-            sourceId = com.naofunyan.bookcover.data.ReaderSourceIds.READEST,
+            sourceId = ReaderSourceIds.READEST,
             extension = "",
             coverImagePath = "/storage/emulated/0/Pictures/last-book-cover.png"
         )
@@ -2341,5 +2350,456 @@ class CoverScreenTest {
             isFallbackResult = false
         }
         composeRule.onNodeWithTag(UiTestTags.COVER_TYPO_STYLE_TRIGGER).assertDoesNotExist()
+    }
+
+    @Test
+    fun coverPageStepper_stepsClampsResetsAndEnforcesVisibilityMatrix() {
+        var activePageIndex by mutableStateOf<Int?>(null)
+        var renderedPageIndex by mutableStateOf(1)
+        var totalPages by mutableStateOf(10)
+        var autoDefaultIndex by mutableStateOf(1)
+        var isSmartFront by mutableStateOf(true)
+        var sourceFormat by mutableStateOf("CBZ")
+        var sidecarPath by mutableStateOf("")
+        var sourceId by mutableStateOf(ReaderSourceIds.NEOREADER)
+        var privacyEnabled by mutableStateOf(false)
+        var forceFallbackPreview by mutableStateOf(false)
+        var resetClicks = 0
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 180, height = 240)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        bookResult = BookQueryResult.Success(
+                            UiTestFixtures.sampleBook().copy(sourceId = sourceId, extension = sourceFormat.lowercase())
+                        ),
+                        renderConfig = RenderConfig(privacyModeEnabled = privacyEnabled),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(
+                            bitmap = bmp,
+                            sourceFormat = sourceFormat,
+                            sidecarCoverPath = sidecarPath,
+                            coverPageIndex = renderedPageIndex,
+                            totalCoverPages = totalPages,
+                            autoDefaultCoverPageIndex = autoDefaultIndex,
+                            isSmartFrontCoverDefault = isSmartFront
+                        ),
+                        forceFallbackPreview = forceFallbackPreview,
+                        activeBookCoverPageIndex = activePageIndex
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onCoverPageChange = { nextIdx ->
+                            activePageIndex = if (nextIdx == autoDefaultIndex) null else nextIdx
+                            renderedPageIndex = nextIdx
+                        },
+                        onResetCoverPage = {
+                            resetClicks++
+                            activePageIndex = null
+                            renderedPageIndex = autoDefaultIndex
+                        }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Multi-page CBZ with smart FrontCover default at index 1 shows plain FRONT text and PAGE 2 / 6
+        val autoStepperBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val autoHintBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_AUTO)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText(context.getString(R.string.framing_cover_page_auto_front)).assertIsDisplayed()
+        composeRule.onNodeWithText("PAGE 2 / 6").assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_RESET).assertDoesNotExist()
+
+        // 2. Stepping next moves to PAGE 3 / 6 and swaps FRONT -> plain RESET with matching height & zero vertical jump
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_NEXT).performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, activePageIndex)
+        composeRule.onNodeWithText("PAGE 3 / 6").assertIsDisplayed()
+        val resetActionBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_RESET)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val resetStepperBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_AUTO).assertDoesNotExist()
+        assertEquals(
+            "FRONT and RESET header actions must share identical height ($autoHintBounds vs $resetActionBounds)",
+            autoHintBounds.height.value,
+            resetActionBounds.height.value,
+            0.5f
+        )
+        assertEquals(
+            "Stepper top Y must not shift when switching FRONT -> RESET ($autoStepperBounds vs $resetStepperBounds)",
+            autoStepperBounds.top.value,
+            resetStepperBounds.top.value,
+            0.5f
+        )
+
+        // 3. Stepping back onto autoDefaultIndex auto-clears to null and restores FRONT
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_PREV).performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, activePageIndex)
+        composeRule.onNodeWithText(context.getString(R.string.framing_cover_page_auto_front)).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_RESET).assertDoesNotExist()
+
+        // 3b. Standard default page 1 (not smart front cover) omits right header text cleanly with zero vertical jump
+        updateStateAndWait { isSmartFront = false; autoDefaultIndex = 0; renderedPageIndex = 0; activePageIndex = null }
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_AUTO).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_RESET).assertDoesNotExist()
+        val plainStepperBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Stepper top Y must stay identical when right header text is hidden ($autoStepperBounds vs $plainStepperBounds)",
+            autoStepperBounds.top.value,
+            plainStepperBounds.top.value,
+            0.5f
+        )
+        updateStateAndWait { isSmartFront = true; autoDefaultIndex = 1; renderedPageIndex = 1 }
+
+        // 4. Right arrow on last page (PAGE 6 / 6) wraps back to PAGE 1 / 6; left arrow on PAGE 1 / 6 wraps to PAGE 6 / 6; RESET restores default
+        updateStateAndWait { activePageIndex = 5; renderedPageIndex = 5 }
+        composeRule.onNodeWithText("PAGE 6 / 6").assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_NEXT).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, activePageIndex)
+        composeRule.onNodeWithText("PAGE 1 / 6").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_PREV).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(5, activePageIndex)
+        composeRule.onNodeWithText("PAGE 6 / 6").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_RESET).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, resetClicks)
+        assertEquals(null, activePageIndex)
+
+        // 5. Expands cap when ComicInfo FrontCover is past page 6 (e.g., index 7 -> PAGE 8 / 8)
+        updateStateAndWait { totalPages = 12; autoDefaultIndex = 7; renderedPageIndex = 7; activePageIndex = null }
+        composeRule.onNodeWithText("PAGE 8 / 8").assertIsDisplayed()
+
+        // 6. Hidden for EPUB, 1-page PDF, sidecar override, Readest, Fallback view, and Privacy Mode
+        updateStateAndWait { sourceFormat = "EPUB"; totalPages = 10; autoDefaultIndex = 0; renderedPageIndex = 0 }
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER).assertDoesNotExist()
+
+        updateStateAndWait { sourceFormat = "PDF"; totalPages = 1 }
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER).assertDoesNotExist()
+
+        updateStateAndWait { sourceFormat = "PDF"; totalPages = 5; sidecarPath = "/Books/test.jpg" }
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER).assertDoesNotExist()
+
+        updateStateAndWait { sidecarPath = ""; sourceId = ReaderSourceIds.READEST }
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER).assertDoesNotExist()
+
+        updateStateAndWait { sourceId = ReaderSourceIds.NEOREADER; forceFallbackPreview = true }
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER).assertDoesNotExist()
+
+        updateStateAndWait { forceFallbackPreview = false; privacyEnabled = true }
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER).assertDoesNotExist()
+    }
+
+    @Test
+    fun forceFallbackSwitchAndLockedOverlay_enforceStaticChipsPowerGuardAndDisabledControls() {
+        var isAppEnabled by mutableStateOf(true)
+        var forceFallbackPreview by mutableStateOf(true)
+        var isActiveBookForceFallback by mutableStateOf(false)
+        var isActiveBookCoverless by mutableStateOf(false)
+        var sourceId by mutableStateOf(ReaderSourceIds.NEOREADER)
+        var fallbackMode by mutableStateOf(FallbackMode.TYPOGRAPHIC_COVER)
+        var accessDeniedPath by mutableStateOf<String?>(null)
+        var privacyEnabled by mutableStateOf(false)
+        var exclusionMatch by mutableStateOf<BookExclusionMatch?>(null)
+        var hiddenBehavior by mutableStateOf(HiddenBookBehavior.PRIVACY_COVER)
+        var isRenderedFallback by mutableStateOf(true)
+        var renderedFormat by mutableStateOf("TYPOGRAPHIC_COVER")
+
+        var toggledForceFallbackTo: Boolean? = null
+        var restoreClicks = 0
+        var scaleClicks = 0
+        var progressToggleClicks = 0
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 180, height = 240)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        isAppEnabled = isAppEnabled,
+                        bookResult = BookQueryResult.Success(
+                            UiTestFixtures.sampleBook().copy(sourceId = sourceId)
+                        ),
+                        renderConfig = RenderConfig(
+                            fallbackMode = fallbackMode,
+                            hasCustomWallpaper = false,
+                            showProgressOverlay = true,
+                            progressOverlayStyle = ProgressOverlayStyle.CORNER_PILL,
+                            ownerInfoText = "reader@example.com",
+                            privacyModeEnabled = privacyEnabled,
+                            privacyExclusions = PrivacyExclusionsConfig(hiddenBookBehavior = hiddenBehavior)
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(
+                            bitmap = bmp,
+                            sourceFormat = renderedFormat,
+                            isFallback = isRenderedFallback,
+                            accessDeniedPath = accessDeniedPath
+                        ),
+                        forceFallbackPreview = forceFallbackPreview,
+                        isActiveBookCoverless = isActiveBookCoverless,
+                        isActiveBookForceFallback = isActiveBookForceFallback
+                    ).copy(activeBookExclusion = exclusionMatch),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onScaleModeChange = { _, _ -> scaleClicks++ },
+                        onToggleProgressOverlay = { progressToggleClicks++ },
+                        onToggleForceFallbackForBook = { toggledForceFallbackTo = it },
+                        onRestoreBookCover = { restoreClicks++ }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Static preview header chips keep identical labels on FALLBACK tab
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_ART)
+            .assertTextContains(context.getString(R.string.preview_chip_illustration))
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_FALLBACK)
+            .assertTextContains(context.getString(R.string.preview_chip_fallback))
+
+        // 2. USE FOR THIS BOOK appears inside FALLBACK LAYOUT, updates OFF/ON copy without height jump, and supports switch + full-row taps
+        val offRowBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fallbackHeaderBounds = composeRule.onNodeWithText(
+            context.getString(R.string.framing_title_fallback)
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val useTitleBounds = composeRule.onNodeWithText(
+            context.getString(R.string.framing_use_fallback_title),
+            useUnmergedTree = true
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText(
+            context.getString(R.string.framing_fallback_label)
+        ).assertIsDisplayed()
+        assertTrue(
+            "Expected FALLBACK LAYOUT header (${fallbackHeaderBounds.height}) taller than USE FOR THIS BOOK (${useTitleBounds.height})",
+            fallbackHeaderBounds.height > useTitleBounds.height + 1.dp
+        )
+        composeRule.onNodeWithText(
+            context.getString(R.string.framing_use_fallback_desc_off),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_SWITCH).performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, toggledForceFallbackTo)
+
+        toggledForceFallbackTo = null
+        updateStateAndWait { isActiveBookForceFallback = true }
+        val onRowBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText(
+            context.getString(R.string.framing_use_fallback_desc_on),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
+        assertEquals(
+            "USE FOR THIS BOOK row height must stay stable across OFF/ON ($offRowBounds vs $onRowBounds)",
+            offRowBounds.height.value,
+            onRowBounds.height.value,
+            0.5f
+        )
+        composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW).performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, toggledForceFallbackTo)
+        updateStateAndWait { isActiveBookForceFallback = false }
+
+        // Remains visible/enabled when CUSTOM_WALLPAPER has no custom image picked yet
+        updateStateAndWait { fallbackMode = FallbackMode.CUSTOM_WALLPAPER }
+        composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW).assertIsDisplayed()
+
+        // Still delegates tap when BookCover is OFF (so BookCoverApp displays toast_book_fallback_requires_power)
+        toggledForceFallbackTo = null
+        updateStateAndWait { isAppEnabled = false }
+        composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_SWITCH).performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, toggledForceFallbackTo)
+
+        // 3. Hidden for coverless books, Readest, accessDeniedPath != null, Privacy Mode, and Keep Previous exclusion
+        updateStateAndWait { isAppEnabled = true; fallbackMode = FallbackMode.TYPOGRAPHIC_COVER; isActiveBookCoverless = true }
+        composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW).assertDoesNotExist()
+
+        updateStateAndWait { isActiveBookCoverless = false; sourceId = ReaderSourceIds.READEST }
+        composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW).assertDoesNotExist()
+
+        updateStateAndWait { sourceId = ReaderSourceIds.NEOREADER; accessDeniedPath = "/Books/Dune.epub" }
+        composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW).assertDoesNotExist()
+
+        updateStateAndWait { accessDeniedPath = null; privacyEnabled = true }
+        composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW).assertDoesNotExist()
+
+        updateStateAndWait {
+            privacyEnabled = false
+            hiddenBehavior = HiddenBookBehavior.KEEP_PREVIOUS_COVER
+            exclusionMatch = BookExclusionMatch.HiddenBook(HiddenBookEntry(uuid = "book-uuid-1", title = "Dune"))
+        }
+        composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW).assertDoesNotExist()
+
+        // 4. Locked-out COVER ART overlay hides rotate/fullscreen/ownerInfo/progress overlay, disables COVER LAYOUT,
+        //    keeps Reading Progress interactive, preserves static chips, and invokes onRestoreBookCover
+        updateStateAndWait {
+            exclusionMatch = null
+            forceFallbackPreview = false
+            isActiveBookForceFallback = true
+            isRenderedFallback = false
+            renderedFormat = "EPUB"
+        }
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_ART)
+            .assertTextContains(context.getString(R.string.preview_chip_illustration))
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CHIP_FALLBACK)
+            .assertTextContains(context.getString(R.string.preview_chip_fallback))
+        composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_OVERLAY).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.preview_locked_fallback_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.preview_locked_fallback_desc)).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_OWNER_INFO).assertDoesNotExist()
+        composeRule.onNodeWithText("64%").assertDoesNotExist()
+
+        // COVER LAYOUT scaling buttons are disabled
+        composeRule.onNodeWithTag(UiTestTags.COVER_FILL_MODE).performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag(UiTestTags.COVER_FILL_MODE).performClick()
+        assertEquals(0, scaleClicks)
+
+        // READING PROGRESS toggle remains enabled & interactive
+        composeRule.onNodeWithTag(UiTestTags.COVER_PROGRESS_TOGGLE)
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, progressToggleClicks)
+
+        // RESTORE COVER CTA triggers onRestoreBookCover
+        composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_RESTORE_CTA)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, restoreClicks)
+
+        // Verify isCoverRotatable returns false while locked out
+        assertFalse(
+            isCoverRotatable(
+                UiTestFixtures.sampleUiState(
+                    renderedResult = UiTestFixtures.sampleRenderedResult(bmp),
+                    forceFallbackPreview = false,
+                    isActiveBookForceFallback = true
+                )
+            )
+        )
+
+        // Keep-Previous exclusion suppresses COVER_LOCKED_OVERLAY as well
+        updateStateAndWait {
+            hiddenBehavior = HiddenBookBehavior.KEEP_PREVIOUS_COVER
+            exclusionMatch = BookExclusionMatch.HiddenBook(HiddenBookEntry(uuid = "book-uuid-1", title = "Dune"))
+        }
+        composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_OVERLAY).assertDoesNotExist()
+    }
+
+    @Test
+    fun coverPageStepper_hidesWhenLockedOut_clampsShrunkenPdfAndVerifiesLockedOutMatrix() {
+        var activePageIndex by mutableStateOf<Int?>(5)
+        var renderedPageIndex by mutableStateOf(1)
+        var totalPages by mutableStateOf(2)
+        var isForceFallback by mutableStateOf(false)
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 180, height = 240)
+
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        bookResult = BookQueryResult.Success(
+                            UiTestFixtures.sampleBook().copy(extension = "pdf")
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(
+                            bitmap = bmp,
+                            sourceFormat = "PDF",
+                            coverPageIndex = renderedPageIndex,
+                            totalCoverPages = totalPages,
+                            autoDefaultCoverPageIndex = 0,
+                            isSmartFrontCoverDefault = false
+                        ),
+                        forceFallbackPreview = false,
+                        activeBookCoverPageIndex = activePageIndex,
+                        isActiveBookForceFallback = isForceFallback
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks(
+                        onCoverPageChange = { nextIdx ->
+                            activePageIndex = if (nextIdx == 0) null else nextIdx
+                            renderedPageIndex = nextIdx
+                        }
+                    )
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Saved cover_page = 5 after PDF shrank to 2 pages clamps cleanly to PAGE 2 / 2 and wraps
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("PAGE 2 / 2").assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_RESET).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_NEXT).performClick()
+        composeRule.waitForIdle()
+        assertEquals(null, activePageIndex)
+        composeRule.onNodeWithText("PAGE 1 / 2").assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_RESET).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_PREV).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, activePageIndex)
+        composeRule.onNodeWithText("PAGE 2 / 2").assertIsDisplayed()
+
+        // 2. Enabling force_fallback on a multi-page PDF hides COVER_PAGE_STEPPER on locked COVER ART tab
+        updateStateAndWait { isForceFallback = true }
+        composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_OVERLAY).assertIsDisplayed()
+        composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER).assertDoesNotExist()
+
+        // 3. Exhaustive BookCoverUiState.isCoverArtLockedOut guard matrix
+        val baseLocked = UiTestFixtures.sampleUiState(
+            renderedResult = UiTestFixtures.sampleRenderedResult(bmp, sourceFormat = "PDF"),
+            forceFallbackPreview = false,
+            isActiveBookForceFallback = true
+        )
+        assertTrue(baseLocked.isCoverArtLockedOut)
+        assertFalse(baseLocked.copy(forceFallbackPreview = true).isCoverArtLockedOut)
+        assertFalse(baseLocked.copy(isActiveBookCoverless = true).isCoverArtLockedOut)
+        assertFalse(
+            baseLocked.copy(
+                bookResult = BookQueryResult.Success(
+                    UiTestFixtures.sampleBook().copy(sourceId = ReaderSourceIds.READEST)
+                )
+            ).isCoverArtLockedOut
+        )
+        assertFalse(
+            baseLocked.copy(
+                renderedResult = UiTestFixtures.sampleRenderedResult(bmp, accessDeniedPath = "/Books/test.pdf")
+            ).isCoverArtLockedOut
+        )
+        assertFalse(
+            baseLocked.copy(
+                renderConfig = RenderConfig(privacyModeEnabled = true)
+            ).isCoverArtLockedOut
+        )
+        assertFalse(
+            baseLocked.copy(
+                renderConfig = RenderConfig(
+                    privacyExclusions = PrivacyExclusionsConfig(
+                        hiddenBookBehavior = HiddenBookBehavior.KEEP_PREVIOUS_COVER
+                    )
+                ),
+                activeBookExclusion = BookExclusionMatch.HiddenBook(HiddenBookEntry(uuid = "book-uuid-1", title = "Dune"))
+            ).isCoverArtLockedOut
+        )
     }
 }

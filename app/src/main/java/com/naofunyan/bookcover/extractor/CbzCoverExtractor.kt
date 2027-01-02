@@ -1,7 +1,15 @@
 package com.naofunyan.bookcover.extractor
 
 import com.naofunyan.bookcover.storage.StorageAccessor
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.io.InputStream
+import java.io.StringReader
 import java.util.Locale
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
 
 class CbzCoverExtractor {
 
@@ -9,6 +17,11 @@ class CbzCoverExtractor {
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
         private const val MAX_DECODE_ATTEMPTS = 10
         internal const val MAX_EXTRACTION_BUDGET_MS = 8_000L
+        private const val COMIC_INFO_FILE = "ComicInfo.xml"
+        private const val MAX_COMIC_INFO_BYTES = 256L * 1024L
+        private const val MAX_COMIC_INFO_EVENTS = 10_000
+        private val SMART_COVER_STEMS = setOf("cover", "frontcover")
+        private val WHITESPACE_REGEX = Regex("\\s+")
 
         /**
          * Pure function to determine if a ZIP entry is a plausible comic book page image,
@@ -31,6 +44,204 @@ class CbzCoverExtractor {
             val filename = segments.last()
             val ext = filename.substringAfterLast('.', "").lowercase(Locale.US)
             return IMAGE_EXTENSIONS.contains(ext)
+        }
+
+        private fun isFrontCoverType(typeAttr: String?): Boolean {
+            if (typeAttr.isNullOrBlank()) return false
+            return typeAttr.trim()
+                .split(WHITESPACE_REGEX)
+                .any { it.equals("FrontCover", ignoreCase = true) }
+        }
+
+        /**
+         * Parses a ComicInfo.xml stream and returns the 0-based `<Page Image="N" Type="..."/>`
+         * index tagged with the `FrontCover` token (supporting ComicInfo v2.0 `xs:list` values
+         * such as `"FrontCover DoublePage"`), or `null` if absent, malformed, oversized, or unsafe.
+         *
+         * Uses [XmlPullParser] on Android with a hardened DOM fallback for plain JVM unit tests.
+         */
+        internal fun parseComicInfoFrontCoverIndex(inputStream: InputStream): Int? {
+            val pullFactory = try {
+                XmlPullParserFactory.newInstance()
+            } catch (_: Throwable) {
+                null
+            }
+            return if (pullFactory != null) {
+                parseComicInfoFrontCoverIndexPull(pullFactory, inputStream)
+            } else {
+                parseComicInfoFrontCoverIndexDom(inputStream)
+            }
+        }
+
+        internal fun parseComicInfoFrontCoverIndexPull(
+            factory: XmlPullParserFactory,
+            inputStream: InputStream
+        ): Int? {
+            return try {
+                factory.isNamespaceAware = true
+                runCatching { factory.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
+                runCatching { factory.setFeature(XmlPullParser.FEATURE_VALIDATION, false) }
+                val parser = factory.newPullParser().apply {
+                    runCatching { setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
+                    setInput(BoundedInputStream(inputStream, MAX_COMIC_INFO_BYTES), null)
+                }
+                var eventType = parser.eventType
+                var events = 0
+                while (eventType != XmlPullParser.END_DOCUMENT && events < MAX_COMIC_INFO_EVENTS) {
+                    events++
+                    if (parser.depth > MAX_XML_NESTING_DEPTH) return null
+                    if (eventType == XmlPullParser.DOCDECL) return null
+                    if (eventType == XmlPullParser.START_TAG && parser.name.equals("Page", ignoreCase = true)) {
+                        var typeAttr: String? = null
+                        var imageAttr: String? = null
+                        for (i in 0 until parser.attributeCount) {
+                            when (parser.getAttributeName(i).lowercase(Locale.ROOT)) {
+                                "type" -> typeAttr = parser.getAttributeValue(i)
+                                "image" -> imageAttr = parser.getAttributeValue(i)
+                            }
+                        }
+                        if (isFrontCoverType(typeAttr)) {
+                            val idx = imageAttr?.trim()?.toIntOrNull()
+                            if (idx != null && idx >= 0) return idx
+                        }
+                    }
+                    eventType = parser.nextToken()
+                }
+                null
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        internal fun parseComicInfoFrontCoverIndexDom(inputStream: InputStream): Int? {
+            return try {
+                val factory = DocumentBuilderFactory.newInstance().apply {
+                    isNamespaceAware = true
+                    isValidating = false
+                    isCoalescing = false
+                    isExpandEntityReferences = false
+                    runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
+                    runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+                    runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                    runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+                    runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+                    runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+                    runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "") }
+                    runCatching { isXIncludeAware = false }
+                }
+                val builder = factory.newDocumentBuilder().apply {
+                    setEntityResolver { _, _ -> InputSource(StringReader("")) }
+                }
+                val doc = builder.parse(BoundedInputStream(inputStream, MAX_COMIC_INFO_BYTES))
+                val nodes = doc.getElementsByTagName("*")
+                val limit = minOf(nodes.length, MAX_COMIC_INFO_EVENTS)
+                for (i in 0 until limit) {
+                    val el = nodes.item(i) as? Element ?: continue
+                    val localOrTag = el.localName ?: el.tagName
+                    if (!localOrTag.equals("Page", ignoreCase = true)) continue
+                    var typeAttr: String? = null
+                    var imageAttr: String? = null
+                    val attrs = el.attributes
+                    for (a in 0 until attrs.length) {
+                        val attr = attrs.item(a)
+                        val attrName = (attr.localName ?: attr.nodeName).lowercase(Locale.ROOT)
+                        when (attrName) {
+                            "type" -> typeAttr = attr.nodeValue
+                            "image" -> imageAttr = attr.nodeValue
+                        }
+                    }
+                    if (isFrontCoverType(typeAttr)) {
+                        val idx = imageAttr?.trim()?.toIntOrNull()
+                        if (idx != null && idx >= 0) return idx
+                    }
+                }
+                null
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        /**
+         * If every candidate image entry shares the same single top-level directory
+         * (e.g. `"Vol01/001.jpg"`, `"Vol01/002.jpg"`), returns `"Vol01/"`; otherwise returns `null`.
+         */
+        internal fun resolveSingleRootFolderPrefix(candidateEntries: List<String>): String? {
+            if (candidateEntries.isEmpty()) return null
+            var sharedFolder: String? = null
+            for (entry in candidateEntries) {
+                val normalized = entry.replace('\\', '/').trimStart('/')
+                val slashIdx = normalized.indexOf('/')
+                if (slashIdx <= 0) return null
+                val topFolder = normalized.substring(0, slashIdx)
+                if (sharedFolder == null) {
+                    sharedFolder = topFolder
+                } else if (!sharedFolder.equals(topFolder, ignoreCase = true)) {
+                    return null
+                }
+            }
+            return sharedFolder?.let { "$it/" }
+        }
+
+        /**
+         * Finds the index of a root-level (or single-folder-wrapped) image whose filename stem
+         * is `cover` or `frontcover` (explicitly ignoring `backcover`), or `null` if absent.
+         */
+        internal fun findNamedCoverIndex(candidateEntries: List<String>): Int? {
+            if (candidateEntries.isEmpty()) return null
+            val singleRootPrefix = resolveSingleRootFolderPrefix(candidateEntries)
+            for ((index, entry) in candidateEntries.withIndex()) {
+                val normalized = entry.replace('\\', '/').trimStart('/')
+                val relativePath = if (singleRootPrefix != null &&
+                    normalized.startsWith(singleRootPrefix, ignoreCase = true)
+                ) {
+                    normalized.substring(singleRootPrefix.length)
+                } else {
+                    normalized
+                }
+                if ('/' in relativePath) continue
+                val stem = relativePath.substringBeforeLast('.', "").lowercase(Locale.ROOT)
+                if (stem in SMART_COVER_STEMS) {
+                    return index
+                }
+            }
+            return null
+        }
+
+        /**
+         * Deterministic metadata-only smart default for CBZ cover selection:
+         * 1. Root or single-folder-wrapped `ComicInfo.xml` `<Page Image="N" Type="...FrontCover..."/>`
+         * 2. Root or single-folder-wrapped `cover.*` / `frontcover.*`
+         * 3. Natural-sort index `0`
+         */
+        internal fun resolveSmartDefaultIndex(
+            zip: ZipArchiveAccess,
+            candidateEntries: List<String>
+        ): Pair<Int, Boolean> {
+            if (candidateEntries.isEmpty()) return 0 to false
+
+            val singleRootPrefix = resolveSingleRootFolderPrefix(candidateEntries)
+            val comicInfoEntry = zip.findEntryNameIgnoreCase(COMIC_INFO_FILE)
+                ?: singleRootPrefix?.let { zip.findEntryNameIgnoreCase("$it$COMIC_INFO_FILE") }
+
+            if (comicInfoEntry != null) {
+                val frontCoverIdx = try {
+                    zip.openEntryStream(comicInfoEntry)?.use { stream ->
+                        parseComicInfoFrontCoverIndex(stream)
+                    }
+                } catch (_: Throwable) {
+                    null
+                }
+                if (frontCoverIdx != null && frontCoverIdx in candidateEntries.indices) {
+                    return frontCoverIdx to true
+                }
+            }
+
+            val namedIdx = findNamedCoverIndex(candidateEntries)
+            if (namedIdx != null && namedIdx in candidateEntries.indices) {
+                return namedIdx to true
+            }
+
+            return 0 to false
         }
 
         /**
@@ -92,7 +303,8 @@ class CbzCoverExtractor {
         storageAccessor: StorageAccessor,
         path: String,
         reqWidth: Int,
-        reqHeight: Int
+        reqHeight: Int,
+        pageIndex: Int? = null
     ): CoverExtractionResult {
         val archive = ZipArchiveReader.open(storageAccessor, path)
             ?: return CoverExtractionResult.NoCoverFound(
@@ -112,25 +324,39 @@ class CbzCoverExtractor {
                     )
                 }
 
-                // Iterate candidate entries in natural sort order to find the first decodable cover page
+                val (autoDefaultIndex, isSmartDefault) = resolveSmartDefaultIndex(zip, candidateEntries)
+                val startIndex = (pageIndex ?: autoDefaultIndex).coerceIn(0, candidateEntries.lastIndex)
+
+                // Try decoding starting at startIndex, walking cyclically forward if corrupt
+                val total = candidateEntries.size
+                val maxAttempts = minOf(MAX_DECODE_ATTEMPTS, total)
                 val deadlineNanos = System.nanoTime() + MAX_EXTRACTION_BUDGET_MS * 1_000_000L
-                var attempts = 0
-                for (entryName in candidateEntries) {
-                    if (attempts >= MAX_DECODE_ATTEMPTS || System.nanoTime() > deadlineNanos) break
-                    attempts++
+                for (offset in 0 until maxAttempts) {
+                    if (System.nanoTime() > deadlineNanos) break
+                    val idx = (startIndex + offset) % total
+                    val entryName = candidateEntries[idx]
                     val decoded = BitmapDecodeUtils.decodeSampledBitmap(
                         openStream = { zip.openEntryStream(entryName) },
                         reqWidth = reqWidth,
                         reqHeight = reqHeight
                     )
                     if (decoded != null) {
+                        val strategy = when {
+                            pageIndex != null -> "CBZ Page ${idx + 1} ($entryName)"
+                            isSmartDefault && idx == autoDefaultIndex -> "Smart Front Cover ($entryName)"
+                            else -> "First Natural Sort Entry ($entryName)"
+                        }
                         return CoverExtractionResult.Extracted(
                             bitmap = decoded.bitmap,
                             sourceFormat = "CBZ",
-                            strategyDescription = "First Natural Sort Entry ($entryName)",
+                            strategyDescription = strategy,
                             originalWidth = decoded.originalWidth,
                             originalHeight = decoded.originalHeight,
-                            extractedAuthor = null
+                            extractedAuthor = null,
+                            coverPageIndex = idx,
+                            totalCoverPages = total,
+                            autoDefaultCoverPageIndex = autoDefaultIndex,
+                            isSmartFrontCoverDefault = isSmartDefault
                         )
                     }
                 }

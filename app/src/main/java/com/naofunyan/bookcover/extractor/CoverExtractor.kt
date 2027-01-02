@@ -17,7 +17,11 @@ sealed interface CoverExtractionResult {
         val extractedAuthor: String? = null,
         val sidecarCoverPath: String? = null,
         val sidecarFileLastModified: Long = 0L,
-        val sidecarFileSize: Long = 0L
+        val sidecarFileSize: Long = 0L,
+        val coverPageIndex: Int = 0,
+        val totalCoverPages: Int = 1,
+        val autoDefaultCoverPageIndex: Int = 0,
+        val isSmartFrontCoverDefault: Boolean = false
     ) : CoverExtractionResult
 
     data class NoCoverFound(
@@ -49,7 +53,8 @@ class CoverExtractor(
         book: ActiveBook,
         reqWidth: Int,
         reqHeight: Int,
-        scaleMode: ScaleMode = ScaleMode.FIT_CENTER
+        scaleMode: ScaleMode = ScaleMode.FIT_CENTER,
+        coverPageIndex: Int? = null
     ): CoverExtractionResult {
         val explicitCoverPath = book.coverImagePath?.takeIf { it.isNotBlank() }
         if (explicitCoverPath != null) {
@@ -130,7 +135,8 @@ class CoverExtractor(
             declaredExtension = ext,
             reqWidth = reqWidth,
             reqHeight = reqHeight,
-            scaleMode = scaleMode
+            scaleMode = scaleMode,
+            coverPageIndex = coverPageIndex
         )
         if (embeddedResult !is CoverExtractionResult.NoCoverFound) {
             return embeddedResult
@@ -176,13 +182,54 @@ class CoverExtractor(
         }
     }
 
+    /**
+     * Lightweight metadata-only author extraction for forced-typographic books when
+     * `book.authors` is blank: reads EPUB OPF `<dc:creator>` or sibling Calibre `metadata.opf`
+     * without decoding any cover image.
+     */
+    fun extractAuthorOnly(
+        storageAccessor: StorageAccessor,
+        book: ActiveBook
+    ): String? {
+        if (book.authors.isNotBlank()) return book.authors.trim()
+        if (book.nativeAbsolutePath.isBlank()) return null
+        if (!storageAccessor.isPathCoveredByGrant(book.nativeAbsolutePath)) return null
+
+        return try {
+            val ext = book.extension.lowercase(Locale.ROOT).ifEmpty {
+                File(book.nativeAbsolutePath).extension.lowercase(Locale.ROOT)
+            }
+            if (ext == "epub") {
+                epubExtractor.extractAuthorOnly(storageAccessor, book.nativeAbsolutePath)
+                    ?.trim()
+                    ?.ifBlank { null }
+                    ?.let { return it }
+            }
+
+            val isDirectStorage = try {
+                storageAccessor.resolveDirectFile(book.nativeAbsolutePath) != null
+            } catch (_: Throwable) {
+                false
+            }
+            val opfEntry = if (isDirectStorage) {
+                sidecarResolver.resolveMetadataOpfFast(storageAccessor, book.nativeAbsolutePath)
+            } else {
+                sidecarResolver.resolve(storageAccessor, book.nativeAbsolutePath).metadataOpfEntry
+            }
+            opfEntry?.let { sidecarResolver.extractAuthorFromOpf(storageAccessor, it) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun extractFromPath(
         storageAccessor: StorageAccessor,
         path: String,
         declaredExtension: String,
         reqWidth: Int,
         reqHeight: Int,
-        scaleMode: ScaleMode
+        scaleMode: ScaleMode,
+        coverPageIndex: Int? = null
     ): CoverExtractionResult {
         val ext = declaredExtension.lowercase(Locale.ROOT).ifEmpty {
             File(path).extension.lowercase(Locale.ROOT)
@@ -192,8 +239,8 @@ class CoverExtractor(
             when (ext) {
                 in IMAGE_EXTENSIONS -> directImageExtractor.extractCover(storageAccessor, path, reqWidth, reqHeight)
                 "epub" -> epubExtractor.extractCover(storageAccessor, path, reqWidth, reqHeight)
-                "pdf" -> pdfExtractor.extractCover(storageAccessor, path, reqWidth, reqHeight, scaleMode)
-                "cbz", "zip" -> cbzExtractor.extractCover(storageAccessor, path, reqWidth, reqHeight)
+                "pdf" -> pdfExtractor.extractCover(storageAccessor, path, reqWidth, reqHeight, scaleMode, coverPageIndex ?: 0)
+                "cbz", "zip" -> cbzExtractor.extractCover(storageAccessor, path, reqWidth, reqHeight, coverPageIndex)
                 "mobi", "azw3", "azw" -> mobiExtractor.extractCover(storageAccessor, path, reqWidth, reqHeight, ext)
                 else -> {
                     CoverExtractionResult.NoCoverFound(

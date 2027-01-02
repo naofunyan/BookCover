@@ -975,4 +975,357 @@ class AutoSyncRuntimeTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun evaluateAndSyncLocked_reprocessesWhenPerBookCoverPageOrForceFallbackChanges() = runTest {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        context.getSharedPreferences(
+            com.naofunyan.bookcover.preferences.SyncPreferences.PREFS_NAME,
+            android.content.Context.MODE_PRIVATE
+        ).edit().clear().commit()
+
+        val prefs = com.naofunyan.bookcover.preferences.SyncPreferences(context)
+        val writer = com.naofunyan.bookcover.writer.ScreensaverWriter(context, isPlayFlavor = false)
+        val pipeline = com.naofunyan.bookcover.pipeline.ScreensaverPipeline(
+            context = context,
+            syncPreferences = prefs,
+            screensaverWriter = writer
+        )
+        val tempDir = java.io.File(context.cacheDir, "autosync_perbook_${System.nanoTime()}").apply { mkdirs() }
+        val cbzFile = java.io.File(tempDir, "Manga.cbz")
+        java.util.zip.ZipOutputStream(java.io.FileOutputStream(cbzFile)).use { zos ->
+            listOf(
+                "001.png" to android.graphics.Color.RED,
+                "002.png" to android.graphics.Color.GREEN,
+                "003.png" to android.graphics.Color.BLUE
+            ).forEach { (name, color) ->
+                val baos = java.io.ByteArrayOutputStream()
+                com.naofunyan.bookcover.writer.ScreensaverWriter.encodeRgbStripsToPng(40, 60, baos) { _, rows, dest ->
+                    dest.fill(color, 0, 40 * rows)
+                }
+                zos.putNextEntry(java.util.zip.ZipEntry(name))
+                zos.write(baos.toByteArray())
+                zos.closeEntry()
+            }
+        }
+        val coverFile = com.naofunyan.bookcover.writer.ScreensaverWriter.getPrimaryOnyxScreensaverFile()
+        val storage = object : com.naofunyan.bookcover.storage.StorageAccessor {
+            override val flavorName: String = "test"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun listChildren(dirPath: String): List<com.naofunyan.bookcover.storage.StorageEntry> = emptyList()
+            override fun getPermissionSummary(): String = "Granted"
+            override fun openParcelFileDescriptor(path: String): android.os.ParcelFileDescriptor? =
+                java.io.File(path).takeIf { it.isFile }?.let {
+                    android.os.ParcelFileDescriptor.open(it, android.os.ParcelFileDescriptor.MODE_READ_ONLY)
+                }
+            override fun openInputStream(path: String): java.io.InputStream? =
+                java.io.File(path).takeIf { it.isFile }?.let { java.io.FileInputStream(it) }
+            override fun resolveDirectFile(path: String): java.io.File? = java.io.File(path).takeIf { it.isFile }
+            override fun probeFileAccess(path: String): com.naofunyan.bookcover.storage.FileProbeResult =
+                com.naofunyan.bookcover.storage.FileProbeResult(true, cbzFile.length(), true, "ok")
+        }
+        val book = com.naofunyan.bookcover.data.ActiveBook(
+            uuid = "uuid-cbz-autosync",
+            title = "Manga Vol. 1",
+            authors = "Author",
+            nativeAbsolutePath = cbzFile.absolutePath,
+            lastAccessMillis = cbzFile.lastModified(),
+            extension = "cbz",
+            querySyntaxUsed = "Test"
+        )
+        val source = object : com.naofunyan.bookcover.data.ReaderSource {
+            override val id: String = com.naofunyan.bookcover.data.ReaderSourceIds.NEOREADER
+            override val displayName: String = "NeoReader"
+            override val candidatePackages: List<String> = emptyList()
+            override val defaultDataFolders: List<String> = emptyList()
+            override val supportsAutoTriggerOnPlay: Boolean = true
+            override suspend fun inspectAvailability(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ) = com.naofunyan.bookcover.data.ReaderSourceAvailability.READY
+            override suspend fun queryCurrentBook(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ) = com.naofunyan.bookcover.data.BookQueryResult.Success(book)
+        }
+        val resolver = com.naofunyan.bookcover.data.ActiveBookResolver(
+            sources = listOf(source),
+            syncPreferences = prefs,
+            foregroundDetector = object : ForegroundReaderDetector {
+                override val isSupportedOnFlavor: Boolean = false
+                override fun hasUsageAccessPermission(): Boolean = false
+                override suspend fun getLastForegroundReader(
+                    candidatePackages: Set<String>,
+                    lookbackWindowMillis: Long
+                ): ForegroundReaderEvent? = null
+            }
+        )
+        val neoRepo = com.naofunyan.bookcover.data.NeoReaderRepository(context)
+
+        try {
+            // 1. Initial sync writes page 0
+            assertTrue(
+                AutoSyncRuntime.evaluateAndSyncLocked(
+                    tag = "Test",
+                    syncPrefs = prefs,
+                    storageAccessor = storage,
+                    activeBookResolver = resolver,
+                    neoReaderRepository = neoRepo,
+                    screensaverWriter = writer,
+                    syncPipeline = pipeline,
+                    triggerSource = "Test Initial",
+                    allowProgressRefreshOnSameBook = false,
+                    lastProcessedUuid = null,
+                    lastProcessedProgressSignature = null,
+                    onProcessedStateUpdated = { _, _ -> },
+                    isColorEink = false
+                )
+            )
+            // Unchanged skips in O(1)
+            assertFalse(
+                AutoSyncRuntime.evaluateAndSyncLocked(
+                    tag = "Test",
+                    syncPrefs = prefs,
+                    storageAccessor = storage,
+                    activeBookResolver = resolver,
+                    neoReaderRepository = neoRepo,
+                    screensaverWriter = writer,
+                    syncPipeline = pipeline,
+                    triggerSource = "Test Unchanged 1",
+                    allowProgressRefreshOnSameBook = false,
+                    lastProcessedUuid = book.uuid,
+                    lastProcessedProgressSignature = null,
+                    onProcessedStateUpdated = { _, _ -> },
+                    isColorEink = false
+                )
+            )
+
+            // 2. Setting per-book cover_page_<uuid> = 2 forces reprocess on next sleep
+            prefs.setCoverPageIndex(book.uuid, 2)
+            assertTrue(
+                "Changing cover_page_<uuid> must trigger background sleep sync",
+                AutoSyncRuntime.evaluateAndSyncLocked(
+                    tag = "Test",
+                    syncPrefs = prefs,
+                    storageAccessor = storage,
+                    activeBookResolver = resolver,
+                    neoReaderRepository = neoRepo,
+                    screensaverWriter = writer,
+                    syncPipeline = pipeline,
+                    triggerSource = "Test Cover Page Change",
+                    allowProgressRefreshOnSameBook = false,
+                    lastProcessedUuid = book.uuid,
+                    lastProcessedProgressSignature = null,
+                    onProcessedStateUpdated = { _, _ -> },
+                    isColorEink = false
+                )
+            )
+            assertTrue(prefs.loadSyncHistory().lastSyncedConfigFingerprint.orEmpty().endsWith("|page=2"))
+            assertFalse(
+                AutoSyncRuntime.evaluateAndSyncLocked(
+                    tag = "Test",
+                    syncPrefs = prefs,
+                    storageAccessor = storage,
+                    activeBookResolver = resolver,
+                    neoReaderRepository = neoRepo,
+                    screensaverWriter = writer,
+                    syncPipeline = pipeline,
+                    triggerSource = "Test Unchanged 2",
+                    allowProgressRefreshOnSameBook = false,
+                    lastProcessedUuid = book.uuid,
+                    lastProcessedProgressSignature = null,
+                    onProcessedStateUpdated = { _, _ -> },
+                    isColorEink = false
+                )
+            )
+
+            // 3. Setting per-book force_fallback_<uuid> = true forces reprocess
+            prefs.setForceFallbackCover(book.uuid, true)
+            assertTrue(
+                "Enabling force_fallback_<uuid> must trigger background sleep sync",
+                AutoSyncRuntime.evaluateAndSyncLocked(
+                    tag = "Test",
+                    syncPrefs = prefs,
+                    storageAccessor = storage,
+                    activeBookResolver = resolver,
+                    neoReaderRepository = neoRepo,
+                    screensaverWriter = writer,
+                    syncPipeline = pipeline,
+                    triggerSource = "Test Force Fallback On",
+                    allowProgressRefreshOnSameBook = false,
+                    lastProcessedUuid = book.uuid,
+                    lastProcessedProgressSignature = null,
+                    onProcessedStateUpdated = { _, _ -> },
+                    isColorEink = false
+                )
+            )
+            assertTrue(prefs.loadSyncHistory().lastSyncedConfigFingerprint.orEmpty().endsWith("|forceFb=1"))
+            assertFalse(
+                AutoSyncRuntime.evaluateAndSyncLocked(
+                    tag = "Test",
+                    syncPrefs = prefs,
+                    storageAccessor = storage,
+                    activeBookResolver = resolver,
+                    neoReaderRepository = neoRepo,
+                    screensaverWriter = writer,
+                    syncPipeline = pipeline,
+                    triggerSource = "Test Unchanged 3",
+                    allowProgressRefreshOnSameBook = false,
+                    lastProcessedUuid = book.uuid,
+                    lastProcessedProgressSignature = null,
+                    onProcessedStateUpdated = { _, _ -> },
+                    isColorEink = false
+                )
+            )
+
+            // 4. Clearing force_fallback_<uuid> restores page 2 on next sleep
+            prefs.setForceFallbackCover(book.uuid, false)
+            assertTrue(
+                "Clearing force_fallback_<uuid> must restore cover on sleep",
+                AutoSyncRuntime.evaluateAndSyncLocked(
+                    tag = "Test",
+                    syncPrefs = prefs,
+                    storageAccessor = storage,
+                    activeBookResolver = resolver,
+                    neoReaderRepository = neoRepo,
+                    screensaverWriter = writer,
+                    syncPipeline = pipeline,
+                    triggerSource = "Test Force Fallback Off",
+                    allowProgressRefreshOnSameBook = false,
+                    lastProcessedUuid = book.uuid,
+                    lastProcessedProgressSignature = null,
+                    onProcessedStateUpdated = { _, _ -> },
+                    isColorEink = false
+                )
+            )
+            assertTrue(prefs.loadSyncHistory().lastSyncedConfigFingerprint.orEmpty().endsWith("|page=2"))
+        } finally {
+            coverFile.delete()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun evaluateAndSyncLocked_readestBookIgnoresForceFallbackOverride() = runTest {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = com.naofunyan.bookcover.preferences.SyncPreferences(context)
+        prefs.isAppEnabled = true
+        prefs.setShowProgressOverlay(false)
+        prefs.setReaderSourceEnabled(com.naofunyan.bookcover.data.ReaderSourceIds.READEST, true)
+
+        val tempDir = java.io.File(context.cacheDir, "readest_guard_${System.nanoTime()}").apply { mkdirs() }
+        val coverPng = java.io.File(tempDir, "readest_cover.png").apply {
+            val baos = java.io.ByteArrayOutputStream()
+            com.naofunyan.bookcover.writer.ScreensaverWriter.encodeRgbStripsToPng(80, 120, baos) { _, rows, dest ->
+                dest.fill(android.graphics.Color.BLUE, 0, 80 * rows)
+            }
+            writeBytes(baos.toByteArray())
+        }
+        val readestBook = com.naofunyan.bookcover.data.ActiveBook(
+            uuid = "${com.naofunyan.bookcover.data.ReaderSourceIds.READEST}:doc-1",
+            title = "Readest Book",
+            authors = "Author",
+            nativeAbsolutePath = "",
+            lastAccessMillis = coverPng.lastModified(),
+            extension = "epub",
+            querySyntaxUsed = "Test",
+            sourceId = com.naofunyan.bookcover.data.ReaderSourceIds.READEST,
+            coverImagePath = coverPng.absolutePath
+        )
+
+        val storage = object : com.naofunyan.bookcover.storage.StorageAccessor {
+            override val flavorName: String = "github"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun listChildren(dirPath: String): List<com.naofunyan.bookcover.storage.StorageEntry> = emptyList()
+            override fun getPermissionSummary(): String = "Granted"
+            override fun openParcelFileDescriptor(path: String): android.os.ParcelFileDescriptor? = null
+            override fun openInputStream(path: String): java.io.InputStream? =
+                java.io.File(path).takeIf { it.isFile }?.let { java.io.FileInputStream(it) }
+            override fun resolveDirectFile(path: String): java.io.File? = java.io.File(path).takeIf { it.isFile }
+            override fun probeFileAccess(path: String): com.naofunyan.bookcover.storage.FileProbeResult =
+                com.naofunyan.bookcover.storage.FileProbeResult(true, coverPng.length(), true, "ok")
+        }
+        val writer = com.naofunyan.bookcover.writer.ScreensaverWriter(context)
+        val coverFile = com.naofunyan.bookcover.writer.ScreensaverWriter.getPrimaryOnyxScreensaverFile()
+        val pipeline = com.naofunyan.bookcover.pipeline.ScreensaverPipeline(
+            context = context,
+            syncPreferences = prefs,
+            screensaverWriter = writer
+        )
+        val readestSource = object : com.naofunyan.bookcover.data.ReaderSource {
+            override val id: String = com.naofunyan.bookcover.data.ReaderSourceIds.READEST
+            override val displayName: String = "Readest"
+            override val candidatePackages: List<String> = emptyList()
+            override val defaultDataFolders: List<String> = emptyList()
+            override val supportsAutoTriggerOnPlay: Boolean = true
+            override suspend fun inspectAvailability(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ) = com.naofunyan.bookcover.data.ReaderSourceAvailability.READY
+            override suspend fun queryCurrentBook(
+                storageAccessor: com.naofunyan.bookcover.storage.StorageAccessor,
+                customFolderPath: String?
+            ) = com.naofunyan.bookcover.data.BookQueryResult.Success(readestBook)
+        }
+        val resolver = com.naofunyan.bookcover.data.ActiveBookResolver(
+            sources = listOf(readestSource),
+            syncPreferences = prefs,
+            foregroundDetector = object : ForegroundReaderDetector {
+                override val isSupportedOnFlavor: Boolean = false
+                override fun hasUsageAccessPermission(): Boolean = false
+                override suspend fun getLastForegroundReader(
+                    candidatePackages: Set<String>,
+                    lookbackWindowMillis: Long
+                ): ForegroundReaderEvent? = null
+            }
+        )
+        val neoRepo = com.naofunyan.bookcover.data.NeoReaderRepository(context)
+
+        try {
+            assertTrue(
+                AutoSyncRuntime.evaluateAndSyncLocked(
+                    tag = "Test",
+                    syncPrefs = prefs,
+                    storageAccessor = storage,
+                    activeBookResolver = resolver,
+                    neoReaderRepository = neoRepo,
+                    screensaverWriter = writer,
+                    syncPipeline = pipeline,
+                    triggerSource = "Test Readest Initial",
+                    allowProgressRefreshOnSameBook = false,
+                    lastProcessedUuid = null,
+                    lastProcessedProgressSignature = null,
+                    onProcessedStateUpdated = { _, _ -> },
+                    isColorEink = false
+                )
+            )
+            assertFalse(prefs.loadSyncHistory().lastSyncedConfigFingerprint.orEmpty().contains("|forceFb=1"))
+
+            // Even if force_fallback_<uuid> is set for a Readest UUID, sleep sync ignores it and stays skipped
+            prefs.setForceFallbackCover(readestBook.uuid, true)
+            assertFalse(
+                "Readest book must ignore force_fallback_<uuid> during background sleep evaluation",
+                AutoSyncRuntime.evaluateAndSyncLocked(
+                    tag = "Test",
+                    syncPrefs = prefs,
+                    storageAccessor = storage,
+                    activeBookResolver = resolver,
+                    neoReaderRepository = neoRepo,
+                    screensaverWriter = writer,
+                    syncPipeline = pipeline,
+                    triggerSource = "Test Readest ForceFb Ignored",
+                    allowProgressRefreshOnSameBook = false,
+                    lastProcessedUuid = readestBook.uuid,
+                    lastProcessedProgressSignature = null,
+                    onProcessedStateUpdated = { _, _ -> },
+                    isColorEink = false
+                )
+            )
+        } finally {
+            coverFile.delete()
+            tempDir.deleteRecursively()
+        }
+    }
 }

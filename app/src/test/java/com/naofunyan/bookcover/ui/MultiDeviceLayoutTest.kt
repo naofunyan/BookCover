@@ -1,6 +1,7 @@
 package com.naofunyan.bookcover.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,8 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import com.naofunyan.bookcover.R
 import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.ProgressOverlayStyle
 import com.naofunyan.bookcover.preferences.RenderConfig
@@ -1213,4 +1216,397 @@ class MultiDeviceLayoutTest {
             .performScrollTo()
             .assertIsDisplayed()
     }
+
+    @Test
+    @Config(qualifiers = "w840dp-h560dp-xhdpi")
+    fun lockedOverlay_tablet7LandscapeSideBySide_keepsAllThreeElementsUnclippedInsideCanvas() {
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+        composeRule.setContent {
+            EinkTheme {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = UiTestFixtures.sampleProfile(
+                            model = "GoColor7",
+                            panelWidth = 1264,
+                            panelHeight = 1680
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(bmp),
+                        forceFallbackPreview = false,
+                        isActiveBookForceFallback = true
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(UiTestTags.COVER_LANDSCAPE_SIDE_BY_SIDE).assertIsDisplayed()
+        val canvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val overlayBounds = composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_OVERLAY)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val ctaBounds = composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_RESTORE_CTA)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        composeRule.onNodeWithText("USING FALLBACK").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            ApplicationProvider.getApplicationContext<Context>().getString(R.string.preview_locked_fallback_desc)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("RESTORE COVER").assertIsDisplayed()
+
+        assertTrue("Overlay left clipped ($overlayBounds vs $canvasBounds)", overlayBounds.left >= canvasBounds.left - 0.5.dp)
+        assertTrue("Overlay right clipped ($overlayBounds vs $canvasBounds)", overlayBounds.right <= canvasBounds.right + 0.5.dp)
+        assertTrue("Overlay top clipped ($overlayBounds vs $canvasBounds)", overlayBounds.top >= canvasBounds.top - 0.5.dp)
+        assertTrue("Overlay bottom clipped ($overlayBounds vs $canvasBounds)", overlayBounds.bottom <= canvasBounds.bottom + 0.5.dp)
+        assertTrue("Restore CTA clipped below overlay ($ctaBounds vs $overlayBounds)", ctaBounds.bottom <= overlayBounds.bottom + 0.5.dp)
+        composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h824dp-xxhdpi")
+    fun perBookControlsAndLockedOverlay_palmaAt125PercentEn_fitWithoutClipping() {
+        var viewportWidthDp = 0.dp
+        var forceFallbackPreview by mutableStateOf(false)
+        var isActiveBookForceFallback by mutableStateOf(false)
+        var isRenderedFallback by mutableStateOf(false)
+        var sourceFormat by mutableStateOf("CBZ")
+        var activeBookCoverPageIndex by mutableStateOf<Int?>(null)
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                viewportWidthDp = LocalBooxUiProfile.current.effectiveWidthDp.dp
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = UiTestFixtures.sampleProfile(
+                            model = "Palma",
+                            panelWidth = 824,
+                            panelHeight = 1648
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(
+                            bitmap = bmp,
+                            sourceFormat = sourceFormat,
+                            isFallback = isRenderedFallback,
+                            coverPageIndex = 1,
+                            totalCoverPages = 10,
+                            autoDefaultCoverPageIndex = 1,
+                            isSmartFrontCoverDefault = true
+                        ),
+                        forceFallbackPreview = forceFallbackPreview,
+                        isActiveBookForceFallback = isActiveBookForceFallback,
+                        activeBookCoverPageIndex = activeBookCoverPageIndex,
+                        appUiScale = 1.25f
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. COVER PAGE stepper fits without overlap or viewport clipping, and FRONT/RESET keep locked vertical height
+        val prevBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_PREV)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val nextBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_NEXT)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val autoHintBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_AUTO)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val autoStepperBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Page prev overlaps next ($prevBounds vs $nextBounds)", prevBounds.right < nextBounds.left)
+        assertTrue("Page next clipped ($nextBounds vs $viewportWidthDp)", nextBounds.right <= viewportWidthDp + 0.5.dp)
+        assertTrue("FRONT label clipped ($autoHintBounds vs $viewportWidthDp)", autoHintBounds.right <= viewportWidthDp + 0.5.dp)
+
+        composeRule.runOnUiThread { activeBookCoverPageIndex = 2 }
+        composeRule.waitForIdle()
+        val resetActionBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_RESET)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val resetStepperBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("RESET action clipped ($resetActionBounds vs $viewportWidthDp)", resetActionBounds.right <= viewportWidthDp + 0.5.dp)
+        assertEquals("EN FRONT/RESET height must match", autoHintBounds.height.value, resetActionBounds.height.value, 0.5f)
+        assertEquals("EN stepper top Y must stay locked", autoStepperBounds.top.value, resetStepperBounds.top.value, 0.5f)
+
+        // 2. USE FOR THIS BOOK row inside FALLBACK tab fits cleanly
+        composeRule.runOnUiThread {
+            forceFallbackPreview = true
+            isRenderedFallback = true
+            sourceFormat = "TYPOGRAPHIC_COVER"
+        }
+        composeRule.waitForIdle()
+        val rowBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val switchBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_SWITCH)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Fallback switch clipped ($switchBounds vs $viewportWidthDp)", switchBounds.right <= viewportWidthDp + 0.5.dp)
+        assertTrue("Fallback row clipped ($rowBounds vs $viewportWidthDp)", rowBounds.right <= viewportWidthDp + 0.5.dp)
+        composeRule.runOnUiThread { isActiveBookForceFallback = true }
+        composeRule.waitForIdle()
+        val onRowBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals("EN fallback row height must stay locked across OFF/ON ($rowBounds vs $onRowBounds)", rowBounds.height.value, onRowBounds.height.value, 0.5f)
+        composeRule.runOnUiThread { isActiveBookForceFallback = false }
+        composeRule.waitForIdle()
+
+        // 3. Locked COVER ART overlay keeps all 3 elements unclipped inside canvas
+        composeRule.runOnUiThread {
+            forceFallbackPreview = false
+            isActiveBookForceFallback = true
+            isRenderedFallback = false
+            sourceFormat = "CBZ"
+        }
+        composeRule.waitForIdle()
+        val canvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val overlayBounds = composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_OVERLAY)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("USING FALLBACK").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            ApplicationProvider.getApplicationContext<Context>().getString(R.string.preview_locked_fallback_desc)
+        ).assertIsDisplayed()
+        val ctaBounds = composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_RESTORE_CTA)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("EN overlay exceeds canvas horizontally ($overlayBounds vs $canvasBounds)", overlayBounds.right <= canvasBounds.right + 0.5.dp)
+        assertTrue("EN overlay exceeds canvas vertically ($overlayBounds vs $canvasBounds)", overlayBounds.bottom <= canvasBounds.bottom + 0.5.dp)
+        assertTrue("EN CTA exceeds overlay ($ctaBounds vs $overlayBounds)", ctaBounds.bottom <= overlayBounds.bottom + 0.5.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "vi-rVN-w412dp-h824dp-xxhdpi")
+    fun perBookControlsAndLockedOverlay_palmaAt125PercentVi_fitWithoutClipping() {
+        var viewportWidthDp = 0.dp
+        var forceFallbackPreview by mutableStateOf(false)
+        var isActiveBookForceFallback by mutableStateOf(false)
+        var isRenderedFallback by mutableStateOf(false)
+        var sourceFormat by mutableStateOf("CBZ")
+        var activeBookCoverPageIndex by mutableStateOf<Int?>(null)
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 420)
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = 1.25f) {
+                viewportWidthDp = LocalBooxUiProfile.current.effectiveWidthDp.dp
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = UiTestFixtures.sampleProfile(
+                            model = "Palma",
+                            panelWidth = 824,
+                            panelHeight = 1648
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(
+                            bitmap = bmp,
+                            sourceFormat = sourceFormat,
+                            isFallback = isRenderedFallback,
+                            coverPageIndex = 1,
+                            totalCoverPages = 10,
+                            autoDefaultCoverPageIndex = 1,
+                            isSmartFrontCoverDefault = true
+                        ),
+                        selectedLanguageCode = "VI",
+                        forceFallbackPreview = forceFallbackPreview,
+                        isActiveBookForceFallback = isActiveBookForceFallback,
+                        activeBookCoverPageIndex = activeBookCoverPageIndex,
+                        appUiScale = 1.25f
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Vietnamese COVER PAGE stepper with BÌA TRƯỚC fits cleanly and stays vertically locked across FRONT/RESET
+        val stepperBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val autoHintBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_AUTO)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI stepper clipped ($stepperBounds vs $viewportWidthDp)", stepperBounds.right <= viewportWidthDp + 0.5.dp)
+        assertTrue("VI FRONT label clipped ($autoHintBounds vs $viewportWidthDp)", autoHintBounds.right <= viewportWidthDp + 0.5.dp)
+        composeRule.onNodeWithText(
+            ApplicationProvider.getApplicationContext<Context>().getString(R.string.framing_cover_page_auto_front)
+        ).assertIsDisplayed()
+
+        composeRule.runOnUiThread { activeBookCoverPageIndex = 2 }
+        composeRule.waitForIdle()
+        val resetActionBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_RESET)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val resetStepperBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PAGE_STEPPER)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI RESET action clipped ($resetActionBounds vs $viewportWidthDp)", resetActionBounds.right <= viewportWidthDp + 0.5.dp)
+        assertEquals("VI FRONT/RESET height must match", autoHintBounds.height.value, resetActionBounds.height.value, 0.5f)
+        assertEquals("VI stepper top Y must stay locked", stepperBounds.top.value, resetStepperBounds.top.value, 0.5f)
+
+        // 2. Vietnamese USE FOR THIS BOOK switch fits cleanly
+        composeRule.runOnUiThread {
+            forceFallbackPreview = true
+            isRenderedFallback = true
+            sourceFormat = "TYPOGRAPHIC_COVER"
+        }
+        composeRule.waitForIdle()
+        val viOffRowBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val switchBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_SWITCH)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI fallback switch clipped ($switchBounds vs $viewportWidthDp)", switchBounds.right <= viewportWidthDp + 0.5.dp)
+        composeRule.runOnUiThread { isActiveBookForceFallback = true }
+        composeRule.waitForIdle()
+        val viOnRowBounds = composeRule.onNodeWithTag(UiTestTags.COVER_FORCE_FALLBACK_ROW)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals("VI fallback row height must stay locked across OFF/ON ($viOffRowBounds vs $viOnRowBounds)", viOffRowBounds.height.value, viOnRowBounds.height.value, 0.5f)
+        composeRule.runOnUiThread { isActiveBookForceFallback = false }
+        composeRule.waitForIdle()
+
+        // 3. Vietnamese Locked COVER ART overlay keeps all 3 elements unclipped inside canvas
+        composeRule.runOnUiThread {
+            forceFallbackPreview = false
+            isActiveBookForceFallback = true
+            isRenderedFallback = false
+            sourceFormat = "CBZ"
+        }
+        composeRule.waitForIdle()
+        val canvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val overlayBounds = composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_OVERLAY)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("ĐANG DÙNG BÌA THAY THẾ").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            ApplicationProvider.getApplicationContext<Context>().getString(R.string.preview_locked_fallback_desc)
+        ).assertIsDisplayed()
+        val ctaBounds = composeRule.onNodeWithTag(UiTestTags.COVER_LOCKED_RESTORE_CTA)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("VI overlay exceeds canvas horizontally ($overlayBounds vs $canvasBounds)", overlayBounds.right <= canvasBounds.right + 0.5.dp)
+        assertTrue("VI overlay exceeds canvas vertically ($overlayBounds vs $canvasBounds)", overlayBounds.bottom <= canvasBounds.bottom + 0.5.dp)
+        assertTrue("VI CTA exceeds overlay ($ctaBounds vs $overlayBounds)", ctaBounds.bottom <= overlayBounds.bottom + 0.5.dp)
+    }
+
+    private fun assertPreviewFrameStableAcrossTabs(
+        label: String,
+        model: String,
+        panelWidth: Int,
+        panelHeight: Int,
+        userUiScale: Float
+    ) {
+        var forceFallbackPreview by mutableStateOf(false)
+        var isActiveBookForceFallback by mutableStateOf(false)
+        var isRenderedFallback by mutableStateOf(false)
+        var sourceFormat by mutableStateOf("CBZ")
+        val bmp = UiTestFixtures.samplePreviewBitmap(width = 300, height = 440)
+
+        composeRule.setContent {
+            EinkTheme(userUiScale = userUiScale) {
+                CoverScreen(
+                    state = UiTestFixtures.sampleUiState(
+                        profile = UiTestFixtures.sampleProfile(
+                            model = model,
+                            panelWidth = panelWidth,
+                            panelHeight = panelHeight
+                        ),
+                        renderConfig = RenderConfig(
+                            scaleMode = ScaleMode.CENTER_CROP,
+                            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER
+                        ),
+                        renderedResult = UiTestFixtures.sampleRenderedResult(
+                            bitmap = bmp,
+                            sourceFormat = sourceFormat,
+                            isFallback = isRenderedFallback
+                        ),
+                        forceFallbackPreview = forceFallbackPreview,
+                        isActiveBookForceFallback = isActiveBookForceFallback,
+                        appUiScale = userUiScale
+                    ),
+                    callbacks = UiTestFixtures.noopCallbacks()
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val artCanvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        // Switch to FALLBACK (TYPOGRAPHIC_COVER: isAlignAdjustable = false)
+        composeRule.runOnUiThread {
+            forceFallbackPreview = true
+            isRenderedFallback = true
+            sourceFormat = "TYPOGRAPHIC_COVER"
+        }
+        composeRule.waitForIdle()
+        val fallbackCanvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals("$label: width jumped on FALLBACK ($artCanvasBounds vs $fallbackCanvasBounds)", artCanvasBounds.width.value, fallbackCanvasBounds.width.value, 0.5f)
+        assertEquals("$label: height jumped on FALLBACK ($artCanvasBounds vs $fallbackCanvasBounds)", artCanvasBounds.height.value, fallbackCanvasBounds.height.value, 0.5f)
+        assertEquals("$label: left jumped on FALLBACK ($artCanvasBounds vs $fallbackCanvasBounds)", artCanvasBounds.left.value, fallbackCanvasBounds.left.value, 0.5f)
+        assertEquals("$label: top jumped on FALLBACK ($artCanvasBounds vs $fallbackCanvasBounds)", artCanvasBounds.top.value, fallbackCanvasBounds.top.value, 0.5f)
+
+        // Switch to locked-out COVER ART (showPreviewActions = false, isAlignAdjustable = false)
+        composeRule.runOnUiThread {
+            isActiveBookForceFallback = true
+            forceFallbackPreview = false
+            isRenderedFallback = false
+            sourceFormat = "CBZ"
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(UiTestTags.COVER_ROTATE_RIGHT).assertDoesNotExist()
+        composeRule.onNodeWithTag(UiTestTags.COVER_FULLSCREEN_TRIGGER).assertDoesNotExist()
+        val lockedCanvasBounds = composeRule.onNodeWithTag(UiTestTags.COVER_PREVIEW_CANVAS)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals("$label: width jumped on locked COVER ART ($artCanvasBounds vs $lockedCanvasBounds)", artCanvasBounds.width.value, lockedCanvasBounds.width.value, 0.5f)
+        assertEquals("$label: height jumped on locked COVER ART ($artCanvasBounds vs $lockedCanvasBounds)", artCanvasBounds.height.value, lockedCanvasBounds.height.value, 0.5f)
+        assertEquals("$label: left jumped on locked COVER ART ($artCanvasBounds vs $lockedCanvasBounds)", artCanvasBounds.left.value, lockedCanvasBounds.left.value, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w632dp-h840dp-xhdpi")
+    fun previewCanvasFrame_wideTabletPortrait_locksWidthAcrossCoverArtFallbackAndLockedStates() =
+        assertPreviewFrameStableAcrossTabs(
+            label = "Go Color 7 Portrait",
+            model = "GoColor7",
+            panelWidth = 1264,
+            panelHeight = 1680,
+            userUiScale = 1.0f
+        )
+
+    @Test
+    @Config(qualifiers = "w536dp-h724dp-xhdpi")
+    fun previewCanvasFrame_scaledCompact_locksWidthAcrossCoverArtFallbackAndLockedStates() =
+        assertPreviewFrameStableAcrossTabs(
+            label = "Go 6 Portrait 125%",
+            model = "Go6",
+            panelWidth = 1072,
+            panelHeight = 1448,
+            userUiScale = 1.25f
+        )
 }

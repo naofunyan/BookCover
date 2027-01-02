@@ -12,6 +12,43 @@ class PdfCoverExtractor {
 
     companion object {
         internal const val MAX_PDF_PAGE_POINTS = 20_000
+
+        /**
+         * Attempts to render [requestedPageIndex] (clamped to `0..pageCount - 1`),
+         * retrying page `0` if a non-zero page fails dimension validation or throws
+         * a non-security, non-OOM error so a single corrupt page never hides the cover stepper.
+         */
+        internal fun extractWithPageFallback(
+            pageCount: Int,
+            requestedPageIndex: Int,
+            renderPage: (Int) -> CoverExtractionResult
+        ): CoverExtractionResult {
+            if (pageCount <= 0) {
+                return CoverExtractionResult.NoCoverFound(
+                    reason = "PDF document has 0 pages"
+                )
+            }
+            val safeIndex = requestedPageIndex.coerceIn(0, pageCount - 1)
+            val firstResult = try {
+                renderPage(safeIndex)
+            } catch (se: SecurityException) {
+                throw se
+            } catch (oom: OutOfMemoryError) {
+                throw oom
+            } catch (t: Throwable) {
+                if (safeIndex == 0) throw t
+                null
+            }
+            if (firstResult is CoverExtractionResult.Extracted) {
+                return firstResult
+            }
+            if (safeIndex != 0) {
+                return renderPage(0)
+            }
+            return firstResult ?: CoverExtractionResult.NoCoverFound(
+                reason = "PDF render failed on page 0"
+            )
+        }
     }
 
     fun extractCover(
@@ -19,7 +56,8 @@ class PdfCoverExtractor {
         path: String,
         reqWidth: Int,
         reqHeight: Int,
-        scaleMode: ScaleMode = ScaleMode.FIT_CENTER
+        scaleMode: ScaleMode = ScaleMode.FIT_CENTER,
+        pageIndex: Int = 0
     ): CoverExtractionResult {
         val pfd = storageAccessor.openParcelFileDescriptor(path)
             ?: return CoverExtractionResult.NoCoverFound(
@@ -27,17 +65,62 @@ class PdfCoverExtractor {
             )
 
         var renderer: PdfRenderer? = null
-        var page: PdfRenderer.Page? = null
 
         return try {
             renderer = PdfRenderer(pfd)
-            if (renderer.pageCount <= 0) {
+            val pageCount = renderer.pageCount
+            if (pageCount <= 0) {
                 return CoverExtractionResult.NoCoverFound(
                     reason = "PDF document has 0 pages: $path"
                 )
             }
 
-            page = renderer.openPage(0)
+            extractWithPageFallback(
+                pageCount = pageCount,
+                requestedPageIndex = pageIndex
+            ) { candidateIndex ->
+                renderSinglePage(
+                    renderer = renderer,
+                    pageIndex = candidateIndex,
+                    pageCount = pageCount,
+                    reqWidth = reqWidth,
+                    reqHeight = reqHeight,
+                    scaleMode = scaleMode
+                )
+            }
+        } catch (se: SecurityException) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "PDF is password-protected or encrypted: ${se.message}"
+            )
+        } catch (_: OutOfMemoryError) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "PDF page too large to render within available memory"
+            )
+        } catch (t: Throwable) {
+            CoverExtractionResult.NoCoverFound(
+                reason = "PDF render failed: ${t.javaClass.simpleName}: ${t.message}"
+            )
+        } finally {
+            try {
+                renderer?.close()
+            } catch (_: Exception) {}
+            try {
+                pfd.close()
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun renderSinglePage(
+        renderer: PdfRenderer,
+        pageIndex: Int,
+        pageCount: Int,
+        reqWidth: Int,
+        reqHeight: Int,
+        scaleMode: ScaleMode
+    ): CoverExtractionResult {
+        var page: PdfRenderer.Page? = null
+        return try {
+            page = renderer.openPage(pageIndex)
             val pageWidth = page.width
             val pageHeight = page.height
 
@@ -95,36 +178,22 @@ class PdfCoverExtractor {
                 CoverExtractionResult.Extracted(
                     bitmap = bitmap,
                     sourceFormat = "PDF",
-                    strategyDescription = "PdfRenderer Page 0 (${pageWidth}x${pageHeight} pt -> ${targetW}x${targetH} px)",
+                    strategyDescription = "PdfRenderer Page $pageIndex (${pageWidth}x${pageHeight} pt -> ${targetW}x${targetH} px)",
                     originalWidth = pageWidth,
                     originalHeight = pageHeight,
-                    extractedAuthor = null
+                    extractedAuthor = null,
+                    coverPageIndex = pageIndex,
+                    totalCoverPages = pageCount,
+                    autoDefaultCoverPageIndex = 0,
+                    isSmartFrontCoverDefault = false
                 )
             } catch (t: Throwable) {
                 BitmapDecodeUtils.recycleSafely(bitmap)
                 throw t
             }
-        } catch (se: SecurityException) {
-            CoverExtractionResult.NoCoverFound(
-                reason = "PDF is password-protected or encrypted: ${se.message}"
-            )
-        } catch (_: OutOfMemoryError) {
-            CoverExtractionResult.NoCoverFound(
-                reason = "PDF page too large to render within available memory"
-            )
-        } catch (t: Throwable) {
-            CoverExtractionResult.NoCoverFound(
-                reason = "PDF render failed: ${t.javaClass.simpleName}: ${t.message}"
-            )
         } finally {
             try {
                 page?.close()
-            } catch (_: Exception) {}
-            try {
-                renderer?.close()
-            } catch (_: Exception) {}
-            try {
-                pfd.close()
             } catch (_: Exception) {}
         }
     }

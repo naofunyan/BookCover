@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -62,14 +64,20 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.naofunyan.bookcover.R
+import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.preferences.CanvasOrientation
 import com.naofunyan.bookcover.preferences.FallbackMode
 import com.naofunyan.bookcover.preferences.MarginColor
 import com.naofunyan.bookcover.preferences.ScaleMode
+import com.naofunyan.bookcover.preferences.SyncPreferences
 import com.naofunyan.bookcover.preferences.TypographicStyle
 import com.naofunyan.bookcover.ui.UiTestTags
+import com.naofunyan.bookcover.ui.components.BrutalistInlineSwitch
 import com.naofunyan.bookcover.ui.components.ChevronStepIcon
 import com.naofunyan.bookcover.ui.components.Grid2x2Icon
+import com.naofunyan.bookcover.ui.components.ResetStepIcon
+import com.naofunyan.bookcover.ui.components.rememberBrutalistInlineSwitchWidth
 import com.naofunyan.bookcover.ui.components.rememberReplaceImageIcon
 import com.naofunyan.bookcover.ui.components.rememberTrashRemoveIcon
 import com.naofunyan.bookcover.ui.theme.BooxTextSizes
@@ -94,6 +102,25 @@ internal fun FramingPositionContent(
     callbacks: BookCoverCallbacks
 ) {
     val isPrivacyMode = state.isEffectivePrivacyCoverActive
+    val activeBook = (state.bookResult as? BookQueryResult.Success)?.book
+    val rendered = state.renderedResult
+    val isLockedOut = !isFallbackFraming && !isPrivacyMode && state.isCoverArtLockedOut
+    val showForceFallbackRow = isFallbackFraming &&
+        !isPrivacyMode &&
+        !state.isExcludedKeepPreviousActive &&
+        !state.isActiveBookCoverless &&
+        activeBook != null &&
+        activeBook.sourceId != ReaderSourceIds.READEST &&
+        rendered?.accessDeniedPath == null
+    val showCoverPageStepper = !isFallbackFraming &&
+        !isPrivacyMode &&
+        !isLockedOut &&
+        activeBook?.sourceId != ReaderSourceIds.READEST &&
+        rendered != null &&
+        rendered.accessDeniedPath == null &&
+        rendered.sidecarCoverPath.isBlank() &&
+        (rendered.sourceFormat == "PDF" || rendered.sourceFormat == "CBZ") &&
+        rendered.totalCoverPages > 1
     val sectionTitle = stringResource(
         if (isFallbackFraming && !isPrivacyMode) {
             R.string.framing_title_fallback
@@ -106,7 +133,7 @@ internal fun FramingPositionContent(
         color = EinkBlack,
         fontFamily = GoogleSansFlex,
         fontWeight = FontWeight.Bold,
-        fontSize = BooxTextSizes.SectionHeader,
+        fontSize = BooxTextSizes.CoverCardHeader,
         letterSpacing = 0.8.sp,
         modifier = Modifier.padding(bottom = 12.dp)
     )
@@ -238,6 +265,15 @@ internal fun FramingPositionContent(
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
+            if (showForceFallbackRow) {
+                UseFallbackForBookRow(
+                    checked = state.isActiveBookForceFallback,
+                    isAppEnabled = state.isAppEnabled,
+                    onCheckedChange = callbacks.onToggleForceFallbackForBook,
+                    modifier = Modifier.padding(bottom = 14.dp)
+                )
+            }
+
             if (isFallbackFraming) {
                 FramingSectionLabel(
                     text = stringResource(
@@ -285,234 +321,524 @@ internal fun FramingPositionContent(
                 }
             }
 
-            if (!isTypoFallback) {
-                FramingSectionLabel(
-                    text = stringResource(R.string.framing_scale_label)
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                        .border(2.dp, EinkBlack, RectangleShape)
-                        .background(EinkWhite)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BrutalistSegmentItem(
-                            text = scaleLabels[0],
-                            isSelected = activeScaleMode == ScaleMode.FIT_CENTER,
-                            onClick = { callbacks.onScaleModeChange(ScaleMode.FIT_CENTER, isFallbackFraming) },
-                            compact = scaleCompact,
-                            fontSize = scaleFontSize,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag(UiTestTags.COVER_FIT_MODE)
-                        )
-                        BrutalistTrackDivider()
-                        BrutalistSegmentItem(
-                            text = scaleLabels[1],
-                            isSelected = activeScaleMode == ScaleMode.CENTER_CROP,
-                            onClick = { callbacks.onScaleModeChange(ScaleMode.CENTER_CROP, isFallbackFraming) },
-                            compact = scaleCompact,
-                            fontSize = scaleFontSize,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag(UiTestTags.COVER_FILL_MODE)
-                        )
-                    }
-                    HorizontalDivider(thickness = 2.dp, color = EinkBlack)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BrutalistSegmentItem(
-                            text = scaleLabels[2],
-                            isSelected = activeScaleMode == ScaleMode.STRETCH,
-                            onClick = { callbacks.onScaleModeChange(ScaleMode.STRETCH, isFallbackFraming) },
-                            compact = scaleCompact,
-                            fontSize = scaleFontSize,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag(UiTestTags.COVER_STRETCH_MODE)
-                        )
-                        BrutalistTrackDivider()
-                        BrutalistSegmentItem(
-                            text = scaleLabels[3],
-                            isSelected = activeScaleMode == ScaleMode.FRAMED,
-                            onClick = { callbacks.onScaleModeChange(ScaleMode.FRAMED, isFallbackFraming) },
-                            compact = scaleCompact,
-                            fontSize = scaleFontSize,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag(UiTestTags.COVER_FRAMED_MODE)
-                        )
-                    }
-                }
-            } else if (isBookTypographicFallback) {
-                TypographicStyleStepperSection(
-                    activeStyle = state.renderConfig.typographicStyle,
+            val stepperRendered = rendered?.takeIf { showCoverPageStepper }
+            if (stepperRendered != null) {
+                CoverPageStepperSection(
+                    activeBookCoverPageIndex = state.activeBookCoverPageIndex,
+                    renderedCoverPageIndex = stepperRendered.coverPageIndex,
+                    totalCoverPages = stepperRendered.totalCoverPages,
+                    autoDefaultCoverPageIndex = stepperRendered.autoDefaultCoverPageIndex,
+                    isSmartFrontCoverDefault = stepperRendered.isSmartFrontCoverDefault,
                     cardMaxWidth = cardMaxWidth,
-                    onStyleChange = callbacks.onTypographicStyleChange,
+                    onCoverPageChange = callbacks.onCoverPageChange,
+                    onResetCoverPage = callbacks.onResetCoverPage,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
             }
 
-            val showMarginOption = activeScaleMode == ScaleMode.FIT_CENTER ||
-                    activeScaleMode == ScaleMode.FRAMED ||
-                    isTypoFallback
-            if (showMarginOption) {
-                FramingSectionLabel(
-                    text = stringResource(
-                        if (isTypoFallback) {
-                            R.string.framing_margin_label_typo
-                        } else {
-                            R.string.framing_margin_label_cover
-                        }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (isLockedOut) 0.45f else 1f)
+            ) {
+                val controlsEnabled = !isLockedOut
+                if (!isTypoFallback) {
+                    FramingSectionLabel(
+                        text = stringResource(R.string.framing_scale_label)
                     )
-                )
-                if (isTypoFallback) {
-                    val effectiveTypoMargin = state.renderConfig.effectiveTypographicMarginColor()
-                    BrutalistConnectedTrack(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 12.dp)
+                            .border(2.dp, EinkBlack, RectangleShape)
+                            .background(EinkWhite)
                     ) {
-                        BrutalistSegmentItem(
-                            text = stringResource(R.string.framing_margin_white),
-                            isSelected = effectiveTypoMargin == MarginColor.WHITE,
-                            onClick = { callbacks.onMarginColorChange(MarginColor.WHITE, isFallbackFraming) },
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag(UiTestTags.COVER_MARGIN_WHITE)
-                        )
-                        BrutalistTrackDivider()
-                        BrutalistSegmentItem(
-                            text = stringResource(R.string.framing_margin_black),
-                            isSelected = effectiveTypoMargin == MarginColor.BLACK,
-                            onClick = { callbacks.onMarginColorChange(MarginColor.BLACK, isFallbackFraming) },
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BrutalistSegmentItem(
+                                text = scaleLabels[0],
+                                isSelected = activeScaleMode == ScaleMode.FIT_CENTER,
+                                enabled = controlsEnabled,
+                                onClick = { callbacks.onScaleModeChange(ScaleMode.FIT_CENTER, isFallbackFraming) },
+                                compact = scaleCompact,
+                                fontSize = scaleFontSize,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(UiTestTags.COVER_FIT_MODE)
+                            )
+                            BrutalistTrackDivider()
+                            BrutalistSegmentItem(
+                                text = scaleLabels[1],
+                                isSelected = activeScaleMode == ScaleMode.CENTER_CROP,
+                                enabled = controlsEnabled,
+                                onClick = { callbacks.onScaleModeChange(ScaleMode.CENTER_CROP, isFallbackFraming) },
+                                compact = scaleCompact,
+                                fontSize = scaleFontSize,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(UiTestTags.COVER_FILL_MODE)
+                            )
+                        }
+                        HorizontalDivider(thickness = 2.dp, color = EinkBlack)
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag(UiTestTags.COVER_MARGIN_BLACK)
-                        )
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BrutalistSegmentItem(
+                                text = scaleLabels[2],
+                                isSelected = activeScaleMode == ScaleMode.STRETCH,
+                                enabled = controlsEnabled,
+                                onClick = { callbacks.onScaleModeChange(ScaleMode.STRETCH, isFallbackFraming) },
+                                compact = scaleCompact,
+                                fontSize = scaleFontSize,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(UiTestTags.COVER_STRETCH_MODE)
+                            )
+                            BrutalistTrackDivider()
+                            BrutalistSegmentItem(
+                                text = scaleLabels[3],
+                                isSelected = activeScaleMode == ScaleMode.FRAMED,
+                                enabled = controlsEnabled,
+                                onClick = { callbacks.onScaleModeChange(ScaleMode.FRAMED, isFallbackFraming) },
+                                compact = scaleCompact,
+                                fontSize = scaleFontSize,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(UiTestTags.COVER_FRAMED_MODE)
+                            )
+                        }
                     }
-                } else {
-                    val marginLabels = listOf(
-                        stringResource(R.string.framing_auto),
-                        stringResource(R.string.framing_margin_white),
-                        stringResource(R.string.framing_margin_black)
+                } else if (isBookTypographicFallback) {
+                    TypographicStyleStepperSection(
+                        activeStyle = state.renderConfig.typographicStyle,
+                        cardMaxWidth = cardMaxWidth,
+                        onStyleChange = callbacks.onTypographicStyleChange,
+                        modifier = Modifier.padding(bottom = 12.dp)
                     )
-                    val marginNormalCellPx = with(density) {
-                        ((cardMaxWidth - 8.dp) / 3f - 12.dp).toPx().toInt().coerceAtLeast(0)
-                    }
-                    val marginCompactCellPx = with(density) {
-                        ((cardMaxWidth - 8.dp) / 3f - 8.dp).toPx().toInt().coerceAtLeast(0)
-                    }
-                    val marginNormalFits = rememberTextsFit(
-                        texts = marginLabels,
-                        maxWidthPx = marginNormalCellPx,
-                        style = TextStyle(
-                            fontFamily = GoogleSansFlex,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = BooxTextSizes.Control,
-                            letterSpacing = 0.4.sp
+                }
+
+                val showMarginOption = activeScaleMode == ScaleMode.FIT_CENTER ||
+                        activeScaleMode == ScaleMode.FRAMED ||
+                        isTypoFallback
+                if (showMarginOption) {
+                    FramingSectionLabel(
+                        text = stringResource(
+                            if (isTypoFallback) {
+                                R.string.framing_margin_label_typo
+                            } else {
+                                R.string.framing_margin_label_cover
+                            }
                         )
                     )
-                    val marginCompact = !marginNormalFits
-                    val marginFontSize = if (marginNormalFits) {
-                        BooxTextSizes.Control
+                    if (isTypoFallback) {
+                        val effectiveTypoMargin = state.renderConfig.effectiveTypographicMarginColor()
+                        BrutalistConnectedTrack(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                        ) {
+                            BrutalistSegmentItem(
+                                text = stringResource(R.string.framing_margin_white),
+                                isSelected = effectiveTypoMargin == MarginColor.WHITE,
+                                enabled = controlsEnabled,
+                                onClick = { callbacks.onMarginColorChange(MarginColor.WHITE, isFallbackFraming) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(UiTestTags.COVER_MARGIN_WHITE)
+                            )
+                            BrutalistTrackDivider()
+                            BrutalistSegmentItem(
+                                text = stringResource(R.string.framing_margin_black),
+                                isSelected = effectiveTypoMargin == MarginColor.BLACK,
+                                enabled = controlsEnabled,
+                                onClick = { callbacks.onMarginColorChange(MarginColor.BLACK, isFallbackFraming) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(UiTestTags.COVER_MARGIN_BLACK)
+                            )
+                        }
                     } else {
-                        rememberFittingFontSize(
+                        val marginLabels = listOf(
+                            stringResource(R.string.framing_auto),
+                            stringResource(R.string.framing_margin_white),
+                            stringResource(R.string.framing_margin_black)
+                        )
+                        val marginNormalCellPx = with(density) {
+                            ((cardMaxWidth - 8.dp) / 3f - 12.dp).toPx().toInt().coerceAtLeast(0)
+                        }
+                        val marginCompactCellPx = with(density) {
+                            ((cardMaxWidth - 8.dp) / 3f - 8.dp).toPx().toInt().coerceAtLeast(0)
+                        }
+                        val marginNormalFits = rememberTextsFit(
                             texts = marginLabels,
-                            maxWidthPx = marginCompactCellPx,
-                            baseStyle = TextStyle(
+                            maxWidthPx = marginNormalCellPx,
+                            style = TextStyle(
                                 fontFamily = GoogleSansFlex,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.sp
-                            ),
-                            maxFontSize = BooxTextSizes.Control,
-                            minFontSize = 10.sp
+                                fontSize = BooxTextSizes.Control,
+                                letterSpacing = 0.4.sp
+                            )
                         )
-                    }
-                    BrutalistConnectedTrack(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp)
-                    ) {
-                        BrutalistSegmentItem(
-                            text = marginLabels[0],
-                            isSelected = activeMarginColor == MarginColor.AUTO,
-                            onClick = { callbacks.onMarginColorChange(MarginColor.AUTO, isFallbackFraming) },
-                            compact = marginCompact,
-                            fontSize = marginFontSize,
+                        val marginCompact = !marginNormalFits
+                        val marginFontSize = if (marginNormalFits) {
+                            BooxTextSizes.Control
+                        } else {
+                            rememberFittingFontSize(
+                                texts = marginLabels,
+                                maxWidthPx = marginCompactCellPx,
+                                baseStyle = TextStyle(
+                                    fontFamily = GoogleSansFlex,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.sp
+                                ),
+                                maxFontSize = BooxTextSizes.Control,
+                                minFontSize = 10.sp
+                            )
+                        }
+                        BrutalistConnectedTrack(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag(UiTestTags.COVER_MARGIN_AUTO)
-                        )
-                        BrutalistTrackDivider()
-                        BrutalistSegmentItem(
-                            text = marginLabels[1],
-                            isSelected = activeMarginColor == MarginColor.WHITE,
-                            onClick = { callbacks.onMarginColorChange(MarginColor.WHITE, isFallbackFraming) },
-                            compact = marginCompact,
-                            fontSize = marginFontSize,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag(UiTestTags.COVER_MARGIN_WHITE)
-                        )
-                        BrutalistTrackDivider()
-                        BrutalistSegmentItem(
-                            text = marginLabels[2],
-                            isSelected = activeMarginColor == MarginColor.BLACK,
-                            onClick = { callbacks.onMarginColorChange(MarginColor.BLACK, isFallbackFraming) },
-                            compact = marginCompact,
-                            fontSize = marginFontSize,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag(UiTestTags.COVER_MARGIN_BLACK)
-                        )
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                        ) {
+                            BrutalistSegmentItem(
+                                text = marginLabels[0],
+                                isSelected = activeMarginColor == MarginColor.AUTO,
+                                enabled = controlsEnabled,
+                                onClick = { callbacks.onMarginColorChange(MarginColor.AUTO, isFallbackFraming) },
+                                compact = marginCompact,
+                                fontSize = marginFontSize,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(UiTestTags.COVER_MARGIN_AUTO)
+                            )
+                            BrutalistTrackDivider()
+                            BrutalistSegmentItem(
+                                text = marginLabels[1],
+                                isSelected = activeMarginColor == MarginColor.WHITE,
+                                enabled = controlsEnabled,
+                                onClick = { callbacks.onMarginColorChange(MarginColor.WHITE, isFallbackFraming) },
+                                compact = marginCompact,
+                                fontSize = marginFontSize,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(UiTestTags.COVER_MARGIN_WHITE)
+                            )
+                            BrutalistTrackDivider()
+                            BrutalistSegmentItem(
+                                text = marginLabels[2],
+                                isSelected = activeMarginColor == MarginColor.BLACK,
+                                enabled = controlsEnabled,
+                                onClick = { callbacks.onMarginColorChange(MarginColor.BLACK, isFallbackFraming) },
+                                compact = marginCompact,
+                                fontSize = marginFontSize,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag(UiTestTags.COVER_MARGIN_BLACK)
+                            )
+                        }
                     }
                 }
-            }
 
-            FramingSectionLabel(text = stringResource(R.string.framing_orientation_label))
-            BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
-                BrutalistSegmentItem(
-                    text = orientationLabels[0],
-                    isSelected = activeCanvasOrientation == CanvasOrientation.AUTO,
-                    onClick = { callbacks.onCanvasOrientationChange(CanvasOrientation.AUTO, isFallbackFraming) },
-                    compact = orientCompact,
-                    fontSize = orientationFontSize,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(UiTestTags.COVER_ORIENTATION_AUTO)
+                FramingSectionLabel(text = stringResource(R.string.framing_orientation_label))
+                BrutalistConnectedTrack(modifier = Modifier.fillMaxWidth()) {
+                    BrutalistSegmentItem(
+                        text = orientationLabels[0],
+                        isSelected = activeCanvasOrientation == CanvasOrientation.AUTO,
+                        enabled = controlsEnabled,
+                        onClick = { callbacks.onCanvasOrientationChange(CanvasOrientation.AUTO, isFallbackFraming) },
+                        compact = orientCompact,
+                        fontSize = orientationFontSize,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(UiTestTags.COVER_ORIENTATION_AUTO)
+                    )
+                    BrutalistTrackDivider()
+                    BrutalistSegmentItem(
+                        text = orientationLabels[1],
+                        isSelected = activeCanvasOrientation == CanvasOrientation.PORTRAIT,
+                        enabled = controlsEnabled,
+                        onClick = { callbacks.onCanvasOrientationChange(CanvasOrientation.PORTRAIT, isFallbackFraming) },
+                        compact = orientCompact,
+                        fontSize = orientationFontSize,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(UiTestTags.COVER_ORIENTATION_PORTRAIT)
+                    )
+                    BrutalistTrackDivider()
+                    BrutalistSegmentItem(
+                        text = orientationLabels[2],
+                        isSelected = activeCanvasOrientation == CanvasOrientation.LANDSCAPE,
+                        enabled = controlsEnabled,
+                        onClick = { callbacks.onCanvasOrientationChange(CanvasOrientation.LANDSCAPE, isFallbackFraming) },
+                        compact = orientCompact,
+                        fontSize = orientationFontSize,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag(UiTestTags.COVER_ORIENTATION_LANDSCAPE)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UseFallbackForBookRow(
+    checked: Boolean,
+    isAppEnabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val titleText = stringResource(R.string.framing_use_fallback_title)
+    val descText = stringResource(
+        if (checked) R.string.framing_use_fallback_desc_on else R.string.framing_use_fallback_desc_off
+    )
+    val switchWidth = rememberBrutalistInlineSwitchWidth()
+    val stateDesc = stringResource(if (checked) R.string.common_on else R.string.common_off)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (isAppEnabled) 1f else 0.45f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag(UiTestTags.COVER_FORCE_FALLBACK_ROW)
+                .clickable(
+                    role = Role.Switch,
+                    onClick = { onCheckedChange(!checked) }
                 )
-                BrutalistTrackDivider()
-                BrutalistSegmentItem(
-                    text = orientationLabels[1],
-                    isSelected = activeCanvasOrientation == CanvasOrientation.PORTRAIT,
-                    onClick = { callbacks.onCanvasOrientationChange(CanvasOrientation.PORTRAIT, isFallbackFraming) },
-                    compact = orientCompact,
-                    fontSize = orientationFontSize,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag(UiTestTags.COVER_ORIENTATION_PORTRAIT)
+                .padding(top = 2.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = titleText,
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = BooxTextSizes.FieldLabel,
+                    letterSpacing = 0.5.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2
                 )
-                BrutalistTrackDivider()
-                BrutalistSegmentItem(
-                    text = orientationLabels[2],
-                    isSelected = activeCanvasOrientation == CanvasOrientation.LANDSCAPE,
-                    onClick = { callbacks.onCanvasOrientationChange(CanvasOrientation.LANDSCAPE, isFallbackFraming) },
-                    compact = orientCompact,
-                    fontSize = orientationFontSize,
+                Text(
+                    text = descText,
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.5.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BrutalistInlineSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                switchWidth = switchWidth,
+                visualHeight = 38.dp,
+                minTouchHeight = 38.dp,
+                contentDescriptionText = titleText,
+                stateDescriptionText = stateDesc,
+                modifier = Modifier.testTag(UiTestTags.COVER_FORCE_FALLBACK_SWITCH)
+            )
+        }
+        HorizontalDivider(
+            thickness = 2.dp,
+            color = EinkBlack,
+            modifier = Modifier.layout { measurable, constraints ->
+                val bleedPx = 14.dp.roundToPx()
+                val extendedWidth = (constraints.maxWidth + bleedPx * 2).coerceAtLeast(0)
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = extendedWidth,
+                        maxWidth = extendedWidth
+                    )
+                )
+                layout(constraints.maxWidth, placeable.height) {
+                    placeable.placeRelative(-bleedPx, 0)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun CoverPageStepperSection(
+    activeBookCoverPageIndex: Int?,
+    renderedCoverPageIndex: Int,
+    totalCoverPages: Int,
+    autoDefaultCoverPageIndex: Int,
+    isSmartFrontCoverDefault: Boolean,
+    cardMaxWidth: Dp,
+    onCoverPageChange: (Int) -> Unit,
+    onResetCoverPage: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val maxPickable = minOf(
+        totalCoverPages,
+        maxOf(SyncPreferences.MAX_PICKABLE_COVER_PAGES, autoDefaultCoverPageIndex + 1)
+    ).coerceAtLeast(1)
+    val currentIndex = (activeBookCoverPageIndex ?: renderedCoverPageIndex).coerceIn(0, maxPickable - 1)
+    val canStep = maxPickable > 1
+    val isCustomPage = activeBookCoverPageIndex != null
+    val isCompactStepper = cardMaxWidth < 260.dp
+    val density = LocalDensity.current
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.framing_cover_page_label),
+                color = EinkBlack,
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                fontSize = BooxTextSizes.FieldLabel,
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (isCustomPage) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .testTag(UiTestTags.COVER_ORIENTATION_LANDSCAPE)
+                        .testTag(UiTestTags.COVER_PAGE_RESET)
+                        .clickable(role = Role.Button, onClick = onResetCoverPage),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ResetStepIcon(tint = EinkBlack)
+                    Text(
+                        text = stringResource(R.string.framing_cover_page_reset),
+                        color = EinkBlack,
+                        fontFamily = GoogleSansFlex,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = BooxTextSizes.Caption,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            } else if (isSmartFrontCoverDefault) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.framing_cover_page_auto_front),
+                    color = EinkDarkGray,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = BooxTextSizes.Caption,
+                    letterSpacing = 0.4.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.testTag(UiTestTags.COVER_PAGE_AUTO)
+                )
+            }
+        }
+
+        val prevPageDesc = stringResource(R.string.a11y_previous_page)
+        val nextPageDesc = stringResource(R.string.a11y_next_page)
+        val pageLabel = stringResource(R.string.framing_cover_page_value, currentIndex + 1, maxPickable)
+        val arrowHPad = if (isCompactStepper) 10.dp else 14.dp
+        val nonLabelWidth = (14.dp + arrowHPad * 2) * 2 + 8.dp + 16.dp
+        val availableCenterPx = with(density) {
+            (cardMaxWidth - nonLabelWidth).toPx().toInt().coerceAtLeast(0)
+        }
+        val pageFontSize = rememberFittingFontSize(
+            texts = listOf(pageLabel),
+            maxWidthPx = availableCenterPx,
+            baseStyle = TextStyle(
+                fontFamily = GoogleSansFlex,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.3.sp
+            ),
+            maxFontSize = BooxTextSizes.Control,
+            minFontSize = 10.5.sp
+        )
+
+        BrutalistConnectedTrack(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(UiTestTags.COVER_PAGE_STEPPER)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .background(if (canStep) EinkWhite else EinkLightGray)
+                    .testTag(UiTestTags.COVER_PAGE_PREV)
+                    .semantics {
+                        contentDescription = prevPageDesc
+                        role = Role.Button
+                    }
+                    .clickable(enabled = canStep, role = Role.Button) {
+                        onCoverPageChange((currentIndex - 1 + maxPickable) % maxPickable)
+                    }
+                    .padding(horizontal = arrowHPad, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                ChevronStepIcon(
+                    directionLeft = true,
+                    tint = if (canStep) EinkBlack else EinkDarkGray
+                )
+            }
+            BrutalistTrackDivider()
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .background(EinkWhite)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = pageLabel,
+                    color = EinkBlack,
+                    fontFamily = GoogleSansFlex,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = pageFontSize,
+                    letterSpacing = 0.3.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BrutalistTrackDivider()
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .background(if (canStep) EinkWhite else EinkLightGray)
+                    .testTag(UiTestTags.COVER_PAGE_NEXT)
+                    .semantics {
+                        contentDescription = nextPageDesc
+                        role = Role.Button
+                    }
+                    .clickable(enabled = canStep, role = Role.Button) {
+                        onCoverPageChange((currentIndex + 1) % maxPickable)
+                    }
+                    .padding(horizontal = arrowHPad, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                ChevronStepIcon(
+                    directionLeft = false,
+                    tint = if (canStep) EinkBlack else EinkDarkGray
                 )
             }
         }
@@ -526,7 +852,7 @@ private fun FramingSectionLabel(text: String) {
         color = EinkBlack,
         fontFamily = GoogleSansFlex,
         fontWeight = FontWeight.Bold,
-        fontSize = BooxTextSizes.Control,
+        fontSize = BooxTextSizes.FieldLabel,
         letterSpacing = 0.5.sp,
         modifier = Modifier.padding(bottom = 6.dp)
     )
@@ -687,7 +1013,7 @@ private fun TypographicStyleStepperSection(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Control,
+                fontSize = BooxTextSizes.FieldLabel,
                 letterSpacing = 0.5.sp
             )
             Text(

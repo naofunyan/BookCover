@@ -908,4 +908,115 @@ class ScreensaverPipelineCacheKeyTest {
             )
         }
     }
+
+    @Test
+    fun perBookCoverPageAndForceFallback_keysAndFingerprintsStayBackwardCompatibleAndDistinct() {
+        val baseKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-cbz",
+            filePath = "/Books/Vol01.cbz",
+            fileLastModified = 100L,
+            fileSize = 200L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false
+        )
+        val explicitNullPageKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-cbz",
+            filePath = "/Books/Vol01.cbz",
+            fileLastModified = 100L,
+            fileSize = 200L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            coverPageIndex = null
+        )
+        val page0Key = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-cbz",
+            filePath = "/Books/Vol01.cbz",
+            fileLastModified = 100L,
+            fileSize = 200L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            coverPageIndex = 0
+        )
+        val page2Key = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-cbz",
+            filePath = "/Books/Vol01.cbz",
+            fileLastModified = 100L,
+            fileSize = 200L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = false,
+            coverPageIndex = 2
+        )
+        assertEquals(baseKey, explicitNullPageKey)
+        assertNotEquals(baseKey, page0Key)
+        assertNotEquals(page0Key, page2Key)
+
+        // When forceFallback == true, coverPageIndex is ignored so targetSyncedCacheKey stays 1:1
+        val forcedNullPageKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-cbz",
+            filePath = "/Books/Vol01.cbz",
+            fileLastModified = 100L,
+            fileSize = 200L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = true,
+            coverPageIndex = null
+        )
+        val forcedWithPageKey = ScreensaverPipeline.computeCacheKey(
+            uuid = "uuid-cbz",
+            filePath = "/Books/Vol01.cbz",
+            fileLastModified = 100L,
+            fileSize = 200L,
+            scaleMode = ScaleMode.FIT_CENTER,
+            marginColor = MarginColor.WHITE,
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            customWallpaperModified = 0L,
+            panelWidth = 1264,
+            panelHeight = 1680,
+            forceFallback = true,
+            coverPageIndex = 2
+        )
+        assertEquals(forcedNullPageKey, forcedWithPageKey)
+        assertNotEquals(baseKey, forcedNullPageKey)
+
+        // computeBookConfigFingerprint stays backward-compatible when default, and distinguishes page / forceFb
+        val cfg = RenderConfig()
+        val baseFp = ScreensaverPipeline.computeRenderConfigFingerprint(cfg, isColorEink = true)
+        val defaultBookFp = ScreensaverPipeline.computeBookConfigFingerprint(cfg, isColorEink = true)
+        val page2BookFp = ScreensaverPipeline.computeBookConfigFingerprint(cfg, isColorEink = true, coverPageIndex = 2)
+        val forceFbBookFp = ScreensaverPipeline.computeBookConfigFingerprint(
+            cfg,
+            isColorEink = true,
+            coverPageIndex = 2,
+            forceFallbackForBook = true
+        )
+        assertEquals(baseFp, defaultBookFp)
+        assertTrue(page2BookFp.endsWith("|page=2"))
+        assertTrue(forceFbBookFp.endsWith("|forceFb=1"))
+        assertFalse(forceFbBookFp.contains("|page="))
+        assertEquals(3, setOf(defaultBookFp, page2BookFp, forceFbBookFp).size)
+    }
 }

@@ -193,4 +193,15 @@ object UiTestTags {
     const val SETTINGS_OWNER_INFO_SAVE_BTN = "settings_owner_info_save_btn"
     const val COVER_PREVIEW_OWNER_INFO = "cover_preview_owner_info"
     const val COVER_PREVIEW_PROGRESS_COMPLETE = "cover_preview_progress_complete"
+
+    // Per-Book Cover Control (v1.3.0 Part 2)
+    const val COVER_PAGE_STEPPER = "cover_page_stepper"
+    const val COVER_PAGE_PREV = "cover_page_prev"
+    const val COVER_PAGE_NEXT = "cover_page_next"
+    const val COVER_PAGE_AUTO = "cover_page_auto"
+    const val COVER_PAGE_RESET = "cover_page_reset"
+    const val COVER_FORCE_FALLBACK_ROW = "cover_force_fallback_row"
+    const val COVER_FORCE_FALLBACK_SWITCH = "cover_force_fallback_switch"
+    const val COVER_LOCKED_OVERLAY = "cover_locked_overlay"
+    const val COVER_LOCKED_RESTORE_CTA = "cover_locked_restore_cta"
 }

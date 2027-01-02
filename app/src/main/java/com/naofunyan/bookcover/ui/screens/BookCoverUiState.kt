@@ -3,6 +3,7 @@ package com.naofunyan.bookcover.ui.screens
 import android.graphics.Bitmap
 import android.net.Uri
 import com.naofunyan.bookcover.data.BookQueryResult
+import com.naofunyan.bookcover.data.ReaderSourceIds
 import com.naofunyan.bookcover.data.ReaderSourceStatus
 import com.naofunyan.bookcover.hardware.DeviceProfile
 import com.naofunyan.bookcover.pipeline.RenderedScreensaverResult
@@ -89,7 +90,9 @@ data class BookCoverUiState(
     val hideReadingBannerInPrivacyMode: Boolean = false,
     val prunedHiddenBookTitles: List<String> = emptyList(),
     val hiddenBooksSortOrder: HiddenBooksSortOrder = HiddenBooksSortOrder.NEWEST,
-    val excludedFoldersSortOrder: HiddenBooksSortOrder = HiddenBooksSortOrder.NEWEST
+    val excludedFoldersSortOrder: HiddenBooksSortOrder = HiddenBooksSortOrder.NEWEST,
+    val activeBookCoverPageIndex: Int? = null,
+    val isActiveBookForceFallback: Boolean = false
 ) {
     val isEffectivePrivacyCoverActive: Boolean
         get() = renderConfig.privacyModeEnabled ||
@@ -100,6 +103,18 @@ data class BookCoverUiState(
         get() = !renderConfig.privacyModeEnabled &&
             activeBookExclusion != null &&
             renderConfig.privacyExclusions.hiddenBookBehavior == HiddenBookBehavior.KEEP_PREVIOUS_COVER
+
+    val isCoverArtLockedOut: Boolean
+        get() {
+            val activeBook = (bookResult as? BookQueryResult.Success)?.book
+            return !isEffectivePrivacyCoverActive &&
+                !isExcludedKeepPreviousActive &&
+                !isActiveBookCoverless &&
+                !forceFallbackPreview &&
+                isActiveBookForceFallback &&
+                activeBook?.sourceId != ReaderSourceIds.READEST &&
+                renderedResult?.accessDeniedPath == null
+        }
 }
 
 @Stable
@@ -167,5 +182,9 @@ data class BookCoverCallbacks(
     val onToggleUsageAccessTieBreaker: (Boolean) -> Unit = {},
     val onOpenUsageAccessSettings: () -> Unit = {},
     val onSaveOwnerInfo: (text: String, position: OwnerInfoPosition) -> Unit = { _, _ -> },
+    val onCoverPageChange: (Int) -> Unit = {},
+    val onResetCoverPage: () -> Unit = {},
+    val onToggleForceFallbackForBook: (Boolean) -> Unit = {},
+    val onRestoreBookCover: () -> Unit = {},
     val onVersionBadgeTap: () -> Unit
 )

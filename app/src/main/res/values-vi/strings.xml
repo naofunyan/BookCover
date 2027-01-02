@@ -147,7 +147,7 @@
     <string name="preview_empty_no_book_body">Mở một cuốn sách trong trình đọc để xem trước ảnh bìa tại đây.</string>
     <string name="preview_empty_no_book_body_reader">Mở một cuốn sách trong %1$s để xem trước ảnh bìa tại đây.</string>
     <string name="preview_quick_crop_alignment">KHUNG CẮT</string>
-    <string name="preview_quick_alignment">VỊ TRÍ</string>
+    <string name="preview_quick_alignment">KHUNG CẮT</string>
     <string name="preview_drag_vertical">KÉO LÊN/XUỐNG</string>
     <string name="preview_drag_horizontal">KÉO TRÁI/PHẢI</string>
     <string name="preview_align_top_short">TRÊN</string>
@@ -796,4 +796,21 @@
     <string name="settings_owner_info_btn_save">LƯU</string>
     <string name="toast_owner_info_saved">Đã lưu thông tin liên hệ.</string>
     <string name="toast_owner_info_cleared">Đã gỡ thông tin liên hệ.</string>
+
+    <!-- Per-Book Cover Control (v1.3.0 Part 2) -->
+    <string name="framing_cover_page_label">TRANG BÌA</string>
+    <string name="framing_cover_page_value">TRANG %1$d / %2$d</string>
+    <string name="framing_cover_page_auto_front">TỰ ĐỘNG (TRANG ĐẦU)</string>
+    <string name="framing_cover_page_reset">ĐẶT LẠI</string>
+    <string name="a11y_previous_page">Trang bìa trước đó</string>
+    <string name="a11y_next_page">Trang bìa tiếp theo</string>
+    <string name="framing_use_fallback_title">DÙNG CHO SÁCH NÀY</string>
+    <string name="framing_use_fallback_desc_on">Đang thay thế bìa gốc</string>
+    <string name="framing_use_fallback_desc_off">Thay thế bìa gốc</string>
+    <string name="preview_locked_fallback_title">ĐANG DÙNG BÌA THAY THẾ</string>
+    <string name="preview_locked_fallback_desc">Áp dụng cho cuốn sách này</string>
+    <string name="preview_locked_restore_cta">KHÔI PHỤC BÌA GỐC</string>
+    <string name="toast_book_fallback_on">Đang dùng bìa thay thế cho sách này</string>
+    <string name="toast_book_fallback_off">Đã khôi phục bìa gốc</string>
+    <string name="toast_book_fallback_requires_power">Bật BookCover để đổi bìa sách này</string>
 </resources>

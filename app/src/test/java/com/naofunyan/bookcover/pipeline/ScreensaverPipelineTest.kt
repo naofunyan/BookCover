@@ -1385,4 +1385,349 @@ class ScreensaverPipelineTest {
             )
         )
     }
+
+    private fun createSyntheticCbz(fileName: String): File {
+        val cbzFile = File(tempDir, fileName)
+        val comicInfo = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <ComicInfo>
+              <Pages>
+                <Page Image="0" Type="Advertisement" />
+                <Page Image="1" Type="FrontCover DoublePage" />
+                <Page Image="2" Type="Story" />
+                <Page Image="3" Type="Story" />
+              </Pages>
+            </ComicInfo>
+        """.trimIndent()
+        ZipOutputStream(FileOutputStream(cbzFile)).use { zos ->
+            zos.putNextEntry(ZipEntry("ComicInfo.xml"))
+            zos.write(comicInfo.toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("000_ad.png"))
+            zos.write(createValidPngBytes(100, 140, Color.RED))
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("001_front.png"))
+            zos.write(createValidPngBytes(120, 160, Color.GREEN))
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("002_story.png"))
+            zos.write(createValidPngBytes(140, 180, Color.BLUE))
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("003_corrupt.png"))
+            // Valid PNG signature + IHDR with unsafe dimensions (25000x25000 > MAX_SOURCE_IMAGE_DIMENSION)
+            // so both native and legacy Robolectric BitmapFactory reject it during decodeBounds.
+            val invalidDimsPng = byteArrayOf(
+                0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+                0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+                0x00, 0x00, 0x61, 0xA8.toByte(),
+                0x00, 0x00, 0x61, 0xA8.toByte(),
+                0x08, 0x02, 0x00, 0x00, 0x00
+            )
+            zos.write(invalidDimsPng)
+            zos.closeEntry()
+        }
+        return cbzFile
+    }
+
+    @Test
+    fun perBookCbzCoverPage_smartDefaultExplicitOverrideCorruptSkipAndStartupCacheGuard() = runTest {
+        val cbzFile = createSyntheticCbz("comic_pages.cbz")
+        val storage = FakeStorageAccessor(filesByPath = mapOf(cbzFile.absolutePath to cbzFile))
+        val book = bookFor(cbzFile, uuid = "uuid-cbz-pages").copy(extension = "cbz")
+        val config = RenderConfig()
+
+        // 1. Auto default picks ComicInfo FrontCover (index 1)
+        val autoPreview = pipeline.renderForPreview(storage, book, config, testProfile)
+        pipeline.awaitPendingPreviewCacheWrites()
+        assertFalse(autoPreview.isFallback)
+        assertEquals("CBZ", autoPreview.sourceFormat)
+        assertEquals(1, autoPreview.coverPageIndex)
+        assertEquals(4, autoPreview.totalCoverPages)
+        assertEquals(1, autoPreview.autoDefaultCoverPageIndex)
+        assertTrue(autoPreview.isSmartFrontCoverDefault)
+        assertEquals(120, autoPreview.originalWidth)
+
+        // 2. Explicit coverPageIndex = 2 misses preview cache from page 1 and persists requestedCoverPageIndex = 2
+        val page2Miss = pipeline.renderForPreview(storage, book, config, testProfile, coverPageIndex = 2)
+        pipeline.awaitPendingPreviewCacheWrites()
+        assertFalse(page2Miss.strategyDescription.contains("(Cached)"))
+        assertEquals(2, page2Miss.coverPageIndex)
+        assertEquals(140, page2Miss.originalWidth)
+        assertEquals(4, page2Miss.totalCoverPages)
+        assertEquals(1, page2Miss.autoDefaultCoverPageIndex)
+        assertTrue(page2Miss.isSmartFrontCoverDefault)
+
+        // 3. Repeat renderForPreview with coverPageIndex = 2 hits cache and preserves all page metadata
+        val page2Hit = pipeline.renderForPreview(storage, book, config, testProfile, coverPageIndex = 2)
+        assertTrue(page2Hit.strategyDescription.contains("(Cached)"))
+        assertEquals(2, page2Hit.coverPageIndex)
+        assertEquals(4, page2Hit.totalCoverPages)
+        assertEquals(1, page2Hit.autoDefaultCoverPageIndex)
+        assertTrue(page2Hit.isSmartFrontCoverDefault)
+
+        // 4. Startup preview guard rejects cached page 2 when persisted pref differs or forceFallback is ON
+        prefs.setCoverPageIndex(book.uuid, null)
+        assertNull(pipeline.loadLastCachedPreviewForStartup(storage, config, testProfile))
+        prefs.setCoverPageIndex(book.uuid, 2)
+        assertNotNull(pipeline.loadLastCachedPreviewForStartup(storage, config, testProfile))
+        prefs.setForceFallbackCover(book.uuid, true)
+        assertNull(pipeline.loadLastCachedPreviewForStartup(storage, config, testProfile))
+        prefs.setForceFallbackCover(book.uuid, false)
+
+        // 5. Stepping onto corrupt index 3 walks cyclically to index 0 cleanly
+        val corruptWrap = pipeline.render(storage, book, config, testProfile, coverPageIndex = 3)
+        assertFalse(corruptWrap.isFallback)
+        assertEquals(0, corruptWrap.coverPageIndex)
+        assertEquals(100, corruptWrap.originalWidth)
+        corruptWrap.fullBitmap.recycle()
+
+        // 6. Out-of-bounds pageIndex clamps safely to lastIndex (3 -> wraps to 0)
+        val clamped = pipeline.render(storage, book, config, testProfile, coverPageIndex = 99)
+        assertFalse(clamped.isFallback)
+        assertEquals(0, clamped.coverPageIndex)
+        clamped.fullBitmap.recycle()
+    }
+
+    @Test
+    fun perBookForceFallback_preservesAuthorNormalizesTransformsAndAllowsPreviewArtPeek() = runTest {
+        val epub = createSyntheticEpub("forced_fallback.epub", includeCover = true)
+        val sidecar = File(tempDir, "forced_fallback.jpg").apply {
+            writeBytes(createValidPngBytes(120, 160, Color.MAGENTA))
+        }
+        val storage = FakeStorageAccessor(
+            filesByPath = mapOf(
+                epub.absolutePath to epub,
+                sidecar.absolutePath to sidecar
+            )
+        )
+        // Intentionally blank book.authors so extractAuthorOnly must read <dc:creator> from EPUB OPF
+        val book = bookFor(epub, uuid = "uuid-forced-fb").copy(
+            authors = "",
+            readingProgress = ReadingProgress(40, 100, 40)
+        )
+        prefs.setCropOffset(book.uuid, 0.2f, 0.8f, updateDefault = false)
+        prefs.setRotationDegrees(book.uuid, 90)
+        prefs.setForceFallbackCover(book.uuid, true)
+
+        val config = RenderConfig(
+            fallbackMode = FallbackMode.TYPOGRAPHIC_COVER,
+            showProgressOverlay = true,
+            ownerInfoText = "owner@example.com"
+        )
+
+        // 1. render(..., forceFallback = false) STILL extracts the book's cover (sidecar beats embedded)
+        //    so the blurred COVER ART lock-out preview renders the actual artwork underneath.
+        val artPeek = pipeline.render(
+            storageAccessor = storage,
+            book = book,
+            config = config,
+            profile = testProfile,
+            forceFallback = false
+        )
+        assertFalse("Explicit forceFallback = false must still extract book cover", artPeek.isFallback)
+        assertEquals("JPG", artPeek.sourceFormat)
+        assertEquals(sidecar.absolutePath, artPeek.sidecarCoverPath)
+        artPeek.fullBitmap.recycle()
+
+        // 2. syncActiveBook honors isForceFallbackCover(uuid) == true:
+        //    writes TYPOGRAPHIC_COVER, preserves EPUB OPF author via extractAuthorOnly,
+        //    skips sidecar binding, and normalizes crop=0.5f / rot=0 so fast-path matches 1:1
+        val synced = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = book,
+            config = config,
+            profile = testProfile,
+            skipIfAlreadyInSync = true,
+            triggerSource = "Manual Cover Override"
+        )
+        assertTrue(synced is ScreensaverSyncOutcome.Success)
+        val syncSuccess = synced as ScreensaverSyncOutcome.Success
+        assertFalse(syncSuccess.isSkipped)
+        assertTrue(syncSuccess.renderedMetadata.isFallback)
+        assertEquals("TYPOGRAPHIC_COVER", syncSuccess.renderedMetadata.sourceFormat)
+        assertNull(prefs.loadSyncHistory().lastSyncedSidecarPath)
+
+        val expectedNormalizedKey = ScreensaverPipeline.computeCacheKey(
+            book = book,
+            fileLastModified = epub.lastModified(),
+            fileSize = epub.length(),
+            config = config,
+            customWallpaperModified = prefs.getCustomWallpaperLastModified(),
+            profile = testProfile,
+            forceFallback = true,
+            cropOffsetX = 0.5f,
+            cropOffsetY = 0.5f,
+            progressSignature = ScreensaverPipeline.computeProgressSignature(book.readingProgress, config, "EN"),
+            rotationDegrees = 0,
+            sidecarCoverPath = "",
+            sidecarLastModified = 0L,
+            sidecarSize = 0L,
+            coverPageIndex = null
+        )
+        assertEquals(expectedNormalizedKey, prefs.loadSyncHistory().lastSyncedCacheKey)
+
+        // Direct forced render also populates extractedAuthor = "Jane Author" from OPF without image decode
+        val forcedTypo = pipeline.render(
+            storageAccessor = storage,
+            book = book,
+            config = config,
+            profile = testProfile,
+            forceFallback = true
+        )
+        assertTrue(forcedTypo.isFallback)
+        assertEquals("Jane Author", forcedTypo.extractedAuthor)
+        assertEquals(expectedNormalizedKey, forcedTypo.cacheKey)
+        forcedTypo.fullBitmap.recycle()
+
+        // 3. Repeating syncActiveBook with skipIfAlreadyInSync = true hits fast-path skip
+        val skipped = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = book,
+            config = config,
+            profile = testProfile,
+            skipIfAlreadyInSync = true,
+            triggerSource = "Manual Cover Override"
+        )
+        assertTrue(skipped is ScreensaverSyncOutcome.Success)
+        assertTrue((skipped as ScreensaverSyncOutcome.Success).isSkipped)
+        assertTrue(skipped.renderedMetadata.isFallback)
+
+        // 4. Switching FallbackMode to CUSTOM_WALLPAPER with wallpaper set syncs custom wallpaper for the forced book
+        assertTrue(prefs.saveCustomWallpaper(ByteArrayInputStream(createValidPngBytes(160, 200, Color.DKGRAY))))
+        prefs.setFallbackMode(FallbackMode.CUSTOM_WALLPAPER)
+        val wpSynced = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = book,
+            config = prefs.loadConfig(),
+            profile = testProfile,
+            skipIfAlreadyInSync = true,
+            triggerSource = "Manual In-App"
+        )
+        assertTrue(wpSynced is ScreensaverSyncOutcome.Success)
+        assertFalse((wpSynced as ScreensaverSyncOutcome.Success).isSkipped)
+        assertEquals("CUSTOM_WALLPAPER", wpSynced.renderedMetadata.sourceFormat)
+        assertTrue(wpSynced.renderedMetadata.isFallback)
+    }
+
+    @Test
+    fun perBookOverrides_preserveCoverPageAcrossForceFallbackPrivacyRoundTripAndIgnoreReadest() = runTest {
+        val cbzFile = createSyntheticCbz("roundtrip_comic.cbz")
+        val readestCover = File(tempDir, "readest_cover.png").apply {
+            writeBytes(createValidPngBytes(110, 150, Color.CYAN))
+        }
+        val storage = FakeStorageAccessor(
+            filesByPath = mapOf(
+                cbzFile.absolutePath to cbzFile,
+                readestCover.absolutePath to readestCover
+            )
+        )
+        val cbzBook = bookFor(cbzFile, uuid = "uuid-roundtrip-cbz").copy(extension = "cbz")
+        val config = RenderConfig(fallbackMode = FallbackMode.TYPOGRAPHIC_COVER)
+
+        // 1. Pick Page 3 (index 2) and sync -> syncs CBZ page 2 (width=140)
+        prefs.setCoverPageIndex(cbzBook.uuid, 2)
+        val page2Sync = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = cbzBook,
+            config = config,
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Manual In-App"
+        ) as ScreensaverSyncOutcome.Success
+        assertFalse(page2Sync.renderedMetadata.isFallback)
+        assertEquals(140, page2Sync.renderedMetadata.originalWidth)
+        assertTrue(prefs.loadSyncHistory().lastSyncedConfigFingerprint.orEmpty().endsWith("|page=2"))
+
+        // 2. Enable force_fallback -> syncs TYPOGRAPHIC_COVER while keeping cover_page_<uuid> intact
+        prefs.setForceFallbackCover(cbzBook.uuid, true)
+        val forcedSync = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = cbzBook,
+            config = config,
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Manual Cover Override"
+        ) as ScreensaverSyncOutcome.Success
+        assertTrue(forcedSync.renderedMetadata.isFallback)
+        assertEquals("TYPOGRAPHIC_COVER", forcedSync.renderedMetadata.sourceFormat)
+        assertTrue(prefs.loadSyncHistory().lastSyncedConfigFingerprint.orEmpty().endsWith("|forceFb=1"))
+        assertEquals(2, prefs.getCoverPageIndex(cbzBook.uuid))
+
+        // 3. Global Privacy Mode ON -> OFF while force_fallback is still ON must restore forced fallback (not artwork)
+        prefs.isPrivacyModeEnabled = true
+        val privacyOn = pipeline.executeHeadlessSync(
+            storageAccessor = storage,
+            triggerSource = "Privacy Mode Tile",
+            skipIfAlreadyInSync = false,
+            targetBook = cbzBook
+        )
+        assertTrue(privacyOn is HeadlessSyncResult.PrivacyActive)
+        assertEquals(ScreensaverPipeline.PRIVACY_MODE_SYNC_UUID, prefs.loadSyncHistory().lastSyncedBookUuid)
+
+        prefs.isPrivacyModeEnabled = false
+        val privacyOff = pipeline.executeHeadlessSync(
+            storageAccessor = storage,
+            triggerSource = "Privacy Mode Tile",
+            skipIfAlreadyInSync = false,
+            targetBook = cbzBook
+        )
+        assertTrue(privacyOff is HeadlessSyncResult.Synced)
+        assertEquals(cbzBook.uuid, prefs.loadSyncHistory().lastSyncedBookUuid)
+        assertTrue(
+            "Disabling global Privacy Mode must restore book's forced fallback cover",
+            prefs.loadSyncHistory().lastSyncedConfigFingerprint.orEmpty().endsWith("|forceFb=1")
+        )
+
+        // 4. Clearing force_fallback restores preserved Page 3 (index 2, width=140), NOT page 0/1
+        prefs.setForceFallbackCover(cbzBook.uuid, false)
+        val restoredSync = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = cbzBook,
+            config = config,
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Manual Cover Override"
+        ) as ScreensaverSyncOutcome.Success
+        assertFalse(restoredSync.renderedMetadata.isFallback)
+        assertEquals(140, restoredSync.renderedMetadata.originalWidth)
+        assertTrue(prefs.loadSyncHistory().lastSyncedConfigFingerprint.orEmpty().endsWith("|page=2"))
+
+        // 5. Readest safety guard: persisted force_fallback_<uuid> is ignored in sync and startup cache
+        val readestBook = ActiveBook(
+            uuid = "${ReaderSourceIds.READEST}:hash-1",
+            title = "Readest Novel",
+            authors = "Author",
+            nativeAbsolutePath = "",
+            lastAccessMillis = readestCover.lastModified(),
+            extension = "epub",
+            querySyntaxUsed = "Readest",
+            sourceId = ReaderSourceIds.READEST,
+            coverImagePath = readestCover.absolutePath
+        )
+        prefs.setReaderSourceEnabled(ReaderSourceIds.READEST, true)
+        prefs.setForceFallbackCover(readestBook.uuid, true)
+
+        val readestSync = pipeline.syncActiveBook(
+            storageAccessor = storage,
+            book = readestBook,
+            config = config,
+            profile = testProfile,
+            skipIfAlreadyInSync = false,
+            triggerSource = "Manual In-App"
+        ) as ScreensaverSyncOutcome.Success
+        assertFalse("Readest books must ignore force_fallback_<uuid>", readestSync.renderedMetadata.isFallback)
+        assertEquals("PNG", readestSync.renderedMetadata.sourceFormat)
+        assertFalse(prefs.loadSyncHistory().lastSyncedConfigFingerprint.orEmpty().contains("|forceFb=1"))
+
+        val readestPreview = pipeline.renderForPreview(storage, readestBook, config, testProfile)
+        pipeline.awaitPendingPreviewCacheWrites()
+        assertFalse(readestPreview.isFallback)
+        assertNotNull(
+            "Readest startup cache must not be rejected by force_fallback_<uuid>",
+            pipeline.loadLastCachedPreviewForStartup(storage, config, testProfile)
+        )
+    }
 }

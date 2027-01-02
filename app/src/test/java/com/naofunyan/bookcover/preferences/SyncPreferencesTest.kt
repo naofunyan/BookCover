@@ -530,4 +530,38 @@ class SyncPreferencesTest {
             .edit(commit = true) { putString(SyncPreferences.KEY_TYPOGRAPHIC_STYLE, "UNKNOWN_FUTURE_STYLE") }
         assertEquals(TypographicStyle.CLASSIC, prefs.loadConfig().typographicStyle)
     }
+
+    @Test
+    fun coverPageIndexAndForceFallbackCover_defaultCleanPersistAndClearPerUuid() {
+        assertNull(prefs.getCoverPageIndex("book-a"))
+        assertFalse(prefs.isForceFallbackCover("book-a"))
+        assertNull(prefs.getCoverPageIndex("book-b"))
+        assertFalse(prefs.isForceFallbackCover("book-b"))
+
+        // Round-trip 0..5 for book-a without affecting book-b
+        for (page in 0 until SyncPreferences.MAX_PICKABLE_COVER_PAGES) {
+            prefs.setCoverPageIndex("book-a", page)
+            assertEquals(page, prefs.getCoverPageIndex("book-a"))
+            assertNull(prefs.getCoverPageIndex("book-b"))
+        }
+
+        // Toggle forceFallback for book-a; preserves coverPageIndex and leaves book-b untouched
+        prefs.setForceFallbackCover("book-a", true)
+        assertTrue(prefs.isForceFallbackCover("book-a"))
+        assertFalse(prefs.isForceFallbackCover("book-b"))
+        assertEquals(SyncPreferences.MAX_PICKABLE_COVER_PAGES - 1, prefs.getCoverPageIndex("book-a"))
+
+        // Clearing forceFallback removes key cleanly and still preserves coverPageIndex
+        prefs.setForceFallbackCover("book-a", false)
+        assertFalse(prefs.isForceFallbackCover("book-a"))
+        assertEquals(SyncPreferences.MAX_PICKABLE_COVER_PAGES - 1, prefs.getCoverPageIndex("book-a"))
+
+        // Null and negative values remove coverPageIndex key cleanly
+        prefs.setCoverPageIndex("book-a", null)
+        assertNull(prefs.getCoverPageIndex("book-a"))
+        prefs.setCoverPageIndex("book-a", 3)
+        assertEquals(3, prefs.getCoverPageIndex("book-a"))
+        prefs.setCoverPageIndex("book-a", -1)
+        assertNull(prefs.getCoverPageIndex("book-a"))
+    }
 }

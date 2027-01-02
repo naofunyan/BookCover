@@ -60,6 +60,32 @@ class SidecarCoverResolver(
         return null
     }
 
+    /**
+     * O(1) direct-storage lookup for sibling Calibre `metadata.opf` without listing the parent folder.
+     */
+    fun resolveMetadataOpfFast(storageAccessor: StorageAccessor, bookPath: String): StorageEntry? {
+        if (bookPath.isBlank()) return null
+        val bookFile = File(bookPath)
+        val parentDir = bookFile.parent?.takeIf { it.isNotBlank() } ?: return null
+
+        val candidates = arrayOf(METADATA_OPF_NAME, METADATA_OPF_NAME.uppercase(Locale.ROOT))
+        for (candidateName in candidates) {
+            if (!isSafeChildName(candidateName)) continue
+            val candidatePath = File(parentDir, candidateName).path
+            if (candidatePath == bookPath) continue
+            val stamp = storageAccessor.getDirectFileStamp(candidatePath) ?: continue
+            if (!storageAccessor.isPathCoveredByGrant(candidatePath)) continue
+            return StorageEntry(
+                name = candidateName,
+                absolutePath = candidatePath,
+                isDirectory = false,
+                sizeBytes = stamp.sizeBytes,
+                lastModifiedMillis = stamp.lastModifiedMillis
+            )
+        }
+        return null
+    }
+
     fun resolve(storageAccessor: StorageAccessor, bookPath: String): SidecarLookupResult {
         if (bookPath.isBlank()) return SidecarLookupResult()
         val bookFile = File(bookPath)

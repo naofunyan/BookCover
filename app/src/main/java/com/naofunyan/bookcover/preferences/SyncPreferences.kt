@@ -252,6 +252,9 @@ class SyncPreferences(private val context: Context) {
         const val KEY_FALLBACK_CANVAS_ORIENTATION = "fallback_canvas_orientation"
         const val KEY_FALLBACK_MODE = "fallback_mode"
         const val KEY_TYPOGRAPHIC_STYLE = "typographic_style"
+        const val MAX_PICKABLE_COVER_PAGES = 6
+        const val KEY_COVER_PAGE_PREFIX = "cover_page_"
+        const val KEY_FORCE_FALLBACK_PREFIX = "force_fallback_"
         private const val KEY_HAS_CUSTOM_WALLPAPER = "has_custom_wallpaper"
         private const val KEY_CUSTOM_WALLPAPER_REVISION = "custom_wallpaper_revision"
         private const val KEY_SHOW_PROGRESS_OVERLAY = "show_progress_overlay"
@@ -581,6 +584,37 @@ class SyncPreferences(private val context: Context) {
     fun setWallpaperRotationDegrees(degrees: Int) {
         prefs.edit(commit = true) {
             putInt(KEY_WALLPAPER_ROTATION, normalizeRotationDegrees(degrees))
+        }
+    }
+
+    fun getCoverPageIndex(uuid: String): Int? {
+        val key = "$KEY_COVER_PAGE_PREFIX$uuid"
+        if (!prefs.contains(key)) return null
+        return prefs.getInt(key, 0).takeIf { it >= 0 }
+    }
+
+    fun setCoverPageIndex(uuid: String, pageIndex: Int?) {
+        val key = "$KEY_COVER_PAGE_PREFIX$uuid"
+        prefs.edit(commit = true) {
+            if (pageIndex == null || pageIndex < 0) {
+                remove(key)
+            } else {
+                putInt(key, pageIndex)
+            }
+        }
+    }
+
+    fun isForceFallbackCover(uuid: String): Boolean =
+        prefs.getBoolean("$KEY_FORCE_FALLBACK_PREFIX$uuid", false)
+
+    fun setForceFallbackCover(uuid: String, enabled: Boolean) {
+        val key = "$KEY_FORCE_FALLBACK_PREFIX$uuid"
+        prefs.edit(commit = true) {
+            if (enabled) {
+                putBoolean(key, true)
+            } else {
+                remove(key)
+            }
         }
     }
 

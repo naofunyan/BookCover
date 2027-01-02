@@ -430,7 +430,20 @@ internal object AutoSyncRuntime {
         } else {
             false
         }
-        val configChanged = currentConfigFingerprint != history.lastSyncedConfigFingerprint
+        val effectiveForceFallback = book.sourceId != ReaderSourceIds.READEST &&
+            syncPrefs.isForceFallbackCover(book.uuid)
+        val effectiveCoverPageIndex = if (effectiveForceFallback) {
+            null
+        } else {
+            syncPrefs.getCoverPageIndex(book.uuid)
+        }
+        val bookConfigFingerprint = ScreensaverPipeline.computeBookConfigFingerprint(
+            config = config,
+            isColorEink = isColorEink,
+            coverPageIndex = effectiveCoverPageIndex,
+            forceFallbackForBook = effectiveForceFallback
+        )
+        val configChanged = bookConfigFingerprint != history.lastSyncedConfigFingerprint
         val forceReprocess = configChanged || boundSidecarChanged
 
         val progressSigForBook = if (config.showProgressOverlay) {

@@ -337,6 +337,66 @@ class EinkImageOptimizerTest {
     }
 
     @Test
+    fun renderLockedPreviewBlurBitmap_downsamplesAndReducesEdgeContrast() {
+        val w = 300
+        val h = 400
+        val sharp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val color = if (((x / 6) + (y / 6)) % 2 == 0) Color.BLACK else Color.WHITE
+                sharp.setPixel(x, y, color)
+            }
+        }
+
+        val blurred = EinkImageOptimizer.renderLockedPreviewBlurBitmap(sharp)
+        assertTrue(blurred.isMutable)
+        assertEquals(Bitmap.Config.ARGB_8888, blurred.config)
+        assertEquals(90, blurred.width)
+        assertEquals(120, blurred.height)
+        assertFalse(sharp.isRecycled)
+
+        // Compare mean horizontal luminance gradient against a crisp 90x120 alternating pattern
+        var blurredDiffSum = 0L
+        var blurredPairs = 0L
+        for (y in 4 until blurred.height - 4) {
+            for (x in 4 until blurred.width - 5) {
+                val p1 = Color.red(blurred.getPixel(x, y))
+                val p2 = Color.red(blurred.getPixel(x + 1, y))
+                blurredDiffSum += abs(p1 - p2)
+                blurredPairs++
+            }
+        }
+        val meanBlurredEdge = blurredDiffSum.toFloat() / blurredPairs.coerceAtLeast(1L)
+        assertTrue(
+            "Expected locked preview blur to soften high-frequency edges (< 35 luma/px), got $meanBlurredEdge",
+            meanBlurredEdge < 35f
+        )
+        blurred.recycle()
+        sharp.recycle()
+    }
+
+    @Test
+    fun renderLockedPreviewBlurBitmap_handlesDegenerateAndSmallGeometriesWithoutCrashOrUpscale() {
+        val cases = listOf(
+            Triple(1, 1, 1 to 1),
+            Triple(1000, 2, 120 to 1),
+            Triple(2, 1000, 1 to 120),
+            Triple(40, 60, 40 to 60)
+        )
+        for ((srcW, srcH, expectedDims) in cases) {
+            val src = solidBitmap(srcW, srcH, Color.rgb(120, 140, 160))
+            val out = EinkImageOptimizer.renderLockedPreviewBlurBitmap(src)
+            assertTrue("Output must be mutable for ${srcW}x$srcH", out.isMutable)
+            assertEquals(Bitmap.Config.ARGB_8888, out.config)
+            assertEquals("Width mismatch for ${srcW}x$srcH", expectedDims.first, out.width)
+            assertEquals("Height mismatch for ${srcW}x$srcH", expectedDims.second, out.height)
+            assertFalse("Source must remain unrecycled for ${srcW}x$srcH", src.isRecycled)
+            out.recycle()
+            src.recycle()
+        }
+    }
+
+    @Test
     fun previewRenderCache_reusesStage1AcrossMarginChanges_andHitsStage2OnRepeatedLookups() {
         PreviewRenderCache.clear()
         val src = solidBitmap(80, 120, Color.rgb(60, 85, 115))

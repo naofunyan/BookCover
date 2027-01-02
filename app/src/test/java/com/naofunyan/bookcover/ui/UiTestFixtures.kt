@@ -70,18 +70,34 @@ internal object UiTestFixtures {
             eraseColor(Color.rgb(220, 220, 220))
         }
 
-    fun sampleRenderedResult(bitmap: Bitmap = samplePreviewBitmap()): RenderedScreensaverResult =
+    fun sampleRenderedResult(
+        bitmap: Bitmap = samplePreviewBitmap(),
+        sourceFormat: String = "EPUB",
+        isFallback: Boolean = false,
+        sidecarCoverPath: String = "",
+        accessDeniedPath: String? = null,
+        coverPageIndex: Int = 0,
+        totalCoverPages: Int = 1,
+        autoDefaultCoverPageIndex: Int = 0,
+        isSmartFrontCoverDefault: Boolean = false
+    ): RenderedScreensaverResult =
         RenderedScreensaverResult(
             fullBitmap = bitmap,
             previewBitmap = bitmap,
-            sourceFormat = "EPUB",
+            sourceFormat = sourceFormat,
             strategyDescription = "OPF cover-image",
             originalWidth = bitmap.width,
             originalHeight = bitmap.height,
             extractedAuthor = "Frank Herbert",
-            isFallback = false,
+            isFallback = isFallback,
             cacheKey = "cache-key-1",
-            sourcePreviewBitmap = bitmap
+            sourcePreviewBitmap = bitmap,
+            accessDeniedPath = accessDeniedPath,
+            sidecarCoverPath = sidecarCoverPath,
+            coverPageIndex = coverPageIndex,
+            totalCoverPages = totalCoverPages,
+            autoDefaultCoverPageIndex = autoDefaultCoverPageIndex,
+            isSmartFrontCoverDefault = isSmartFrontCoverDefault
         )
 
     fun sampleUiState(
@@ -112,7 +128,11 @@ internal object UiTestFixtures {
         updateCheckState: UpdateCheckState = UpdateCheckState.Idle,
         isCrashReportingSupported: Boolean = true,
         isCrashReportingEnabled: Boolean = true,
-        hideReadingBannerInPrivacyMode: Boolean = false
+        hideReadingBannerInPrivacyMode: Boolean = false,
+        forceFallbackPreview: Boolean = false,
+        isActiveBookCoverless: Boolean = false,
+        activeBookCoverPageIndex: Int? = null,
+        isActiveBookForceFallback: Boolean = false
     ): BookCoverUiState = BookCoverUiState(
         isAppEnabled = isAppEnabled,
         profile = profile,
@@ -122,7 +142,8 @@ internal object UiTestFixtures {
         bookResult = bookResult,
         isRefreshing = false,
         renderConfig = renderConfig,
-        forceFallbackPreview = false,
+        forceFallbackPreview = forceFallbackPreview,
+        isActiveBookCoverless = isActiveBookCoverless,
         renderedResult = renderedResult,
         isRenderingPreview = false,
         cropOffsetX = 0.5f,
@@ -150,7 +171,9 @@ internal object UiTestFixtures {
         updateCheckState = updateCheckState,
         isCrashReportingSupported = isCrashReportingSupported,
         isCrashReportingEnabled = isCrashReportingEnabled,
-        hideReadingBannerInPrivacyMode = hideReadingBannerInPrivacyMode
+        hideReadingBannerInPrivacyMode = hideReadingBannerInPrivacyMode,
+        activeBookCoverPageIndex = activeBookCoverPageIndex,
+        isActiveBookForceFallback = isActiveBookForceFallback
     )
 
     fun noopCallbacks(
@@ -177,7 +200,11 @@ internal object UiTestFixtures {
         onSelectLanguage: (String) -> Unit = {},
         onAppUiScaleChange: (Float) -> Unit = {},
         onOpenUpdateModal: () -> Unit = {},
-        onToggleCrashReporting: (Boolean) -> Unit = {}
+        onToggleCrashReporting: (Boolean) -> Unit = {},
+        onCoverPageChange: (Int) -> Unit = {},
+        onResetCoverPage: () -> Unit = {},
+        onToggleForceFallbackForBook: (Boolean) -> Unit = {},
+        onRestoreBookCover: () -> Unit = {}
     ): BookCoverCallbacks = BookCoverCallbacks(
         onToggleAppEnabled = {},
         onRefresh = {},
@@ -217,6 +244,10 @@ internal object UiTestFixtures {
         onOpenUpdateModal = onOpenUpdateModal,
         onOpenReleaseUrl = {},
         onToggleCrashReporting = onToggleCrashReporting,
+        onCoverPageChange = onCoverPageChange,
+        onResetCoverPage = onResetCoverPage,
+        onToggleForceFallbackForBook = onToggleForceFallbackForBook,
+        onRestoreBookCover = onRestoreBookCover,
         onVersionBadgeTap = {}
     )
 }

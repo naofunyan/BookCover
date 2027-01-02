@@ -34,7 +34,12 @@ internal data class CachedPreviewMetadata(
     val bookTitle: String = "",
     val bookAuthors: String = "",
     val bookExtension: String = "",
-    val bookSourceId: String = ""
+    val bookSourceId: String = "",
+    val requestedCoverPageIndex: Int = -1,
+    val coverPageIndex: Int = 0,
+    val totalCoverPages: Int = 1,
+    val autoDefaultCoverPageIndex: Int = 0,
+    val isSmartFrontCoverDefault: Boolean = false
 )
 
 internal data class LoadedPreviewCache(
@@ -70,10 +75,12 @@ internal class PreviewCoverCache(
             filePath: String,
             directFileMtime: Long?,
             directFileSize: Long?,
-            coverImagePath: String = ""
+            coverImagePath: String = "",
+            expectedCoverPageIndex: Int? = null
         ): Boolean {
             if (metadata.uuid != uuid || metadata.filePath != filePath) return false
             if (metadata.coverImagePath != coverImagePath) return false
+            if (metadata.requestedCoverPageIndex != (expectedCoverPageIndex ?: -1)) return false
             if (metadata.originalWidth <= 0 || metadata.originalHeight <= 0) return false
             if (directFileMtime != null && directFileSize != null) {
                 if (metadata.fileLastModified != directFileMtime || metadata.fileSize != directFileSize) {
@@ -122,6 +129,11 @@ internal class PreviewCoverCache(
             setProperty("bookAuthors", metadata.bookAuthors)
             setProperty("bookExtension", metadata.bookExtension)
             setProperty("bookSourceId", metadata.bookSourceId)
+            setProperty("requestedCoverPageIndex", metadata.requestedCoverPageIndex.toString())
+            setProperty("coverPageIndex", metadata.coverPageIndex.toString())
+            setProperty("totalCoverPages", metadata.totalCoverPages.toString())
+            setProperty("autoDefaultCoverPageIndex", metadata.autoDefaultCoverPageIndex.toString())
+            setProperty("isSmartFrontCoverDefault", metadata.isSmartFrontCoverDefault.toString())
         }
 
         internal fun writeMetadata(targetFile: File, metadata: CachedPreviewMetadata) {
@@ -166,7 +178,12 @@ internal class PreviewCoverCache(
                     bookTitle = props.getProperty("bookTitle").orEmpty(),
                     bookAuthors = props.getProperty("bookAuthors").orEmpty(),
                     bookExtension = props.getProperty("bookExtension").orEmpty(),
-                    bookSourceId = props.getProperty("bookSourceId").orEmpty()
+                    bookSourceId = props.getProperty("bookSourceId").orEmpty(),
+                    requestedCoverPageIndex = props.getProperty("requestedCoverPageIndex")?.toIntOrNull() ?: -1,
+                    coverPageIndex = props.getProperty("coverPageIndex")?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                    totalCoverPages = props.getProperty("totalCoverPages")?.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                    autoDefaultCoverPageIndex = props.getProperty("autoDefaultCoverPageIndex")?.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                    isSmartFrontCoverDefault = props.getProperty("isSmartFrontCoverDefault")?.toBooleanStrictOrNull() ?: false
                 )
             } catch (_: Exception) {
                 null
@@ -180,11 +197,21 @@ internal class PreviewCoverCache(
         directFileMtime: Long?,
         directFileSize: Long?,
         coverImagePath: String = "",
-        sidecarStampLookup: ((String) -> FileStamp?)? = null
+        sidecarStampLookup: ((String) -> FileStamp?)? = null,
+        expectedCoverPageIndex: Int? = null
     ): LoadedPreviewCache? {
         val mem = inMemoryEntry
         if (mem != null && !mem.sourcePreviewBitmap.isRecycled) {
-            if (isMetadataMatch(mem.metadata, uuid, filePath, directFileMtime, directFileSize, coverImagePath)) {
+            if (isMetadataMatch(
+                    metadata = mem.metadata,
+                    uuid = uuid,
+                    filePath = filePath,
+                    directFileMtime = directFileMtime,
+                    directFileSize = directFileSize,
+                    coverImagePath = coverImagePath,
+                    expectedCoverPageIndex = expectedCoverPageIndex
+                )
+            ) {
                 val sidecarOk = mem.metadata.sidecarCoverPath.isBlank() ||
                     sidecarStampLookup == null ||
                     isSidecarValid(mem.metadata, sidecarStampLookup(mem.metadata.sidecarCoverPath))
@@ -196,7 +223,16 @@ internal class PreviewCoverCache(
         return synchronized(diskLock) {
             if (!imageFile.exists() || imageFile.length() <= 0L) return@synchronized null
             val metadata = readMetadata(metaFile) ?: return@synchronized null
-            if (!isMetadataMatch(metadata, uuid, filePath, directFileMtime, directFileSize, coverImagePath)) {
+            if (!isMetadataMatch(
+                    metadata = metadata,
+                    uuid = uuid,
+                    filePath = filePath,
+                    directFileMtime = directFileMtime,
+                    directFileSize = directFileSize,
+                    coverImagePath = coverImagePath,
+                    expectedCoverPageIndex = expectedCoverPageIndex
+                )
+            ) {
                 return@synchronized null
             }
             if (metadata.sidecarCoverPath.isNotBlank() && sidecarStampLookup != null) {

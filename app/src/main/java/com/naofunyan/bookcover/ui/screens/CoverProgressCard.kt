@@ -144,7 +144,7 @@ internal fun ReadingProgressControlsCard(
                 style = TextStyle(
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.SectionHeader,
+                    fontSize = BooxTextSizes.CoverCardHeader,
                     letterSpacing = 0.6.sp
                 )
             )
@@ -154,7 +154,7 @@ internal fun ReadingProgressControlsCard(
                 style = TextStyle(
                     fontFamily = GoogleSansFlex,
                     fontWeight = FontWeight.Bold,
-                    fontSize = BooxTextSizes.SectionHeader,
+                    fontSize = BooxTextSizes.CoverCardHeader,
                     letterSpacing = 0.2.sp
                 )
             )
@@ -169,10 +169,10 @@ internal fun ReadingProgressControlsCard(
                 )
             )
             val titleFontSize = when {
-                titleFitsNormal -> BooxTextSizes.SectionHeader
-                titleFitsTight -> BooxTextSizes.SectionHeader
+                titleFitsNormal -> BooxTextSizes.CoverCardHeader
+                titleFitsTight -> BooxTextSizes.CoverCardHeader
                 titleFitsCompactSingleLine -> 14.sp
-                else -> BooxTextSizes.SectionHeader
+                else -> BooxTextSizes.CoverCardHeader
             }
             val titleLetterSpacing = when {
                 titleFitsNormal -> 0.6.sp
@@ -244,7 +244,7 @@ internal fun ReadingProgressControlsCard(
                         color = EinkBlack,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Control,
+                        fontSize = BooxTextSizes.FieldLabel,
                         letterSpacing = 0.5.sp
                     )
                     Text(
@@ -396,7 +396,7 @@ internal fun ReadingProgressControlsCard(
                         color = formatLabelColor,
                         fontFamily = GoogleSansFlex,
                         fontWeight = FontWeight.Bold,
-                        fontSize = BooxTextSizes.Control,
+                        fontSize = BooxTextSizes.FieldLabel,
                         letterSpacing = 0.5.sp
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -800,7 +800,7 @@ private fun ProgressPositionDropdownSection(
                 color = EinkBlack,
                 fontFamily = GoogleSansFlex,
                 fontWeight = FontWeight.Bold,
-                fontSize = BooxTextSizes.Control,
+                fontSize = BooxTextSizes.FieldLabel,
                 letterSpacing = 0.5.sp
             )
             Text(

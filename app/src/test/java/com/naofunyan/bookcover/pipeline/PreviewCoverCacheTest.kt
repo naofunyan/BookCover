@@ -261,4 +261,137 @@ class PreviewCoverCacheTest {
             tmpDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun testCoverPageMetadata_roundTripsAndInvalidatesMemoryAndDiskOnMismatch() = runTest {
+        val tmpDir = createTempDirectory("preview_cache_page_test").toFile()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        try {
+            val cache = PreviewCoverCache(tmpDir, writeDispatcher = dispatcher)
+            val meta = sampleMetadata(uuid = "uuid-cbz", filePath = "/storage/Books/Comic.cbz").copy(
+                sourceFormat = "CBZ",
+                requestedCoverPageIndex = 2,
+                coverPageIndex = 2,
+                totalCoverPages = 14,
+                autoDefaultCoverPageIndex = 1,
+                isSmartFrontCoverDefault = true
+            )
+            val bitmap = Bitmap.createBitmap(64, 96, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.GREEN)
+            }
+            cache.save(meta, bitmap)
+
+            // In-memory hit for matching expectedCoverPageIndex = 2, miss for null or 3
+            val memHit = cache.loadIfValid(
+                uuid = "uuid-cbz",
+                filePath = "/storage/Books/Comic.cbz",
+                directFileMtime = 1700000000000L,
+                directFileSize = 2048576L,
+                expectedCoverPageIndex = 2
+            )
+            assertNotNull(memHit)
+            assertEquals(2, memHit?.metadata?.coverPageIndex)
+            assertEquals(14, memHit?.metadata?.totalCoverPages)
+            assertEquals(1, memHit?.metadata?.autoDefaultCoverPageIndex)
+            assertTrue(memHit?.metadata?.isSmartFrontCoverDefault == true)
+            assertNull(
+                cache.loadIfValid(
+                    uuid = "uuid-cbz",
+                    filePath = "/storage/Books/Comic.cbz",
+                    directFileMtime = 1700000000000L,
+                    directFileSize = 2048576L,
+                    expectedCoverPageIndex = null
+                )
+            )
+            assertNull(
+                cache.loadIfValid(
+                    uuid = "uuid-cbz",
+                    filePath = "/storage/Books/Comic.cbz",
+                    directFileMtime = 1700000000000L,
+                    directFileSize = 2048576L,
+                    expectedCoverPageIndex = 3
+                )
+            )
+
+            // Fresh instance exercises disk load path
+            val diskCache = PreviewCoverCache(tmpDir, writeDispatcher = dispatcher)
+            val diskHit = diskCache.loadIfValid(
+                uuid = "uuid-cbz",
+                filePath = "/storage/Books/Comic.cbz",
+                directFileMtime = 1700000000000L,
+                directFileSize = 2048576L,
+                expectedCoverPageIndex = 2
+            )
+            assertNotNull(diskHit)
+            assertEquals(meta, diskHit?.metadata)
+            assertNull(
+                diskCache.loadIfValid(
+                    uuid = "uuid-cbz",
+                    filePath = "/storage/Books/Comic.cbz",
+                    directFileMtime = 1700000000000L,
+                    directFileSize = 2048576L,
+                    expectedCoverPageIndex = 1
+                )
+            )
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testLegacyMetaPropertiesWithoutCoverPageKeys_deserializesSafelyAndValidatesExpectedPage() = runTest {
+        val tmpDir = createTempDirectory("preview_cache_legacy_page").toFile()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        try {
+            val cacheDir = File(tmpDir, "preview_cover_cache").apply { mkdirs() }
+            val bitmap = Bitmap.createBitmap(40, 60, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.BLUE)
+            }
+            FileOutputStream(File(cacheDir, "source_preview.png")).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            val legacyProps = Properties().apply {
+                setProperty("uuid", "uuid-v12")
+                setProperty("filePath", "/storage/Books/Legacy.pdf")
+                setProperty("sourceFormat", "PDF")
+                setProperty("strategyDescription", "PdfRenderer Page 0")
+                setProperty("originalWidth", "600")
+                setProperty("originalHeight", "800")
+                setProperty("hasExtractedAuthor", "false")
+                setProperty("extractedAuthor", "")
+                setProperty("fileLastModified", "1700000000000")
+                setProperty("fileSize", "98765")
+            }
+            FileOutputStream(File(cacheDir, "meta.properties")).use { legacyProps.store(it, null) }
+
+            val diskCache = PreviewCoverCache(tmpDir, writeDispatcher = dispatcher)
+            val hitAuto = diskCache.loadIfValid(
+                uuid = "uuid-v12",
+                filePath = "/storage/Books/Legacy.pdf",
+                directFileMtime = 1700000000000L,
+                directFileSize = 98765L,
+                expectedCoverPageIndex = null
+            )
+            assertNotNull("Legacy cache without page keys must hit when expectedCoverPageIndex == null", hitAuto)
+            assertEquals(-1, hitAuto!!.metadata.requestedCoverPageIndex)
+            assertEquals(0, hitAuto.metadata.coverPageIndex)
+            assertEquals(1, hitAuto.metadata.totalCoverPages)
+            assertEquals(0, hitAuto.metadata.autoDefaultCoverPageIndex)
+            assertFalse(hitAuto.metadata.isSmartFrontCoverDefault)
+
+            assertNull(
+                "Legacy cache without page keys must miss when expectedCoverPageIndex != null",
+                diskCache.loadIfValid(
+                    uuid = "uuid-v12",
+                    filePath = "/storage/Books/Legacy.pdf",
+                    directFileMtime = 1700000000000L,
+                    directFileSize = 98765L,
+                    expectedCoverPageIndex = 2
+                )
+            )
+            bitmap.recycle()
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
 }

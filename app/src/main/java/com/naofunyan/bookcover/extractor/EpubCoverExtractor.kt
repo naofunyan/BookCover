@@ -184,6 +184,32 @@ class EpubCoverExtractor(
         }
     }
 
+    /**
+     * Lightweight metadata-only helper that reads only `META-INF/container.xml` and the OPF
+     * `<dc:creator>` field without decoding any cover image or HTML wrapper.
+     */
+    fun extractAuthorOnly(
+        storageAccessor: StorageAccessor,
+        path: String
+    ): String? {
+        val archive = ZipArchiveReader.open(storageAccessor, path) ?: return null
+        return try {
+            archive.use { zip ->
+                val containerEntry = zip.findEntryNameIgnoreCase(CONTAINER_PATH) ?: return null
+                val opfFullPath = zip.openEntryStream(containerEntry)?.use {
+                    xmlParser.parseContainerXml(it)
+                } ?: return null
+                val opfEntry = zip.findEntryNameIgnoreCase(opfFullPath) ?: return null
+                val opfData = zip.openEntryStream(opfEntry)?.use {
+                    xmlParser.parseOpf(it)
+                } ?: return null
+                opfData.dcCreator?.trim()?.ifBlank { null }
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun decodeHtmlWrapperCover(
         zip: ZipArchiveAccess,
         htmlEntry: String,

@@ -265,4 +265,80 @@ class SidecarCoverResolverTest {
         assertEquals("Direct storage stem override must not call listChildren()", 0, listChildrenCount)
         overrideRes.bitmap.recycle()
     }
+
+    @Test
+    fun extractAuthorOnly_handlesNonEpubDirectAndSafMetadataOpfCorruptEpubAndUngrantedPaths() {
+        val dir = File(tempDir, "author_only_edge").apply { mkdirs() }
+        val pdfFile = File(dir, "Manual.pdf").apply { writeBytes(byteArrayOf(0x25, 0x50, 0x44, 0x46)) }
+        val corruptEpub = File(dir, "Corrupt.epub").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        File(dir, "metadata.opf").writeText(
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <package xmlns="http://www.idpf.org/opf/2007" version="2.0">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:creator>Ursula K. Le Guin</dc:creator>
+              </metadata>
+            </package>
+            """.trimIndent()
+        )
+
+        val extractor = CoverExtractor()
+
+        // 1. Direct storage non-EPUB reads sibling metadata.opf via O(1) fast path (zero listChildren calls)
+        var directListCalls = 0
+        val directStorage = object : StorageAccessor {
+            override val flavorName: String = "github"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun listChildren(dirPath: String): List<StorageEntry> {
+                directListCalls++
+                return emptyList()
+            }
+            override fun getPermissionSummary(): String = "Granted"
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? = null
+            override fun openInputStream(path: String): InputStream? =
+                File(path).takeIf { it.isFile }?.let { FileInputStream(it) }
+            override fun resolveDirectFile(path: String): File? = File(path).takeIf { it.isFile }
+            override fun probeFileAccess(path: String): FileProbeResult = FileProbeResult(true, 0L, true, "ok")
+        }
+        assertEquals("Ursula K. Le Guin", extractor.extractAuthorOnly(directStorage, bookFor(pdfFile)))
+        assertEquals("Direct storage metadata.opf lookup must not list directory", 0, directListCalls)
+
+        // 2. SAF storage (resolveDirectFile == null) falls back to resolve().metadataOpfEntry
+        var safListCalls = 0
+        val safStorage = object : StorageAccessor {
+            override val flavorName: String = "play"
+            override fun hasStoragePermission(): Boolean = true
+            override fun isPathCoveredByGrant(path: String): Boolean = true
+            override fun listChildren(dirPath: String): List<StorageEntry> {
+                safListCalls++
+                val d = File(dirPath)
+                return d.listFiles().orEmpty().map { f ->
+                    StorageEntry(f.name, f.absolutePath, f.isDirectory, f.length(), f.lastModified())
+                }
+            }
+            override fun getPermissionSummary(): String = "SAF"
+            override fun openParcelFileDescriptor(path: String): ParcelFileDescriptor? = null
+            override fun openInputStream(path: String): InputStream? =
+                File(path).takeIf { it.isFile }?.let { FileInputStream(it) }
+            override fun resolveDirectFile(path: String): File? = null
+            override fun probeFileAccess(path: String): FileProbeResult = FileProbeResult(true, 0L, true, "ok")
+        }
+        assertEquals("Ursula K. Le Guin", extractor.extractAuthorOnly(safStorage, bookFor(pdfFile)))
+        assertTrue("SAF storage must resolve metadata.opf via listChildren()", safListCalls > 0)
+
+        // 3. Corrupt EPUB falls back cleanly to sibling metadata.opf, and to null when absent
+        assertEquals("Ursula K. Le Guin", extractor.extractAuthorOnly(directStorage, bookFor(corruptEpub)))
+        val isolatedDir = File(tempDir, "corrupt_no_opf").apply { mkdirs() }
+        val isolatedCorruptEpub = File(isolatedDir, "Broken.epub").apply { writeBytes(byteArrayOf(9, 8, 7)) }
+        assertNull(extractor.extractAuthorOnly(directStorage, bookFor(isolatedCorruptEpub)))
+
+        // 4. Ungranted book path fails closed to null without touching storage
+        assertNull(
+            extractor.extractAuthorOnly(
+                fakeStorageFor(deniedPaths = setOf(pdfFile.absolutePath)),
+                bookFor(pdfFile)
+            )
+        )
+    }
 }

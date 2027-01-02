@@ -67,7 +67,11 @@ data class RenderedScreensaverResult(
     val accessDeniedPath: String? = null,
     val sidecarCoverPath: String = "",
     val sidecarFileLastModified: Long = 0L,
-    val sidecarFileSize: Long = 0L
+    val sidecarFileSize: Long = 0L,
+    val coverPageIndex: Int = 0,
+    val totalCoverPages: Int = 1,
+    val autoDefaultCoverPageIndex: Int = 0,
+    val isSmartFrontCoverDefault: Boolean = false
 )
 
 data class RenderedCoverMetadata(
@@ -205,6 +209,14 @@ class ScreensaverPipeline(
         if (!syncPreferences.isReaderSourceEnabled(inferredSourceId)) {
             return@withContext null
         }
+        if (inferredSourceId != ReaderSourceIds.READEST &&
+            syncPreferences.isForceFallbackCover(meta.uuid)
+        ) {
+            return@withContext null
+        }
+        if (meta.requestedCoverPageIndex != (syncPreferences.getCoverPageIndex(meta.uuid) ?: -1)) {
+            return@withContext null
+        }
 
         val inferredExt = meta.bookExtension.ifBlank { java.io.File(meta.filePath).extension }
         val syntheticBook = ActiveBook(
@@ -244,7 +256,11 @@ class ScreensaverPipeline(
             rotationDegrees = savedRot,
             sidecarCoverPath = meta.sidecarCoverPath,
             sidecarFileLastModified = meta.sidecarFileLastModified,
-            sidecarFileSize = meta.sidecarFileSize
+            sidecarFileSize = meta.sidecarFileSize,
+            coverPageIndex = meta.coverPageIndex,
+            totalCoverPages = meta.totalCoverPages,
+            autoDefaultCoverPageIndex = meta.autoDefaultCoverPageIndex,
+            isSmartFrontCoverDefault = meta.isSmartFrontCoverDefault
         )
         prewarmPreviewCache(result, config, profile)
         StartupCachedPreview(meta, result)
@@ -269,13 +285,15 @@ class ScreensaverPipeline(
         val directMtime = directFile?.lastModified()
         val directSize = directFile?.length()
         val meta = startupPreview.metadata
+        val expectedCoverPageIndex = syncPreferences.getCoverPageIndex(book.uuid)
         if (!PreviewCoverCache.isMetadataMatch(
                 metadata = meta,
                 uuid = book.uuid,
                 filePath = book.nativeAbsolutePath,
                 directFileMtime = directMtime,
                 directFileSize = directSize,
-                coverImagePath = book.coverImagePath.orEmpty()
+                coverImagePath = book.coverImagePath.orEmpty(),
+                expectedCoverPageIndex = expectedCoverPageIndex
             )
         ) {
             return@withContext null
@@ -312,7 +330,8 @@ class ScreensaverPipeline(
             rotationDegrees = effectiveRotation,
             sidecarCoverPath = meta.sidecarCoverPath,
             sidecarLastModified = meta.sidecarFileLastModified,
-            sidecarSize = meta.sidecarFileSize
+            sidecarSize = meta.sidecarFileSize,
+            coverPageIndex = expectedCoverPageIndex
         )
         val promoted = RenderedScreensaverResult(
             fullBitmap = sourceBitmap,
@@ -332,7 +351,11 @@ class ScreensaverPipeline(
             rotationDegrees = effectiveRotation,
             sidecarCoverPath = meta.sidecarCoverPath,
             sidecarFileLastModified = meta.sidecarFileLastModified,
-            sidecarFileSize = meta.sidecarFileSize
+            sidecarFileSize = meta.sidecarFileSize,
+            coverPageIndex = meta.coverPageIndex,
+            totalCoverPages = meta.totalCoverPages,
+            autoDefaultCoverPageIndex = meta.autoDefaultCoverPageIndex,
+            isSmartFrontCoverDefault = meta.isSmartFrontCoverDefault
         )
         prewarmPreviewCache(promoted, config, profile)
         promoted
@@ -424,6 +447,25 @@ class ScreensaverPipeline(
         }
 
         /**
+         * Extends [computeRenderConfigFingerprint] with per-book cover overrides
+         * so [com.naofunyan.bookcover.service.AutoSyncRuntime] detects page or forced-fallback
+         * changes in O(1) without directory scans.
+         */
+        fun computeBookConfigFingerprint(
+            config: RenderConfig,
+            isColorEink: Boolean,
+            coverPageIndex: Int? = null,
+            forceFallbackForBook: Boolean = false
+        ): String = buildString {
+            append(computeRenderConfigFingerprint(config, isColorEink))
+            if (forceFallbackForBook) {
+                append("|forceFb=1")
+            } else if (coverPageIndex != null) {
+                append("|page=").append(coverPageIndex)
+            }
+        }
+
+        /**
          * Pure SHA-256 cache key for Privacy Mode standby output (Custom Fallback Image or
          * Editorial Minimal Standby). Ignores book UUID/path/progress and E-Ink enhancement.
          */
@@ -503,7 +545,8 @@ class ScreensaverPipeline(
             sidecarSize: Long = 0L,
             ownerInfoHash: String = "",
             ownerInfoPosition: OwnerInfoPosition = OwnerInfoPosition.BOTTOM,
-            typographicStyle: TypographicStyle = TypographicStyle.CLASSIC
+            typographicStyle: TypographicStyle = TypographicStyle.CLASSIC,
+            coverPageIndex: Int? = null
         ): String {
             val raw = buildString {
                 append(uuid).append('|')
@@ -551,6 +594,9 @@ class ScreensaverPipeline(
                 if (typographicStyle != TypographicStyle.CLASSIC) {
                     append("|typo=").append(typographicStyle.name)
                 }
+                if (!forceFallback && coverPageIndex != null) {
+                    append("|page=").append(coverPageIndex)
+                }
             }
             val md = MessageDigest.getInstance("SHA-256")
             val bytes = md.digest(raw.toByteArray(Charsets.UTF_8))
@@ -571,7 +617,8 @@ class ScreensaverPipeline(
             rotationDegrees: Int,
             sidecarCoverPath: String = "",
             sidecarLastModified: Long = 0L,
-            sidecarSize: Long = 0L
+            sidecarSize: Long = 0L,
+            coverPageIndex: Int? = null
         ): String = computeCacheKey(
             uuid = book.uuid,
             filePath = book.nativeAbsolutePath,
@@ -601,7 +648,8 @@ class ScreensaverPipeline(
             sidecarSize = sidecarSize,
             ownerInfoHash = hashOwnerInfo(config.ownerInfoText),
             ownerInfoPosition = config.ownerInfoPosition,
-            typographicStyle = config.typographicStyle
+            typographicStyle = config.typographicStyle,
+            coverPageIndex = coverPageIndex
         )
 
         fun createPreviewBitmap(fullBitmap: Bitmap, longEdge: Int = PREVIEW_LONG_EDGE_PX): Bitmap {
@@ -634,9 +682,15 @@ class ScreensaverPipeline(
         cropOffsetX: Float? = null,
         cropOffsetY: Float? = null,
         rotationDegrees: Int? = null,
-        knownFallbackAuthor: String? = null
+        knownFallbackAuthor: String? = null,
+        coverPageIndex: Int? = null
     ): RenderedScreensaverResult = withContext(Dispatchers.IO) {
         val effectiveCoverPath = resolveEffectiveCoverPath(book)
+        val effectiveCoverPageIndex = if (forceFallback) {
+            null
+        } else {
+            coverPageIndex ?: syncPreferences.getCoverPageIndex(book.uuid)
+        }
         if (!forceFallback && storageAccessor.isPathCoveredByGrant(effectiveCoverPath)) {
             val directFile = storageAccessor.resolveDirectFile(effectiveCoverPath)
             val directMtime = directFile?.lastModified()
@@ -647,7 +701,8 @@ class ScreensaverPipeline(
                 directFileMtime = directMtime,
                 directFileSize = directSize,
                 coverImagePath = book.coverImagePath.orEmpty(),
-                sidecarStampLookup = { path -> storageAccessor.getDirectFileStamp(path) }
+                sidecarStampLookup = { path -> storageAccessor.getDirectFileStamp(path) },
+                expectedCoverPageIndex = effectiveCoverPageIndex
             )
             if (cached != null) {
                 val (savedX, savedY) = syncPreferences.getCropOffset(book.uuid)
@@ -675,7 +730,8 @@ class ScreensaverPipeline(
                     rotationDegrees = effectiveRotation,
                     sidecarCoverPath = cached.metadata.sidecarCoverPath,
                     sidecarLastModified = cached.metadata.sidecarFileLastModified,
-                    sidecarSize = cached.metadata.sidecarFileSize
+                    sidecarSize = cached.metadata.sidecarFileSize,
+                    coverPageIndex = effectiveCoverPageIndex
                 )
                 val cachedResult = RenderedScreensaverResult(
                     fullBitmap = cached.sourcePreviewBitmap,
@@ -695,7 +751,11 @@ class ScreensaverPipeline(
                     rotationDegrees = effectiveRotation,
                     sidecarCoverPath = cached.metadata.sidecarCoverPath,
                     sidecarFileLastModified = cached.metadata.sidecarFileLastModified,
-                    sidecarFileSize = cached.metadata.sidecarFileSize
+                    sidecarFileSize = cached.metadata.sidecarFileSize,
+                    coverPageIndex = cached.metadata.coverPageIndex,
+                    totalCoverPages = cached.metadata.totalCoverPages,
+                    autoDefaultCoverPageIndex = cached.metadata.autoDefaultCoverPageIndex,
+                    isSmartFrontCoverDefault = cached.metadata.isSmartFrontCoverDefault
                 )
                 prewarmPreviewCache(cachedResult, config, profile)
                 return@withContext cachedResult
@@ -714,7 +774,8 @@ class ScreensaverPipeline(
             includeOverlay = false,
             includePreviews = true,
             previewOnly = true,
-            knownFallbackAuthor = knownFallbackAuthor
+            knownFallbackAuthor = knownFallbackAuthor,
+            coverPageIndex = effectiveCoverPageIndex
         )
 
         if (!forceFallback) {
@@ -737,7 +798,12 @@ class ScreensaverPipeline(
                         bookTitle = book.title,
                         bookAuthors = book.authors,
                         bookExtension = book.extension,
-                        bookSourceId = book.sourceId
+                        bookSourceId = book.sourceId,
+                        requestedCoverPageIndex = effectiveCoverPageIndex ?: -1,
+                        coverPageIndex = rendered.coverPageIndex,
+                        totalCoverPages = rendered.totalCoverPages,
+                        autoDefaultCoverPageIndex = rendered.autoDefaultCoverPageIndex,
+                        isSmartFrontCoverDefault = rendered.isSmartFrontCoverDefault
                     ),
                     sourcePreviewBitmap = rendered.sourcePreviewBitmap
                 )
@@ -1311,7 +1377,11 @@ class ScreensaverPipeline(
         fileLength: Long,
         sidecarCoverPath: String = "",
         sidecarFileLastModified: Long = 0L,
-        sidecarFileSize: Long = 0L
+        sidecarFileSize: Long = 0L,
+        coverPageIndex: Int = 0,
+        totalCoverPages: Int = 1,
+        autoDefaultCoverPageIndex: Int = 0,
+        isSmartFrontCoverDefault: Boolean = false
     ): RenderedScreensaverResult {
         var sourcePreview: Bitmap? = null
         var fullBitmap: Bitmap? = null
@@ -1381,7 +1451,11 @@ class ScreensaverPipeline(
                 rotationDegrees = rotationDegrees,
                 sidecarCoverPath = sidecarCoverPath,
                 sidecarFileLastModified = sidecarFileLastModified,
-                sidecarFileSize = sidecarFileSize
+                sidecarFileSize = sidecarFileSize,
+                coverPageIndex = coverPageIndex,
+                totalCoverPages = totalCoverPages,
+                autoDefaultCoverPageIndex = autoDefaultCoverPageIndex,
+                isSmartFrontCoverDefault = isSmartFrontCoverDefault
             )
             handedOff = true
             return result
@@ -1413,23 +1487,41 @@ class ScreensaverPipeline(
         includeOverlay: Boolean = true,
         includePreviews: Boolean = true,
         previewOnly: Boolean = false,
-        knownFallbackAuthor: String? = null
+        knownFallbackAuthor: String? = null,
+        coverPageIndex: Int? = null
     ): RenderedScreensaverResult = withContext(Dispatchers.IO) {
-        val isCustomWallpaperFallback = forceFallback && config.fallbackMode == FallbackMode.CUSTOM_WALLPAPER
-        val (savedX, savedY) = if (isCustomWallpaperFallback) {
-            syncPreferences.getWallpaperCropOffset()
+        val effectiveCoverPageIndex = if (forceFallback) {
+            null
         } else {
-            syncPreferences.getCropOffset(book.uuid)
+            coverPageIndex ?: syncPreferences.getCoverPageIndex(book.uuid)
         }
-        val savedRotation = if (isCustomWallpaperFallback) {
-            syncPreferences.getWallpaperRotationDegrees()
-        } else {
-            syncPreferences.getRotationDegrees(book.uuid)
-        }
+        val isCustomWallpaperFallback = forceFallback &&
+            config.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+            config.hasCustomWallpaper
+        val isForcedTypographicFallback = forceFallback && !isCustomWallpaperFallback
 
-        val effectiveCropX = (cropOffsetX ?: savedX).coerceIn(0f, 1f)
-        val effectiveCropY = (cropOffsetY ?: savedY).coerceIn(0f, 1f)
-        val effectiveRotation = EinkCanvasRenderer.normalizeRotationDegrees(rotationDegrees ?: savedRotation)
+        val effectiveCropX: Float
+        val effectiveCropY: Float
+        val effectiveRotation: Int
+        if (isForcedTypographicFallback) {
+            effectiveCropX = 0.5f
+            effectiveCropY = 0.5f
+            effectiveRotation = 0
+        } else {
+            val (savedX, savedY) = if (isCustomWallpaperFallback) {
+                syncPreferences.getWallpaperCropOffset()
+            } else {
+                syncPreferences.getCropOffset(book.uuid)
+            }
+            val savedRotation = if (isCustomWallpaperFallback) {
+                syncPreferences.getWallpaperRotationDegrees()
+            } else {
+                syncPreferences.getRotationDegrees(book.uuid)
+            }
+            effectiveCropX = (cropOffsetX ?: savedX).coerceIn(0f, 1f)
+            effectiveCropY = (cropOffsetY ?: savedY).coerceIn(0f, 1f)
+            effectiveRotation = EinkCanvasRenderer.normalizeRotationDegrees(rotationDegrees ?: savedRotation)
+        }
 
         val effectiveCoverPath = resolveEffectiveCoverPath(book)
         val bookFile = storageAccessor.resolveDirectFile(effectiveCoverPath)
@@ -1450,7 +1542,8 @@ class ScreensaverPipeline(
             cropOffsetX = effectiveCropX,
             cropOffsetY = effectiveCropY,
             progressSignature = progressSignature,
-            rotationDegrees = effectiveRotation
+            rotationDegrees = effectiveRotation,
+            coverPageIndex = effectiveCoverPageIndex
         )
 
         // If not forcing fallback, attempt cover extraction
@@ -1460,12 +1553,19 @@ class ScreensaverPipeline(
                 book = book,
                 reqWidth = profile.panelWidth,
                 reqHeight = profile.panelHeight,
-                scaleMode = config.scaleMode
+                scaleMode = config.scaleMode,
+                coverPageIndex = effectiveCoverPageIndex
             )
         } else {
+            val fallbackAuthor = knownFallbackAuthor?.ifBlank { null }
+                ?: if (book.authors.isBlank() && isForcedTypographicFallback) {
+                    coverExtractor.extractAuthorOnly(storageAccessor, book)
+                } else {
+                    null
+                }
             CoverExtractionResult.NoCoverFound(
                 reason = "User requested preview of fallback mode",
-                extractedAuthor = knownFallbackAuthor
+                extractedAuthor = fallbackAuthor
             )
         }
 
@@ -1487,7 +1587,8 @@ class ScreensaverPipeline(
                         rotationDegrees = effectiveRotation,
                         sidecarCoverPath = sidecarPath,
                         sidecarLastModified = extractionResult.sidecarFileLastModified,
-                        sidecarSize = extractionResult.sidecarFileSize
+                        sidecarSize = extractionResult.sidecarFileSize,
+                        coverPageIndex = effectiveCoverPageIndex
                     )
                 } else {
                     cacheKey
@@ -1517,7 +1618,11 @@ class ScreensaverPipeline(
                     fileLength = fileLength,
                     sidecarCoverPath = sidecarPath,
                     sidecarFileLastModified = extractionResult.sidecarFileLastModified,
-                    sidecarFileSize = extractionResult.sidecarFileSize
+                    sidecarFileSize = extractionResult.sidecarFileSize,
+                    coverPageIndex = extractionResult.coverPageIndex,
+                    totalCoverPages = extractionResult.totalCoverPages,
+                    autoDefaultCoverPageIndex = extractionResult.autoDefaultCoverPageIndex,
+                    isSmartFrontCoverDefault = extractionResult.isSmartFrontCoverDefault
                 )
             }
             is CoverExtractionResult.NoCoverFound -> {
@@ -1551,7 +1656,8 @@ class ScreensaverPipeline(
                                 cropOffsetX = wallpaperCropX,
                                 cropOffsetY = wallpaperCropY,
                                 progressSignature = progressSignature,
-                                rotationDegrees = wallpaperRotation
+                                rotationDegrees = wallpaperRotation,
+                                coverPageIndex = effectiveCoverPageIndex
                             )
                             return@withContext renderBitmapSource(
                                 sourceBitmap = decodedWallpaper.bitmap,
@@ -1813,6 +1919,14 @@ class ScreensaverPipeline(
             )
         }
 
+        val effectiveForceFallback = book.sourceId != ReaderSourceIds.READEST &&
+            syncPreferences.isForceFallbackCover(book.uuid)
+        val effectiveCoverPageIndex = if (effectiveForceFallback) {
+            null
+        } else {
+            syncPreferences.getCoverPageIndex(book.uuid)
+        }
+
         // Fast pre-extraction cache-key check when skipIfAlreadyInSync is enabled
         if (skipIfAlreadyInSync) {
             val history = syncPreferences.loadSyncHistory()
@@ -1820,13 +1934,13 @@ class ScreensaverPipeline(
             if (!lastKey.isNullOrEmpty() && history.lastSyncedBookUuid == book.uuid) {
                 val fileStatus = screensaverWriter.inspectExistingScreensaverFile()
                 if (fileStatus.exists && fileStatus.fileSizeBytes > 0L) {
-                    val boundSidecar = history.lastSyncedSidecarPath.orEmpty()
+                    val boundSidecar = if (effectiveForceFallback) "" else history.lastSyncedSidecarPath.orEmpty()
                     val sidecarStamp = if (boundSidecar.isNotBlank()) {
                         storageAccessor.getDirectFileStamp(boundSidecar)
                     } else {
                         null
                     }
-                    val boundSidecarFresh = boundSidecar.isBlank() || (
+                    val boundSidecarFresh = effectiveForceFallback || boundSidecar.isBlank() || (
                         sidecarStamp != null &&
                             sidecarStamp.lastModifiedMillis == history.lastSyncedSidecarLastModified &&
                             sidecarStamp.sizeBytes == history.lastSyncedSidecarSize
@@ -1838,12 +1952,23 @@ class ScreensaverPipeline(
                         val wallpaperMtime = syncPreferences.getCustomWallpaperLastModified()
                         val effectiveLang = AppLocalization.resolveEffectiveLanguageCode(syncPreferences.selectedLanguageCode)
                         val progressSignature = computeProgressSignature(book.readingProgress, config, effectiveLang)
-                        val (savedBookX, savedBookY) = syncPreferences.getCropOffset(book.uuid)
-                        val bookCropX = (cropOffsetX ?: savedBookX).coerceIn(0f, 1f)
-                        val bookCropY = (cropOffsetY ?: savedBookY).coerceIn(0f, 1f)
-                        val bookRotation = EinkCanvasRenderer.normalizeRotationDegrees(
-                            rotationDegrees ?: syncPreferences.getRotationDegrees(book.uuid)
-                        )
+                        val useCustomWallpaper = config.fallbackMode == FallbackMode.CUSTOM_WALLPAPER &&
+                            config.hasCustomWallpaper
+                        val bookCropX: Float
+                        val bookCropY: Float
+                        val bookRotation: Int
+                        if (effectiveForceFallback && !useCustomWallpaper) {
+                            bookCropX = 0.5f
+                            bookCropY = 0.5f
+                            bookRotation = 0
+                        } else {
+                            val (savedBookX, savedBookY) = syncPreferences.getCropOffset(book.uuid)
+                            bookCropX = (cropOffsetX ?: savedBookX).coerceIn(0f, 1f)
+                            bookCropY = (cropOffsetY ?: savedBookY).coerceIn(0f, 1f)
+                            bookRotation = EinkCanvasRenderer.normalizeRotationDegrees(
+                                rotationDegrees ?: syncPreferences.getRotationDegrees(book.uuid)
+                            )
+                        }
 
                         val bookCacheKey = computeCacheKey(
                             book = book,
@@ -1852,16 +1977,17 @@ class ScreensaverPipeline(
                             config = config,
                             customWallpaperModified = wallpaperMtime,
                             profile = profile,
-                            forceFallback = false,
+                            forceFallback = effectiveForceFallback,
                             cropOffsetX = bookCropX,
                             cropOffsetY = bookCropY,
                             progressSignature = progressSignature,
                             rotationDegrees = bookRotation,
                             sidecarCoverPath = boundSidecar,
-                            sidecarLastModified = sidecarStamp?.lastModifiedMillis ?: 0L,
-                            sidecarSize = sidecarStamp?.sizeBytes ?: 0L
+                            sidecarLastModified = if (effectiveForceFallback) 0L else (sidecarStamp?.lastModifiedMillis ?: 0L),
+                            sidecarSize = if (effectiveForceFallback) 0L else (sidecarStamp?.sizeBytes ?: 0L),
+                            coverPageIndex = effectiveCoverPageIndex
                         )
-                        val wallpaperCacheKey = if (config.fallbackMode == FallbackMode.CUSTOM_WALLPAPER && config.hasCustomWallpaper) {
+                        val wallpaperCacheKey = if (useCustomWallpaper) {
                             val (savedWpX, savedWpY) = syncPreferences.getWallpaperCropOffset()
                             val wpCropX = (cropOffsetX ?: savedWpX).coerceIn(0f, 1f)
                             val wpCropY = (cropOffsetY ?: savedWpY).coerceIn(0f, 1f)
@@ -1875,11 +2001,12 @@ class ScreensaverPipeline(
                                 config = config,
                                 customWallpaperModified = wallpaperMtime,
                                 profile = profile,
-                                forceFallback = false,
+                                forceFallback = effectiveForceFallback,
                                 cropOffsetX = wpCropX,
                                 cropOffsetY = wpCropY,
                                 progressSignature = progressSignature,
-                                rotationDegrees = wpRotation
+                                rotationDegrees = wpRotation,
+                                coverPageIndex = effectiveCoverPageIndex
                             )
                         } else {
                             null
@@ -1900,7 +2027,7 @@ class ScreensaverPipeline(
                                     sourceFormat = "CACHED",
                                     originalWidth = profile.panelWidth,
                                     originalHeight = profile.panelHeight,
-                                    isFallback = matchedWallpaperOnly
+                                    isFallback = effectiveForceFallback || matchedWallpaperOnly
                                 ),
                                 writeResult = ScreensaverWriteResult.Success(
                                     filePath = fileStatus.absolutePath,
@@ -1916,17 +2043,18 @@ class ScreensaverPipeline(
             }
         }
 
-        // Always render real book result (ignoring preview forceFallback) without extra preview bitmaps
+        // Render active book honoring persisted per-book fallback and cover-page overrides
         val rendered = render(
             storageAccessor = storageAccessor,
             book = book,
             config = config,
             profile = profile,
-            forceFallback = false,
+            forceFallback = effectiveForceFallback,
             cropOffsetX = cropOffsetX,
             cropOffsetY = cropOffsetY,
             rotationDegrees = rotationDegrees,
-            includePreviews = false
+            includePreviews = false,
+            coverPageIndex = effectiveCoverPageIndex
         )
         val metadata = RenderedCoverMetadata(
             sourceFormat = rendered.sourceFormat,
@@ -1990,7 +2118,12 @@ class ScreensaverPipeline(
                     } else {
                         null
                     }
-                    val configFp = computeRenderConfigFingerprint(config, profile.isColorEink)
+                    val configFp = computeBookConfigFingerprint(
+                        config = config,
+                        isColorEink = profile.isColorEink,
+                        coverPageIndex = effectiveCoverPageIndex,
+                        forceFallbackForBook = effectiveForceFallback
+                    )
                     val sidecarPath = rendered.sidecarCoverPath.takeIf { it.isNotBlank() }
                     syncPreferences.recordSuccessfulSync(
                         uuid = book.uuid,

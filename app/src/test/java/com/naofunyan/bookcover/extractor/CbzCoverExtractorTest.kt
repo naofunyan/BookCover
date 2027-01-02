@@ -5,6 +5,7 @@ import com.naofunyan.bookcover.storage.FileProbeResult
 import com.naofunyan.bookcover.storage.StorageAccessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -134,5 +135,143 @@ class CbzCoverExtractorTest {
         }
         val errResult = CbzCoverExtractor().extractCover(throwingAccessor, "/Books/broken.cbz", 400, 600)
         assertTrue("Expected NoCoverFound on IOException, got $errResult", errResult is CoverExtractionResult.NoCoverFound)
+    }
+
+    private fun fakeZip(entries: Map<String, ByteArray>): ZipArchiveAccess = object : BaseZipArchiveAccess() {
+        private val names = entries.keys.toList()
+        override fun getEntryNames(): List<String> = names
+        override fun hasExactEntry(entryName: String): Boolean = entries.containsKey(entryName)
+        override fun openEntryStream(entryName: String): InputStream? {
+            val exact = findEntryNameIgnoreCase(entryName) ?: return null
+            return entries[exact]?.let { ByteArrayInputStream(it) }
+        }
+        override fun close() = Unit
+    }
+
+    @Test
+    fun testComicInfoSmartDefault_rootSingleFolderMultiFlagAndSecurityGuards() {
+        // 1. Official CBZ without ComicInfo.xml or cover.* defaults to index 0, isSmartDefault = false
+        val officialCandidates = listOf("001.jpg", "002.jpg", "003.jpg")
+        val officialZip = fakeZip(officialCandidates.associateWith { byteArrayOf(1) })
+        assertEquals(0 to false, CbzCoverExtractor.resolveSmartDefaultIndex(officialZip, officialCandidates))
+
+        // 2. Root ComicInfo.xml tagging Advertisement on 0 and FrontCover on 1
+        val rootComicInfo = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <ComicInfo>
+              <Pages>
+                <Page Image="0" Type="Advertisement" />
+                <Page Image="1" Type="FrontCover" />
+                <Page Image="2" Type="Story" />
+              </Pages>
+            </ComicInfo>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val rootZip = fakeZip(
+            mapOf(
+                "001.jpg" to byteArrayOf(1),
+                "002.jpg" to byteArrayOf(2),
+                "003.jpg" to byteArrayOf(3),
+                "ComicInfo.xml" to rootComicInfo
+            )
+        )
+        assertEquals(1 to true, CbzCoverExtractor.resolveSmartDefaultIndex(rootZip, officialCandidates))
+
+        // 3. Single-folder-wrapped ComicInfo.xml with ComicInfo v2.0 multi-flag Type="FrontCover DoublePage"
+        val wrappedCandidates = listOf("Vol01/001.jpg", "Vol01/002.jpg", "Vol01/003.jpg")
+        assertEquals("Vol01/", CbzCoverExtractor.resolveSingleRootFolderPrefix(wrappedCandidates))
+        assertNull(CbzCoverExtractor.resolveSingleRootFolderPrefix(listOf("Vol01/001.jpg", "Vol02/001.jpg")))
+
+        val multiFlagXml = """
+            <ComicInfo>
+              <Pages>
+                <Page Image="0" Type="InnerCover" />
+                <Page Image="2" Type="DoublePage frontcover" />
+              </Pages>
+            </ComicInfo>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        assertEquals(2, CbzCoverExtractor.parseComicInfoFrontCoverIndex(ByteArrayInputStream(multiFlagXml)))
+        assertEquals(2, CbzCoverExtractor.parseComicInfoFrontCoverIndexDom(ByteArrayInputStream(multiFlagXml)))
+        val wrappedZip = fakeZip(
+            mapOf(
+                "Vol01/001.jpg" to byteArrayOf(1),
+                "Vol01/002.jpg" to byteArrayOf(2),
+                "Vol01/003.jpg" to byteArrayOf(3),
+                "Vol01/ComicInfo.xml" to multiFlagXml
+            )
+        )
+        assertEquals(2 to true, CbzCoverExtractor.resolveSmartDefaultIndex(wrappedZip, wrappedCandidates))
+
+        // 4. Named cover.* / frontcover.* detection ignores backcover.* and nested chapter covers
+        val namedCandidates = listOf("001.jpg", "002.jpg", "backcover.jpg", "cover.jpg")
+        assertEquals(3, CbzCoverExtractor.findNamedCoverIndex(namedCandidates))
+        assertEquals(
+            3 to true,
+            CbzCoverExtractor.resolveSmartDefaultIndex(
+                fakeZip(namedCandidates.associateWith { byteArrayOf(1) }),
+                namedCandidates
+            )
+        )
+        assertEquals(1, CbzCoverExtractor.findNamedCoverIndex(listOf("Vol01/001.jpg", "Vol01/FrontCover.PNG")))
+        assertNull(CbzCoverExtractor.findNamedCoverIndex(listOf("Vol01/ch1/001.jpg", "Vol01/ch1/cover.jpg")))
+
+        // 5. Malformed, oversized (> 256 KB), and DOCTYPE ComicInfo.xml fail closed to filename / index 0
+        val doctypeXml = """
+            <!DOCTYPE foo [<!ENTITY xxe "bad">]>
+            <ComicInfo><Pages><Page Image="1" Type="FrontCover"/></Pages></ComicInfo>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        assertNull(CbzCoverExtractor.parseComicInfoFrontCoverIndex(ByteArrayInputStream(doctypeXml)))
+        assertNull(CbzCoverExtractor.parseComicInfoFrontCoverIndexDom(ByteArrayInputStream(doctypeXml)))
+
+        val malformedXml = "<ComicInfo><Pages><Page Image=\"1\" Type=\"FrontCover\"".toByteArray(Charsets.UTF_8)
+        assertNull(CbzCoverExtractor.parseComicInfoFrontCoverIndex(ByteArrayInputStream(malformedXml)))
+
+        val oversizedXml = ("<ComicInfo><!-- " + "a".repeat(260 * 1024) + " --><Pages><Page Image=\"1\" Type=\"FrontCover\"/></Pages></ComicInfo>")
+            .toByteArray(Charsets.UTF_8)
+        assertNull(CbzCoverExtractor.parseComicInfoFrontCoverIndex(ByteArrayInputStream(oversizedXml)))
+
+        val fallbackToNamedZip = fakeZip(
+            mapOf(
+                "001.jpg" to byteArrayOf(1),
+                "002.jpg" to byteArrayOf(2),
+                "backcover.jpg" to byteArrayOf(3),
+                "cover.jpg" to byteArrayOf(4),
+                "ComicInfo.xml" to doctypeXml
+            )
+        )
+        assertEquals(3 to true, CbzCoverExtractor.resolveSmartDefaultIndex(fallbackToNamedZip, namedCandidates))
+
+        // 6. Out-of-bounds / negative / non-numeric / substring-trap ComicInfo falls through to cover.jpg
+        val outOfBoundsXml = """
+            <ComicInfo><Pages>
+              <Page Image="1" Type="FrontCoverBack" />
+              <Page Image="-2" Type="FrontCover" />
+              <Page Image="two" Type="FrontCover" />
+              <Page Image="99" Type="FrontCover" />
+            </Pages></ComicInfo>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val oobFallbackZip = fakeZip(
+            mapOf(
+                "001.jpg" to byteArrayOf(1),
+                "002.jpg" to byteArrayOf(2),
+                "backcover.jpg" to byteArrayOf(3),
+                "cover.jpg" to byteArrayOf(4),
+                "ComicInfo.xml" to outOfBoundsXml
+            )
+        )
+        assertEquals(3 to true, CbzCoverExtractor.resolveSmartDefaultIndex(oobFallbackZip, namedCandidates))
+
+        // 7. Multi-folder archive ignores nested chapter ComicInfo.xml and defaults to index 0
+        val multiFolderCandidates = listOf("ch1/001.jpg", "ch1/002.jpg", "ch2/001.jpg")
+        val nestedXml = """<ComicInfo><Pages><Page Image="1" Type="FrontCover"/></Pages></ComicInfo>"""
+            .toByteArray(Charsets.UTF_8)
+        val multiFolderZip = fakeZip(
+            mapOf(
+                "ch1/001.jpg" to byteArrayOf(1),
+                "ch1/002.jpg" to byteArrayOf(2),
+                "ch2/001.jpg" to byteArrayOf(3),
+                "ch1/ComicInfo.xml" to nestedXml
+            )
+        )
+        assertEquals(0 to false, CbzCoverExtractor.resolveSmartDefaultIndex(multiFolderZip, multiFolderCandidates))
     }
 }

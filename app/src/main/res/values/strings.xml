@@ -147,7 +147,7 @@
     <string name="preview_empty_no_book_body">Open a book in your reader to preview its cover here.</string>
     <string name="preview_empty_no_book_body_reader">Open a book in %1$s to preview its cover here.</string>
     <string name="preview_quick_crop_alignment">CROP POSITION</string>
-    <string name="preview_quick_alignment">POSITION</string>
+    <string name="preview_quick_alignment">CROP POSITION</string>
     <string name="preview_drag_vertical">DRAG UP/DOWN</string>
     <string name="preview_drag_horizontal">DRAG LEFT/RIGHT</string>
     <string name="preview_align_top_short">TOP</string>
@@ -796,4 +796,21 @@
     <string name="settings_owner_info_btn_save">SAVE</string>
     <string name="toast_owner_info_saved">Contact info saved.</string>
     <string name="toast_owner_info_cleared">Contact info removed.</string>
+
+    <!-- Per-Book Cover Control (v1.3.0 Part 2) -->
+    <string name="framing_cover_page_label">COVER PAGE</string>
+    <string name="framing_cover_page_value">PAGE %1$d / %2$d</string>
+    <string name="framing_cover_page_auto_front">AUTO (FRONT)</string>
+    <string name="framing_cover_page_reset">RESET</string>
+    <string name="a11y_previous_page">Previous cover page</string>
+    <string name="a11y_next_page">Next cover page</string>
+    <string name="framing_use_fallback_title">USE FOR THIS BOOK</string>
+    <string name="framing_use_fallback_desc_on">Replacing original cover</string>
+    <string name="framing_use_fallback_desc_off">Replace original cover</string>
+    <string name="preview_locked_fallback_title">USING FALLBACK</string>
+    <string name="preview_locked_fallback_desc">Replacing this book\'s original cover</string>
+    <string name="preview_locked_restore_cta">RESTORE COVER</string>
+    <string name="toast_book_fallback_on">Using fallback cover for this book</string>
+    <string name="toast_book_fallback_off">Restored original cover</string>
+    <string name="toast_book_fallback_requires_power">Turn BookCover ON to change this book\'s cover</string>
 </resources>

@@ -266,6 +266,90 @@ class ParserSecurityTest {
         assertTrue("Expected NoCoverFound instead of crashing on OOM, got $res", res is CoverExtractionResult.NoCoverFound)
     }
 
+    @Test
+    fun comicInfoPullParser_enforcesXxeDepthEventCapTokenMatchingAndMalformedRejection() {
+        val pullFactory = org.xmlpull.v1.XmlPullParserFactory.newInstance()
+
+        // 1. Valid ComicInfo v2.0 whitespace-delimited token & case-insensitive attributes
+        val validXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <ComicInfo>
+              <Pages>
+                <Page Image="0" Type="FrontCoverBack" />
+                <Page Image="1" Type="InnerFrontCover" />
+                <Page Image="-1" Type="FrontCover" />
+                <Page Image="abc" Type="FrontCover" />
+                <page image=" 2 " type="DoublePage frontcover" />
+              </Pages>
+            </ComicInfo>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        assertEquals(
+            2,
+            CbzCoverExtractor.parseComicInfoFrontCoverIndexPull(pullFactory, ByteArrayInputStream(validXml))
+        )
+
+        // 2. Substring traps alone must not match
+        val substringOnlyXml = """
+            <ComicInfo><Pages>
+              <Page Image="1" Type="FrontCoverBack" />
+              <Page Image="2" Type="InnerFrontCover" />
+            </Pages></ComicInfo>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        assertNull(
+            CbzCoverExtractor.parseComicInfoFrontCoverIndexPull(pullFactory, ByteArrayInputStream(substringOnlyXml))
+        )
+
+        // 3. DOCTYPE / XXE payload rejected cleanly by Android KXmlParser
+        val xxeXml = """
+            <?xml version="1.0"?>
+            <!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+            <ComicInfo><Pages><Page Image="1" Type="FrontCover"/></Pages></ComicInfo>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        assertNull(
+            "Android XmlPullParser must reject DOCTYPE in ComicInfo.xml",
+            CbzCoverExtractor.parseComicInfoFrontCoverIndexPull(pullFactory, ByteArrayInputStream(xxeXml))
+        )
+
+        // 4. Malformed unclosed XML rejected cleanly
+        val malformedXml = "<ComicInfo><Pages><Page Image=\"1\" Type=\"FrontCover\"".toByteArray(Charsets.UTF_8)
+        assertNull(
+            CbzCoverExtractor.parseComicInfoFrontCoverIndexPull(pullFactory, ByteArrayInputStream(malformedXml))
+        )
+
+        // 5. Oversized > 256 KB rejected cleanly
+        val oversizedXml = ("<ComicInfo><!-- " + "x".repeat(260 * 1024) + " --><Pages><Page Image=\"1\" Type=\"FrontCover\"/></Pages></ComicInfo>")
+            .toByteArray(Charsets.UTF_8)
+        assertNull(
+            CbzCoverExtractor.parseComicInfoFrontCoverIndexPull(pullFactory, ByteArrayInputStream(oversizedXml))
+        )
+
+        // 6. Excessive XML nesting depth (> MAX_XML_NESTING_DEPTH) aborted cleanly
+        val depth = MAX_XML_NESTING_DEPTH + 10
+        val deepXml = buildString {
+            append("<ComicInfo>")
+            repeat(depth) { append("<a>") }
+            append("<Page Image=\"1\" Type=\"FrontCover\"/>")
+            repeat(depth) { append("</a>") }
+            append("</ComicInfo>")
+        }.toByteArray(Charsets.UTF_8)
+        assertNull(
+            "Deeply nested ComicInfo.xml must abort cleanly",
+            CbzCoverExtractor.parseComicInfoFrontCoverIndexPull(pullFactory, ByteArrayInputStream(deepXml))
+        )
+
+        // 7. Event-cap exhaustion (> 10,000 events) stops before reaching trailing Page tag
+        val manyEventsXml = buildString {
+            append("<ComicInfo><Pages>")
+            repeat(5_500) { append("<X/>") } // 11,000+ START_TAG/END_TAG events
+            append("<Page Image=\"1\" Type=\"FrontCover\"/>")
+            append("</Pages></ComicInfo>")
+        }.toByteArray(Charsets.UTF_8)
+        assertNull(
+            "Event cap must bound ComicInfo.xml parsing work",
+            CbzCoverExtractor.parseComicInfoFrontCoverIndexPull(pullFactory, ByteArrayInputStream(manyEventsXml))
+        )
+    }
+
     private fun buildCraftedPngHeader(width: Int, height: Int): ByteArray {
         val baos = ByteArrayOutputStream()
         val dos = DataOutputStream(baos)

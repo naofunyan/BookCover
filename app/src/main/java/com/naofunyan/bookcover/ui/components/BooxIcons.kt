@@ -210,3 +210,48 @@ internal fun ChevronUpDownIcon(
         )
     }
 }
+
+@Composable
+internal fun ResetStepIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 12.dp
+) {
+    val density = LocalDensity.current
+    val arrowPath = remember { Path() }
+    val stroke = remember(density, size) {
+        Stroke(
+            width = (with(density) { size.toPx() } * 0.14f).coerceAtLeast(1.8f),
+            cap = StrokeCap.Square,
+            join = StrokeJoin.Miter
+        )
+    }
+    Canvas(modifier = modifier.size(size)) {
+        val inset = this.size.minDimension * 0.16f
+        val arcDiameter = this.size.minDimension - inset * 2f
+        drawArc(
+            color = tint,
+            startAngle = -140f,
+            sweepAngle = 280f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(arcDiameter, arcDiameter),
+            style = stroke
+        )
+        val radius = arcDiameter / 2f
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val tipX = cx - 0.766f * radius
+        val tipY = cy - 0.643f * radius
+        val barb = this.size.minDimension * 0.22f
+        arrowPath.reset()
+        arrowPath.moveTo(tipX, tipY - barb)
+        arrowPath.lineTo(tipX, tipY)
+        arrowPath.lineTo(tipX + barb, tipY)
+        drawPath(
+            path = arrowPath,
+            color = tint,
+            style = stroke
+        )
+    }
+}

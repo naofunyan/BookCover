@@ -152,13 +152,14 @@ val EinkThinDivider = Color(0xFFD4D4D4)
 object BooxTextSizes {
     val Caption = 13.sp
     val Control = 13.sp
+    val FieldLabel = 14.sp
     val BodySecondary = 15.sp
     val Body = 15.sp
     val SectionHeader = 15.sp
     val Title = 16.sp
+    val CoverCardHeader = 17.sp
     val PageHeader = 20.sp
     val HeroHeader = 23.sp
-    val TopBar = 25.sp
 }
 
 private val EinkColorScheme = lightColorScheme(

@@ -165,7 +165,7 @@ fun CoverScreen(
                                     )
                                 }
                             } else {
-                                val minHeightForLockedCard = if (isAlignAdjustable) 310.dp else 230.dp
+                                val minHeightForLockedCard = 310.dp
                                 val fitsWithoutScroll = maxHeight >= minHeightForLockedCard
 
                                 val cardModifier = if (fitsWithoutScroll) {
